@@ -19,6 +19,7 @@ namespace AA
         int nStretch = 0;  // 布局伸缩因子，0 表示不抢占多余空间
         int nWidth = 0;    // 宽度，0 由布局决定
         int nHeight = 0;   // 高度，0 由布局决定
+        PaneAreaFlow flow = PaneAreaFlow::Inherit;  // 子区域内部面板方向
     };
 
     // 面板信息：面板子区域，以及工厂创建
@@ -115,7 +116,13 @@ namespace AA
                 key += QStringLiteral("R/%1|%2|%3;").arg(region.strId).arg(static_cast<int>(region.type)).arg(region.nOrder);
 
                 for (const PaneAreaInfo& area : region.paneAreas)
-                    key += QStringLiteral("A/%1|%2|%3;").arg(area.strId).arg(area.nOrder).arg(area.nStretch);
+                {
+                    key += QStringLiteral("A/%1|%2|%3|%4;")
+                        .arg(area.strId)
+                        .arg(area.nOrder)
+                        .arg(area.nStretch)
+                        .arg(static_cast<int>(area.flow));
+                }
 
                 for (const PanelInfo& panel : region.panels)
                 {

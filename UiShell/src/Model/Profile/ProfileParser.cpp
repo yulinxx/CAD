@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QJsonValue>
 #include <QSet>
 
 #include "Model/Json/Jsonc.h"
@@ -21,6 +22,22 @@ namespace AA
         QString quoted(const char* key)
         {
             return QString::fromLatin1(key);
+        }
+
+        PaneAreaFlow parsePaneAreaFlow(const QString& text, bool* ok)
+        {
+            if (text == QLatin1String("horizontal"))
+            {
+                *ok = true;
+                return PaneAreaFlow::Horizontal;
+            }
+            if (text == QLatin1String("vertical"))
+            {
+                *ok = true;
+                return PaneAreaFlow::Vertical;
+            }
+            *ok = false;
+            return PaneAreaFlow::Inherit;
         }
     }  // namespace
 
@@ -322,6 +339,20 @@ namespace AA
                         area.stretch = paneAreaObject.value(QStringLiteral("stretch")).toInt(0);
                         area.preferredWidth = paneAreaObject.value(QStringLiteral("preferredWidth")).toInt(0);
                         area.preferredHeight = paneAreaObject.value(QStringLiteral("preferredHeight")).toInt(0);
+
+                        const QJsonValue orientation = paneAreaObject.value(QStringLiteral("orientation"));
+                        if (!orientation.isUndefined() && !orientation.isNull())
+                        {
+                            bool ok = false;
+                            area.flow = parsePaneAreaFlow(orientation.toString().trimmed(), &ok);
+                            if (!ok)
+                            {
+                                addWarning(diagnostics,
+                                    paneAreaPath + QStringLiteral(".orientation"),
+                                    QStringLiteral("unknown orientation '%1'; expected 'horizontal' or 'vertical'")
+                                        .arg(orientation.toString()));
+                            }
+                        }
                         region.paneAreas.append(area);
                     }
                 }

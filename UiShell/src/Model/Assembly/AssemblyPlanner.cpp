@@ -127,6 +127,7 @@ namespace AA
                         paneAreaInfo.nStretch = area.stretch;
                         paneAreaInfo.nWidth = area.preferredWidth;
                         paneAreaInfo.nHeight = area.preferredHeight;
+                        paneAreaInfo.flow = area.flow;
                         regionInfo.paneAreas.append(paneAreaInfo);
                     }
                     std::sort(regionInfo.paneAreas.begin(), regionInfo.paneAreas.end(), paneAreaLess);

@@ -49,6 +49,19 @@ namespace
         }
         return nullptr;
     }
+
+    const PaneAreaSpec* findPaneArea(const ProfileModel& model, const QString& areaId)
+    {
+        for (const RegionSpec& region : model.regions)
+        {
+            for (const PaneAreaSpec& area : region.paneAreas)
+            {
+                if (area.strId == areaId)
+                    return &area;
+            }
+        }
+        return nullptr;
+    }
 } // namespace
 
 class CustomerProfileTest : public QObject
@@ -186,6 +199,10 @@ void CustomerProfileTest::aprilProfileRestoresToolbarsAndNativeMenu()
     const ProfileModel& model = *result.profileModel;
     QVERIFY(model.window.nativeMenuBar.has_value());
     QVERIFY(*model.window.nativeMenuBar);
+
+    const PaneAreaSpec* leftMain = findPaneArea(model, QStringLiteral("left.main"));
+    QVERIFY(leftMain != nullptr);
+    QCOMPARE(leftMain->flow, PaneAreaFlow::Horizontal);
 
     const PanelSpec* drawTools = findPanel(model, QStringLiteral("drawTools"));
     QVERIFY(drawTools != nullptr);

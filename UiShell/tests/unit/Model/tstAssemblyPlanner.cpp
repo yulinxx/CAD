@@ -50,7 +50,7 @@ namespace
     { "id": "left", "type": "LeftDock", "order": 20,
       "areas": [
         { "id": "left.bottom", "order": 20 },
-        { "id": "left.top", "order": 10 }
+        { "id": "left.top", "order": 10, "orientation": "horizontal" }
       ] },
     { "id": "center", "type": "CenterView", "order": 30 },
     { "id": "hidden", "type": "RightDock", "order": 40, "visible": false }
@@ -150,7 +150,9 @@ void AssemblyPlannerTest::sortsRegionsAreasAndPanels()
 
     QCOMPARE(info.regions.at(0).paneAreas.size(), 2);
     QCOMPARE(info.regions.at(0).paneAreas.at(0).strId.toStdString(), std::string("left.top"));
+    QCOMPARE(info.regions.at(0).paneAreas.at(0).flow, PaneAreaFlow::Horizontal);
     QCOMPARE(info.regions.at(0).paneAreas.at(1).strId.toStdString(), std::string("left.bottom"));
+    QCOMPARE(info.regions.at(0).paneAreas.at(1).flow, PaneAreaFlow::Inherit);
 
     // 默认开关快照没有 vision，vision 面板被过滤；隐藏区域里的面板也不出现。
     QCOMPARE(info.regions.at(0).panels.size(), 2);

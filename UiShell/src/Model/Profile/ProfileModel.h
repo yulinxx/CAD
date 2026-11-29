@@ -11,6 +11,15 @@
 
 namespace AA
 {
+    // 子区域内部面板的排列方向。Inherit 沿用所属区域的默认方向，
+    // 让 LeftDock 能把工具栏与场景树横向并排而不影响其他客户配置。
+    enum class PaneAreaFlow
+    {
+        Inherit,
+        Horizontal,
+        Vertical
+    };
+
     // 子区域配置：profile 中声明的子区域原始数据，尚未做过滤与排序。
     struct PaneAreaSpec
     {
@@ -19,6 +28,7 @@ namespace AA
         int stretch = 0;
         int preferredWidth = 0;
         int preferredHeight = 0;
+        PaneAreaFlow flow = PaneAreaFlow::Inherit;
     };
 
     // 面板配置：props 是工厂私有参数，模型层只保存不解释。

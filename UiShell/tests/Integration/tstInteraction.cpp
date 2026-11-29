@@ -3,6 +3,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QBoxLayout>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
@@ -215,7 +216,8 @@ namespace
                 { QStringLiteral("areas"),
                     QJsonArray{ QJsonObject{ { QStringLiteral("id"),
                                                 QStringLiteral("left.main") },
-                        { QStringLiteral("preferredWidth"), 200 } } } } },
+                        { QStringLiteral("preferredWidth"), 200 },
+                        { QStringLiteral("orientation"), QStringLiteral("horizontal") } } } } },
             QJsonObject{ { QStringLiteral("id"), QStringLiteral("center") },
                 { QStringLiteral("type"), QStringLiteral("CenterView") },
                 { QStringLiteral("order"), 30 } }
@@ -1090,6 +1092,12 @@ void InteractionTest::panelVisibilityFollowsProfileAndActivate()
 
     IRegionContainer* left = runtime->regionContainer(QStringLiteral("left"));
     QVERIFY(left != nullptr);
+
+    QWidget* area = left->paneAreaWidget(QStringLiteral("left.main"));
+    QVERIFY(area != nullptr);
+    auto* areaLayout = qobject_cast<QBoxLayout*>(area->layout());
+    QVERIFY(areaLayout != nullptr);
+    QCOMPARE(areaLayout->direction(), QBoxLayout::LeftToRight);
 
     QWidget* tools = left->panelWidget(QStringLiteral("tools"));
     QVERIFY(tools != nullptr);

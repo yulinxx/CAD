@@ -327,6 +327,10 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 
 本轮把生产 April 切换到新外壳后逐项暴露的问题都补上了回归测试，避免只能靠人工逐项点验：
 
+- **左侧布局**：`areas[].orientation` 可覆盖区域默认方向；April 的 `left.main` 设为
+  `horizontal`，让 `drawTools` 与 `scene` 横向并排（工具栏仍是竖向图标条），其他客户沿用默认。
+  `UiTstCustomerProfile` / `UiTstAssemblyPlanner` 锁定解析与计划结果，`UiTstInteraction`
+  断言区域实际布局方向。
 - **菜单顺序**：April profile 顶层菜单显式写 `order`（file/edit/view/draw/modify/algorithm/laser/help），
   不再靠 id 字母序。`UiTstCustomerProfile` 断言完整顺序，顺序漂移直接失败。
 - **语言**：内置语言扩到 14 种，`normalizeLanguageId()` 覆盖短码、连字符与地区变体；

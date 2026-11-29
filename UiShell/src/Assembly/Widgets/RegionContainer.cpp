@@ -76,7 +76,13 @@ namespace AA
             auto* paneAreaWidget = new QWidget(this);
             paneAreaWidget->setObjectName(QStringLiteral("msui.area.") + paneAreaInfo.strId);
 
-            auto* paneAreaLayout = new QBoxLayout(direction, paneAreaWidget);
+            QBoxLayout::Direction areaDirection = direction;
+            if (paneAreaInfo.flow == PaneAreaFlow::Horizontal)
+                areaDirection = QBoxLayout::LeftToRight;
+            else if (paneAreaInfo.flow == PaneAreaFlow::Vertical)
+                areaDirection = QBoxLayout::TopToBottom;
+
+            auto* paneAreaLayout = new QBoxLayout(areaDirection, paneAreaWidget);
             paneAreaLayout->setContentsMargins(0, 0, 0, 0);
             paneAreaLayout->setSpacing(2);
 

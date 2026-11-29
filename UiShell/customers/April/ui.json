@@ -47,7 +47,8 @@
       "areas": [
         {
           "id": "left.main",
-          "order": 10
+          "order": 10,
+          "orientation": "horizontal"
         }
       ]
     },

@@ -77,7 +77,9 @@ AprilCore ──x──> UiShell                                 // 算法不依
   macOS 27+ 由 `aprilShellAfterBootstrap()` 调 `ensureMacMenuImagesVisible()` 显式打开
   `NSMenuItem.preferredImageVisibility`，补回原生菜单项图标。
    `ui.json` 顶层 `order` 固定菜单顺序；`UiTstCustomerProfile` 锁定 file/edit/view/draw/modify/algorithm/laser/help。
-- `ui.json` `regions` + `panels` + `menus`；`configs/base.json` `menus`(8)→`UiShell MenuNodeSpec` **8 menus / 184 个 id**（`type action→command`, `command→commandId`, `label→titleKey`, `icon→iconKey`, `separator`, `submenu`），已覆盖 `base.json` 全部 id。
+- `ui.json` `regions` + `panels` + `menus`；`areas[].orientation` 可选 `horizontal` / `vertical`，
+  覆盖区域默认方向；April 的 `left.main` 用 `horizontal` 让左侧工具栏与场景树横向并排。
+  `configs/base.json` `menus`(8)→`UiShell MenuNodeSpec` **8 menus / 184 个 id**（`type action→command`, `command→commandId`, `label→titleKey`, `icon→iconKey`, `separator`, `submenu`），已覆盖 `base.json` 全部 id。
 - `Apr::Commands::addCommandsFromProfile()` 从 ui.json 递归登记 `type=command` 节点到目录，`AssemblyPlanner` 才不会把菜单当未知命令剔除；`UiTstAprilMenuCatalog` 校验随附 profile 的每个菜单命令都可被 `find()`。
 - 外置 `--profile` 走契约 `AA::ICommandProfileRegistrar`：`ProfilePipeline::loadFromJson()` 在规划前调用，四套客户 `Commands` 均实现（April 复用上述函数，其余继承 `CommandTable` 默认实现）；新菜单命令无需重编即可入目录，`UiTstProfileCommands` 校验有/无钩子的诊断差异与幂等性。
 - `PanelCreateRequest`/`ShellServices`/`UiTranslations`/`UiDeploy`；`UiCustomerProfile` `ui.json`+`assets` 外置。
