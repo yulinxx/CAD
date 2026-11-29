@@ -6,6 +6,7 @@
 #include "CamPlanEmitter.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace
 {
@@ -35,6 +36,7 @@ namespace
         laser.powerPercent = powerPercent;
         laser.frequencyHz = layer.frequencyHz;
         laser.pulseWidthUs = layer.pulseWidthUs;
+        laser.waveformIndex = layer.waveformIndex;
         return laser;
     }
 
@@ -105,8 +107,10 @@ namespace CamPlanEmitter
 
                     if (segment.type == Cam::PlanPathSegment::Type::Dwell)
                     {
+                        // 契约（CamPlan.h）：<0 表示继承当前图层功率，
+                        // 不是上一段被段级覆盖改写后的功率
                         const double dwellPower = segment.dwellPowerPercent >= 0.0
-                            ? segment.dwellPowerPercent : currentPower;
+                            ? segment.dwellPowerPercent : layer.powerPercent;
                         if (dwellPower != currentPower)
                         {
                             out.emitSetLaserParams(laserParamsFor(layer, dwellPower));
@@ -148,8 +152,11 @@ namespace CamPlanEmitter
             }
 
             // 每遍收尾补一条显式关光：指令跑完而光还亮着时没有运动，
-            // 激光会持续烧一个点，属于事故
-            out.emitLaserOff();
+            // 激光会持续烧一个点，属于事故。只有作业显式要求关闭时才省略。
+            if (plan.emitTrailingLaserOff)
+            {
+                out.emitLaserOff();
+            }
             out.emitEndPass();
 
             out.emitEndLayer();
@@ -158,6 +165,8 @@ namespace CamPlanEmitter
         if (emittedSegments > 0)
         {
             Hw::MotionPlanHeader header = out.header();
+            std::strncpy(header.planId, plan.jobId, sizeof(header.planId) - 1);
+            header.planId[sizeof(header.planId) - 1] = '\0';
             header.axisCount = 2;
             header.passCount = std::max<int32_t>(1, maxPassIndex + 1);
             out.setHeader(header);

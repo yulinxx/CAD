@@ -47,8 +47,11 @@ namespace CamBridge
         const ILayerQuery* layers,
         const ToolpathJobSpec& spec);
 
-    /// ABI 自检：打印 CAM 的 ABI 版本号与关键结构 sizeof。
-    /// 只在首次调用时输出，用于确认 CAM.dll 与宿主使用同一工具链构建。
+    /// ABI 自检：把 CAM.dll 返回的 version / sizeof 与宿主的编译期值逐一比对。
+    /// 只在首次调用时输出结果；不兼容时返回 false，调用方应拒绝开工。
+    bool abiCompatible();
+
+    /// 兼容旧调用点：触发一次自检并打印结果（不再只是打印）
     void logAbiSelfCheck();
 
 }  // namespace CamBridge

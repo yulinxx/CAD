@@ -501,6 +501,15 @@ bool ProcessingJobService::startJob(
     }
 
 #if defined(BUILD_CAM)
+    // 宿主与 CAM.dll 的公开结构布局必须一致；不兼容时拒绝开工，
+    // 否则 compile() 会按错误布局读写 STL 容器，直接堆越界。
+    if (!CamBridge::abiCompatible())
+    {
+        errorOut = tr("CAM ABI mismatch: the host and CAM module were built with incompatible layouts");
+        APR_ERRORF("[ProcessingJob] %s", errorOut.toUtf8().constData());
+        return false;
+    }
+
     Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, layers, spec);
     Cam::CamPlan camPlan;
     Cam::CamResult camResult = Cam::compile(input, camPlan);
@@ -528,10 +537,24 @@ bool ProcessingJobService::startJob(
     m_impl->lastResult.skippedEntityCount = camResult.skippedEntityCount;
     m_impl->lastResult.unmachinableEntityCount = camResult.unmachinableEntityCount;
     m_impl->lastResult.commandCount = m_impl->builder.view().commandCount;
-    m_impl->lastResult.boundsMinX = camPlan.boundsMinX;
-    m_impl->lastResult.boundsMinY = camPlan.boundsMinY;
-    m_impl->lastResult.boundsMaxX = camPlan.boundsMaxX;
-    m_impl->lastResult.boundsMaxY = camPlan.boundsMaxY;
+    for (const std::string& detail : camResult.unmachinableDetails)
+    {
+        m_impl->lastResult.unmachinableDetails << QString::fromUtf8(detail.c_str(), detail.size());
+    }
+    m_impl->lastResult.kerfCompensatedContourCount = camResult.kerfCompensatedContourCount;
+    m_impl->lastResult.kerfDroppedContourCount = camResult.kerfDroppedContourCount;
+    m_impl->lastResult.kerfSplitContourCount = camResult.kerfSplitContourCount;
+    m_impl->lastResult.leadInAppliedContourCount = camResult.leadInOutAppliedContourCount;
+    m_impl->lastResult.leadInSkippedContourCount = camResult.leadInOutSkippedContourCount;
+    m_impl->lastResult.pierceAppliedContourCount = camResult.pierceContourCount;
+    m_impl->lastResult.pierceDwellSegmentCount = camResult.pierceDwellSegmentCount;
+    m_impl->lastResult.contourOrderingAppliedLayerCount = camResult.orderedLayerCount;
+    // CamPlan 的 bounds 是用户坐标；UI 与软限位预检都以 header 的机器坐标为准
+    const auto& machineBounds = m_impl->builder.view().header;
+    m_impl->lastResult.boundsMinX = machineBounds.boundsMinX;
+    m_impl->lastResult.boundsMinY = machineBounds.boundsMinY;
+    m_impl->lastResult.boundsMaxX = machineBounds.boundsMaxX;
+    m_impl->lastResult.boundsMaxY = machineBounds.boundsMaxY;
 #else
     m_impl->lastResult = MotionPlanCompiler::compile(scene, layers, spec, m_impl->builder);
     if (!m_impl->lastResult.ok)

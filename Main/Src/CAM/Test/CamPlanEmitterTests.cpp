@@ -14,6 +14,7 @@
 #include "Hardware/Device/MotionPlan.h"
 
 #include <cstddef>
+#include <cstring>
 #include <vector>
 
 namespace
@@ -208,4 +209,44 @@ TEST(CamPlanEmitterTest, InheritedOverrides_ResolveToLayerValues)
     EXPECT_EQ(camPlanCountOp(view, Hw::MotionOp::SetFeedRate), 1u);
     EXPECT_NEAR(view.commands[1].laser.powerPercent, 40.0, 1e-9);
     EXPECT_NEAR(view.commands[2].rate, 100.0, 1e-9);
+}
+
+TEST(CamPlanEmitterTest, WaveformIndex_ForwardedToLaserParams)
+{
+    Cam::CamPlan plan;
+    Cam::PlanLayerResult layer = camPlanLayer(7, 40.0, 100.0, 0,
+        { camPlanLine(0.0, 0.0, 10.0, 0.0, false) });
+    layer.waveformIndex = 3;
+    plan.layers.push_back(layer);
+
+    Hw::MotionPlanBuilder out;
+    ASSERT_EQ(CamPlanEmitter::emitCamPlan(plan, Eg::MachineFrame(), out), 1u);
+    const Hw::MotionPlanView view = out.view();
+    const size_t setLaser = camPlanFindOp(view, Hw::MotionOp::SetLaserParams, 0);
+    ASSERT_LT(setLaser, view.commandCount);
+    EXPECT_EQ(view.commands[setLaser].laser.waveformIndex, 3);
+}
+
+TEST(CamPlanEmitterTest, TrailingLaserOff_CanBeDisabled)
+{
+    Cam::CamPlan plan;
+    plan.emitTrailingLaserOff = false;
+    plan.layers.push_back(camPlanLayer(7, 40.0, 100.0, 0,
+        { camPlanLine(0.0, 0.0, 10.0, 0.0, false) }));
+
+    Hw::MotionPlanBuilder out;
+    ASSERT_EQ(CamPlanEmitter::emitCamPlan(plan, Eg::MachineFrame(), out), 1u);
+    EXPECT_EQ(camPlanCountOp(out.view(), Hw::MotionOp::LaserOff), 0u);
+}
+
+TEST(CamPlanEmitterTest, JobId_ForwardedToPlanHeader)
+{
+    Cam::CamPlan plan;
+    std::strncpy(plan.jobId, "job-42", sizeof(plan.jobId) - 1);
+    plan.layers.push_back(camPlanLayer(7, 40.0, 100.0, 0,
+        { camPlanLine(0.0, 0.0, 10.0, 0.0, false) }));
+
+    Hw::MotionPlanBuilder out;
+    ASSERT_EQ(CamPlanEmitter::emitCamPlan(plan, Eg::MachineFrame(), out), 1u);
+    EXPECT_STREQ(out.view().header.planId, "job-42");
 }

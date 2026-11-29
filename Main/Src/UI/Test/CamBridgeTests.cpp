@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <vector>
 
 namespace
@@ -297,4 +298,147 @@ TEST(CamBridgeTests, DisabledLayerProcess_SkipsWholeLayer)
     Cam::CamResult actual = Cam::compile(input, plan, nullptr, &result);
     EXPECT_FALSE(actual.ok);
     EXPECT_EQ(actual.error, Cam::CamError::EmptyJob);
+}
+
+TEST(CamBridgeTests, AbiSelfCheck_ComparesVersionAndLayout)
+{
+    // 宿主与 CAM 库由同一次构建产出，必须通过逐字段对照
+    EXPECT_TRUE(CamBridge::abiCompatible());
+}
+
+TEST(CamBridgeTests, LayerContourOrdering_ExplicitOverrideWins)
+{
+    Eg::SceneManager scene;
+    ASSERT_NE(addPolyline(scene), nullptr);
+
+    ToolpathJobSpec spec;
+    spec.defaultParams.contourOrdering = 1;
+    Eg::ProcessParams layerOverride;
+    layerOverride.contourOrdering = 0;
+    spec.layerParams.insert(0, layerOverride);
+
+    Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, nullptr, spec);
+    ASSERT_FALSE(input.layers.empty());
+    EXPECT_TRUE(input.optimizeTravel);                 // 作业级默认值
+    EXPECT_EQ(input.layers.front().optimizeTravel, 0); // 图层显式关闭覆盖
+
+    ToolpathJobSpec spec2;
+    spec2.defaultParams.contourOrdering = 0;
+    Eg::ProcessParams layerOverride2;
+    layerOverride2.contourOrdering = 1;
+    spec2.layerParams.insert(0, layerOverride2);
+    Cam::ToolpathJobInput input2 = CamBridge::buildJobInput(scene, nullptr, spec2);
+    ASSERT_FALSE(input2.layers.empty());
+    EXPECT_FALSE(input2.optimizeTravel);
+    EXPECT_EQ(input2.layers.front().optimizeTravel, 1); // 图层显式开启覆盖
+}
+
+TEST(CamBridgeTests, RasterZigzag_DirNormalizedToCamContract)
+{
+#ifndef BUILD_RASTER
+    GTEST_SKIP() << "requires BUILD_RASTER=ON";
+#endif
+    Eg::SceneManager scene;
+    ASSERT_NE(addGradientImage(scene, 32), nullptr);
+
+    ToolpathJobSpec spec;
+    spec.defaultParams.fillEnabled = true;
+    spec.defaultParams.fillIntervalMm = 1.0;
+    spec.defaultParams.fillMode = Eg::FillMode::Zigzag;
+    spec.defaultParams.powerPercent = 80.0;
+    spec.defaultParams.speedMmPerSec = 100.0;
+
+    const Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, nullptr, spec);
+    ASSERT_FALSE(input.layers.empty());
+    ASSERT_FALSE(input.layers.front().entities.empty());
+    const auto& lines = input.layers.front().entities.front().scanlines;
+    ASSERT_FALSE(lines.empty());
+
+    // Raster 已在反向行交换端点，桥接层必须把 dir 归一化为 CAM 契约的 +1；
+    // 否则 CamCore 会二次反向，蛇形扫描退化为单向。
+    bool hasReversedRow = false;
+    for (const Cam::ScanlineSegment& line : lines)
+    {
+        EXPECT_EQ(line.dir, 1);
+        if (line.ptStart.x() > line.ptEnd.x() + 1e-9)
+        {
+            hasReversedRow = true;
+        }
+    }
+    EXPECT_TRUE(hasReversedRow);
+}
+
+TEST(CamBridgeTests, RasterAnisotropic_LineSpacingUsesPitchY)
+{
+#ifndef BUILD_RASTER
+    GTEST_SKIP() << "requires BUILD_RASTER=ON";
+#endif
+    Eg::SceneManager scene;
+
+    // 96×96 像素，横向 25.4mm、纵向 12.7mm —— X/Y 当量相差一倍
+    Eg::AprImage image;
+    image.nWidth = 96;
+    image.nHeight = 96;
+    image.ePixelFormat = Eg::AprPixelFormat::Gray8;
+    image.topLeft = Ut::Vec2d(0.0, 0.0);
+    image.topRight = Ut::Vec2d(25.4, 0.0);
+    image.bottomLeft = Ut::Vec2d(0.0, -12.7);
+    image.bottomRight = Ut::Vec2d(25.4, -12.7);
+    image.setPixelDataVector(std::vector<unsigned char>(96 * 96, 0));
+    Eg::SceneWriteGateway::addEntity(scene, &image);
+
+    ToolpathJobSpec spec;
+    spec.defaultParams.fillEnabled = true;
+    spec.defaultParams.fillIntervalMm = 1.0;
+    spec.defaultParams.fillMode = Eg::FillMode::Raster;
+    spec.defaultParams.powerPercent = 80.0;
+    spec.defaultParams.speedMmPerSec = 100.0;
+
+    const Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, nullptr, spec);
+    ASSERT_FALSE(input.layers.empty());
+    ASSERT_FALSE(input.layers.front().entities.empty());
+    const auto& lines = input.layers.front().entities.front().scanlines;
+    ASSERT_FALSE(lines.empty());
+
+    // 行距 1mm、物理高度 12.7mm → 约 13 行；误用 X 当量会得到约 26 行
+    std::set<long long> rows;
+    for (const Cam::ScanlineSegment& line : lines)
+    {
+        rows.insert(std::llround(line.ptStart.y() * 100.0));
+    }
+    EXPECT_GE(rows.size(), 10u);
+    EXPECT_LE(rows.size(), 16u);
+}
+
+TEST(CamBridgeTests, RasterTruncatedPixelBuffer_RejectedAsUnsupported)
+{
+#ifndef BUILD_RASTER
+    GTEST_SKIP() << "requires BUILD_RASTER=ON";
+#endif
+    Eg::SceneManager scene;
+
+    Eg::AprImage image;
+    image.nWidth = 8;
+    image.nHeight = 8;
+    image.ePixelFormat = Eg::AprPixelFormat::RGB24;  // 每像素应为 3 字节
+    image.topLeft = Ut::Vec2d(0.0, 0.0);
+    image.topRight = Ut::Vec2d(8.0, 0.0);
+    image.bottomLeft = Ut::Vec2d(0.0, -8.0);
+    image.bottomRight = Ut::Vec2d(8.0, -8.0);
+    // 故意只给每像素 1 字节：旧校验只看 >= pixelCount，会误放并越界读 p[1]/p[2]
+    image.setPixelDataVector(std::vector<unsigned char>(8 * 8, 0));
+    Eg::SceneWriteGateway::addEntity(scene, &image);
+
+    ToolpathJobSpec spec;
+    spec.defaultParams.fillEnabled = true;
+    spec.defaultParams.fillIntervalMm = 1.0;
+    spec.defaultParams.powerPercent = 80.0;
+    spec.defaultParams.speedMmPerSec = 100.0;
+
+    const Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, nullptr, spec);
+    ASSERT_FALSE(input.layers.empty());
+    ASSERT_FALSE(input.layers.front().entities.empty());
+    const Cam::EntitySnapshot& snapshot = input.layers.front().entities.front();
+    EXPECT_EQ(snapshot.kind, Cam::EntitySnapshot::GeometryKind::Unsupported);
+    EXPECT_FALSE(snapshot.unmachinableReason.empty());
 }

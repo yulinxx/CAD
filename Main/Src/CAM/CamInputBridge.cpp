@@ -9,6 +9,8 @@
 
 #include "CamInputBridge.h"
 
+#include "CAM/CAMExport.h"
+#include "CAM/CamContext.h"
 #include "CAM/ToolpathJobInput.h"
 
 #include "Engine/Process/ProcessParams.h"
@@ -45,26 +47,54 @@ namespace CamBridge
     //  C++ 内部 ABI 要求同工具链构建，这条日志是唯一的运行期对照点
     // ============================================================
 
-    void logAbiSelfCheck()
+    bool abiCompatible()
     {
-        static bool logged = false;
-        if (logged)
+        static bool checked = false;
+        static bool compatible = false;
+        if (checked)
         {
-            return;
+            return compatible;
         }
-        logged = true;
+        checked = true;
 
         const Cam::CamAbiInfo info = Cam::camAbiInfo();
-        qInfo("[CAM] ABI self-check: version=%d sizeof(PathSegment)=%zu "
-              "sizeof(Contour)=%zu sizeof(EntitySnapshot)=%zu "
-              "sizeof(ToolpathJobInput)=%zu sizeof(CamPlan)=%zu sizeof(CamResult)=%zu",
-              info.version,
-              info.sizeofPathSegment,
-              info.sizeofContour,
-              info.sizeofEntitySnapshot,
-              info.sizeofToolpathJobInput,
-              info.sizeofCamPlan,
-              info.sizeofCamResult);
+        compatible =
+            info.version == CAM_ABI_VERSION
+            && info.sizeofPathSegment == sizeof(Cam::PathSegment)
+            && info.sizeofContour == sizeof(Cam::Contour)
+            && info.sizeofEntitySnapshot == sizeof(Cam::EntitySnapshot)
+            && info.sizeofToolpathJobInput == sizeof(Cam::ToolpathJobInput)
+            && info.sizeofCamPlan == sizeof(Cam::CamPlan)
+            && info.sizeofCamResult == sizeof(Cam::CamResult);
+
+        constexpr char kFormat[] =
+            "%s: host(version=%d,PathSegment=%zu,Contour=%zu,EntitySnapshot=%zu,"
+            "ToolpathJobInput=%zu,CamPlan=%zu,CamResult=%zu) dll(version=%d,"
+            "PathSegment=%zu,Contour=%zu,EntitySnapshot=%zu,ToolpathJobInput=%zu,"
+            "CamPlan=%zu,CamResult=%zu)";
+        const char* const tag = compatible ? "[CAM] ABI self-check OK" : "[CAM] ABI MISMATCH";
+        if (compatible)
+        {
+            qInfo(kFormat, tag, CAM_ABI_VERSION, sizeof(Cam::PathSegment), sizeof(Cam::Contour),
+                  sizeof(Cam::EntitySnapshot), sizeof(Cam::ToolpathJobInput), sizeof(Cam::CamPlan),
+                  sizeof(Cam::CamResult), info.version, info.sizeofPathSegment, info.sizeofContour,
+                  info.sizeofEntitySnapshot, info.sizeofToolpathJobInput, info.sizeofCamPlan,
+                  info.sizeofCamResult);
+        }
+        else
+        {
+            qCritical(kFormat, tag, CAM_ABI_VERSION, sizeof(Cam::PathSegment), sizeof(Cam::Contour),
+                      sizeof(Cam::EntitySnapshot), sizeof(Cam::ToolpathJobInput),
+                      sizeof(Cam::CamPlan), sizeof(Cam::CamResult), info.version,
+                      info.sizeofPathSegment, info.sizeofContour, info.sizeofEntitySnapshot,
+                      info.sizeofToolpathJobInput, info.sizeofCamPlan, info.sizeofCamResult);
+        }
+        return compatible;
+    }
+
+    void logAbiSelfCheck()
+    {
+        (void)abiCompatible();
     }
 
     // ============================================================
@@ -153,12 +183,14 @@ namespace CamBridge
     {
         const double pitchX = image.pixelPitchMmX();
         const double pitchY = image.pixelPitchMmY();
-        const double pitch = pitchX > 0.0 ? pitchX : pitchY;
+        // 行距沿图像纵向（跨行）展开，必须用 Y 当量；各向异性图用 X 当量
+        // 会让实际行距放大 pitchY/pitchX 倍，造成漏刻。
+        const double pitchForSpacing = pitchY > 0.0 ? pitchY : pitchX;
 
         RasterScanlineParams params{};
         params.structSize = sizeof(RasterScanlineParams);
         const double spacingMm = process.fillIntervalMm > 0.0 ? process.fillIntervalMm : 0.1;
-        params.lineSpacing = pitch > 0.0 ? spacingMm / pitch : spacingMm;
+        params.lineSpacing = pitchForSpacing > 0.0 ? spacingMm / pitchForSpacing : spacingMm;
         params.angleDeg = process.fillAngleDeg;
         params.passes = process.passes > 0 ? process.passes : 1;
         params.speed = process.speedMmPerSec;
@@ -166,8 +198,20 @@ namespace CamBridge
         params.powerMax = process.powerPercent / 100.0;
         params.bidirectional = process.fillMode == Eg::FillMode::Zigzag ? 1 : 0;
         params.overscan = 0.0;
-        params.pixelPitchMm = pitch;
+        // 仅上下文（Raster 库不据此换算坐标），各向异性图给横向值
+        params.pixelPitchMm = pitchX > 0.0 ? pitchX : pitchY;
         return params;
+    }
+
+    static size_t bytesPerPixelOf(Eg::AprPixelFormat format)
+    {
+        switch (format)
+        {
+        case Eg::AprPixelFormat::Gray8: return 1;
+        case Eg::AprPixelFormat::RGB24: return 3;
+        case Eg::AprPixelFormat::RGBA32: return 4;
+        default: return 0;
+        }
     }
 
     /// AprImage 像素 → 8 位灰度：RGB24 按 R,G,B 解释，RGBA32 先按白底合成 alpha
@@ -176,11 +220,18 @@ namespace CamBridge
         gray.clear();
         const size_t pixelCount =
             static_cast<size_t>(image.nWidth) * static_cast<size_t>(image.nHeight);
-        if (pixelCount == 0 || image.pixelDataSize() < pixelCount)
+        const size_t expectedBpp = bytesPerPixelOf(image.ePixelFormat);
+        if (pixelCount == 0 || expectedBpp == 0)
         {
             return false;
         }
-        const size_t bytesPerPixel = image.pixelDataSize() / pixelCount;
+        // 必须严格相等：只检查 >= pixelCount 会让 RGB24/RGBA32 的截断缓冲通过，
+        // 随后逐像素读 p[1]/p[2]/p[3] 越界；整数倍以外还会把相邻像素当通道。
+        if (image.pixelDataSize() != pixelCount * expectedBpp)
+        {
+            return false;
+        }
+        const size_t bytesPerPixel = expectedBpp;
         const uint8_t* src = image.pixelData();
         if (src == nullptr)
         {
@@ -290,7 +341,10 @@ namespace CamBridge
             line.powerPercent = seg.laserOn != 0 ? seg.power * 100.0 : 0.0;
             line.speedMmPerSec = seg.speed;
             line.passIndex = seg.pass;
-            line.dir = seg.dir;
+            // Raster 在反向行已经交换了端点，ptStart→ptEnd 本身就是行进方向；
+            // CAM 的 dir=-1 表示"相对端点反向走"，原样透传会让 CamCore 再翻一次，
+            // 蛇形扫描退化为单向并在每行之间插入全宽空移。
+            line.dir = 1;
             line.laserOn = seg.laserOn != 0;
             snapshot.scanlines.push_back(line);
         }
@@ -364,12 +418,17 @@ namespace CamBridge
             }
             // 工艺参数：显式覆盖优先，否则默认
             auto it = spec.layerParams.constFind(layerId);
+            const bool hasLayerOverride = it != spec.layerParams.constEnd();
             lb.params = convertProcessParams(
-                (it != spec.layerParams.constEnd())
+                hasLayerOverride
                     ? static_cast<const Eg::ProcessParams&>(it.value())
                     : static_cast<const Eg::ProcessParams&>(spec.defaultParams),
                 spec.rapidSpeedMmPerSec,
                 spec.chordToleranceMm);
+            // 逐层 contourOrdering 只在该层有显式覆盖时生效；-1 = 继承作业级开关
+            lb.optimizeTravel = hasLayerOverride
+                ? static_cast<int8_t>(it.value().contourOrdering == 1 ? 1 : 0)
+                : static_cast<int8_t>(-1);
             input.layers.push_back(std::move(lb));
             return input.layers.back();
         };
