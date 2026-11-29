@@ -536,6 +536,16 @@ bool ProcessingJobService::startJob(
     if (!camResult.ok)
     {
         errorOut = QString::fromUtf8(camResult.errorText);
+        if (camResult.error == Cam::CamError::Cancelled)
+        {
+            // 编译期取消不是"编译出错"：作业层要有明确终态，否则 UI 只弹错误框，
+            // lastResult 还留着上一次成功统计
+            m_impl->lastResult.ok = false;
+            m_impl->lastResult.error = errorOut;
+            APR_WARNF("[ProcessingJob] CAM compile cancelled: %s", errorOut.toUtf8().constData());
+            emit jobFinished(false, tr("Processing cancelled during compilation"));
+            return false;
+        }
         APR_ERRORF("[ProcessingJob] CAM compile failed: %s", errorOut.toUtf8().constData());
         return false;
     }

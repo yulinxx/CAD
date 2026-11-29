@@ -379,6 +379,28 @@ TEST(CamBridgeTests, ProcessDetail_WiredPowerCurveCornerAndCommonEdge)
     EXPECT_TRUE(input.ignoredProcessDetails.empty());
 }
 
+TEST(CamBridgeTests, UnsupportedCornerStrategy_StillReportedAsIgnored)
+{
+    Eg::SceneManager scene;
+    Eg::AprEntity* entity = addPolyline(scene);
+    ASSERT_NE(entity, nullptr);
+
+    LayerManager layers(&scene);
+    Eg::ProcessModel model;
+    Eg::LayerProcessEntry entry;
+    entry.layerId = layers.getEntityLayer(entity);
+    entry.detail.hasCorner = true;
+    entry.detail.corner.strategy = 1;  // 圆角过渡：CAM 尚未实现
+    model.layers.push_back(entry);
+    layers.setProcessModel(model);
+
+    ToolpathJobSpec spec;
+    const Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, &layers, spec);
+    EXPECT_TRUE(std::find(input.ignoredProcessDetails.begin(),
+                          input.ignoredProcessDetails.end(),
+                          "corner") != input.ignoredProcessDetails.end());
+}
+
 TEST(CamBridgeTests, RasterZigzag_DirNormalizedToCamContract)
 {
 #ifndef BUILD_RASTER

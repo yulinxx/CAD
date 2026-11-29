@@ -237,6 +237,7 @@ namespace CamBridge
     {
         bool passStrategy = false;
         bool focusOffset = false;
+        bool cornerIgnored = false;
 
         for (const auto& bucket : input.layers)
         {
@@ -258,7 +259,12 @@ namespace CamBridge
             {
                 continue;
             }
-            // commonEdge / powerCurve / corner 已由 buildJobInput 显式接线，不再列入未生效
+            // commonEdge / powerCurve 已完整接线；corner 只实现了 strategy=2 降速，
+            // 其它策略（如圆角过渡）或因子边界 1 即使下传也不会生效，仍须告警。
+            const bool cornerConfigured = detail.hasCorner && detail.corner.strategy != 0;
+            const bool cornerEffective = detail.hasCorner && detail.corner.strategy == 2
+                && detail.corner.slowdownFactor > 0.0 && detail.corner.slowdownFactor < 1.0;
+            cornerIgnored = cornerIgnored || (cornerConfigured && !cornerEffective);
             passStrategy = passStrategy ||
                 (detail.hasPassStrategy && (detail.passStrategy.adaptiveThickness ||
                                             detail.passStrategy.totalDepthLayers > 1));
@@ -268,6 +274,7 @@ namespace CamBridge
         auto add = [&out](bool configured, const char* name) {
             if (configured) out.emplace_back(name);
         };
+        add(cornerIgnored, "corner");
         add(passStrategy, "passStrategy");
         add(focusOffset, "focusOffsetMm");
         return out;
