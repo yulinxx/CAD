@@ -1,0 +1,10 @@
+# 两套刀路编译器同输入对照基线（Cam::compile vs MotionPlanCompiler）
+# 采集方式: ./build/bin_Qt6/Release/MainTests --gtest_filter='ToolpathDualCompilerAB.*'
+# 采集源: Main/Src/UI/Test/ToolpathDualCompilerABTests.cpp
+# 共同输入: (SceneManager, ToolpathJobSpec)，默认机器帧（恒等），passes=1，emitArcs=true
+# 可比字段: ok / layer-pass / 轮廓或激光段数 / 空移段数 / 切削总长 / 包围盒
+# 不可比字段: commandCount、逐段顺序、Dwell、工艺开关细节、missingGlyph/degraded
+ABROW,shape,cam_ok,hw_ok,cam_layers,hw_passes,cam_contours,hw_laser_cmds,hw_rapid_cmds,cam_cut_mm,hw_cut_mm,cam_bounds,hw_bounds
+ABROW,rect_10x10,1,1,1,1,1,4,1,40.000000,40.000000,10.0x10.0,10.0x10.0
+ABROW,rect_20x10,1,1,1,1,1,4,1,60.000000,60.000000,20.0x10.0,20.0x10.0
+ABROW,two_rects,1,1,1,1,2,8,2,80.000000,80.000000,30.0x10.0,30.0x10.0
