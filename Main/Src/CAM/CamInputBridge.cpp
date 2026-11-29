@@ -11,6 +11,7 @@
 
 #include "CAM/CAMExport.h"
 #include "CAM/CamContext.h"
+#include "CAM/CamPlan.h"
 #include "CAM/ToolpathJobInput.h"
 
 #include "Engine/Process/ProcessParams.h"
@@ -65,7 +66,13 @@ namespace CamBridge
             && info.sizeofEntitySnapshot == sizeof(Cam::EntitySnapshot)
             && info.sizeofToolpathJobInput == sizeof(Cam::ToolpathJobInput)
             && info.sizeofCamPlan == sizeof(Cam::CamPlan)
-            && info.sizeofCamResult == sizeof(Cam::CamResult);
+            && info.sizeofCamResult == sizeof(Cam::CamResult)
+            && info.sizeofProgress == sizeof(Cam::Progress)
+            && info.sizeofPlanPathSegment == sizeof(Cam::PlanPathSegment)
+            && info.sizeofPlanContour == sizeof(Cam::PlanContour)
+            && info.sizeofPlanLayerResult == sizeof(Cam::PlanLayerResult)
+            && info.sizeofLayerBucket == sizeof(Cam::ToolpathJobInput::LayerBucket)
+            && info.sizeofProcessParams == sizeof(Cam::ProcessParams);
 
         constexpr char kFormat[] =
             "%s: host(version=%d,PathSegment=%zu,Contour=%zu,EntitySnapshot=%zu,"
@@ -88,6 +95,14 @@ namespace CamBridge
                       sizeof(Cam::CamPlan), sizeof(Cam::CamResult), info.version,
                       info.sizeofPathSegment, info.sizeofContour, info.sizeofEntitySnapshot,
                       info.sizeofToolpathJobInput, info.sizeofCamPlan, info.sizeofCamResult);
+            qCritical("[CAM] nested sizes: host(Progress=%zu,Segment=%zu,Contour=%zu,Layer=%zu,"
+                      "Bucket=%zu,Params=%zu) dll(Progress=%zu,Segment=%zu,Contour=%zu,Layer=%zu,"
+                      "Bucket=%zu,Params=%zu)",
+                      sizeof(Cam::Progress), sizeof(Cam::PlanPathSegment), sizeof(Cam::PlanContour),
+                      sizeof(Cam::PlanLayerResult), sizeof(Cam::ToolpathJobInput::LayerBucket),
+                      sizeof(Cam::ProcessParams), info.sizeofProgress, info.sizeofPlanPathSegment,
+                      info.sizeofPlanContour, info.sizeofPlanLayerResult, info.sizeofLayerBucket,
+                      info.sizeofProcessParams);
         }
         return compatible;
     }
@@ -212,6 +227,58 @@ namespace CamBridge
         case Eg::AprPixelFormat::RGBA32: return 4;
         default: return 0;
         }
+    }
+
+    /// 已配置但 CAM 路径不消费的工艺项：与旧编译链路告警口径保持一致，
+    /// 避免用户"配了参数却没生效"而界面毫无提示。
+    static std::vector<std::string> collectIgnoredProcessDetails(
+        const Cam::ToolpathJobInput& input, const ILayerQuery* layers,
+        const ToolpathJobSpec& spec)
+    {
+        bool commonEdge = false;
+        bool powerCurve = false;
+        bool corner = false;
+        bool passStrategy = false;
+        bool focusOffset = false;
+
+        for (const auto& bucket : input.layers)
+        {
+            if (bucket.entities.empty())
+            {
+                continue;
+            }
+            const auto pit = spec.layerParams.constFind(bucket.layerId);
+            const Eg::ProcessParams& egParams = pit != spec.layerParams.constEnd()
+                ? static_cast<const Eg::ProcessParams&>(pit.value())
+                : static_cast<const Eg::ProcessParams&>(spec.defaultParams);
+            focusOffset = focusOffset || egParams.focusOffsetMm != 0.0;
+            if (layers == nullptr)
+            {
+                continue;
+            }
+            Eg::ProcessDetail detail;
+            if (!layers->layerProcessDetail(bucket.layerId, detail))
+            {
+                continue;
+            }
+            commonEdge = commonEdge || (detail.hasCommonEdge && detail.commonEdge.enabled);
+            powerCurve = powerCurve || (detail.hasPowerCurve && detail.powerCurve.enabled);
+            corner = corner || (detail.hasCorner && detail.corner.strategy != 0);
+            passStrategy = passStrategy ||
+                (detail.hasPassStrategy && (detail.passStrategy.adaptiveThickness ||
+                                            detail.passStrategy.totalDepthLayers > 1));
+        }
+
+        std::vector<std::string> out;
+        auto add = [&out](bool configured, const char* name) {
+            if (configured) out.emplace_back(name);
+        };
+        add(commonEdge, "commonEdge");
+        add(powerCurve, "powerCurve");
+        add(corner, "corner");
+        add(passStrategy, "passStrategy");
+        add(focusOffset, "focusOffsetMm");
+        return out;
     }
 
     /// AprImage 像素 → 8 位灰度：RGB24 按 R,G,B 解释，RGBA32 先按白底合成 alpha
@@ -676,6 +743,7 @@ namespace CamBridge
             input.layers = std::move(ordered);
         }
 
+        input.ignoredProcessDetails = collectIgnoredProcessDetails(input, layers, spec);
         return input;
     }
 

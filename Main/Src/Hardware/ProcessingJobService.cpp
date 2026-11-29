@@ -541,6 +541,10 @@ bool ProcessingJobService::startJob(
     {
         m_impl->lastResult.unmachinableDetails << QString::fromUtf8(detail.c_str(), detail.size());
     }
+    for (const std::string& detail : camResult.ignoredProcessDetails)
+    {
+        m_impl->lastResult.ignoredProcessDetails << QString::fromUtf8(detail.c_str(), detail.size());
+    }
     m_impl->lastResult.kerfCompensatedContourCount = camResult.kerfCompensatedContourCount;
     m_impl->lastResult.kerfDroppedContourCount = camResult.kerfDroppedContourCount;
     m_impl->lastResult.kerfSplitContourCount = camResult.kerfSplitContourCount;
