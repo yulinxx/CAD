@@ -235,9 +235,6 @@ namespace CamBridge
         const Cam::ToolpathJobInput& input, const ILayerQuery* layers,
         const ToolpathJobSpec& spec)
     {
-        bool commonEdge = false;
-        bool powerCurve = false;
-        bool corner = false;
         bool passStrategy = false;
         bool focusOffset = false;
 
@@ -261,9 +258,7 @@ namespace CamBridge
             {
                 continue;
             }
-            commonEdge = commonEdge || (detail.hasCommonEdge && detail.commonEdge.enabled);
-            powerCurve = powerCurve || (detail.hasPowerCurve && detail.powerCurve.enabled);
-            corner = corner || (detail.hasCorner && detail.corner.strategy != 0);
+            // commonEdge / powerCurve / corner 已由 buildJobInput 显式接线，不再列入未生效
             passStrategy = passStrategy ||
                 (detail.hasPassStrategy && (detail.passStrategy.adaptiveThickness ||
                                             detail.passStrategy.totalDepthLayers > 1));
@@ -273,9 +268,6 @@ namespace CamBridge
         auto add = [&out](bool configured, const char* name) {
             if (configured) out.emplace_back(name);
         };
-        add(commonEdge, "commonEdge");
-        add(powerCurve, "powerCurve");
-        add(corner, "corner");
         add(passStrategy, "passStrategy");
         add(focusOffset, "focusOffsetMm");
         return out;
@@ -692,6 +684,40 @@ namespace CamBridge
             bucket.pierce.dwellUs = pierce.dwellUs;
             bucket.pierce.pierceOffsetMm = pierce.pierceOffsetMm;
             bucket.pierce.prePierced = pierce.prePierced;
+
+            // 工艺细节按图层显式配置下传：hasXxx=false 表示继承，
+            // 一律保持 CAM 侧的默认值（关闭），避免用构造默认值冒充用户配置。
+            Eg::ProcessDetail detail;
+            const bool hasDetail = layers != nullptr
+                && layers->layerProcessDetail(bucket.layerId, detail);
+
+            if (hasDetail && detail.hasPowerCurve)
+            {
+                const Eg::PowerCurveSpec& src = detail.powerCurve;
+                bucket.powerCurve.enabled = src.enabled;
+                bucket.powerCurve.startTransitionMm = src.startTransitionMm;
+                bucket.powerCurve.endTransitionMm = src.endTransitionMm;
+                bucket.powerCurve.transitionMinPowerPercent = src.transitionMinPowerPercent;
+                for (const Eg::PowerCurvePointSpec& p : src.points)
+                {
+                    Cam::PowerCurvePoint cp;
+                    cp.speedMmPerSec = p.speedMmPerSec;
+                    cp.powerPercent = p.powerPercent;
+                    bucket.powerCurve.points.push_back(cp);
+                }
+            }
+            if (hasDetail && detail.hasCorner)
+            {
+                bucket.corner.strategy = detail.corner.strategy;
+                bucket.corner.radiusMm = detail.corner.radiusMm;
+                bucket.corner.overcutMm = detail.corner.overcutMm;
+                bucket.corner.slowdownFactor = detail.corner.slowdownFactor;
+            }
+            if (hasDetail && detail.hasCommonEdge)
+            {
+                bucket.commonEdge.enabled = detail.commonEdge.enabled;
+                bucket.commonEdge.toleranceMm = detail.commonEdge.toleranceMm;
+            }
 
             // 3) 定型为 CAM 轮廓
             for (auto& snapshot : bucket.entities)

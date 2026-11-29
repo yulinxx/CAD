@@ -18,6 +18,8 @@
 #include "Engine2D/AprEntity/AprArc.h"
 #include "Engine2D/AprEntity/AprImage.h"
 #include "Engine2D/AprEntity/AprLine.h"
+#include "Engine2D/Interaction/LayerManager.h"
+#include "Engine/Process/ProcessModel.h"
 #include "Hardware/ToolpathJobSpec.h"
 
 #include <algorithm>
@@ -331,6 +333,50 @@ TEST(CamBridgeTests, LayerContourOrdering_ExplicitOverrideWins)
     ASSERT_FALSE(input2.layers.empty());
     EXPECT_FALSE(input2.optimizeTravel);
     EXPECT_EQ(input2.layers.front().optimizeTravel, 1); // 图层显式开启覆盖
+}
+
+TEST(CamBridgeTests, ProcessDetail_WiredPowerCurveCornerAndCommonEdge)
+{
+    Eg::SceneManager scene;
+    Eg::AprEntity* entity = addPolyline(scene);
+    ASSERT_NE(entity, nullptr);
+
+    LayerManager layers(&scene);
+    const int layerId = layers.getEntityLayer(entity);
+
+    Eg::ProcessModel model;
+    Eg::LayerProcessEntry entry;
+    entry.layerId = layerId;
+    entry.detail.hasPowerCurve = true;
+    entry.detail.powerCurve.enabled = true;
+    entry.detail.powerCurve.points = { { 100.0, 20.0 }, { 200.0, 50.0 } };
+    entry.detail.powerCurve.startTransitionMm = 2.0;
+    entry.detail.hasCorner = true;
+    entry.detail.corner.strategy = 2;
+    entry.detail.corner.slowdownFactor = 0.5;
+    entry.detail.hasCommonEdge = true;
+    entry.detail.commonEdge.enabled = true;
+    entry.detail.commonEdge.toleranceMm = 0.07;
+    model.layers.push_back(entry);
+    layers.setProcessModel(model);
+
+    ToolpathJobSpec spec;
+    const Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, &layers, spec);
+    ASSERT_EQ(input.layers.size(), 1u);
+    const auto& bucket = input.layers.front();
+
+    EXPECT_TRUE(bucket.powerCurve.enabled);
+    ASSERT_EQ(bucket.powerCurve.points.size(), 2u);
+    EXPECT_NEAR(bucket.powerCurve.points[0].speedMmPerSec, 100.0, 1e-9);
+    EXPECT_NEAR(bucket.powerCurve.points[1].powerPercent, 50.0, 1e-9);
+    EXPECT_NEAR(bucket.powerCurve.startTransitionMm, 2.0, 1e-9);
+    EXPECT_EQ(bucket.corner.strategy, 2);
+    EXPECT_NEAR(bucket.corner.slowdownFactor, 0.5, 1e-9);
+    EXPECT_TRUE(bucket.commonEdge.enabled);
+    EXPECT_NEAR(bucket.commonEdge.toleranceMm, 0.07, 1e-9);
+
+    // 已接通的工艺不得再上报为"配了没生效"
+    EXPECT_TRUE(input.ignoredProcessDetails.empty());
 }
 
 TEST(CamBridgeTests, RasterZigzag_DirNormalizedToCamContract)

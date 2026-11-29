@@ -1,5 +1,10 @@
 # CAM 层架构规划
 
+> **加工链开关现状（2026-11-29）**：`Config.cmake` 中 `BUILD_HARDWARE` 默认 `OFF`。
+> 该开关关闭时 `ProcessingJobService::startJob` 直接拒绝开工，即使 `BUILD_CAM`/`BUILD_RASTER`
+> 为 `ON` 也不会产出设备指令。要跑通「场景 → CAM → 设备」完整链路，必须显式打开
+> `BUILD_HARDWARE`（并使 `ENABLE_HARDWARE` 在 Main/UI2D 侧生效）。
+
 > 状态：规划阶段 | 起草日期：2026-11-03
 > 前置文档：[激光加工软件功能缺口梳理.md](./激光加工软件功能缺口梳理.md)
 > 目标：填补"几何处理→实际加工"之间的工艺编译层，对标 LightBurn / EZCAD 级别的 2D 切割/雕刻能力

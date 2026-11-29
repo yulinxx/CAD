@@ -167,4 +167,18 @@ struct ToolpathCompileResult
     /// 一次编译汇总一次，元素为参数名（commonEdge/powerCurve/corner/passStrategy/global/focusOffsetMm）。
     /// 非空时编译器会打一条 APR_WARN；界面据此提示，避免「配了不生效」的静默无效。
     QStringList ignoredProcessDetails;
+
+    // ---- 尾部追加（CAM 路径统计上送）----
+    int32_t kerfSkippedOpenContourCount = 0;      ///< 开口轮廓未做割缝补偿的数量
+    int32_t leadInOutFallbackCount = 0;           ///< 引线镜像兜底成功次数
+    int32_t pierceOffsetContourCount = 0;         ///< 穿孔点避让生效的轮廓数
+    int32_t pierceSkippedContourCount = 0;        ///< 无法定位穿孔点而跳过的轮廓数
+    int32_t travelOptimizedCount = 0;             ///< 因排序改变位置的图元数
+    int32_t powerCurveAppliedContourCount = 0;    ///< 功率被曲线覆盖的轮廓数
+    int32_t powerCurveSegmentCount = 0;           ///< 应用曲线功率的段数
+    int32_t powerCurveCornerSegmentCount = 0;     ///< 因拐角而降速的段数
+    int32_t powerCurveTransitionSegmentCount = 0; ///< 落在起停过渡区间的段数
+    int32_t commonEdgeSharedSegmentCount = 0;     ///< 成功去重的共享边段数
+    int32_t commonEdgeTrimmedContourCount = 0;    ///< 发生删边的轮廓数
+    int32_t commonEdgeDroppedContourCount = 0;    ///< 全部边被吞并而丢弃的轮廓数
 };

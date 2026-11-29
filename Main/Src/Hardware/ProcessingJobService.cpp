@@ -384,6 +384,10 @@ struct ProcessingJobService::Impl
     /// 是否有一份作业已下发且尚未结束（Completed / Aborted / Error 之前）
     bool active = false;
 
+    /// 编译阶段收到的取消请求（与下发线程的取消标志分开）：
+    /// abortJob 可在同步编译尚未进入设备阶段时置位，CAM 在进度轮询点读取
+    std::atomic<bool> compileCancel{ false };
+
     /**
      * @brief 下发线程。为空表示没有阻塞式下发在跑。
      *
@@ -512,7 +516,23 @@ bool ProcessingJobService::startJob(
 
     Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, layers, spec);
     Cam::CamPlan camPlan;
-    Cam::CamResult camResult = Cam::compile(input, camPlan);
+
+    // 编译期进度与取消：回调只在 CAM 的轮询点被调用，日志用于诊断长任务卡在哪一阶段；
+    // abortJob 从其它线程置位时，CAM 会在下一个轮询点返回 Cancelled。
+    m_impl->compileCancel.store(false);
+    Cam::Progress compileProgress;
+    compileProgress.onProgress = [](double fraction, const char* stage, void* userData) -> int32_t {
+        auto* cancelled = static_cast<std::atomic<bool>*>(userData);
+        if (cancelled && cancelled->load())
+        {
+            return 1;
+        }
+        APR_DEBUGF("[ProcessingJob] CAM compile %.0f%%: %s", fraction * 100.0,
+                   stage ? stage : "");
+        return 0;
+    };
+    compileProgress.userData = &m_impl->compileCancel;
+    Cam::CamResult camResult = Cam::compile(input, camPlan, &compileProgress);
     if (!camResult.ok)
     {
         errorOut = QString::fromUtf8(camResult.errorText);
@@ -553,6 +573,18 @@ bool ProcessingJobService::startJob(
     m_impl->lastResult.pierceAppliedContourCount = camResult.pierceContourCount;
     m_impl->lastResult.pierceDwellSegmentCount = camResult.pierceDwellSegmentCount;
     m_impl->lastResult.contourOrderingAppliedLayerCount = camResult.orderedLayerCount;
+    m_impl->lastResult.travelOptimizedCount = camResult.travelOptimizedCount;
+    m_impl->lastResult.kerfSkippedOpenContourCount = camResult.kerfSkippedOpenContourCount;
+    m_impl->lastResult.leadInOutFallbackCount = camResult.leadInOutFallbackCount;
+    m_impl->lastResult.pierceOffsetContourCount = camResult.pierceOffsetContourCount;
+    m_impl->lastResult.pierceSkippedContourCount = camResult.pierceSkippedContourCount;
+    m_impl->lastResult.powerCurveAppliedContourCount = camResult.powerCurveAppliedContourCount;
+    m_impl->lastResult.powerCurveSegmentCount = camResult.powerCurveSegmentCount;
+    m_impl->lastResult.powerCurveCornerSegmentCount = camResult.powerCurveCornerSegmentCount;
+    m_impl->lastResult.powerCurveTransitionSegmentCount = camResult.powerCurveTransitionSegmentCount;
+    m_impl->lastResult.commonEdgeSharedSegmentCount = camResult.commonEdgeSharedSegmentCount;
+    m_impl->lastResult.commonEdgeTrimmedContourCount = camResult.commonEdgeTrimmedContourCount;
+    m_impl->lastResult.commonEdgeDroppedContourCount = camResult.commonEdgeDroppedContourCount;
     // CamPlan 的 bounds 是用户坐标；UI 与软限位预检都以 header 的机器坐标为准
     const auto& machineBounds = m_impl->builder.view().header;
     m_impl->lastResult.boundsMinX = machineBounds.boundsMinX;
@@ -770,6 +802,8 @@ bool ProcessingJobService::resumeJob(QString& errorOut)
 
 bool ProcessingJobService::abortJob(QString& errorOut)
 {
+    // 同步编译期间也可能被调用（从其它线程）：先让 CAM 在下一个轮询点退出
+    m_impl->compileCancel.store(true);
     if (!m_impl->active)
     {
         errorOut = tr("No processing job is currently running");
