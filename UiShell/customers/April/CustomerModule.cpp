@@ -5,10 +5,8 @@
 
 #include <QFile>
 
-// Step 0 基线契约补齐：April 与其他客户一样注册共享默认对话框工厂，
-// 让 UiShell 的通用集成测试（每个客户都注册 sample/about 对话框）可运行。
+// April 只注册共享默认关于框工厂；示例对话框已移出生产库（见 UiShell/tests/fixtures）。
 #include "UiDialogs/AboutDialogs.h"
-#include "UiDialogs/SampleDialogs.h"
 
 #include "panels/PanelFactory.h"
 #include "commands/Commands.h"
@@ -49,7 +47,6 @@ namespace Apr
             Apr::DrawToolSwitchRegistry toolSwitchRegistry;
             Apr::SceneTreeBinding sceneTree;
             AA::about::AboutDialogFactory aboutDialog;
-            AA::samples::SampleParamsDialogFactory sampleParams;
 
             void destroy() override
             {
@@ -107,11 +104,8 @@ namespace AA
                 parts->commands.addCommandsFromProfile(profileFile.readAll());
         }
 
-        // 通用契约：每个客户都注册共享默认对话框工厂；April 不覆盖具体实现。
+        // April 只注册自有关于框工厂；不注册任何示例对话框或示例命令。
         module.listDlgFactoriesBind.append({ QString::fromLatin1(AA::about::kAboutDlgId), &parts->aboutDialog });
-        module.listDlgFactoriesBind.append({ QString::fromLatin1(AA::samples::kSampleParamsDlgId), &parts->sampleParams });
-        // 示例命令仅登记元数据，使共享集成测试可发现；实际执行由客户侧命令出口分发。
-        parts->commands.addCommand(AA::CommandView{ QString::fromLatin1(AA::samples::kSampleRunCmdId) });
 
         // #2 组合根接线：April -> ApplicationCompositionRoot::build()
         //   -> viewport factory 注入 + Commands::setSink(OperationCommandSink)

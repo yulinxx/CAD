@@ -133,12 +133,21 @@ msUiAddTest(NAME MainWindow
 msUiTestTargetName(_tstMainWindow MainWindow)
 target_include_directories(${_tstMainWindow} PRIVATE "${UI_SHELL_SOURCE_DIR}/main")
 
-# 共享对话框库：示例算法（纯函数）、参数 JSON 往返、默认参数对话框。
+# 测试夹具：示例算法（纯函数）、参数 JSON 往返、参数对话框。
+# 原位于生产库 UiDialogs，现仅由本测试编译，避免样例算法进入产品二进制。
+set(_UI_sample_dialogs_dir "${UI_SHELL_SOURCE_DIR}/tests/fixtures/SampleDialogs")
 msUiAddTest(NAME SampleDialogs
     SOURCES unit/Dialogs/tstSampleDialogs.cpp
-    LIBS ${UI_DIALOGS_TARGET}
+        "${_UI_sample_dialogs_dir}/src/SampleDialogs.cpp"
+        "${_UI_sample_dialogs_dir}/src/SampleParamsDialog.cpp"
+        "${_UI_sample_dialogs_dir}/src/SampleSolver.cpp"
+    LIBS ${UI_CONTRACT_TARGET}
     LABELS unit
     GUI)
+msUiTestTargetName(_tstSampleDialogs SampleDialogs)
+target_include_directories(${_tstSampleDialogs} PRIVATE
+    "${_UI_sample_dialogs_dir}/include"
+    "${_UI_sample_dialogs_dir}/src")
 
 # ------------------------------------------------------------
 # 翻译测试：纯 QtCore；自定义 main 先建 QCoreApplication 再跑 Qt Test。

@@ -483,7 +483,7 @@ private slots:
     void customerModuleIsUsable();
     void buildFingerprintsMatchHost();
     void customerDialogBindingsAreValid();
-    void customerRegistersSampleDialog();
+    void aprilDoesNotRegisterSampleArtifacts();
     void customerRegistersAboutDialog();
     void menuAndToolbarShareOneAction();
     void commandStateSyncsAllEntries();
@@ -1693,20 +1693,28 @@ void InteractionTest::customerDialogBindingsAreValid()
     }
 }
 
-// 示例链路：每个客户都注册 dialog.sample.params，并在命令目录里声明 sample.run。
-void InteractionTest::customerRegistersSampleDialog()
+// April 是唯一生产客户：不得再注册示例对话框或示例命令。
+// 该断言只约束产品客户自身，不要求其他客户提供示例实现。
+void InteractionTest::aprilDoesNotRegisterSampleArtifacts()
 {
     const CustomerModule module = createCustomerModule();
     ApiPtr<IApiObject> owner(module.owner);  // 测试代替宿主接管部件持有者，用例结束时在客户库内释放
-    bool registered = false;
+    if (module.strId != QLatin1String("april"))
+        QSKIP("only enforced for the April production customer");
+
     for (const DlgFactoryBinding& binding : module.listDlgFactoriesBind)
     {
-        if (binding.strDialogId == QLatin1String("dialog.sample.params"))
-            registered = true;
+        QVERIFY2(binding.strDialogId != QLatin1String("dialog.sample.params"),
+            "April must not register the sample dialog");
     }
-    QVERIFY(registered);
+    for (const DialogCmdBinding& binding : module.listDialogBind)
+    {
+        QVERIFY2(binding.strCmd != QLatin1String("sample.run"),
+            "April must not bind the sample command");
+    }
     QVERIFY(module.cmdCatalog != nullptr);
-    QVERIFY(module.cmdCatalog->find(QStringLiteral("sample.run")) != nullptr);
+    QVERIFY2(module.cmdCatalog->find(QStringLiteral("sample.run")) == nullptr,
+        "April command catalog must not contain sample.run");
 }
 
 // 关于框不是内置对话框：每个客户都必须以 dialog.about 注册一个工厂（共享默认实现或自己的界面）。
