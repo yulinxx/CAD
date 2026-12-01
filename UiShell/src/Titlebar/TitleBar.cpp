@@ -11,6 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPalette>
+#include <QResizeEvent>
 #include <QStyle>
 #include <QToolButton>
 
@@ -143,7 +144,10 @@ namespace AA
         {
             m_titleLabel = new QLabel(m_title, this);
             m_titleLabel->setObjectName(QStringLiteral("msui.titlebar.title"));
-            m_titleLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+            // 标题可被压缩：按钮是固定尺寸，窄窗口下必须优先保证按钮完整可见。
+            m_titleLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+            m_titleLabel->setMinimumWidth(0);
+            m_titleLabel->setToolTip(m_title);
             layout->addWidget(m_titleLabel, 1);
         }
         else
@@ -360,6 +364,25 @@ namespace AA
         m_host = host;
         // 绑定/重建后立刻按宿主真实状态刷新，避免图标停在旧状态。
         setMaximized(host && host->isMaximized());
+    }
+
+    void TitleBar::resizeEvent(QResizeEvent* event)
+    {
+        QWidget::resizeEvent(event);
+        updateTitleElision();
+    }
+
+    void TitleBar::updateTitleElision()
+    {
+        if (!m_titleLabel)
+            return;
+
+        // 标签宽度由布局分配；宽度未确定（0）时保持完整标题，等下一次 resize 再算。
+        const int available = m_titleLabel->width();
+        if (available <= 0)
+            return;
+
+        m_titleLabel->setText(m_titleLabel->fontMetrics().elidedText(m_title, Qt::ElideRight, available));
     }
 
     void TitleBar::paintEvent(QPaintEvent* event)

@@ -45,6 +45,13 @@
             "lightRefreshDelta": 2,
             "pendingCurveLodAfter": 0,
             "pendingLevelAfter": 0
+        },
+        "E2E-08": {
+            "panelSizesPositive": true,
+            "panelsVisibleAfterResize": true,
+            "pickWorksAfterResize": true,
+            "windowHeightAfter": 640,
+            "windowWidthAfter": 900
         }
     },
     "schemaVersion": 1

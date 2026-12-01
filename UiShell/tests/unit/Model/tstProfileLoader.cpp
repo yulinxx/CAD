@@ -1,5 +1,8 @@
 #include <QtTest/QtTest>
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
 
 #include "Model/Profile/ProfileParser.h"
@@ -47,8 +50,13 @@ private slots:
     void rejectsUnsupportedVersion();
     void rejectsMissingVersion();
     void rejectsUnknownRegionType();
+    void rejectsDuplicateRegionId();
+    void rejectsDuplicateAreaId();
     void rejectsUnknownPanelArea();
     void rejectsDuplicatePanelId();
+    void rejectsPanelMissingRequiredFields();
+    void acceptsEmptyOptionalSections();
+    void rejectsStructuralLimitOverflows();
     void rejectsMissingProfileId();
     void rejectsInvalidJson();
     void parsesTitleBarAndWindow();
@@ -136,6 +144,162 @@ void ProfileLoaderTest::rejectsUnknownRegionType()
     const ProfileLoadResult result = ProfileParser::loadFromJson(json);
     QVERIFY(!result.isOk());
     QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("unknown region type")));
+}
+
+void ProfileLoaderTest::rejectsDuplicateRegionId()
+{
+    const QByteArray json = R"json({
+  "version": 2,
+  "profileId": "p",
+  "regions": [
+    { "id": "left", "type": "LeftDock" },
+    { "id": "left", "type": "RightDock" }
+  ]
+})json";
+
+    const ProfileLoadResult result = ProfileParser::loadFromJson(json);
+    QVERIFY(!result.isOk());
+    QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("duplicate region id")));
+}
+
+void ProfileLoaderTest::rejectsDuplicateAreaId()
+{
+    const QByteArray json = R"json({
+  "version": 2,
+  "profileId": "p",
+  "regions": [
+    { "id": "left", "type": "LeftDock",
+      "areas": [
+        { "id": "left.a" },
+        { "id": "left.a" }
+      ] }
+  ]
+})json";
+
+    const ProfileLoadResult result = ProfileParser::loadFromJson(json);
+    QVERIFY(!result.isOk());
+    QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("duplicate area id")));
+}
+
+void ProfileLoaderTest::rejectsPanelMissingRequiredFields()
+{
+    const QByteArray json = R"json({
+  "version": 2,
+  "profileId": "p",
+  "regions": [ { "id": "left", "type": "LeftDock" } ],
+  "panels": [
+    { "factory": "test.panel", "area": "left.main" },
+    { "id": "no.factory", "area": "left.main" },
+    { "id": "no.area", "factory": "test.panel" }
+  ]
+})json";
+
+    const ProfileLoadResult result = ProfileParser::loadFromJson(json);
+    QVERIFY(!result.isOk());
+    QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("panel id is required")));
+    QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("panel factory is required")));
+    QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("panel area is required")));
+}
+
+void ProfileLoaderTest::acceptsEmptyOptionalSections()
+{
+    // 空场景：只要区域合法，panels/menus/contextMenus 允许全为空数组。
+    const QByteArray json = R"json({
+  "version": 2,
+  "profileId": "p",
+  "regions": [ { "id": "center", "type": "CenterView" } ],
+  "panels": [],
+  "menus": [],
+  "contextMenus": []
+})json";
+
+    const ProfileLoadResult result = ProfileParser::loadFromJson(json);
+    QVERIFY2(result.isOk(), "empty optional sections should parse");
+    const ProfileModel& model = *result.profileModel;
+    QVERIFY(model.panels.isEmpty());
+    QVERIFY(model.menus.isEmpty());
+    QVERIFY(model.contextMenus.isEmpty());
+}
+
+void ProfileLoaderTest::rejectsStructuralLimitOverflows()
+{
+    // 区域数超过上限。
+    {
+        QJsonArray regions;
+        for (int i = 0; i < ProfileLimits::maxRegions + 1; ++i)
+        {
+            regions.append(QJsonObject{ { QStringLiteral("id"), QStringLiteral("r%1").arg(i) },
+                { QStringLiteral("type"), QStringLiteral("LeftDock") } });
+        }
+        const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+            { QStringLiteral("profileId"), QStringLiteral("p") },
+            { QStringLiteral("regions"), regions } };
+        const ProfileLoadResult result =
+            ProfileParser::loadFromJson(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        QVERIFY(!result.isOk());
+        QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("too many regions")));
+    }
+
+    // 顶层菜单数超过上限。
+    {
+        QJsonArray menus;
+        for (int i = 0; i < ProfileLimits::maxTopLevelMenus + 1; ++i)
+        {
+            menus.append(QJsonObject{ { QStringLiteral("type"), QStringLiteral("submenu") },
+                { QStringLiteral("id"), QStringLiteral("m%1").arg(i) },
+                { QStringLiteral("titleKey"), QStringLiteral("menu.m") },
+                { QStringLiteral("children"), QJsonArray() } });
+        }
+        const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+            { QStringLiteral("profileId"), QStringLiteral("p") },
+            { QStringLiteral("regions"),
+                QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("center") },
+                    { QStringLiteral("type"), QStringLiteral("CenterView") } } } },
+            { QStringLiteral("menus"), menus } };
+        const ProfileLoadResult result =
+            ProfileParser::loadFromJson(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        QVERIFY(!result.isOk());
+        QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("too many top-level menus")));
+    }
+
+    // 菜单节点总数超过上限。
+    {
+        QJsonArray children;
+        for (int i = 0; i < ProfileLimits::maxMenuNodes + 1; ++i)
+            children.append(QJsonObject{ { QStringLiteral("type"), QStringLiteral("separator") } });
+        const QJsonArray menus{ QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("submenu") },
+            { QStringLiteral("id"), QStringLiteral("file") },
+            { QStringLiteral("titleKey"), QStringLiteral("menu.file") },
+            { QStringLiteral("children"), children } } };
+        const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+            { QStringLiteral("profileId"), QStringLiteral("p") },
+            { QStringLiteral("regions"),
+                QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("center") },
+                    { QStringLiteral("type"), QStringLiteral("CenterView") } } } },
+            { QStringLiteral("menus"), menus } };
+        const ProfileLoadResult result =
+            ProfileParser::loadFromJson(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        QVERIFY(!result.isOk());
+        QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("too many menu nodes")));
+    }
+
+    // builtin 菜单 id 只允许 language / theme。
+    {
+        const QJsonArray menus{ QJsonObject{
+            { QStringLiteral("type"), QStringLiteral("builtin") },
+            { QStringLiteral("id"), QStringLiteral("not.builtin") } } };
+        const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+            { QStringLiteral("profileId"), QStringLiteral("p") },
+            { QStringLiteral("regions"),
+                QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("center") },
+                    { QStringLiteral("type"), QStringLiteral("CenterView") } } } },
+            { QStringLiteral("menus"), menus } };
+        const ProfileLoadResult result =
+            ProfileParser::loadFromJson(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        QVERIFY(!result.isOk());
+        QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("builtin menu id")));
+    }
 }
 
 void ProfileLoaderTest::rejectsUnknownPanelArea()

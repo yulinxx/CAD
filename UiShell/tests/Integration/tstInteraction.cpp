@@ -460,6 +460,8 @@ private slots:
     void helpAboutOpensRegisteredDefaultDialog();
     void dialogBindingParamsAreResolved();
     void unboundCommandGoesToInvoker();
+    void noInvokerRecordsMessage();
+    void unknownContextMenuRecordsMessage();
     void shellHostOpenDialogReturnsResult();
     void dialogParamsCarryCurrentTheme();
     void panelHostIsNarrowForwarder();
@@ -717,6 +719,40 @@ void InteractionTest::unboundCommandGoesToInvoker()
     runtime->invoke(QString::fromLatin1(about::kAboutCmdId));
     QVERIFY(!dialogShown);
     QCOMPARE(invoker.invoked, QStringList{ QString::fromLatin1(about::kAboutCmdId) });
+}
+
+// 未注入 ICommandInvoker 时，invoke/invokeWithArgs 只记录可读提示，不崩溃。
+void InteractionTest::noInvokerRecordsMessage()
+{
+    ShellServices shellServices;  // 故意不设置 cmdInvoker
+    ApiPtr<IShellRuntime> runtime(createShellRuntime(shellServices));
+    QVERIFY(runtime);
+    QVERIFY2(runtime->loadFromJson(test::minimalProfileJson(QStringLiteral("interaction.noinvoker"))),
+        qPrintable(runtime->lastError()));
+
+    runtime->invoke(QStringLiteral("file.new"));
+    QVERIFY(runtime->lastMessage().contains(QStringLiteral("no ICommandInvoker")));
+
+    runtime->invokeWithArgs(QStringLiteral("file.new"), QJsonObject());
+    QVERIFY(runtime->lastMessage().contains(QStringLiteral("no ICommandInvoker")));
+}
+
+// 未知 / 空 contextMenu id：createContextMenu 返回空并记录原因，不能崩。
+void InteractionTest::unknownContextMenuRecordsMessage()
+{
+    test::FakeCommandInvoker invoker;
+    ShellServices shellServices;
+    shellServices.cmdInvoker = &invoker;
+    ApiPtr<IShellRuntime> runtime(createShellRuntime(shellServices));
+    QVERIFY(runtime);
+    QVERIFY2(runtime->loadFromJson(test::minimalProfileJson(QStringLiteral("interaction.ctxmenu"))),
+        qPrintable(runtime->lastError()));
+
+    QCOMPARE(runtime->createContextMenu(QStringLiteral("not.configured")), nullptr);
+    QVERIFY(runtime->lastMessage().contains(QStringLiteral("unknown context menu")));
+
+    QCOMPARE(runtime->createContextMenu(QString()), nullptr);
+    QVERIFY(runtime->lastMessage().contains(QStringLiteral("unknown context menu")));
 }
 
 // IShellHost::openDialog 直接返回工厂给出的 DialogResult，params 原样透传；找不到工厂返回 Cancelled。

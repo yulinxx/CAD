@@ -39,6 +39,9 @@ private slots:
     void englishTranslatorProvidesEnglishText();
     void missingKeyReturnsKey();
     void unknownLanguageFallsBackToEnglish();
+    void emptyLanguageFollowsSystem();
+    void missingLanguageFileFallsBackToEnglish();
+    void missingDirectoryFallsBackToEnglish();
     void switchingLanguageChangesText();
     void uninstallFallsBackToKey();
     void dialogTextFollowsLanguage();
@@ -205,6 +208,49 @@ void TranslationServiceTest::unknownLanguageFallsBackToEnglish()
 
     ApiPtr<IQtTextProvider> text(createQtTextProvider());
     QCOMPARE(text->text(QStringLiteral("menu.file")).toStdString(), std::string("File"));
+}
+
+// 空语言表示“跟随系统”：requested/language 都应与 defaultLanguage() 一致。
+void TranslationServiceTest::emptyLanguageFollowsSystem()
+{
+    QVERIFY2(m_service->install(QString(), translationsDirectory()), qPrintable(m_service->lastError()));
+    QCOMPARE(m_service->requestedLanguage(), m_service->defaultLanguage());
+    QCOMPARE(m_service->language(), m_service->defaultLanguage());
+    QVERIFY(m_service->isInstalled());
+}
+
+// 目标语言 .qm 缺失但英文包在：回退英文，requested 保留，错误可读。
+void TranslationServiceTest::missingLanguageFileFallsBackToEnglish()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    const QString source = translationsDirectory() + QStringLiteral("/UiShell_en_US.qm");
+    QVERIFY2(QFile::exists(source), qPrintable(source));
+    QVERIFY(QFile::copy(source, dir.path() + QStringLiteral("/UiShell_en_US.qm")));
+
+    QVERIFY(!m_service->install(QStringLiteral("zh_CN"), dir.path()));
+    QCOMPARE(m_service->requestedLanguage().toStdString(), std::string("zh_CN"));
+    QCOMPARE(m_service->language().toStdString(), std::string("en_US"));
+    QVERIFY(m_service->lastError().contains(QStringLiteral("zh_CN")));
+    QVERIFY(m_service->isInstalled());
+
+    ApiPtr<IQtTextProvider> text(createQtTextProvider());
+    QCOMPARE(text->text(QStringLiteral("menu.file")).toStdString(), std::string("File"));
+}
+
+// 翻译目录整体不存在：仍回退英文，不能崩溃，且明确报告目录与语言。
+void TranslationServiceTest::missingDirectoryFallsBackToEnglish()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString missing = dir.path() + QStringLiteral("/no-such-dir");
+
+    QVERIFY(!m_service->install(QStringLiteral("zh_CN"), missing));
+    QCOMPARE(m_service->language().toStdString(), std::string("en_US"));
+    QVERIFY(m_service->lastError().contains(QStringLiteral("zh_CN")));
+    QVERIFY(m_service->lastError().contains(QStringLiteral("no-such-dir")));
+    QVERIFY(!m_service->isInstalled());
 }
 
 // 运行期切换必须真的卸下旧 translator：同一 provider 先英文后中文。

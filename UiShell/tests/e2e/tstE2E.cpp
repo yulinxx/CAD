@@ -288,6 +288,7 @@ private slots:
     void e2e05MenuCommand();
     void e2e06PropertyPanelReadWrite();
     void e2e07RenderSubmitTiming();
+    void e2e08WindowResize();
     void cleanupTestCase();
 
 private:
@@ -802,6 +803,41 @@ void E2ETest::e2e07RenderSubmitTiming()
     trace.insert(QStringLiteral("pendingLevelAfter"), 0);
     trace.insert(QStringLiteral("pendingCurveLodAfter"), static_cast<double>(coordinator->pendingCurveLodCount()));
     recordCase(QStringLiteral("E2E-07"), trace);
+}
+
+// E2E-08：窗口 resize 后，区域/面板不丢失，视口坐标换算与拾取仍然成立。
+void E2ETest::e2e08WindowResize()
+{
+    const QSize originalSize = m_window->size();
+    const QString target = addLine(QPointF(0, 0), QPointF(200, 0));
+
+    m_window->resize(900, 640);
+    QVERIFY(QTest::qWaitFor([this]() { return m_window->width() == 900 && m_window->height() == 640; }, kWaitMs));
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->width() < 1000, kWaitMs);
+
+    auto* scenePanel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    auto* inspectorPanel = m_window->findChild<QWidget*>(QStringLiteral("panel:inspector"));
+    QVERIFY2(scenePanel != nullptr, "scene panel not found after resize");
+    QVERIFY2(inspectorPanel != nullptr, "inspector panel not found after resize");
+    const bool panelsVisible = scenePanel->isVisible() && inspectorPanel->isVisible();
+    const bool panelSizesPositive = scenePanel->width() > 0 && scenePanel->height() > 0
+        && inspectorPanel->width() > 0 && inspectorPanel->height() > 0;
+
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(100, 0))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("panelsVisibleAfterResize"), panelsVisible);
+    trace.insert(QStringLiteral("panelSizesPositive"), panelSizesPositive);
+    trace.insert(QStringLiteral("pickWorksAfterResize"), selectedIds().contains(target));
+    trace.insert(QStringLiteral("windowWidthAfter"), m_window->width());
+    trace.insert(QStringLiteral("windowHeightAfter"), m_window->height());
+    recordCase(QStringLiteral("E2E-08"), trace);
+
+    // 还原尺寸，避免影响后续用例与手工复跑。
+    m_window->resize(originalSize);
+    QVERIFY(QTest::qWaitFor([this, originalSize]() { return m_window->size() == originalSize; }, kWaitMs));
 }
 
 void E2ETest::cleanupTestCase()

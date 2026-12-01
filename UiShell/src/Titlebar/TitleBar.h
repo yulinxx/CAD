@@ -82,6 +82,9 @@ namespace AA
         // 在 paintEvent 里手动填充，保证颜色真的落在像素上
         void paintEvent(QPaintEvent* event) override;
 
+        // 宽度变化时重算标题省略号，避免长标题把按钮挤出可视区。
+        void resizeEvent(QResizeEvent* event) override;
+
     private:
         // 搭建图标/标题/按钮的布局与信号连接。
         void buildUi();
@@ -94,6 +97,9 @@ namespace AA
 
         // 把 profile 的文字色同步到内嵌菜单，并标记交互属性。
         void applyMenuAppearance();
+
+        // 按当前可用宽度对标题做右侧省略；完整标题放在 tooltip 里。
+        void updateTitleElision();
 
     private:
         TitleBarSpec m_spec;

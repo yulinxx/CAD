@@ -24,6 +24,7 @@ private slots:
     void edgeBandAt200PercentDpi();   // 200% 缩放 → 10px
     void edgeBandFlooredBelowMinimum(); // 50% 缩放算出 3px → 钳到 4px
     void edgeBandClampsZeroDpi();     // GetDpiForWindow 失败兜底 96
+    void edgeBandMonotonicAcrossDpiScale(); // 运行期 DPI 跨档（120/144/168/240）带宽单调递增
 
     // ---- hitTest() 边缘优先级 ----
     void hitTopLeftCorner();           // 同时满足 top + left → TopLeft
@@ -102,6 +103,19 @@ void WindowFrameTest::edgeBandClampsZeroDpi()
     // GetDpiForWindow 失败返回 0 或 0，应该按 96 DPI 兜底。
     QCOMPARE(edgeBandWidth(0), 5);
     QCOMPARE(edgeBandWidth(-1), 5);
+}
+
+void WindowFrameTest::edgeBandMonotonicAcrossDpiScale()
+{
+    // 模拟运行期跨屏/改缩放（125%/150%/175%/250%）：带宽随 DPI 单调不减。
+    QCOMPARE(edgeBandWidth(120), 6);
+    QCOMPARE(edgeBandWidth(144), 8);
+    QCOMPARE(edgeBandWidth(168), 9);
+    QCOMPARE(edgeBandWidth(240), 13);
+    QVERIFY(edgeBandWidth(96) <= edgeBandWidth(120));
+    QVERIFY(edgeBandWidth(120) <= edgeBandWidth(144));
+    QVERIFY(edgeBandWidth(144) <= edgeBandWidth(168));
+    QVERIFY(edgeBandWidth(168) <= edgeBandWidth(240));
 }
 
 // ---- hitTest ----

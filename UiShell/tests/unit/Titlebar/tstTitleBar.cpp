@@ -23,7 +23,7 @@ namespace
     TitleBarSpec makeSpec()
     {
         TitleBarSpec spec;
-        spec.strTitle = QStringLiteral("测试标题");
+        spec.strTitle = QStringLiteral("Test Title");
         spec.strIcon = QStringLiteral("◆");
         spec.listButtons = QStringList{ QStringLiteral("minimize"),
                                    QStringLiteral("maximize"),
@@ -106,6 +106,9 @@ private slots:
 
     // ---- 皮肤下的实际绘制 ----
     void rendersConfiguredBackgroundUnderStyleSheet();
+
+    // ---- 尺寸边界（窗口 resize / DPI 缩放后的逻辑布局）----
+    void keepsButtonsVisibleWhenNarrow();
 };
 
 void TitleBarTest::normalizesDescription()
@@ -212,7 +215,7 @@ void TitleBarTest::titleAndIconFollowDescription()
     auto* icon = bar->widget()->findChild<QLabel*>(QStringLiteral("msui.titlebar.icon"));
     QVERIFY(title != nullptr);
     QVERIFY(icon != nullptr);
-    QCOMPARE(title->text(), QStringLiteral("测试标题"));
+    QCOMPARE(title->text(), QStringLiteral("Test Title"));
     QCOMPARE(icon->text(), QStringLiteral("◆"));
     QCOMPARE(bar->widget()->height(), 40);
 
@@ -555,6 +558,35 @@ void TitleBarTest::rendersConfiguredBackgroundUnderStyleSheet()
     QCOMPARE(image.pixelColor(image.width() / 2, image.height() / 2), QColor("#1E3A8A"));
 
     qApp->setStyleSheet(QString());
+}
+
+// 窗口被压窄时按钮必须仍然完整可见：固定尺寸按钮优先于可压缩标题，
+// 长标题不能用最小宽度把关闭按钮挤出边界（DPI 缩放/窗口 resize 的共同下限）。
+void TitleBarTest::keepsButtonsVisibleWhenNarrow()
+{
+    test::FakeTitleBarHost host;
+    TitleBarSpec spec = makeSpec();
+    spec.strTitle = QString(120, QLatin1Char('W'));
+
+    ApiPtr<ITitleBarView> bar(createTitleBar(spec, &host));
+    QVERIFY(bar);
+    QWidget* widget = bar->widget();
+    showAndWaitForHandle(*widget);
+
+    widget->resize(240, spec.nHeight);
+    QVERIFY(QTest::qWaitFor([widget]() { return widget->width() == 240; }, 1000));
+    QApplication::processEvents();
+
+    for (const QString& buttonId : bar->buttonIds())
+    {
+        QAbstractButton* button = buttonOf(bar.get(), buttonId);
+        QVERIFY2(button != nullptr, qPrintable(buttonId));
+        QVERIFY2(button->isVisible(), qPrintable(buttonId));
+        QVERIFY2(button->width() > 0, qPrintable(buttonId));
+        const QRect geometry = button->geometry();
+        QVERIFY2(geometry.right() < widget->width(), qPrintable(buttonId));
+        QVERIFY2(geometry.left() >= 0, qPrintable(buttonId));
+    }
 }
 
 QTEST_MAIN(TitleBarTest)
