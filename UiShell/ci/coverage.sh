@@ -68,7 +68,9 @@ BINARIES=(
     "$BUILD_DIR/bin_Qt6/Release/MainTests"
     "$BUILD_DIR/bin_Qt6/shell/Release/UiE2E"
     "$BUILD_DIR/bin_Qt6/shell/Release/libUiApril.dylib"
-    "$BUILD_DIR/bin_Qt6/shell/Release/libUI2D.dylib"
+    # UI2D 是普通库，产物在 bin_Qt6/Release，不在 shell/Release。
+    # 路径写错会让 DrawTools 分组整组 MISSING（度量失效，不是覆盖率低）。
+    "$BUILD_DIR/bin_Qt6/Release/libUI2D.dylib"
 )
 for bin in "${BINARIES[@]}"; do
     [ -f "$bin" ] || continue
