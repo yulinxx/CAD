@@ -828,6 +828,11 @@ if(_main_tests AND GTest_FOUND)
 
     target_compile_features(MainTests PRIVATE cxx_std_17)
 
+    # M3 场景模型替换：SceneDocument2D 序列化格式与 id 稳定性的存档基准。
+    # 替换前后跑同一批用例，比对这份 JSON（含字节哈希与逐条 id/类型/名称）。
+    target_compile_definitions(MainTests PRIVATE
+        SCENE_DOC2D_CONTRACT_GOLDEN="${UI_ROOT}/Test/data/scene_document_2d_contract.json")
+
     target_include_directories(MainTests
         PRIVATE
             ${SHARED_PROJECT_INCLUDE_DIRS}

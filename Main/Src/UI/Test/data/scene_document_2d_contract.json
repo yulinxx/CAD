@@ -1,0 +1,44 @@
+{
+    "byteSize": 1400,
+    "entityIds": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "12",
+        "13"
+    ],
+    "entityNames": [
+        "Contract_Line",
+        "Contract_Polyline",
+        "Contract_Circle",
+        "Contract_Arc",
+        "Contract_Polygon",
+        "Contract_Bezier2",
+        "Contract_Bezier",
+        "Contract_Nurbs",
+        "Contract_SmartLine",
+        "Contract_Text",
+        "Contract_Spline"
+    ],
+    "entityTypes": [
+        1,
+        1,
+        4,
+        3,
+        2,
+        6,
+        7,
+        8,
+        10,
+        11,
+        8
+    ],
+    "schemaVersion": 1,
+    "sha256": "c70be865a19e4caf473f6034d3895a92e726fe8dd4e868adbbca61cc63069510"
+}
