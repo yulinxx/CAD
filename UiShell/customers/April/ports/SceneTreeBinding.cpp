@@ -1,0 +1,251 @@
+#include "SceneTreeBinding.h"
+
+#include "UiShell/Assembly/IRegionContainer.h"
+#include "UiShell/Assembly/IShellRuntime.h"
+
+#include "Composition/ApplicationCompositionRoot.h"
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/SceneNotifier.h"
+#include "Engine/Scene/SceneChangeSet.h"
+#include "UI/Documents/SceneTreeBuilder2D.h"
+#include "UI/Documents/SceneTreeModel2D.h"
+#include "UI/Widgets/UiSceneTreePanel.h"
+
+#include <QTimer>
+#include <QVector>
+
+namespace Apr
+{
+    class SceneTreeBinding::Observer final : public Eg::SceneNotifier::IObserver
+    {
+    public:
+        explicit Observer(SceneTreeBinding& owner)
+            : m_owner(owner)
+        {
+        }
+
+        int observerPriority() const override
+        {
+            return Eg::ObserverPriority::SceneTree;
+        }
+
+        void onSceneChanged() override
+        {
+            m_owner.scheduleRefresh();
+        }
+
+    private:
+        SceneTreeBinding& m_owner;
+    };
+
+    SceneTreeBinding::SceneTreeBinding(QObject* parent)
+        : QObject(parent)
+    {
+    }
+
+    SceneTreeBinding::~SceneTreeBinding()
+    {
+        detach();
+    }
+
+    void SceneTreeBinding::attach(ApplicationCompositionRoot* root, AA::IShellRuntime* runtime)
+    {
+        detach();
+        if (!root || !runtime || !root->isBuilt())
+            return;
+
+        SceneEditService* editService = root->sceneEditService();
+        Eg::SceneManager* scene = editService ? editService->sceneManager() : nullptr;
+        if (!scene)
+            return;
+
+        m_root = root;
+        m_scene = scene;
+        m_layers = root->layerManager();
+        m_cursor = scene->currentRevision();
+
+        m_refreshTimer = new QTimer(this);
+        m_refreshTimer->setSingleShot(true);
+        m_refreshTimer->setInterval(16);
+        connect(m_refreshTimer, &QTimer::timeout, this, &SceneTreeBinding::applyIncremental);
+
+        m_observer = std::make_unique<Observer>(*this);
+        scene->addObserver(m_observer.get());
+
+        // bindRuntime() runs before the profile mounts panels. Defer the lookup
+        // until AppBootstrap has loaded ui.json and attached the shell.
+        QMetaObject::invokeMethod(this, [this, runtime]() {
+            attachPanel(runtime);
+        }, Qt::QueuedConnection);
+    }
+
+    void SceneTreeBinding::detach()
+    {
+        if (m_scene && m_observer)
+            m_scene->removeObserver(m_observer.get());
+        m_observer.reset();
+
+        if (m_refreshTimer)
+        {
+            m_refreshTimer->stop();
+            delete m_refreshTimer;
+            m_refreshTimer = nullptr;
+        }
+
+        m_panel.clear();
+        m_root = nullptr;
+        m_scene = nullptr;
+        m_layers = nullptr;
+        m_cursor = 0;
+        m_entityCount = 0;
+        m_structureRevision = 0;
+        m_topologyRevision = 0;
+    }
+
+    SceneTreePanel* SceneTreeBinding::findPanel(AA::IShellRuntime* runtime) const
+    {
+        static const char* ids[] = { "scene", "sceneTree", "sceneTreePanel" };
+        for (const char* id : ids)
+        {
+            const QString panelId = QString::fromLatin1(id);
+            AA::IRegionContainer* container = runtime->regionContainerForPanel(panelId);
+            QWidget* widget = container ? container->panelWidget(panelId) : nullptr;
+            if (auto* panel = qobject_cast<SceneTreePanel*>(widget))
+                return panel;
+        }
+        return nullptr;
+    }
+
+    void SceneTreeBinding::attachPanel(AA::IShellRuntime* runtime)
+    {
+        if (!m_root || !m_scene || !runtime)
+            return;
+
+        SceneTreePanel* panel = findPanel(runtime);
+        if (!panel)
+            return;
+
+        m_panel = panel;
+        connect(panel, &QObject::destroyed, this, [this]() {
+            m_panel.clear();
+        });
+
+        // The panel starts with no model; install the 2D model before any
+        // appendTopLevelRows() call, otherwise pure-add updates are dropped.
+        refresh();
+    }
+
+    void SceneTreeBinding::scheduleRefresh()
+    {
+        if (!m_refreshTimer)
+            return;
+
+        QMetaObject::invokeMethod(this, [this]() {
+            if (m_refreshTimer)
+                m_refreshTimer->start();
+        }, Qt::QueuedConnection);
+    }
+
+    void SceneTreeBinding::refresh()
+    {
+        if (!m_panel || !m_scene)
+            return;
+
+        Eg::SceneManager* scene = m_scene;
+        LayerManager* layers = m_layers;
+        const SceneTreeTopology2D topology = SceneTreeBuilder2D::buildTopology(scene);
+        m_panel->setMode2D(topology,
+            [scene, layers](qint64 id, bool isGroup) {
+                if (!scene)
+                    return SceneTreeRowMeta2D{};
+                return SceneTreeBuilder2D::rowMeta(
+                    scene, layers, SceneTreeRow2D{ id, isGroup });
+            },
+            [scene](qint64 groupId) {
+                if (!scene)
+                    return QVector<SceneTreeRow2D>{};
+                return SceneTreeBuilder2D::groupMembers(scene, groupId);
+            });
+
+        m_cursor = scene->currentRevision();
+        m_entityCount = scene->getEntityCount();
+        m_structureRevision = scene->structureRevision();
+        m_topologyRevision = scene->groupManager().topologyRevision();
+    }
+
+    void SceneTreeBinding::applyIncremental()
+    {
+        if (!m_panel || !m_scene || !m_root || !m_root->isBuilt())
+            return;
+
+        Eg::SceneManager* scene = m_scene;
+        if (scene->groupManager().topologyRevision() != m_topologyRevision)
+        {
+            refresh();
+            return;
+        }
+
+        Eg::SceneChangeSet changes;
+        if (!scene->readChanges(m_cursor, changes))
+        {
+            m_cursor = scene->currentRevision();
+            refresh();
+            return;
+        }
+        m_cursor = changes.toRevision;
+
+        if (changes.changes.empty())
+        {
+            if (scene->getEntityCount() != m_entityCount
+                || scene->structureRevision() != m_structureRevision)
+            {
+                refresh();
+            }
+            return;
+        }
+
+        bool treeRelevant = false;
+        for (const Eg::SceneChange& change : changes.changes)
+        {
+            if (Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::Added)
+                || Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::Removed)
+                || Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::StructureChanged)
+                || Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::LayerChanged)
+                || Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::VisibilityChanged)
+                || Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::LockChanged))
+            {
+                treeRelevant = true;
+                break;
+            }
+        }
+        if (!treeRelevant)
+            return;
+
+        QVector<SceneTreeRow2D> added;
+        added.reserve(static_cast<int>(changes.changes.size()));
+        bool fullRefresh = false;
+        for (const Eg::SceneChange& change : changes.changes)
+        {
+            if (!Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::Added)
+                || !scene->findEntityById(change.entityId))
+            {
+                fullRefresh = true;
+                break;
+            }
+            added.append(SceneTreeRow2D{ static_cast<qint64>(change.entityId), false });
+        }
+
+        if (fullRefresh)
+        {
+            refresh();
+            return;
+        }
+
+        if (!added.isEmpty())
+            m_panel->appendTopLevelRows(added);
+
+        m_entityCount = scene->getEntityCount();
+        m_structureRevision = scene->structureRevision();
+        m_topologyRevision = scene->groupManager().topologyRevision();
+    }
+}  // namespace Apr

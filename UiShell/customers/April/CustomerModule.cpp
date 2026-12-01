@@ -15,6 +15,7 @@
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"   // CompositionRootWiring：adapter/viewportFactory 的持有者
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
+#include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 
 // 静态链接时 qrc 资源对象需要显式引用一次，否则可能被链接器丢弃。
 // Q_INIT_RESOURCE 会就地声明资源初始化函数，必须在全局命名空间里调用。
@@ -46,6 +47,7 @@ namespace Apr
             // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
             CompositionRootWiring wiring;
             Apr::DrawToolSwitchRegistry toolSwitchRegistry;
+            Apr::SceneTreeBinding sceneTree;
             AA::about::AboutDialogFactory aboutDialog;
             AA::samples::SampleParamsDialogFactory sampleParams;
 
@@ -58,6 +60,10 @@ namespace Apr
             void bindRuntime(AA::IShellRuntime* runtime) override
             {
                 commandSink.setShellRuntime(runtime);
+                if (runtime)
+                    sceneTree.attach(wiring.root, runtime);
+                else
+                    sceneTree.detach();
             }
         };
     }  // namespace
