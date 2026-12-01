@@ -8,16 +8,23 @@
 
 #include "UI/Dlg/PropertyModel.h"
 
-class QTreeWidget;
-class QTreeWidgetItem;
 class IPropertyEditTarget;
+class PropertyInspectorWidget;
 
+/**
+ * @brief 侧栏属性面板宿主
+ *
+ * 视觉与编辑行为统一委托给 UICommon 的 PropertyInspectorWidget，
+ * 与双击图元弹出的属性对话框共用同一套清单/编辑器实现。
+ * 本类只负责把算法层模型、编辑目标与旧的工作台数据转接给该控件。
+ */
 class PropertiesPanelWidget final : public QWidget
 {
     Q_OBJECT
 
 public:
     explicit PropertiesPanelWidget(QWidget* parent = nullptr);
+    ~PropertiesPanelWidget() override;
 
 public:
     enum class WorkbenchMode
@@ -43,16 +50,13 @@ public:
     void setObjectDetails(const QString& title, const QStringList& lines);
     void refresh();
 
-    /// 设置属性模型（算法层产物）。UI 面板仅作为该模型的消费者，
-    /// 与算法/数据层完全解耦；面板不存在或被替换都不影响数据产生端。
+    /// 设置属性模型（算法层产物）。面板仅作为该模型的消费者。
     void setPropertyModel(const PropertyModel& model);
 
     /// 设置编辑目标（算法层实现，负责应用修改并集成撤销）。
-    /// 面板仅通过 IPropertyEditTarget 接口提交编辑，不感知引擎/撤销细节。
     void setEditTarget(std::shared_ptr<IPropertyEditTarget> target);
 
-    /// 设置选中项锁定态（来自命令中枢的选择上下文快照）。锁定态下禁用双击编辑，
-    /// 使属性面板与工具栏/菜单/右键菜单的锁定规则实时一致（单一事件总线驱动）。
+    /// 锁定态：禁用就地编辑，使属性面板与工具栏/菜单的锁定规则一致。
     void setLockState(bool locked);
 
 signals:
@@ -64,17 +68,15 @@ protected:
     QSize sizeHint() const override;
 
 private:
-    void syncText();
-    void renderPropertyModel();
-    void renderInfoText();
+    PropertyModel buildFallbackModel() const;
+    /// 兼容旧面板的顶层 "Object | <类型>" 行（既有回归基线依赖该字段）。
+    PropertyModel withObjectRow(const PropertyModel& model) const;
 
 private:
-    QTreeWidget* m_tree{ nullptr };
+    PropertyInspectorWidget* m_inspector{ nullptr };
     PropertiesData m_data;
     PropertyModel m_model;
     bool m_hasModel{ false };
     std::shared_ptr<IPropertyEditTarget> m_editTarget;
-    class PropertyItemDelegate* m_delegate{ nullptr };
-    /// 选中项是否处于锁定（图层锁或图元锁），禁用双击内联/弹窗编辑
     bool m_locked{ false };
 };

@@ -409,6 +409,20 @@ target_include_directories(${_tstSceneTreePanel} PRIVATE
     "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Documents"
     "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets")
 
+# 属性面板：侧栏宿主复用 UICommon 的统一属性清单。
+msUiAddTest(NAME PropertiesPanel
+    SOURCES unit/Properties/tstPropertiesPanel.cpp
+            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiPropertiesPanel.cpp"
+            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiPropertiesPanel.h"
+    LIBS UICommon
+    LABELS unit
+    GUI)
+msUiTestTargetName(_tstPropertiesPanel PropertiesPanel)
+set_target_properties(${_tstPropertiesPanel} PROPERTIES AUTOMOC ON)
+target_include_directories(${_tstPropertiesPanel} PRIVATE
+    "${UI_SHELL_SOURCE_DIR}/../Main/Src"
+    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets")
+
 # ------------------------------------------------------------
 # M1 真实 GUI 回归网：真实拉起 AprilShell 窗口，禁止 offscreen。
 # 不使用 msUiAddTest(GUI)，避免继承 offscreen 环境；缺显示环境时测试自身失败。
