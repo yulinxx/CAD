@@ -1492,8 +1492,11 @@ int ImportService::restoreImportedLayers(const ImportContext& context,
         return 0;
     }
 
-    // 打开自己的 .apr：图层文档按文件原样重建；其余一律按颜色落层（图层 = 颜色）
-    if (context.format == Fio::FileFormat::Native && replacingDocument)
+    // 打开自己的 .apr/.apr3d：文件带图层表时按原样重建（3D 文档也允许携带 2D 图层表，
+    // 否则保存写入的图层表在重开时被静默丢弃）；其余一律按颜色落层（图层 = 颜色）。
+    const bool isNativeDocument = context.format == Fio::FileFormat::Native
+        || context.format == Fio::FileFormat::Native3D;
+    if (isNativeDocument && replacingDocument && !parseResult.nativeLayers.empty())
     {
         return restoreNativeDocument(parseResult, idRemap, importedEntityIds, outWarnings);
     }
