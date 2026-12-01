@@ -108,7 +108,8 @@ msUiAddTest(NAME CustomerProfile
     LABELS unit)
 msUiTestTargetName(_tstCustomerProfile CustomerProfile)
 target_compile_definitions(${_tstCustomerProfile} PRIVATE
-    UI_CUSTOMERS_DIR="${UI_SHELL_SOURCE_DIR}/customers")
+    UI_CUSTOMERS_DIR="${UI_SHELL_SOURCE_DIR}/customers"
+    UI_CUSTOMER_FIXTURES_DIR="${UI_SHELL_SOURCE_DIR}/tests/fixtures/customers")
 
 # ------------------------------------------------------------
 # profile 定位：--profile → <exe>/profile/ui.json → 内嵌资源的优先级与报错。
@@ -184,7 +185,7 @@ msUiAddTest(NAME ModalDialog
     GUI)
 
 # ------------------------------------------------------------
-# 客户自定义关于框：源文件直接编进测试，三套构建都会跑。
+# 客户自定义关于框：样例客户源码已移入 tests/fixtures/customers，仅作为测试夹具编译。
 # 仅依赖契约、UiDialogs 与 Qt（GoodLaser 另需 Qt Quick），不链接 shell 与客户库。
 # ------------------------------------------------------------
 # April 菜单目录：直接编译客户的 Commands.cpp，验证 ui.json 菜单节点都能被登记。
@@ -201,7 +202,7 @@ target_include_directories(${_tstAprilMenuCatalog} PRIVATE
 target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
     APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
 
-set(_UI_TyvokStudio_dir "${UI_SHELL_SOURCE_DIR}/customers/TyvokStudio")
+set(_UI_TyvokStudio_dir "${UI_SHELL_SOURCE_DIR}/tests/fixtures/customers/TyvokStudio")
 msUiAddTest(NAME TyvokStudioAboutDialog
     SOURCES unit/Customers/tstTyvokStudioAboutDialog.cpp
         "${_UI_TyvokStudio_dir}/dialogs/AboutDialog.cpp"
@@ -215,7 +216,7 @@ target_include_directories(${_tstTyvokStudioAbout} PRIVATE "${_UI_TyvokStudio_di
 # GoodLaser 的 QML 关于框：没有 Qt Quick 组件时跳过。
 find_package(Qt${QT_VERSION_MAJOR} QUIET COMPONENTS Qml Quick QuickWidgets)
 if(TARGET Qt${QT_VERSION_MAJOR}::QuickWidgets)
-    set(_UI_GoodLaser_dir "${UI_SHELL_SOURCE_DIR}/customers/GoodLaser")
+    set(_UI_GoodLaser_dir "${UI_SHELL_SOURCE_DIR}/tests/fixtures/customers/GoodLaser")
     # AboutDialog.h 带 Q_OBJECT，列进 SOURCES 让 AUTOMOC 处理；qml.qrc 经 AUTORCC 编进测试。
     msUiAddTest(NAME GoodLaserAboutDialog
         SOURCES unit/Customers/tstGoodLaserAboutDialog.cpp

@@ -27,12 +27,10 @@ if(UI_EXPECT_CUSTOMER)
         "createCustomerModule@"
         "customerBuildFingerprint@")
     # 客户实现都在各自命名空间里：按命名空间禁止，新增类自动覆盖。
-    # 命名空间：MantiSoft → MS，GoodLaser → GL，TyvokStudio → TS。
+    # 命名空间：April → Apr。
     # 两字母命名空间易误匹配，按 MSVC 修饰名的 "@NS@@" 形式精确匹配。
     set(_forbidden
-        "@MS@@"
-        "@TS@@"
-        "@GL@@"
+        "@Apr@@"
         "@CustomerDialogFactory@")
 else()
     # shell DLL：必需工厂函数、指纹；禁止导出具体实现类。

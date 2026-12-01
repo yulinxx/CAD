@@ -14,13 +14,18 @@ namespace
 
     ProfileLoadResult loadCustomer(const QString& name)
     {
-        const QString path = QString::fromUtf8(UI_CUSTOMERS_DIR)
-            + QLatin1Char('/') + name + QStringLiteral("/ui.json");
+        // 生产客户在 customers/，样例布局夹具在 tests/fixtures/customers/。
+        const QStringList roots{
+            QString::fromUtf8(UI_CUSTOMERS_DIR),
+            QString::fromUtf8(UI_CUSTOMER_FIXTURES_DIR) };
 
-        QFile file(path);
-        if (!file.open(QIODevice::ReadOnly))
-            return ProfileLoadResult{};
-        return ProfileParser::loadFromJson(file.readAll());
+        for (const QString& root : roots)
+        {
+            QFile file(root + QLatin1Char('/') + name + QStringLiteral("/ui.json"));
+            if (file.open(QIODevice::ReadOnly))
+                return ProfileParser::loadFromJson(file.readAll());
+        }
+        return ProfileLoadResult{};
     }
 
     std::string errorText(const ProfileLoadResult& result)

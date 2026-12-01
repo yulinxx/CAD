@@ -52,23 +52,13 @@ else()
 endif()
 
 # ------------------------------------------------------------
-# 客户选择：UI_CUSTOMER 值即产品正式名（大小写不敏感）。
-# 合法值：MantiSoft / TyvokStudio / GoodLaser / April。
+# 客户选择：UI_CUSTOMER 是 UiShell/customers/ 下的客户目录名。
+# 当前生产客户为 April；新增客户只需新增目录，不再维护硬编码白名单。
 # ------------------------------------------------------------
-set(UI_CUSTOMER "MantiSoft" CACHE STRING "UiShell customer: MantiSoft / TyvokStudio / GoodLaser / April")
-string(TOLOWER "${UI_CUSTOMER}" _UI_customer_lower)
-if(NOT _UI_customer_lower MATCHES "^(mantisoft|tyvokstudio|goodlaser|april)$")
-    message(FATAL_ERROR "UI_CUSTOMER must be one of MantiSoft/TyvokStudio/GoodLaser/April, got '${UI_CUSTOMER}'")
-endif()
-
-if(_UI_customer_lower STREQUAL "mantisoft")
-    set(_UI_customer_name "MantiSoft")
-elseif(_UI_customer_lower STREQUAL "tyvokstudio")
-    set(_UI_customer_name "TyvokStudio")
-elseif(_UI_customer_lower STREQUAL "goodlaser")
-    set(_UI_customer_name "GoodLaser")
-else()
-    set(_UI_customer_name "April")
+set(UI_CUSTOMER "April" CACHE STRING "UiShell customer directory name under customers/")
+set(_UI_customer_name "${UI_CUSTOMER}")
+if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/customers/${_UI_customer_name}/CMakeLists.txt")
+    message(FATAL_ERROR "UI_CUSTOMER must name a directory under UiShell/customers (got '${UI_CUSTOMER}')")
 endif()
 
 set(_UI_customer_dir "${_UI_customer_name}")
@@ -77,7 +67,7 @@ set(APP_TARGET "${_UI_customer_name}")
 
 # customer=April 时，宿主 EXE 目标名会与 Main 的 April 冲突。
 # 用独立名 AprilShell；现有 April 应用在 M6 之前保持不变。
-if(_UI_customer_lower STREQUAL "april")
+if(_UI_customer_name STREQUAL "April")
     set(APP_TARGET "AprilShell")
 endif()
 

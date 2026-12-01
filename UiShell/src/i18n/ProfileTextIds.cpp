@@ -10,11 +10,6 @@
 namespace
 {
     [[maybe_unused]] const char* const kProfileTextIds[] = {
-        // 客户标题（context: mantisoft / tyvokstudio / goodlaser）
-        QT_TRANSLATE_NOOP("mantisoft", "mantisoft.title"),
-        QT_TRANSLATE_NOOP("tyvokstudio", "tyvokstudio.title"),
-        QT_TRANSLATE_NOOP("goodlaser", "goodlaser.title"),
-
         // 菜单（context: menu）
         QT_TRANSLATE_NOOP("menu", "menu.file"),
         QT_TRANSLATE_NOOP("menu", "menu.edit"),
@@ -45,18 +40,5 @@ namespace
         QT_TRANSLATE_NOOP("command", "command.manufacture.run"),
         QT_TRANSLATE_NOOP("command", "command.analysis.measure"),
         QT_TRANSLATE_NOOP("command", "command.window.reset"),
-        QT_TRANSLATE_NOOP("command", "command.sample.run"),
-
-        // 关于对话框（context: about）
-        QT_TRANSLATE_NOOP("about", "about.mantisoft.product"),
-        QT_TRANSLATE_NOOP("about", "about.mantisoft.company"),
-        QT_TRANSLATE_NOOP("about", "about.mantisoft.copyright"),
-        QT_TRANSLATE_NOOP("about", "about.tyvokstudio.product"),
-        QT_TRANSLATE_NOOP("about", "about.tyvokstudio.company"),
-        QT_TRANSLATE_NOOP("about", "about.tyvokstudio.copyright"),
-        QT_TRANSLATE_NOOP("about", "about.tyvokstudio.license"),
-        QT_TRANSLATE_NOOP("about", "about.goodlaser.product"),
-        QT_TRANSLATE_NOOP("about", "about.goodlaser.company"),
-        QT_TRANSLATE_NOOP("about", "about.goodlaser.copyright"),
     };
 }  // namespace

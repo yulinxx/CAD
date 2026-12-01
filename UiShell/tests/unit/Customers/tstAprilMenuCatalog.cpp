@@ -55,6 +55,7 @@ class AprilMenuCatalogTest : public QObject
 private slots:
     void registersNestedMenuCommandsWithMetadata();
     void shippedProfileRegistersEveryMenuCommand();
+    void shippedProfileHasNoSampleCommands();
     void repeatedLoadDoesNotDuplicate();
     void interfaceRegistersExternalProfileCommand();
 };
@@ -101,6 +102,24 @@ void AprilMenuCatalogTest::shippedProfileRegistersEveryMenuCommand()
     Apr::Commands commands;
     QCOMPARE(commands.addCommandsFromProfile(json), countCommandNodes(menus));
     verifyCommandsRegistered(commands, menus);
+}
+
+// April 是产品客户：出厂 profile 与命令目录不得出现示例命令。
+void AprilMenuCatalogTest::shippedProfileHasNoSampleCommands()
+{
+    QFile file(QString::fromLatin1(APRIL_PROFILE_PATH));
+    QVERIFY2(file.open(QIODevice::ReadOnly), "cannot open shipped April ui.json");
+
+    Apr::Commands commands;
+    commands.addCommandsFromProfile(file.readAll());
+
+    QVERIFY2(commands.find(QStringLiteral("sample.run")) == nullptr,
+        "shipped profile must not register sample.run");
+    for (const AA::CommandView& view : commands.commands())
+    {
+        QVERIFY2(!view.strId.startsWith(QLatin1String("sample.")),
+            qPrintable(QStringLiteral("sample command registered: %1").arg(view.strId)));
+    }
 }
 
 void AprilMenuCatalogTest::repeatedLoadDoesNotDuplicate()
