@@ -381,3 +381,32 @@ add_custom_target(ui-shell-test-summary
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     COMMENT "Running all tests with summary report"
 )
+
+# ------------------------------------------------------------
+# M1 真实 GUI 回归网：真实拉起 AprilShell 窗口，禁止 offscreen。
+# 不使用 msUiAddTest(GUI)，避免继承 offscreen 环境；缺显示环境时测试自身失败。
+# ------------------------------------------------------------
+add_executable(UiE2E e2e/tstE2E.cpp)
+target_link_libraries(UiE2E PRIVATE
+    Qt::Test
+    Qt::Widgets
+    AprilUi
+    AprilCore
+    UiShell
+    ${UI_DIALOGS_TARGET}
+    ${UI_CUSTOMER_TARGET}
+    UICommon
+    UI2D
+    EngineCommon
+    Engine2D
+    Log)
+target_include_directories(UiE2E PRIVATE
+    "${UI_SHELL_SOURCE_DIR}/customers/April")
+target_compile_definitions(UiE2E PRIVATE
+    UI_E2E_BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/e2e/baselines"
+    UI_E2E_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/e2e")
+add_test(NAME UiE2E COMMAND UiE2E)
+set_tests_properties(UiE2E PROPERTIES
+    LABELS "e2e"
+    TIMEOUT 300
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

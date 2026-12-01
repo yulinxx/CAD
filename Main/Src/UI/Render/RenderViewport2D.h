@@ -161,6 +161,12 @@ public:
         return m_document;
     }
 
+    /// 只读测试缝隙：返回当前选择服务（不转移所有权，生产路径不调用）。
+    ISelectionService* selectionService() const
+    {
+        return m_selectionService;
+    }
+
     void setSelectionService(ISelectionService* service);
     void setOperationBus(OperationBus* bus);
     /// 注入图层管理器，供选择工具过滤锁定图层

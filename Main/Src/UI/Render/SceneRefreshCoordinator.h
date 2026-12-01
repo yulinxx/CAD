@@ -20,6 +20,7 @@
 
 #include <QObject>
 #include <QTimer>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <unordered_set>
@@ -127,6 +128,21 @@ public:
     size_t curveLodBatchCount() const
     {
         return m_submitScheduler.processedBatchCount();
+    }
+
+    /// 已执行的刷新帧计数（只读诊断；按实际进入的刷新分支累计，不改变调度语义）。
+    /// 供真实 GUI 回归网验证「一次场景变更只提交一次」与刷新级别判定。
+    std::uint64_t executedRepaintCount() const
+    {
+        return m_executedRepaintCount;
+    }
+    std::uint64_t executedLightCount() const
+    {
+        return m_executedLightCount;
+    }
+    std::uint64_t executedFullCount() const
+    {
+        return m_executedFullCount;
     }
 
     /// 诊断/回归：当前选中集里真正会被「隐藏本体」摘出世界层的图元 ID。
@@ -285,7 +301,10 @@ private:
     QTimer* m_curveLodTimer{ nullptr };
 
     RefreshLevel m_refreshLevel{ RefreshLevel::None };
-
+    /// 已执行刷新帧计数（只读诊断；见 executed*Count()）。
+    std::uint64_t m_executedRepaintCount{ 0 };
+    std::uint64_t m_executedLightCount{ 0 };
+    std::uint64_t m_executedFullCount{ 0 };
     /// 上一次刷新生效的「隐藏选中本体」状态，用于判断是否需要全量重建
     bool m_lastHideSelectedEffective{ false };
 

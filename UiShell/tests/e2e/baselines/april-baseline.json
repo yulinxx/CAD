@@ -1,0 +1,46 @@
+{
+    "cases": {
+        "E2E-01": {
+            "documentHitMatchesCreated": true,
+            "selectedCount": 1,
+            "selectedMatchesCreated": true
+        },
+        "E2E-02": {
+            "roundTripMaxError": 0.9820829581207215,
+            "statusHasUnit": false,
+            "statusTextNotEmpty": true
+        },
+        "E2E-03": {
+            "panChanged": true,
+            "zoomInRatio": 1.1000000083567678,
+            "zoomOutLessThanZoomIn": true
+        },
+        "E2E-04": {
+            "afterCtrlClick": 2,
+            "afterEmptyClick": 0,
+            "afterSelectAll": 3
+        },
+        "E2E-05": {
+            "actionEnabled": true,
+            "actionFound": true,
+            "reachableFromMenuBar": true,
+            "selectedAfterTrigger": 3
+        },
+        "E2E-06": {
+            "editorAppeared": true,
+            "nameAfter": "E2E_Line",
+            "nameBefore": "",
+            "nameItemFound": true,
+            "typeName": "Line"
+        },
+        "E2E-07": {
+            "batchRefreshDelta": 1,
+            "deleteRefreshDelta": 1,
+            "fullRefreshDelta": 0,
+            "lightRefreshDelta": 2,
+            "pendingCurveLodAfter": 0,
+            "pendingLevelAfter": 0
+        }
+    },
+    "schemaVersion": 1
+}

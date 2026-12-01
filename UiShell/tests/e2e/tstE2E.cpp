@@ -1,0 +1,801 @@
+/**
+ * @file tstE2E.cpp
+ * @brief April 真实 GUI 回归网（M1）
+ *
+ * 约束：
+ *   - 必须使用真实窗口（cocoa / xcb / windows），禁止 offscreen；无显示环境时明确失败。
+ *   - 不修改生产行为；刷新计数是只读诊断接口。
+ *   - 事件/计数驱动等待，不使用固定 sleep。
+ *
+ * 覆盖：拾取命中、坐标换算、缩放/平移、选择集、菜单命令、属性面板读写、渲染提交时序。
+ * 基线：UI_E2E_BASELINE_DIR/april-baseline.json；设置 UI_E2E_UPDATE_BASELINE=1 可重录。
+ */
+
+#include <QtTest/QtTest>
+
+#include <QAction>
+#include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QLineEdit>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMenuBar>
+#include <QModelIndex>
+#include <QMouseEvent>
+#include <QScreen>
+#include <QStringList>
+#include <QTreeView>
+#include <QTreeWidget>
+#include <QTreeWidgetItem>
+#include <QVector>
+#include <QWheelEvent>
+#include <QWindow>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+
+#include "UiShell/Assembly/HostWindow.h"
+#include "UiShell/Assembly/IShellRuntime.h"
+#include "UiShell/Assembly/ShellServices.h"
+#include "UiShell/Contract/CustomerModule.h"
+#include "UiShell/Contract/DialogRegistry.h"
+#include "UiShell/Contract/FeatureFlag.h"
+#include "UiShell/Contract/IApiObject.h"
+#include "UiShell/Contract/IRuntimeBinding.h"
+#include "UiShell/Contract/WidgetFactory.h"
+#include "UiDialogs/AboutDialogs.h"
+
+#include "UI/Documents/SceneDocument2D.h"
+#include "UI/Render/Camera2D.h"
+#include "UI/Render/RenderViewport2D.h"
+#include "UI/Render/SceneRefreshCoordinator.h"
+#include "UI/Services/ISelectionService.h"
+#include "UI2D/StatusBar/StatusBar.h"
+#include "RenderWidget.h"
+
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine/AprEntity/AprEntity.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Log/AprLogger.h"
+
+#include "panels/AprilWorkbench.h"
+#include "ports/RenderViewport2DAdapter.h"
+
+using namespace AA;
+
+namespace
+{
+    constexpr int kWaitMs = 10000;
+    constexpr double kNumberTolerance = 1.0e-3;
+
+    QString baselineFilePath()
+    {
+        return QString::fromUtf8(UI_E2E_BASELINE_DIR) + QStringLiteral("/april-baseline.json");
+    }
+
+    QString actualFilePath()
+    {
+        return QString::fromUtf8(UI_E2E_ACTUAL_DIR) + QStringLiteral("/e2e-actual.json");
+    }
+
+    QJsonObject readJsonObject(const QString& path)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+        {
+            return {};
+        }
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+        return doc.isObject() ? doc.object() : QJsonObject{};
+    }
+
+    void writeJsonObject(const QString& path, const QJsonObject& object)
+    {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        {
+            return;
+        }
+        file.write(QJsonDocument(object).toJson(QJsonDocument::Indented));
+    }
+
+    QString compareJson(const QString& path, const QJsonValue& expected, const QJsonValue& actual)
+    {
+        if (expected.type() != actual.type())
+        {
+            return QStringLiteral("%1: type mismatch (expected %2, actual %3)")
+                .arg(path)
+                .arg(static_cast<int>(expected.type()))
+                .arg(static_cast<int>(actual.type()));
+        }
+
+        if (expected.isObject())
+        {
+            const QJsonObject e = expected.toObject();
+            const QJsonObject a = actual.toObject();
+            for (const QString& key : e.keys())
+            {
+                if (!a.contains(key))
+                {
+                    return QStringLiteral("%1.%2: missing").arg(path, key);
+                }
+                const QString error = compareJson(path + QLatin1Char('.') + key, e.value(key), a.value(key));
+                if (!error.isEmpty())
+                {
+                    return error;
+                }
+            }
+            for (const QString& key : a.keys())
+            {
+                if (!e.contains(key))
+                {
+                    return QStringLiteral("%1.%2: unexpected").arg(path, key);
+                }
+            }
+            return {};
+        }
+
+        if (expected.isArray())
+        {
+            const QJsonArray e = expected.toArray();
+            const QJsonArray a = actual.toArray();
+            if (e.size() != a.size())
+            {
+                return QStringLiteral("%1: array size mismatch (%2 vs %3)").arg(path).arg(e.size()).arg(a.size());
+            }
+            for (int i = 0; i < e.size(); ++i)
+            {
+                const QString error = compareJson(QStringLiteral("%1[%2]").arg(path).arg(i), e.at(i), a.at(i));
+                if (!error.isEmpty())
+                {
+                    return error;
+                }
+            }
+            return {};
+        }
+
+        if (expected.isDouble())
+        {
+            const double diff = std::fabs(expected.toDouble() - actual.toDouble());
+            if (diff > kNumberTolerance)
+            {
+                return QStringLiteral("%1: numeric mismatch (expected %2, actual %3)")
+                    .arg(path)
+                    .arg(expected.toDouble(), 0, 'g', 12)
+                    .arg(actual.toDouble(), 0, 'g', 12);
+            }
+            return {};
+        }
+
+        if (expected.isBool() && expected.toBool() != actual.toBool())
+        {
+            return QStringLiteral("%1: bool mismatch").arg(path);
+        }
+
+        if (expected.isString() && expected.toString() != actual.toString())
+        {
+            return QStringLiteral("%1: string mismatch (expected '%2', actual '%3')")
+                .arg(path, expected.toString(), actual.toString());
+        }
+
+        return {};
+    }
+
+    QTreeWidgetItem* findItemByName(QTreeWidgetItem* parent, const QString& name)
+    {
+        const int count = parent ? parent->childCount() : 0;
+        for (int i = 0; i < count; ++i)
+        {
+            QTreeWidgetItem* child = parent->child(i);
+            if (child->text(0) == name)
+            {
+                return child;
+            }
+            if (QTreeWidgetItem* nested = findItemByName(child, name))
+            {
+                return nested;
+            }
+        }
+        return nullptr;
+    }
+
+    QTreeWidgetItem* findItemByName(QTreeWidget* tree, const QString& name)
+    {
+        for (int i = 0; i < tree->topLevelItemCount(); ++i)
+        {
+            QTreeWidgetItem* item = tree->topLevelItem(i);
+            if (item->text(0) == name)
+            {
+                return item;
+            }
+            if (QTreeWidgetItem* nested = findItemByName(item, name))
+            {
+                return nested;
+            }
+        }
+        return nullptr;
+    }
+
+    bool menuContainsAction(const QMenu* menu, const QAction* action)
+    {
+        if (!menu)
+        {
+            return false;
+        }
+        for (const QAction* item : menu->actions())
+        {
+            if (item == action)
+            {
+                return true;
+            }
+            if (item->menu() && menuContainsAction(item->menu(), action))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool menuBarContainsAction(const QMenuBar* bar, const QAction* action)
+    {
+        if (!bar)
+        {
+            return false;
+        }
+        for (const QAction* item : bar->actions())
+        {
+            if (item == action)
+            {
+                return true;
+            }
+            if (item->menu() && menuContainsAction(item->menu(), action))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void sendMouse(QWidget* widget, QEvent::Type type, const QPoint& local, Qt::MouseButton button,
+                   Qt::MouseButtons buttons, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+    {
+        const QPoint global = widget->mapToGlobal(local);
+        QMouseEvent event(type, QPointF(local), QPointF(global), button, buttons, modifiers);
+        QApplication::sendEvent(widget, &event);
+    }
+}  // namespace
+
+class E2ETest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase();
+    void init();
+    void e2e01PickingHit();
+    void e2e02CoordinateConversion();
+    void e2e03ZoomAndPan();
+    void e2e04SelectionSet();
+    void e2e05MenuCommand();
+    void e2e06PropertyPanelReadWrite();
+    void e2e07RenderSubmitTiming();
+    void cleanupTestCase();
+
+private:
+    void resetScene();
+    void waitUiSettled();
+    QString addLine(const QPointF& start, const QPointF& end);
+    QPoint screenPointForWorld(const QPointF& world) const;
+    QPoint toRenderWidgetPoint(const QPoint& viewportPoint) const;
+    void recordCase(const QString& caseId, const QJsonObject& trace);
+    QStringList selectedIds() const;
+
+    std::unique_ptr<QMainWindow> m_window;
+    CustomerModule m_module{};
+    ApiPtr<IFeatureFlagStore> m_flags;
+    ApiPtr<IWidgetFactoryRegistry> m_widgets;
+    ApiPtr<IDialogFactoryRegistry> m_dialogs;
+    about::AboutDialogFactory m_aboutFactory;
+    ApiPtr<IShellRuntime> m_runtime;
+    Apr::AprilWorkbench* m_workbench = nullptr;
+    Apr::RenderViewport2DAdapter* m_adapter = nullptr;
+    RenderViewport2D* m_viewport = nullptr;
+    SceneDocument2D* m_document = nullptr;
+    ISelectionService* m_selection = nullptr;
+    bool m_booted = false;
+};
+
+void E2ETest::initTestCase()
+{
+    const QString platform = QGuiApplication::platformName();
+    if (platform == QLatin1String("offscreen") || platform == QLatin1String("minimal") || platform.isEmpty())
+    {
+        QFAIL("UiE2E requires a real GUI display; refusing to run with QT_QPA_PLATFORM=offscreen/minimal");
+    }
+
+    m_window = std::make_unique<QMainWindow>();
+    m_window->setWindowTitle(QStringLiteral("April E2E Regression"));
+    AprLogger::GetInstance().Initialize("UiE2E", AprLogLevel::Debug, true, false);
+    AA::setHostMainWindow(m_window.get());
+
+    m_module = AA::createCustomerModule();
+    if (!m_module.owner)
+    {
+        QFAIL("createCustomerModule returned no owner");
+    }
+
+    m_flags.reset(AA::createFeatureFlagStore());
+    m_widgets.reset(AA::createWidgetFactoryRegistry());
+    m_dialogs.reset(AA::createDialogRegistry());
+    if (!m_flags || !m_widgets || !m_dialogs)
+    {
+        QFAIL("shell registries could not be created");
+    }
+    m_dialogs->registerFactory(QString::fromLatin1(about::kAboutDlgId), &m_aboutFactory);
+
+    for (const WidgetFactoryBinding& binding : m_module.listWidgetFactoriesBind)
+    {
+        if (!binding.strFactoryId.isEmpty() && binding.factory)
+        {
+            m_widgets->registerFactory(binding.strFactoryId, binding.factory);
+        }
+    }
+    for (const DlgFactoryBinding& binding : m_module.listDlgFactoriesBind)
+    {
+        if (!binding.strDialogId.isEmpty() && binding.factory)
+        {
+            m_dialogs->registerFactory(binding.strDialogId, binding.factory);
+        }
+    }
+
+    ShellServices services;
+    services.titleBarFactory = m_module.titleBar;
+    services.centerView = m_module.centerView;
+    services.cmdCatalog = m_module.cmdCatalog;
+    services.cmdInvoker = m_module.cmdInvoker;
+    services.cmdProfileRegistrar = m_module.cmdProfileRegistrar;
+    services.cmdState = m_module.cmdState;
+    services.strStyleSeries = m_module.strStyleSeries;
+    services.featureFlags = m_flags.get();
+    services.widgetReg = m_widgets.get();
+    services.dlgReg = m_dialogs.get();
+    services.dialogBindings = m_module.listDialogBind;
+
+    m_runtime = ApiPtr<IShellRuntime>(AA::createShellRuntime(services));
+    if (!m_runtime)
+    {
+        QFAIL("createShellRuntime returned null");
+    }
+    if (m_module.runtimeBinding)
+    {
+        m_module.runtimeBinding->bindRuntime(m_runtime.get());
+    }
+
+    m_window->resize(1200, 800);
+    if (!m_runtime->loadFromFile(m_module.strProfilePath))
+    {
+        QFAIL(qPrintable(QStringLiteral("profile load failed: %1").arg(m_runtime->lastError())));
+    }
+    if (!m_runtime->attachWindow(m_window.get()))
+    {
+        QFAIL("attachWindow failed");
+    }
+
+    m_window->show();
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->isVisible() && m_window->windowHandle() != nullptr
+            && m_window->windowHandle()->isExposed();
+    }, kWaitMs));
+
+    m_workbench = dynamic_cast<Apr::AprilWorkbench*>(m_module.centerView);
+    QVERIFY2(m_workbench != nullptr, "centerView is not Apr::AprilWorkbench");
+    QTRY_VERIFY_WITH_TIMEOUT(m_workbench->cadViewport() != nullptr, kWaitMs);
+
+    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(m_adapter != nullptr, "viewport is not RenderViewport2DAdapter");
+    m_viewport = m_adapter->raw();
+    QVERIFY(m_viewport != nullptr);
+
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->isVisible() && m_viewport->width() > 100, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->renderWidget() != nullptr
+        && m_viewport->renderWidget()->isInitialized(), kWaitMs);
+
+    m_document = m_viewport->document();
+    m_selection = m_viewport->selectionService();
+    QVERIFY(m_document != nullptr);
+    QVERIFY(m_selection != nullptr);
+    QVERIFY(m_viewport->refreshCoordinator() != nullptr);
+
+    m_booted = true;
+}
+
+void E2ETest::init()
+{
+    if (!m_booted)
+    {
+        return;
+    }
+    resetScene();
+}
+
+void E2ETest::resetScene()
+{
+    m_selection->clear();
+    m_viewport->setActiveTool(QStringLiteral("select"));
+    m_document->clear();
+    m_viewport->resetView();
+    QTRY_COMPARE_WITH_TIMEOUT(m_document->allEntityIdsQ().size(), 0, kWaitMs);
+    waitUiSettled();
+}
+
+void E2ETest::waitUiSettled()
+{
+    QTRY_VERIFY_WITH_TIMEOUT(
+        m_viewport->refreshCoordinator()->pendingLevel() == UI::SceneRefreshLevel::None, kWaitMs);
+}
+
+QString E2ETest::addLine(const QPointF& start, const QPointF& end)
+{
+    const QString id = m_document->createLine(start, end);
+    waitUiSettled();
+    m_viewport->zoomToFit();
+    waitUiSettled();
+    return id;
+}
+
+QPoint E2ETest::screenPointForWorld(const QPointF& world) const
+{
+    const QPointF origin = m_viewport->mapToScene(QPoint(100, 100));
+    const QPointF xSample = m_viewport->mapToScene(QPoint(300, 100));
+    const QPointF ySample = m_viewport->mapToScene(QPoint(100, 300));
+    const double scaleX = (xSample.x() - origin.x()) / 200.0;
+    const double scaleY = (ySample.y() - origin.y()) / 200.0;
+    if (std::fabs(scaleX) < 1.0e-9 || std::fabs(scaleY) < 1.0e-9)
+    {
+        return QPoint(-1, -1);
+    }
+    return QPoint(qRound(100.0 + (world.x() - origin.x()) / scaleX),
+        qRound(100.0 + (world.y() - origin.y()) / scaleY));
+}
+
+QStringList E2ETest::selectedIds() const
+{
+    QStringList ids;
+    if (m_selection)
+    {
+        m_selection->visitSelectedIds(
+            [](const char* id, void* context) {
+                static_cast<QStringList*>(context)->append(QString::fromUtf8(id));
+            },
+            &ids);
+    }
+    return ids;
+}
+
+QPoint E2ETest::toRenderWidgetPoint(const QPoint& viewportPoint) const
+{
+    return m_viewport->renderWidget()->mapFromGlobal(m_viewport->mapToGlobal(viewportPoint));
+}
+
+void E2ETest::recordCase(const QString& caseId, const QJsonObject& trace)
+{
+    const bool update = qEnvironmentVariableIsSet("UI_E2E_UPDATE_BASELINE");
+
+    QJsonObject actual = readJsonObject(actualFilePath());
+    QJsonObject actualCases = actual.value(QStringLiteral("cases")).toObject();
+    actualCases.insert(caseId, trace);
+    actual.insert(QStringLiteral("cases"), actualCases);
+    actual.insert(QStringLiteral("platform"), QGuiApplication::platformName());
+    writeJsonObject(actualFilePath(), actual);
+
+    if (update)
+    {
+        QJsonObject baseline = readJsonObject(baselineFilePath());
+        QJsonObject cases = baseline.value(QStringLiteral("cases")).toObject();
+        cases.insert(caseId, trace);
+        baseline.insert(QStringLiteral("schemaVersion"), 1);
+        baseline.insert(QStringLiteral("cases"), cases);
+        writeJsonObject(baselineFilePath(), baseline);
+        return;
+    }
+
+    const QJsonObject baseline = readJsonObject(baselineFilePath());
+    const QJsonObject cases = baseline.value(QStringLiteral("cases")).toObject();
+    if (!cases.contains(caseId))
+    {
+        QFAIL(qPrintable(QStringLiteral("missing baseline case '%1' in %2").arg(caseId, baselineFilePath())));
+    }
+    const QString error = compareJson(caseId, cases.value(caseId), trace);
+    if (!error.isEmpty())
+    {
+        QFAIL(qPrintable(QStringLiteral("baseline mismatch: %1").arg(error)));
+    }
+}
+
+// E2E-01：在已知图元上真实点击，命中 id 与选择集一致。
+void E2ETest::e2e01PickingHit()
+{
+    const QString id = addLine(QPointF(100, 100), QPointF(300, 100));
+    QVERIFY(!id.isEmpty());
+
+    const QPoint hitPoint = screenPointForWorld(QPointF(200, 100));
+    QVERIFY(hitPoint.x() >= 0);
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier, toRenderWidgetPoint(hitPoint));
+
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().value(0), id);
+
+    const QString expectedHit = m_document->entityIdAt(QPointF(200, 100));
+    QCOMPARE(expectedHit, id);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("selectedCount"), 1);
+    trace.insert(QStringLiteral("selectedMatchesCreated"), true);
+    trace.insert(QStringLiteral("documentHitMatchesCreated"), expectedHit == id);
+    recordCase(QStringLiteral("E2E-01"), trace);
+}
+
+// E2E-02：真实鼠标移动后，状态栏坐标与视口坐标换算一致；屏幕↔世界往返稳定。
+void E2ETest::e2e02CoordinateConversion()
+{
+    addLine(QPointF(0, 0), QPointF(200, 0));
+
+    auto* status = m_window->findChild<StatusBar*>(QStringLiteral("panel:status"));
+    QVERIFY(status != nullptr);
+
+    const QPoint p1(400, 300);
+    QTest::mouseMove(m_viewport->renderWidget(), toRenderWidgetPoint(p1));
+    QTRY_VERIFY_WITH_TIMEOUT(!status->positionIndicatorText().isEmpty(), kWaitMs);
+    const QString text1 = status->positionIndicatorText();
+
+    const QPoint p2(700, 500);
+    QTest::mouseMove(m_viewport->renderWidget(), toRenderWidgetPoint(p2));
+
+    double maxError = 0.0;
+    const QVector<QPointF> worlds{
+        QPointF(-50.0, 30.0), QPointF(0.0, 0.0), QPointF(80.0, -40.0), QPointF(220.0, 110.0)
+    };
+    for (const QPointF& world : worlds)
+    {
+        const QPoint screen = screenPointForWorld(world);
+        QVERIFY(screen.x() >= 0);
+        const QPointF roundTrip = m_viewport->mapToScene(screen);
+        maxError = std::max(maxError, std::hypot(roundTrip.x() - world.x(), roundTrip.y() - world.y()));
+    }
+
+    QVERIFY2(maxError < 2.0, qPrintable(QStringLiteral("coordinate round-trip error too large: %1").arg(maxError)));
+    QJsonObject trace;
+    trace.insert(QStringLiteral("roundTripMaxError"), maxError);
+    trace.insert(QStringLiteral("statusTextNotEmpty"), !text1.isEmpty());
+    trace.insert(QStringLiteral("statusHasUnit"), text1.contains(QStringLiteral("mm")));
+    recordCase(QStringLiteral("E2E-02"), trace);
+}
+
+// E2E-03：真实滚轮缩放 + 中键拖拽平移，相机状态可预期变化并可复位。
+void E2ETest::e2e03ZoomAndPan()
+{
+    addLine(QPointF(0, 0), QPointF(200, 100));
+
+    const Camera2D before = m_viewport->cameraState();
+    const QPoint center = m_viewport->rect().center();
+    const QPoint global = m_viewport->mapToGlobal(center);
+    QWheelEvent zoomIn(QPointF(center), QPointF(global), QPoint(), QPoint(0, 120),
+        Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(m_viewport, &zoomIn);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX > before.zoomX * 1.0001, kWaitMs);
+    const double zoomed = m_viewport->cameraState().zoomX;
+
+    QWheelEvent zoomOut(QPointF(center), QPointF(global), QPoint(), QPoint(0, -120),
+        Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(m_viewport, &zoomOut);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX < zoomed, kWaitMs);
+
+    const QPointF panBefore = m_viewport->cameraState().panOffset;
+    QWidget* renderWidget = m_viewport->renderWidget();
+    const QPoint childCenter = toRenderWidgetPoint(center);
+    sendMouse(renderWidget, QEvent::MouseButtonPress, childCenter, Qt::MiddleButton, Qt::MiddleButton);
+    sendMouse(renderWidget, QEvent::MouseMove, childCenter + QPoint(80, 50), Qt::NoButton, Qt::MiddleButton);
+    sendMouse(renderWidget, QEvent::MouseButtonRelease, childCenter + QPoint(80, 50), Qt::MiddleButton, Qt::NoButton);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().panOffset != panBefore, kWaitMs);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("zoomInRatio"), zoomed / before.zoomX);
+    trace.insert(QStringLiteral("zoomOutLessThanZoomIn"), m_viewport->cameraState().zoomX < zoomed);
+    trace.insert(QStringLiteral("panChanged"), m_viewport->cameraState().panOffset != panBefore);
+    recordCase(QStringLiteral("E2E-03"), trace);
+}
+
+// E2E-04：真实点击 + Ctrl 点击 + 空白点击 + 全选命令，选择集数量稳定。
+void E2ETest::e2e04SelectionSet()
+{
+    const QString first = addLine(QPointF(0, 0), QPointF(100, 0));
+    const QString second = addLine(QPointF(0, 50), QPointF(100, 50));
+    const QString third = addLine(QPointF(0, 100), QPointF(100, 100));
+    QVERIFY(!first.isEmpty() && !second.isEmpty() && !third.isEmpty());
+
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(50, 0))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::ControlModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(50, 50))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(50, 300))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+
+    m_runtime->invoke(QStringLiteral("edit.select_all"));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 3, kWaitMs);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("afterCtrlClick"), 2);
+    trace.insert(QStringLiteral("afterEmptyClick"), 0);
+    trace.insert(QStringLiteral("afterSelectAll"), 3);
+    recordCase(QStringLiteral("E2E-04"), trace);
+}
+
+// E2E-05：菜单动作存在且启用，触发后命令真实生效（全选）。
+void E2ETest::e2e05MenuCommand()
+{
+    addLine(QPointF(0, 0), QPointF(200, 0));
+    addLine(QPointF(0, 50), QPointF(200, 50));
+    addLine(QPointF(0, 100), QPointF(200, 100));
+
+    QAction* selectAll = m_runtime->commandAction(QStringLiteral("edit.select_all"));
+    QVERIFY2(selectAll != nullptr, "edit.select_all action not found");
+    QVERIFY(selectAll->isEnabled());
+    auto* menuBar = m_window->findChild<QMenuBar*>(QStringLiteral("msui.menubar"));
+    QVERIFY(menuBar != nullptr);
+    const bool inMenu = menuBarContainsAction(menuBar, selectAll);
+
+    selectAll->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 3, kWaitMs);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("actionFound"), true);
+    trace.insert(QStringLiteral("actionEnabled"), true);
+    trace.insert(QStringLiteral("reachableFromMenuBar"), inMenu);
+    trace.insert(QStringLiteral("selectedAfterTrigger"), 3);
+    recordCase(QStringLiteral("E2E-05"), trace);
+}
+
+// E2E-06：场景树选择驱动属性面板读取；双击数值单元格改写属性并落到场景数据。
+void E2ETest::e2e06PropertyPanelReadWrite()
+{
+    const QString id = addLine(QPointF(0, 0), QPointF(200, 0));
+
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    m_runtime->activatePanel(QStringLiteral("inspector"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:scene")) != nullptr
+            && m_window->findChild<QWidget*>(QStringLiteral("panel:inspector")) != nullptr;
+    }, kWaitMs));
+
+    auto* scenePanel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    auto* propsPanel = m_window->findChild<QWidget*>(QStringLiteral("panel:inspector"));
+    QVERIFY(scenePanel != nullptr);
+    QVERIFY(propsPanel != nullptr);
+
+    auto* sceneView = scenePanel->findChild<QTreeView*>();
+    QVERIFY(sceneView != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(sceneView->model() != nullptr && sceneView->model()->rowCount() > 0, kWaitMs);
+
+    const QModelIndex firstRow = sceneView->model()->index(0, 0);
+    sceneView->scrollTo(firstRow);
+    const QRect rowRect = sceneView->visualRect(firstRow);
+    QVERIFY(rowRect.isValid());
+    QTest::mouseClick(sceneView->viewport(), Qt::LeftButton, Qt::NoModifier, rowRect.center());
+
+    auto* propsTree = propsPanel->findChild<QTreeWidget*>();
+    QVERIFY(propsTree != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+
+    QTreeWidgetItem* nameItem = findItemByName(propsTree, QStringLiteral("Name"));
+    QVERIFY(nameItem != nullptr);
+    const QString nameBefore = nameItem->text(1);
+
+    QTreeWidgetItem* objectItem = findItemByName(propsTree, QStringLiteral("Object"));
+    const QString typeName = objectItem ? objectItem->text(1) : QString();
+
+    QVERIFY(nameItem->flags() & Qt::ItemIsEditable);
+    propsTree->setCurrentItem(nameItem, 1);
+    propsTree->editItem(nameItem, 1);
+
+    QLineEdit* editor = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((editor = propsTree->findChild<QLineEdit*>()) != nullptr, 3000);
+    QVERIFY(editor != nullptr);
+    editor->selectAll();
+    QTest::keyClicks(editor, QStringLiteral("E2E_Line"));
+    QTest::keyClick(editor, Qt::Key_Return);
+
+    Eg::SceneManager* scene = m_document->editService()->sceneManager();
+    QVERIFY(scene != nullptr);
+    bool ok = false;
+    const Eg::EntityId entityId = static_cast<Eg::EntityId>(id.toULongLong(&ok));
+    QVERIFY(ok);
+    QTRY_VERIFY_WITH_TIMEOUT(scene->findAprEntityById(entityId) != nullptr, kWaitMs);
+    Eg::AprEntity* entity = scene->findAprEntityById(entityId);
+    QTRY_COMPARE_WITH_TIMEOUT(QString::fromUtf8(entity->name()), QStringLiteral("E2E_Line"), kWaitMs);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("typeName"), typeName);
+    trace.insert(QStringLiteral("nameItemFound"), nameItem != nullptr);
+    trace.insert(QStringLiteral("nameBefore"), nameBefore);
+    trace.insert(QStringLiteral("nameAfter"), QString::fromUtf8(entity->name()));
+    trace.insert(QStringLiteral("editorAppeared"), editor != nullptr);
+    recordCase(QStringLiteral("E2E-06"), trace);
+}
+
+// E2E-07：批量变更合并为一次全量提交；删除走一次增量；待办最终排空。
+void E2ETest::e2e07RenderSubmitTiming()
+{
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    SceneRefreshCoordinator* coordinator = m_viewport->refreshCoordinator();
+    const quint64 full0 = coordinator->executedFullCount();
+    const quint64 light0 = coordinator->executedLightCount();
+    const quint64 repaint0 = coordinator->executedRepaintCount();
+
+    QStringList ids;
+    for (int i = 0; i < 5; ++i)
+    {
+        ids.append(m_document->createLine(QPointF(0, i * 20.0), QPointF(100, i * 20.0)));
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(coordinator->executedFullCount() + coordinator->executedLightCount()
+        + coordinator->executedRepaintCount() > full0 + light0 + repaint0, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(coordinator->pendingLevel() == UI::SceneRefreshLevel::None, kWaitMs);
+    const quint64 afterBatch = coordinator->executedFullCount() + coordinator->executedLightCount()
+        + coordinator->executedRepaintCount();
+    const quint64 batchDelta = afterBatch - full0 - light0 - repaint0;
+    QCOMPARE(batchDelta, static_cast<quint64>(1));
+
+    QVERIFY(!ids.isEmpty());
+    const bool removed = m_document->tryRemoveEntity(ids.front());
+    QVERIFY(removed);
+    QTRY_VERIFY_WITH_TIMEOUT(coordinator->executedFullCount() + coordinator->executedLightCount()
+        + coordinator->executedRepaintCount() > afterBatch, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(coordinator->pendingLevel() == UI::SceneRefreshLevel::None, kWaitMs);
+    const quint64 deleteDelta = coordinator->executedFullCount() + coordinator->executedLightCount()
+        + coordinator->executedRepaintCount() - afterBatch;
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("batchRefreshDelta"), static_cast<double>(batchDelta));
+    trace.insert(QStringLiteral("deleteRefreshDelta"), static_cast<double>(deleteDelta));
+    trace.insert(QStringLiteral("fullRefreshDelta"), static_cast<double>(coordinator->executedFullCount() - full0));
+    trace.insert(QStringLiteral("lightRefreshDelta"), static_cast<double>(coordinator->executedLightCount() - light0));
+    trace.insert(QStringLiteral("pendingLevelAfter"), 0);
+    trace.insert(QStringLiteral("pendingCurveLodAfter"), static_cast<double>(coordinator->pendingCurveLodCount()));
+    recordCase(QStringLiteral("E2E-07"), trace);
+}
+
+void E2ETest::cleanupTestCase()
+{
+    if (m_module.runtimeBinding)
+    {
+        m_module.runtimeBinding->bindRuntime(nullptr);
+    }
+    m_runtime.reset();
+    if (m_module.owner)
+    {
+        m_module.owner->destroy();
+        m_module.owner = nullptr;
+    }
+    m_dialogs.reset();
+    m_widgets.reset();
+    m_flags.reset();
+    m_window.reset();
+}
+
+QTEST_MAIN(E2ETest)
+#include "tstE2E.moc"

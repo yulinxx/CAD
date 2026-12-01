@@ -1608,6 +1608,7 @@ void SceneRefreshCoordinator::updateSceneRender()
         else
         {
             applyRepaintRefresh();
+            ++m_executedRepaintCount;
             // 场景刷新帧顺带推进 LOD 一次，独立定时器负责持续续跑
             if (!m_submitScheduler.empty())
             {
@@ -1627,6 +1628,7 @@ void SceneRefreshCoordinator::updateSceneRender()
     if (level >= RefreshLevel::FullRefresh)
     {
         applyFullRefresh(sm);
+        ++m_executedFullCount;
         consumed = true;
     }
     // LightUpdate / Selection 增量刷新：
@@ -1639,6 +1641,7 @@ void SceneRefreshCoordinator::updateSceneRender()
     else if ((level == RefreshLevel::LightUpdate) || (level == RefreshLevel::Selection) || !m_pendingDeletedIds.empty())
     {
         applyLightRefresh(sm);
+        ++m_executedLightCount;
         consumed = true;
     }
 
