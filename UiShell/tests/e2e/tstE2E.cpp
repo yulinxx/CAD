@@ -644,7 +644,9 @@ void E2ETest::e2e04SelectionSet()
     recordCase(QStringLiteral("E2E-04"), trace);
 }
 
-// E2E-05：菜单动作存在且启用，触发后命令真实生效（全选）。
+// E2E-05：菜单动作存在且启用，触发后命令真实生效（全选 + 视图缩放）。
+// Zoom 走 MenuController → OperationBus → ViewOperationRegistry → ViewportActionHub
+// → RenderViewport2D，覆盖“外壳注入活动视口”这条此前断掉的链路。
 void E2ETest::e2e05MenuCommand()
 {
     addLine(QPointF(0, 0), QPointF(200, 0));
@@ -661,11 +663,24 @@ void E2ETest::e2e05MenuCommand()
     selectAll->trigger();
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 3, kWaitMs);
 
+    QAction* zoomIn = m_runtime->commandAction(QStringLiteral("view.zoom_in"));
+    QVERIFY2(zoomIn != nullptr, "view.zoom_in action not found");
+    QVERIFY2(zoomIn->isEnabled(), "view.zoom_in action is disabled");
+    const bool zoomInMenu = menuBarContainsAction(menuBar, zoomIn);
+
+    const double zoomBefore = m_viewport->cameraState().zoomX;
+    zoomIn->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX > zoomBefore, kWaitMs);
+
     QJsonObject trace;
     trace.insert(QStringLiteral("actionFound"), true);
     trace.insert(QStringLiteral("actionEnabled"), true);
     trace.insert(QStringLiteral("reachableFromMenuBar"), inMenu);
     trace.insert(QStringLiteral("selectedAfterTrigger"), 3);
+    trace.insert(QStringLiteral("zoomInActionFound"), true);
+    trace.insert(QStringLiteral("zoomInReachableFromMenuBar"), zoomInMenu);
+    trace.insert(QStringLiteral("zoomChangedAfterMenu"),
+        m_viewport->cameraState().zoomX > zoomBefore);
     recordCase(QStringLiteral("E2E-05"), trace);
 }
 

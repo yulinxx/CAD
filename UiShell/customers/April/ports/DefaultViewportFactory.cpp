@@ -14,6 +14,8 @@ namespace Apr
         adapter->setSelectionService(m_selectionService);
         adapter->setLayerManager(m_layerManager);
         adapter->initializeTools();
+        // 登记活动视口：ViewOperationRegistry 的 zoom/pan 命令经中枢转发到这里。
+        adapter->bindViewportActionHub(m_viewportActionHub);
         return adapter;
     }
 

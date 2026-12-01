@@ -9,6 +9,7 @@
 #include "UI/Documents/SceneDocument2D.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UI/Services/SelectionService.h"
+#include "UI/Services/ViewportActionHub.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
 
@@ -19,7 +20,12 @@ namespace Apr
         m_vp = new RenderViewport2D(parent);
     }
 
-    RenderViewport2DAdapter::~RenderViewport2DAdapter() = default;
+    RenderViewport2DAdapter::~RenderViewport2DAdapter()
+    {
+        // 视口由父控件管理，析构时可能还活着；先撤销登记，避免中枢指向旧视口。
+        if (m_actionHub && m_actionHub->viewport() == m_vp)
+            m_actionHub->clearViewport();
+    }
 
     QWidget* RenderViewport2DAdapter::widget() { return m_vp; }
 
@@ -82,6 +88,13 @@ namespace Apr
     void RenderViewport2DAdapter::setSelectionService(::ISelectionService* service) { if (m_vp) m_vp->setSelectionService(service); }
     void RenderViewport2DAdapter::setLayerManager(::LayerManager* manager) { if (m_vp) m_vp->setLayerManager(manager); }
     void RenderViewport2DAdapter::initializeTools() { if (m_vp) m_vp->initializeTools(); }
+
+    void RenderViewport2DAdapter::bindViewportActionHub(::ViewportActionHub* hub)
+    {
+        m_actionHub = hub;
+        if (m_actionHub)
+            m_actionHub->setViewport(m_vp);
+    }
 
     RenderViewport2D* RenderViewport2DAdapter::raw() const { return m_vp; }
 }  // namespace Apr

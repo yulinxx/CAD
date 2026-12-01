@@ -6,6 +6,7 @@ class SceneDocument2D;
 class OperationBus;
 class ISelectionService;
 class LayerManager;
+class ViewportActionHub;
 
 namespace Apr
 {
@@ -24,11 +25,14 @@ namespace Apr
         void setOperationBus(::OperationBus* bus) { m_operationBus = bus; }
         void setSelectionService(::ISelectionService* service) { m_selectionService = service; }
         void setLayerManager(::LayerManager* manager) { m_layerManager = manager; }
+        // 视图命令中枢：create2D 后把新视口登记进去，菜单的 zoom/pan 命令才有落点。
+        void setViewportActionHub(::ViewportActionHub* hub) { m_viewportActionHub = hub; }
 
     private:
         ::SceneDocument2D* m_sceneDocument2D = nullptr;
         ::OperationBus* m_operationBus = nullptr;
         ::ISelectionService* m_selectionService = nullptr;
         ::LayerManager* m_layerManager = nullptr;
+        ::ViewportActionHub* m_viewportActionHub = nullptr;
     };
 }  // namespace Apr

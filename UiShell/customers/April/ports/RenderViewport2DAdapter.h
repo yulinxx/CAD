@@ -9,6 +9,7 @@ class SceneDocument2D;    // AprilUi/AprilCore；不暴露 raw 给 UiShell
 class OperationBus;       // UI2D/AprilCore
 class ISelectionService;  // AprilUi/AprilCore
 class LayerManager;       // Engine2D
+class ViewportActionHub;  // UI2D 服务；视图命令（zoom_in 等）的活动视口指针
 
 namespace Apr
 {
@@ -35,10 +36,15 @@ namespace Apr
         void setLayerManager(::LayerManager* manager);
         void initializeTools();
 
+        // 把当前视口登记为视图命令中枢的活动视口；adapter 析构时自动撤销。
+        // 没有这一步，菜单里的 view.zoom_in/zoom_out/... 会命中空指针而不生效。
+        void bindViewportActionHub(::ViewportActionHub* hub);
+
         RenderViewport2D* raw() const;   // 仅 adapter 内部/测试；不暴露给 UiShell
 
     private:
         RenderViewport2D* m_vp = nullptr;
+        ::ViewportActionHub* m_actionHub = nullptr;
         // M6 生产路径接管工具提交的图元：RenderViewport2D 只发信号，
         // 由 adapter 接到文档的 SceneEditService（旧 Workbench2D 里做过这件事）。
         QMetaObject::Connection m_entitySubmitConnection;

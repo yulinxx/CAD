@@ -37,6 +37,9 @@ namespace Apr
             dvf->setOperationBus(root.operationBus());
             dvf->setSelectionService(root.selectionService());
             dvf->setLayerManager(root.layerManager());
+            // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根的动作中枢；
+            // 不注入时视口工厂拿不到活动视口，菜单点击静默无效。
+            dvf->setViewportActionHub(root.viewportActionHub());
         }
         workbench.setViewportFactory(adapter.viewportFactory()); // Apr::IViewportFactory -> Apr::DefaultViewportFactory
         const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus() || adapter.hasUiServices();

@@ -24,7 +24,10 @@
             "actionEnabled": true,
             "actionFound": true,
             "reachableFromMenuBar": true,
-            "selectedAfterTrigger": 3
+            "selectedAfterTrigger": 3,
+            "zoomChangedAfterMenu": true,
+            "zoomInActionFound": true,
+            "zoomInReachableFromMenuBar": true
         },
         "E2E-06": {
             "editorAppeared": true,
