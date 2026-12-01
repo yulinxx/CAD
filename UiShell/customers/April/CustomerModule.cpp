@@ -5,7 +5,7 @@
 
 #include <QFile>
 
-// April 只注册共享默认关于框工厂；示例对话框已移出生产库（见 UiShell/tests/fixtures）。
+// April 只注册共享默认关于框工厂；非本客户的对话框仅存在于测试夹具。
 #include "UiDialogs/AboutDialogs.h"
 
 #include "panels/PanelFactory.h"
@@ -104,7 +104,7 @@ namespace AA
                 parts->commands.addCommandsFromProfile(profileFile.readAll());
         }
 
-        // April 只注册自有关于框工厂；不注册任何示例对话框或示例命令。
+        // April 只注册自有关于框工厂；不注册非本客户的对话框或命令。
         module.listDlgFactoriesBind.append({ QString::fromLatin1(AA::about::kAboutDlgId), &parts->aboutDialog });
 
         // #2 组合根接线：April -> ApplicationCompositionRoot::build()

@@ -21,7 +21,7 @@
 #include "UiShell/i18n/LanguageArgument.h"
 
 // 显式引用生成函数，保证样式表资源被使用
-static void rdInitShellResources()
+static void initShellResources()
 {
     Q_INIT_RESOURCE(UiShell);
 }
@@ -60,7 +60,7 @@ namespace AA
     ShellRuntime::ShellRuntime(const ShellServices& services)
         : m_shellServices(services)
     {
-        rdInitShellResources();
+        initShellResources();
 
         m_dlgCtrl = std::make_unique<DialogController>(&m_shellServices, &m_profilePipeline.profileDir());
 

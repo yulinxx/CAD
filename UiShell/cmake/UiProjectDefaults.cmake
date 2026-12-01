@@ -1,7 +1,7 @@
 # UiShell 子目录的公共默认值：编译开关、输出目录、Qt 查找、客户选择、目标名。
 # 由 UiShell/CMakeLists.txt 在根工程 project() 之后 include；子目录仅描述各自目标。
 #
-# 与 SampleFrame 原版的差异：
+# 设计约束：
 #   1. 不调用 project()，版本/编译器/Qt 全部继承根工程；
 #   2. 输出目录落到 <build>/bin_Qt6/shell 与 <build>/lib_Qt6/shell，不覆盖根工程；
 #   3. 不挂 vcpkg toolchain（根工程已挂），只用 Qt。

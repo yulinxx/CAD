@@ -3,8 +3,7 @@
 # 不含源码路径与时间戳，保证同一提交 + 同一工具链可复现。
 # 覆盖入口：-DUI_BUILD_ID=<发行标识>。
 #
-# 与 SampleFrame 原版的差异：路径以 UI_SHELL_SOURCE_DIR 为准，
-# 版本取根工程 PROJECT_VERSION（UI_SHELL_VERSION 兜底）。
+# 路径以 UI_SHELL_SOURCE_DIR 为准；版本取根工程 PROJECT_VERSION（UI_SHELL_VERSION 兜底）。
 
 # ABI 版本从公开头读取，避免 CMake 与 C++ 常量各维护一份。
 file(STRINGS "${UI_SHELL_SOURCE_DIR}/include/UiShell/Contract/IApiObject.h"

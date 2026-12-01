@@ -1,13 +1,13 @@
 # ============================================================
-# UiShell：以 SampleFrame 为蓝本的配置驱动 UI 外壳。
+# UiShell：April 的配置驱动 UI 外壳。
 #
 # 本目录是 April 根工程的一个子目录（不调用 project()），
 # 复用根工程已解析的 Qt6 / vcpkg / 编译器设置，输出到独立目录：
 #   <build>/bin_Qt6/shell/    EXE 与动态库
 #   <build>/lib_Qt6/shell/    静态库
 #
-# 迁移策略：新外壳先与现有 Main 并行存在，Main 保持可运行；
-# 随后按里程碑把 Main 的工作台/视口/面板逐步搬到 customers/April。
+# 外壳只负责窗口/区域/面板/菜单/主题/语言的组装，业务工作台与视口
+# 由 customers/<客户> 通过端口注入；Main 保持可运行，按里程碑逐步迁移。
 # ============================================================
 
 set(UI_SHELL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -94,7 +94,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET April AND TARGET ${UI_CUSTOMER_TARGET
         COMMENT "Deploy April runtime assets (UiShell profile + translations)")
 endif()
 
-# 测试：根工程用 BUILD_TESTS；独立构建时也接受 SampleFrame 的 Enable_TEST。
+# 测试：根工程用 BUILD_TESTS；独立构建时也接受旧的 Enable_TEST 开关。
 if(BUILD_TESTS OR Enable_TEST)
     enable_testing()
     add_subdirectory(tests)
