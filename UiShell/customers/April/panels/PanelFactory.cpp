@@ -316,12 +316,12 @@ namespace Apr
                 });
             }
 
-            // 场景树只报告选中 id；属性模型/编辑目标由算法适配层生成，
-            // 面板与场景树都不认识引擎。以 tree 为连接上下文，面板销毁由 QPointer 兜底。
+            // 场景树只把点选结果写回选择集；属性面板由统一选择通知刷新，
+            // 与视口点选、图层条程序化选择共用同一条链路。
             QObject::connect(tree, &SceneTreePanel::selectionChanged, tree,
                 [this](const QStringList& ids) {
-                    m_lastSelectionIds = ids;
-                    refreshPropertiesPanel();
+                    if (m_selectionServices)
+                        m_selectionServices->setSelectedEntityIds(ids);
                 });
             return tree;
         }
@@ -364,6 +364,18 @@ namespace Apr
         return placeholder;
     }
 
+    void PanelFactory::setSelectionServices(ISelectionServices* services)
+    {
+        m_selectionServices = services;
+        m_selectionSubscription.reset();
+        if (!m_selectionServices)
+            return;
+        // 属性面板订阅统一选择通知：场景树/视口/程序化选择都经场景广播到达这里。
+        m_selectionSubscription = m_selectionServices->subscribeSelectionChanged([this]() {
+            refreshPropertiesPanel();
+        });
+    }
+
     void PanelFactory::refreshPropertiesPanel()
     {
         PropertiesPanelWidget* panel = m_propertiesPanel.data();
@@ -371,7 +383,8 @@ namespace Apr
             return;
 
         // 每次选择变化都重建编辑会话：会话只持有图元 id，撤销后不会留下悬空指针。
-        panel->setEditTarget(m_propertyServices->createEditTarget(m_lastSelectionIds));
-        panel->setPropertyModel(m_propertyServices->buildPropertyModel(m_lastSelectionIds));
+        const QStringList ids = m_selectionServices ? m_selectionServices->selectedEntityIds() : QStringList{};
+        panel->setEditTarget(m_propertyServices->createEditTarget(ids));
+        panel->setPropertyModel(m_propertyServices->buildPropertyModel(ids));
     }
 }  // namespace Apr

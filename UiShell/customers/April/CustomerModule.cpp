@@ -116,10 +116,12 @@ namespace AA
             parts->commandSink, parts->toolSwitchRegistry);
         // 属性面板走窄接口：适配层从组合根产出的 PropertyModel / 编辑目标注入面板。
         // 图层面板走窄接口：色块数据源与切层/选中/移动动作由组合根适配层提供。
+        // 选择模型走窄接口：属性面板订阅统一选择通知，场景树点选写回同一选择集。
         if (parts->wiring.adapter)
         {
             parts->panels.setPropertyServices(parts->wiring.adapter->propertyPanelServices());
             parts->panels.setLayerServices(parts->wiring.adapter->layerPanelServices());
+            parts->panels.setSelectionServices(parts->wiring.adapter->selectionServices());
         }
         // M3：centerView 是 Apr::CenterView（: Apr::AprilWorkbench），
         // createCenterView 返回现有 RenderViewport2D / Viewport3D；

@@ -8,6 +8,7 @@
 #include "UI/Widgets/UiPropertiesPanel.h"     // PropertiesPanelWidget（面板只消费数据模型）
 #include "ports/IPropertyPanelServices.h"     // Apr::IPropertyPanelServices（窄接口）
 #include "ports/ILayerPanelServices.h"        // Apr::ILayerPanelServices（图层色块面板窄接口）
+#include "ports/ISelectionServices.h"         // Apr::ISelectionServices（统一选择通知）
 
 namespace Apr
 {
@@ -45,14 +46,19 @@ namespace Apr
         // 图层面板的数据源与激活动作由组合根适配层提供；面板只渲染色块并上报点击。
         void setLayerServices(ILayerPanelServices* services) { m_layerServices = services; }
 
+        // 选择模型：场景树写回选择集，属性面板订阅统一选择变更通知刷新，
+        // 不依赖具体触发入口（场景树 / 视口 / 图层条程序化选择）。
+        void setSelectionServices(ISelectionServices* services);
+
     private:
         void refreshPropertiesPanel();
 
         AprilWorkbench* m_workbench = nullptr;
         IPropertyPanelServices* m_propertyServices = nullptr;
         ILayerPanelServices* m_layerServices = nullptr;
+        ISelectionServices* m_selectionServices = nullptr;
+        std::unique_ptr<ISelectionSubscription> m_selectionSubscription;
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
-        QStringList m_lastSelectionIds;
         // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
         int m_layerClickSequence = 0;
     };
