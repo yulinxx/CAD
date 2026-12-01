@@ -21,6 +21,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -305,6 +306,10 @@ private slots:
     void e2e11EscapeCancelDraw();
     void e2e12RealCursorCoordinateMapping();
     void e2e13TreeIncrementalAndFullRefresh();
+    void e2e15PickingBoundaries();
+    void e2e18BoxSelectionDirection();
+    void e2e19ShiftAdditiveAndInvert();
+    void e2e20SelectionSurvivalDeleteUndo();
     void e2e21SceneTreeVisColumn();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
@@ -450,7 +455,7 @@ void E2ETest::init()
 void E2ETest::resetScene()
 {
     m_selection->clear();
-    m_viewport->setActiveTool(QStringLiteral("select"));
+    m_viewport->setActiveTool(QStringLiteral("SelectTool"));
     m_document->clear();
     // 清空撤销栈：每个用例都从「无历史」开始，F8 的连续撤销到空才有确定终点。
     if (SceneEditService* edit = m_document->editService())
@@ -1404,6 +1409,225 @@ void E2ETest::e2e13TreeIncrementalAndFullRefresh()
     QVERIFY(groupIndex.isValid());
     grouped->fetchMore(groupIndex);
     QTRY_COMPARE_WITH_TIMEOUT(grouped->rowCount(groupIndex), 2, kWaitMs);
+}
+
+// E2E-15：拾取边界——重叠取最后创建、边缘容差内命中/外不命中、极小图元可命中。
+void E2ETest::e2e15PickingBoundaries()
+{
+    const QString idA = addLine(QPointF(0, 0), QPointF(200, 0));
+    const QString idB = addLine(QPointF(0, 0), QPointF(200, 0));
+    const QString idC = addLine(QPointF(0, 200), QPointF(200, 200));
+    const QString idTiny = addLine(QPointF(0, 400), QPointF(0.01, 400));
+    QVERIFY(!idA.isEmpty() && !idB.isEmpty() && !idC.isEmpty() && !idTiny.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    auto clickWorld = [this](const QPointF& p, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, mods,
+            toRenderWidgetPoint(screenPointForWorld(p)));
+    };
+
+    // 重叠：后创建的 B 在 z 序（绘制顺序）最上层。
+    clickWorld(QPointF(100, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idB);
+
+    clickWorld(QPointF(150, 300));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+
+    // 边缘容差：5px 对应的世界距离内命中，10 倍之外不命中。
+    const double tolWorld = 5.0 / std::max(1.0e-9, static_cast<double>(m_viewport->cameraState().zoomX));
+    clickWorld(QPointF(100, 200 + tolWorld * 0.5));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idC);
+
+    clickWorld(QPointF(150, 300));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+    clickWorld(QPointF(100, 200 + tolWorld * 10.0));
+    QTest::qWait(100);
+    QCOMPARE(selectedIds().size(), 0);
+
+    // 极小图元（长度 0.01）仍可被拾取。
+    clickWorld(QPointF(0.005, 400));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idTiny);
+}
+
+// E2E-18：框选方向——左→右相交，右→左完全包含；Ctrl/Shift 均为追加。
+void E2ETest::e2e18BoxSelectionDirection()
+{
+    const QString idInside = addLine(QPointF(10, 0), QPointF(20, 0));
+    const QString idCross = addLine(QPointF(50, -100), QPointF(50, 100));
+    QVERIFY(!idInside.isEmpty() && !idCross.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    auto clickWorld = [this](const QPointF& p, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, mods,
+            toRenderWidgetPoint(screenPointForWorld(p)));
+    };
+    auto dragBox = [this](const QPointF& from, const QPointF& to, Qt::KeyboardModifiers mods) {
+        QWidget* w = m_viewport->renderWidget();
+        const QPoint a = toRenderWidgetPoint(screenPointForWorld(from));
+        const QPoint b = toRenderWidgetPoint(screenPointForWorld(to));
+        sendMouse(w, QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton, mods);
+        sendMouse(w, QEvent::MouseMove, b, Qt::NoButton, Qt::LeftButton, mods);
+        sendMouse(w, QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton, mods);
+    };
+
+    // 左→右：相交即选（内部线 + 穿过选框的竖线）。
+    dragBox(QPointF(0, -50), QPointF(100, 50), Qt::NoModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    QVERIFY(selectedIds().contains(idInside));
+    QVERIFY(selectedIds().contains(idCross));
+
+    clickWorld(QPointF(30, 80));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+
+    // 右→左：完全包含才选（穿过选框的竖线被排除）。
+    dragBox(QPointF(100, 50), QPointF(0, -50), Qt::NoModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idInside);
+
+    // Ctrl 框选追加。
+    clickWorld(QPointF(15, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    dragBox(QPointF(40, -50), QPointF(60, 50), Qt::ControlModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    QVERIFY(selectedIds().contains(idInside));
+    QVERIFY(selectedIds().contains(idCross));
+
+    // Shift 框选同样只追加。
+    clickWorld(QPointF(30, 80));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+    clickWorld(QPointF(15, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    dragBox(QPointF(40, -50), QPointF(60, 50), Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    QVERIFY(selectedIds().contains(idInside));
+    QVERIFY(selectedIds().contains(idCross));
+}
+
+// E2E-19：Shift 只加选不切换；Ctrl 负责切换；反选命令生效。
+void E2ETest::e2e19ShiftAdditiveAndInvert()
+{
+    const QString idA = addLine(QPointF(0, 0), QPointF(100, 0));
+    const QString idB = addLine(QPointF(0, 50), QPointF(100, 50));
+    QVERIFY(!idA.isEmpty() && !idB.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    auto clickWorld = [this](const QPointF& p, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, mods,
+            toRenderWidgetPoint(screenPointForWorld(p)));
+    };
+
+    clickWorld(QPointF(50, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idA);
+
+    // Shift 加选。
+    clickWorld(QPointF(50, 50), Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    QVERIFY(selectedIds().contains(idA));
+    QVERIFY(selectedIds().contains(idB));
+
+    // 同一位置连续点击会命中 Qt 的双击判定（第二次按下被合成为 MouseButtonDblClick，
+    // 走节点编辑而不是点选），这里每次同点点击前先越过双击间隔。
+    const int clickGap = QApplication::doubleClickInterval() + 50;
+
+    // Shift 再点已选中的 B：只追加、不切换，集合不变。
+    QTest::qWait(clickGap);
+    clickWorld(QPointF(50, 50), Qt::ShiftModifier);
+    QTest::qWait(100);
+    QCOMPARE(selectedIds().size(), 2);
+    QVERIFY(selectedIds().contains(idB));
+
+    // Ctrl 才切换：再点 B 取消。
+    QTest::qWait(clickGap);
+    clickWorld(QPointF(50, 50), Qt::ControlModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idA);
+
+    // Ctrl 点空白：不改变选择。
+    clickWorld(QPointF(80, 25), Qt::ControlModifier);
+    QTest::qWait(100);
+    QCOMPARE(selectedIds().size(), 1);
+
+    // 反选：当前 {A} → {B}。
+    m_runtime->invoke(QStringLiteral("edit.invert_selection"));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idB);
+}
+
+// E2E-20：删除与撤销后的选择集存活；删除未选中不影响选择。
+void E2ETest::e2e20SelectionSurvivalDeleteUndo()
+{
+    const QString idA = addLine(QPointF(0, 0), QPointF(100, 0));
+    const QString idB = addLine(QPointF(0, 50), QPointF(100, 50));
+    const QString idC = addLine(QPointF(0, 100), QPointF(100, 100));
+    QVERIFY(!idA.isEmpty() && !idB.isEmpty() && !idC.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    auto clickWorld = [this](const QPointF& p, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, mods,
+            toRenderWidgetPoint(screenPointForWorld(p)));
+    };
+
+    SceneEditService* edit = m_document->editService();
+    QVERIFY(edit != nullptr);
+    IUndoRedoManager* undo = edit->undoManager();
+    QVERIFY(undo != nullptr);
+    Eg::SceneManager* scene = edit->sceneManager();
+    QVERIFY(scene != nullptr);
+
+    bool ok = false;
+    const Eg::EntityId eidA = static_cast<Eg::EntityId>(idA.toULongLong(&ok));
+    QVERIFY(ok);
+    const Eg::EntityId eidB = static_cast<Eg::EntityId>(idB.toULongLong(&ok));
+    QVERIFY(ok);
+
+    clickWorld(QPointF(50, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idA);
+
+    // 删除未选中的 B：选择集保持 {A}。
+    edit->deleteEntities({ eidB }, "Delete B");
+    waitUiSettled();
+    QVERIFY(scene->findAprEntityById(eidB) == nullptr);
+    QCOMPARE(selectedIds().size(), 1);
+    QCOMPARE(selectedIds().front(), idA);
+
+    // 撤销恢复 B，选择集仍为 {A}。
+    undo->undo();
+    waitUiSettled();
+    QVERIFY(scene->findAprEntityById(eidB) != nullptr);
+    QCOMPARE(selectedIds().size(), 1);
+    QCOMPARE(selectedIds().front(), idA);
+
+    // 选中 A+B 后删除：选择集清空。
+    clickWorld(QPointF(50, 50), Qt::ControlModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    edit->deleteSelected("Delete selected");
+    waitUiSettled();
+    QVERIFY(scene->findAprEntityById(eidA) == nullptr);
+    QVERIFY(scene->findAprEntityById(eidB) == nullptr);
+    QCOMPARE(selectedIds().size(), 0);
+
+    // 撤销删除：图元回来，选择集恢复到删除前的 {A,B}。
+    undo->undo();
+    waitUiSettled();
+    QVERIFY(scene->findAprEntityById(eidA) != nullptr);
+    QVERIFY(scene->findAprEntityById(eidB) != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    QVERIFY(selectedIds().contains(idA));
+    QVERIFY(selectedIds().contains(idB));
+
+    // 重做删除：再次清空选择。
+    undo->redo();
+    waitUiSettled();
+    QCOMPARE(selectedIds().size(), 0);
 }
 
 // E2E-21：场景树 Vis 列——勾选指示器在真实窗口可见，点击后图元显隐立即生效，
