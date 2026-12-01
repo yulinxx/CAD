@@ -31,6 +31,7 @@
 #include <QMenuBar>
 #include <QModelIndex>
 #include <QMouseEvent>
+#include <QPushButton>
 #include <QScreen>
 #include <QStringList>
 #include <QTreeView>
@@ -620,9 +621,18 @@ void E2ETest::e2e02CoordinateConversion()
         maxError = std::max(maxError, std::hypot(roundTrip.x() - world.x(), roundTrip.y() - world.y()));
     }
 
-    QVERIFY2(maxError < 2.0, qPrintable(QStringLiteral("coordinate round-trip error too large: %1").arg(maxError)));
+    // 归一化为「像素误差」：world 误差 × 相机 zoom 即屏幕像素量化误差，
+    // 不随视口尺寸/DPI 变化，避免基线因面板布局改变而漂移。
+    const double zoom = std::max(1.0e-9, static_cast<double>(m_viewport->cameraState().zoomX));
+    const double pixelError = maxError * zoom;
+
+    QVERIFY2(pixelError < 2.0,
+        qPrintable(QStringLiteral("coordinate round-trip pixel error too large: %1 (world=%2 zoom=%3)")
+                       .arg(pixelError)
+                       .arg(maxError)
+                       .arg(zoom)));
     QJsonObject trace;
-    trace.insert(QStringLiteral("roundTripMaxError"), maxError);
+    trace.insert(QStringLiteral("roundTripMaxErrorPx"), pixelError);
     trace.insert(QStringLiteral("statusTextNotEmpty"), !text1.isEmpty());
     trace.insert(QStringLiteral("statusHasUnit"), text1.contains(QStringLiteral("mm")));
     recordCase(QStringLiteral("E2E-02"), trace);
@@ -813,6 +823,36 @@ void E2ETest::e2e06PropertyPanelReadWrite()
     QTRY_VERIFY_WITH_TIMEOUT(scene->findAprEntityById(entityId) != nullptr, kWaitMs);
     Eg::AprEntity* entity = scene->findAprEntityById(entityId);
     QTRY_COMPARE_WITH_TIMEOUT(QString::fromUtf8(entity->name()), QStringLiteral("E2E_Line"), kWaitMs);
+
+    // 程序化选择（图层条「选整层」）也必须刷新属性面板：
+    // 属性面板订阅统一选择通知，而不是由某个入口手工补刷新。
+    m_selection->clear();
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+
+    m_runtime->activatePanel(QStringLiteral("layers"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:layers")) != nullptr;
+    }, kWaitMs));
+    auto* layersPanel = m_window->findChild<QWidget*>(QStringLiteral("panel:layers"));
+    QVERIFY(layersPanel != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        !layersPanel->findChildren<QPushButton*>(QStringLiteral("LayerSwatchButton")).isEmpty(), kWaitMs);
+
+    LayerManager* layers = m_document->editService()->layerManager();
+    QVERIFY(layers != nullptr);
+    QPushButton* swatch = nullptr;
+    for (QPushButton* button : layersPanel->findChildren<QPushButton*>(QStringLiteral("LayerSwatchButton")))
+    {
+        if (button->property("layerId").toInt() == layers->currentLayerId())
+        {
+            swatch = button;
+            break;
+        }
+    }
+    QVERIFY2(swatch != nullptr, "current layer swatch not found");
+    QTest::mouseClick(swatch, Qt::LeftButton);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
 
     QJsonObject trace;
     trace.insert(QStringLiteral("typeName"), typeName);
