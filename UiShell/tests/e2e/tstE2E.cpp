@@ -315,6 +315,7 @@ private slots:
     void e2e21SceneTreeVisColumn();
     void e2e22ShiftAdditiveOnOverlapAndEmpty();
     void e2e23SelectionSyncInspectorAndTree();
+    void e2e24DrawingToolChain();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
@@ -871,6 +872,36 @@ void E2ETest::e2e06PropertyPanelReadWrite()
     trace.insert(QStringLiteral("nameAfter"), QString::fromUtf8(entity->name()));
     trace.insert(QStringLiteral("editorAppeared"), editor != nullptr);
     recordCase(QStringLiteral("E2E-06"), trace);
+
+    // 就地编辑提交必须走现有撤销栈：Undo 后实体名恢复，程序化重选后面板展示回退值。
+    QTreeWidgetItem* undoItem = findItemByName(propsTree, QStringLiteral("Name"));
+    QVERIFY(undoItem != nullptr);
+    const QString undoBefore = undoItem->text(1);
+    QVERIFY(!undoBefore.isEmpty());
+    QVERIFY(undoBefore != QStringLiteral("E2E_Undo"));
+
+    propsTree->setCurrentItem(undoItem, 1);
+    propsTree->editItem(undoItem, 1);
+    QLineEdit* undoEditor = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((undoEditor = propsTree->findChild<QLineEdit*>()) != nullptr, 3000);
+    undoEditor->selectAll();
+    QTest::keyClicks(undoEditor, QStringLiteral("E2E_Undo"));
+    QTest::keyClick(undoEditor, Qt::Key_Return);
+    QTRY_COMPARE_WITH_TIMEOUT(QString::fromUtf8(entity->name()), QStringLiteral("E2E_Undo"), kWaitMs);
+
+    m_runtime->invoke(QStringLiteral("edit.undo"));
+    // 撤销会重建实体索引，旧指针可能失效，按 id 重新解析后再断言。
+    QTRY_VERIFY_WITH_TIMEOUT(scene->findAprEntityById(entityId) != nullptr, kWaitMs);
+    entity = scene->findAprEntityById(entityId);
+    QVERIFY(entity != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(QString::fromUtf8(entity->name()), undoBefore, kWaitMs);
+
+    m_selection->clear();
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    m_selection->select(id.toUtf8().constData());
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(
+        findItemByName(propsTree, QStringLiteral("Name"))->text(1), undoBefore, kWaitMs);
 }
 
 // E2E-07：批量变更合并为一次全量提交；删除走一次增量；待办最终排空。
@@ -1944,6 +1975,306 @@ void E2ETest::e2e23SelectionSyncInspectorAndTree()
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
     QTRY_VERIFY_WITH_TIMEOUT(sceneView->selectionModel()->selectedIndexes().isEmpty(), kWaitMs);
+}
+
+// E2E-24：绘制全链路——真实窗口里逐个激活绘图工具，走「悬停预览 → 逐点落点 →
+// 回退 → 完成 → 退出」，断言每次都能落成图元。用于把 DrawTools 从单测覆盖不到的
+// 复杂工具（智能线/NURBS/样条/贝塞尔/多边形/多段线/形状/圆弧）拉到真实链路上。
+void E2ETest::e2e24DrawingToolChain()
+{
+    RenderWidget* widget = m_viewport->renderWidget();
+    QVERIFY(widget != nullptr);
+
+    auto toPoint = [this](const QPointF& world) {
+        return toRenderWidgetPoint(screenPointForWorld(world));
+    };
+    auto hover = [&](const QPointF& world) {
+        sendMouse(widget, QEvent::MouseMove, toPoint(world), Qt::NoButton, Qt::NoButton);
+    };
+    auto click = [&](const QPointF& world) {
+        hover(world);
+        QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier, toPoint(world));
+    };
+    auto dblclick = [&](const QPointF& world) {
+        hover(world);
+        QTest::mouseDClick(widget, Qt::LeftButton, Qt::NoModifier, toPoint(world));
+    };
+    auto drag = [&](const QPointF& from, const QPointF& to) {
+        const QPoint a = toPoint(from);
+        const QPoint b = toPoint(to);
+        sendMouse(widget, QEvent::MouseButtonPress, a, Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i)
+        {
+            sendMouse(widget, QEvent::MouseMove, a + (b - a) * i / 4, Qt::NoButton, Qt::LeftButton);
+        }
+        sendMouse(widget, QEvent::MouseButtonRelease, b, Qt::LeftButton, Qt::NoButton);
+    };
+    auto key = [this](Qt::Key k) { QTest::keyClick(m_viewport, k); };
+
+    auto activate = [this](const QString& name) {
+        QVERIFY2(m_viewport->setActiveTool(name), qPrintable(name));
+        QCOMPARE(m_viewport->activeToolName(), name);
+    };
+    auto entityCount = [this]() { return m_document->allEntityIdsQ().size(); };
+
+    // 本用例只断言场景数据与相机几何，不依赖渲染刷新收敛：窗口未拿到前台/未在绘制时，
+    // pendingLevel 可能长期不落 None，等它会让用例在无人值守环境里成倍变慢甚至卡住。
+    auto fastReset = [this]() {
+        m_selection->clear();
+        m_viewport->setActiveTool(QStringLiteral("SelectTool"));
+        m_document->clear();
+        if (SceneEditService* edit = m_document->editService())
+        {
+            if (IUndoRedoManager* undo = edit->undoManager())
+            {
+                undo->clear();
+            }
+        }
+        m_viewport->resetView();
+    };
+
+    // 单工具：清场 → 激活 → 逐点（每次落点前先悬停，覆盖预览）→ 可选回退 → 完成。
+    auto run = [&](const QString& tool, const QVector<QPointF>& points, bool finishWithDoubleClick,
+                   bool stepBack) {
+        fastReset();
+        activate(tool);
+        const int before = entityCount();
+        QVERIFY(!points.isEmpty());
+        click(points.first());
+        for (int i = 1; i < points.size(); ++i)
+        {
+            hover((points[i - 1] + points[i]) / 2.0);
+            click(points[i]);
+            if (stepBack && i == 1)
+            {
+                // 回退一个落点，再补回来：覆盖 stepBack/Backspace 分支。
+                key(Qt::Key_Backspace);
+                hover(points[i]);
+            }
+        }
+        if (finishWithDoubleClick)
+        {
+            dblclick(points.back());
+        }
+        else
+        {
+            key(Qt::Key_Return);
+        }
+        const int created = entityCount() - before;
+        QVERIFY2(created > 0, qPrintable(QStringLiteral("%1 created no entity").arg(tool)));
+        key(Qt::Key_Escape);
+    };
+
+    // 1 点/2 点定形工具：第 2 次点击即完成。
+    run(QStringLiteral("PointTool"), { QPointF(-40, -40) }, false, false);
+    run(QStringLiteral("LineTool"), { QPointF(-100, -60), QPointF(60, -20) }, false, false);
+    run(QStringLiteral("RectangleTool"), { QPointF(-100, -60), QPointF(60, 20) }, false, false);
+    run(QStringLiteral("EllipseTool"), { QPointF(-40, -20), QPointF(80, 60) }, false, false);
+    run(QStringLiteral("TriangleTool"), { QPointF(-100, -40), QPointF(60, -40) }, false, false);
+    run(QStringLiteral("CircleTool"), { QPointF(-20, 0), QPointF(60, 0) }, false, false);
+
+    // 圆弧：圆心 → 起点 → 终点（第 3 次点击完成）。
+    run(QStringLiteral("ArcTool"), { QPointF(-20, 0), QPointF(60, 0), QPointF(-20, 60) }, false, false);
+
+    // 多段构造工具：悬停预览 + 回退 + Enter/双击两种完成手势。
+    run(QStringLiteral("PolyLineTool"),
+        { QPointF(-100, -80), QPointF(-40, -20), QPointF(20, -80), QPointF(80, -20) }, true, true);
+    run(QStringLiteral("PolygonTool"),
+        { QPointF(-100, -80), QPointF(0, -100), QPointF(80, -20), QPointF(0, 40) }, false, true);
+    run(QStringLiteral("BezierTool"),
+        { QPointF(-100, -40), QPointF(-60, -100), QPointF(-20, 20), QPointF(60, -40) }, false, false);
+    run(QStringLiteral("Bezier2Tool"),
+        { QPointF(-100, -40), QPointF(-20, -100), QPointF(60, 20), QPointF(100, -40) }, true, false);
+    run(QStringLiteral("SplineTool"),
+        { QPointF(-100, -40), QPointF(-60, -100), QPointF(-20, 20), QPointF(60, -40) }, false, true);
+    run(QStringLiteral("NurbsTool"),
+        { QPointF(-100, -40), QPointF(-60, -100), QPointF(-20, 20), QPointF(60, -40) }, true, false);
+
+    // 智能线：点击成直线段 + 拖动成曲线段两种输入，最后 Enter 收束。
+    fastReset();
+    activate(QStringLiteral("SmartLineTool"));
+    {
+        const int before = entityCount();
+        click(QPointF(-100, -60));
+        click(QPointF(0, -60));
+        drag(QPointF(-80, 0), QPointF(-20, 40));
+        click(QPointF(60, 20));
+        key(Qt::Key_Return);
+        QVERIFY2(entityCount() > before, "SmartLineTool created no entity");
+        key(Qt::Key_Escape);
+    }
+
+    // 智能线第二段：Backspace 回退已落点 + 双击收束，覆盖多段与双击完成。
+    fastReset();
+    activate(QStringLiteral("SmartLineTool"));
+    {
+        const int before = entityCount();
+        click(QPointF(-100, -60));
+        click(QPointF(0, -60));
+        key(Qt::Key_Backspace);
+        click(QPointF(-40, -20));
+        click(QPointF(60, -20));
+        dblclick(QPointF(100, 20));
+        QVERIFY2(entityCount() > before, "SmartLineTool double-click finish created no entity");
+        key(Qt::Key_Escape);
+    }
+
+    // 圆弧回退：第二点后 Backspace 回退，再补齐三点完成。
+    fastReset();
+    activate(QStringLiteral("ArcTool"));
+    {
+        const int before = entityCount();
+        click(QPointF(-60, -20));
+        click(QPointF(40, -20));
+        hover(QPointF(-60, 40));
+        key(Qt::Key_Backspace);
+        click(QPointF(40, -20));
+        click(QPointF(-60, 40));
+        QVERIFY2(entityCount() > before, "ArcTool stepBack then complete created no entity");
+    }
+
+    // 取消分支：每个多段工具落第一个点后 Esc，必须回到空闲且不落图元。
+    for (const QString& tool : { QStringLiteral("SmartLineTool"), QStringLiteral("PolyLineTool"),
+             QStringLiteral("PolygonTool"), QStringLiteral("BezierTool"), QStringLiteral("Bezier2Tool"),
+             QStringLiteral("SplineTool"), QStringLiteral("NurbsTool") })
+    {
+        fastReset();
+        activate(tool);
+        click(QPointF(-40, -40));
+        hover(QPointF(0, 0));
+        key(Qt::Key_Escape);
+        QVERIFY2(entityCount() == 0, qPrintable(tool + QStringLiteral(" left an entity after Esc")));
+        ITool* active = m_viewport->toolManager()->getActiveTool();
+        QVERIFY(active != nullptr);
+        QVERIFY2(!active->isDrawingActive(), qPrintable(tool + QStringLiteral(" did not return to idle")));
+    }
+
+    // NURBS：Ctrl+滚轮调权重（工具先于导航消费滚轮）。
+    fastReset();
+    activate(QStringLiteral("NurbsTool"));
+    click(QPointF(-80, -40));
+    click(QPointF(-20, -80));
+    click(QPointF(40, -40));
+    {
+        const QPointF anchor = QPointF(toPoint(QPointF(40, -40)));
+        QWheelEvent wheel(anchor, QPointF(m_viewport->mapToGlobal(anchor.toPoint())), QPoint(),
+            QPoint(0, 120), Qt::NoButton, Qt::ControlModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(m_viewport, &wheel);
+    }
+    key(Qt::Key_Return);
+    QVERIFY2(entityCount() > 0, "NurbsTool created no entity after weight adjust");
+    key(Qt::Key_Escape);
+
+    // Gizmo 变换：整体平移 / 角点缩放 / 旋转手柄，均需真实改变包围盒。
+    fastReset();
+    {
+        const QString polyId = m_document->createPolygon(
+            QVector<QPointF>{ QPointF(0, 0), QPointF(200, 0), QPointF(200, 100), QPointF(0, 100) });
+        QVERIFY(!polyId.isEmpty());
+        m_viewport->zoomToFit();
+
+        auto entityBBox = [this](const QString& id) {
+            bool ok = false;
+            const Eg::EntityId eid = static_cast<Eg::EntityId>(id.toULongLong(&ok));
+            Eg::SceneManager* scene = m_document->editService() ? m_document->editService()->sceneManager() : nullptr;
+            Eg::AprEntity* entity = (ok && scene) ? scene->findAprEntityById(eid) : nullptr;
+            return entity ? entity->getBbox() : Ut::BBox2d();
+        };
+
+        // 点在底边上选中（避开底边中点的缩放手柄）。
+        click(QPointF(50, 0));
+        QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+
+        const Ut::BBox2d movedFrom = entityBBox(polyId);
+        QVERIFY(movedFrom.isValid());
+        const QPoint bodyStart = toPoint(QPointF(50, 0));
+        const QPoint dragPx(60, 40);
+        sendMouse(widget, QEvent::MouseButtonPress, bodyStart, Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i)
+        {
+            sendMouse(widget, QEvent::MouseMove, bodyStart + dragPx * i / 4, Qt::NoButton, Qt::LeftButton);
+        }
+        sendMouse(widget, QEvent::MouseButtonRelease, bodyStart + dragPx, Qt::LeftButton, Qt::NoButton);
+        QTRY_VERIFY_WITH_TIMEOUT(entityBBox(polyId).center().x() > movedFrom.center().x() + 5.0
+                && entityBBox(polyId).center().y() < movedFrom.center().y() - 5.0,
+            kWaitMs);
+
+        // 角点缩放：从右上角手柄向外拖。
+        const Ut::BBox2d scaledFrom = entityBBox(polyId);
+        const QPointF corner(scaledFrom.maxPt.x(), scaledFrom.maxPt.y());
+        const QPoint cornerScreen = toPoint(corner);
+        const QPointF scaleTo(corner.x() + 60.0, corner.y() + 40.0);
+        const QPoint scaleEnd = toPoint(scaleTo);
+        sendMouse(widget, QEvent::MouseButtonPress, cornerScreen, Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i)
+        {
+            sendMouse(widget, QEvent::MouseMove, cornerScreen + (scaleEnd - cornerScreen) * i / 4,
+                Qt::NoButton, Qt::LeftButton);
+        }
+        sendMouse(widget, QEvent::MouseButtonRelease, scaleEnd, Qt::LeftButton, Qt::NoButton);
+        QTRY_VERIFY_WITH_TIMEOUT(entityBBox(polyId).width() > scaledFrom.width() + 5.0
+                && entityBBox(polyId).height() > scaledFrom.height() + 5.0,
+            kWaitMs);
+
+        // 旋转：手柄在角点外侧 28 物理像素，按 worldPinned 公式换算。
+        const Ut::BBox2d rotatedFrom = entityBBox(polyId);
+        const QPointF center(rotatedFrom.center().x(), rotatedFrom.center().y());
+        const QPointF topRight(rotatedFrom.maxPt.x(), rotatedFrom.maxPt.y());
+        QPointF dir(topRight.x() - center.x(), topRight.y() - center.y());
+        const double dirLen = std::hypot(dir.x(), dir.y());
+        QVERIFY(dirLen > 1e-9);
+        dir /= dirLen;
+        const double p2w = widget->pixelToWorldScale();
+        const QPointF rotateHandle = topRight + dir * (28.0 * p2w);
+        const QPoint rotateStart = toPoint(rotateHandle);
+        // 沿「角点→中心」的屏幕法向做切向拖动；径向拖动不产生角度变化。
+        const QPointF screenRadial(rotateStart - toPoint(center));
+        const double radialLen = std::hypot(screenRadial.x(), screenRadial.y());
+        QVERIFY(radialLen > 1e-9);
+        const QPointF tangent(-screenRadial.y() / radialLen, screenRadial.x() / radialLen);
+        const QPoint dragDelta(qRound(tangent.x() * 50.0), qRound(tangent.y() * 50.0));
+        sendMouse(widget, QEvent::MouseButtonPress, rotateStart, Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 4; ++i)
+        {
+            sendMouse(widget, QEvent::MouseMove, rotateStart + dragDelta * i / 4, Qt::NoButton,
+                Qt::LeftButton);
+        }
+        sendMouse(widget, QEvent::MouseButtonRelease, rotateStart + dragDelta, Qt::LeftButton, Qt::NoButton);
+        QTRY_VERIFY_WITH_TIMEOUT(std::fabs(entityBBox(polyId).width() - rotatedFrom.width()) > 2.0
+                || std::fabs(entityBBox(polyId).height() - rotatedFrom.height()) > 2.0,
+            kWaitMs);
+    }
+
+    // 选择工具键盘分支：方向键微移 + Ctrl+A 全选。
+    fastReset();
+    {
+        const QString lineId = m_document->createLine(QPointF(0, 0), QPointF(200, 0));
+        QVERIFY(!lineId.isEmpty());
+        m_viewport->zoomToFit();
+        m_selection->select(lineId.toUtf8().constData());
+        QCOMPARE(selectedIds().size(), 1);
+
+        const Ut::BBox2d beforeNudge = [this, lineId]() {
+            bool ok = false;
+            const Eg::EntityId eid = static_cast<Eg::EntityId>(lineId.toULongLong(&ok));
+            Eg::SceneManager* scene = m_document->editService() ? m_document->editService()->sceneManager() : nullptr;
+            Eg::AprEntity* entity = (ok && scene) ? scene->findAprEntityById(eid) : nullptr;
+            return entity ? entity->getBbox() : Ut::BBox2d();
+        }();
+        QVERIFY(beforeNudge.isValid());
+        auto nudgedRight = [this, lineId, beforeNudge]() {
+            bool ok = false;
+            const Eg::EntityId eid = static_cast<Eg::EntityId>(lineId.toULongLong(&ok));
+            Eg::SceneManager* scene = m_document->editService() ? m_document->editService()->sceneManager() : nullptr;
+            Eg::AprEntity* entity = (ok && scene) ? scene->findAprEntityById(eid) : nullptr;
+            return entity && entity->getBbox().center().x() > beforeNudge.center().x();
+        };
+        QTest::keyClick(m_viewport, Qt::Key_Right);
+        QTRY_VERIFY_WITH_TIMEOUT(nudgedRight(), kWaitMs);
+
+        QTest::keyClick(m_viewport, Qt::Key_A, Qt::ControlModifier);
+        QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    }
 }
 
 // E2E-14：面板比 SceneTreeBinding 活得更久——绑定销毁后懒加载回调必须返回空，
