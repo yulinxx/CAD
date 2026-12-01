@@ -54,6 +54,32 @@
             "pickWorksAfterResize": true,
             "windowHeightAfter": 640,
             "windowWidthAfter": 900
+        },
+        "E2E-09": {
+            "finalEntityCount": 2,
+            "idsStableAcrossUndoRedo": true,
+            "propertyReturnedOnUndo": true,
+            "redoStepsToEnd": 3,
+            "selectionStableDuringPropertyUndoRedo": true,
+            "undoStepsToEmpty": 3
+        },
+        "E2E-10": {
+            "emptyBuildWithinBudget": true,
+            "emptyTopologyRows": 0,
+            "refreshWithinBudget": true,
+            "scaleBuildWithinBudget": true,
+            "scaleTopologyRows": 3001,
+            "selectWithinBudget": true,
+            "selectedAfterSelectAll": 3001,
+            "singleBuildWithinBudget": true,
+            "singleTopologyRows": 1
+        },
+        "E2E-11": {
+            "drawingStarted": true,
+            "entitiesAfterCancel": 0,
+            "pendingLevelAfterCancel": 0,
+            "selectionAfterCancel": 0,
+            "stayedInDrawingTool": true
         }
     },
     "schemaVersion": 1

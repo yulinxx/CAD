@@ -16,6 +16,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 #include "UiShell/Assembly/HostWindow.h"
 #include "UiShell/Assembly/IShellRuntime.h"
@@ -63,7 +65,13 @@
 
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine/AprEntity/AprEntity.h"
+#include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Edit/SceneEditService.h"
+#include "Engine/Edit/IUndoRedoManager.h"
+#include "UI/Documents/SceneTreeBuilder2D.h"
+#include "UI2D/DrawTools/ITool.h"
+#include "UI2D/DrawTools/ToolManager.h"
+#include "Ut/Vec.h"
 #include "Log/AprLogger.h"
 
 #include "panels/AprilWorkbench.h"
@@ -289,6 +297,9 @@ private slots:
     void e2e06PropertyPanelReadWrite();
     void e2e07RenderSubmitTiming();
     void e2e08WindowResize();
+    void e2e09UndoRedoChain();
+    void e2e10SceneScale();
+    void e2e11EscapeCancelDraw();
     void cleanupTestCase();
 
 private:
@@ -299,6 +310,7 @@ private:
     QPoint toRenderWidgetPoint(const QPoint& viewportPoint) const;
     void recordCase(const QString& caseId, const QJsonObject& trace);
     QStringList selectedIds() const;
+    QString entityName(const QString& id) const;
 
     std::unique_ptr<QMainWindow> m_window;
     CustomerModule m_module{};
@@ -433,6 +445,14 @@ void E2ETest::resetScene()
     m_selection->clear();
     m_viewport->setActiveTool(QStringLiteral("select"));
     m_document->clear();
+    // 清空撤销栈：每个用例都从「无历史」开始，F8 的连续撤销到空才有确定终点。
+    if (SceneEditService* edit = m_document->editService())
+    {
+        if (IUndoRedoManager* undo = edit->undoManager())
+        {
+            undo->clear();
+        }
+    }
     m_viewport->resetView();
     QTRY_COMPARE_WITH_TIMEOUT(m_document->allEntityIdsQ().size(), 0, kWaitMs);
     waitUiSettled();
@@ -485,6 +505,23 @@ QStringList E2ETest::selectedIds() const
 QPoint E2ETest::toRenderWidgetPoint(const QPoint& viewportPoint) const
 {
     return m_viewport->renderWidget()->mapFromGlobal(m_viewport->mapToGlobal(viewportPoint));
+}
+
+QString E2ETest::entityName(const QString& id) const
+{
+    bool ok = false;
+    const Eg::EntityId eid = static_cast<Eg::EntityId>(id.toULongLong(&ok));
+    if (!ok || !m_document || !m_document->editService())
+    {
+        return {};
+    }
+    Eg::SceneManager* scene = m_document->editService()->sceneManager();
+    Eg::AprEntity* entity = scene ? scene->findAprEntityById(eid) : nullptr;
+    if (!entity)
+    {
+        return {};
+    }
+    return QString::fromUtf8(entity->name() ? entity->name() : "");
 }
 
 void E2ETest::recordCase(const QString& caseId, const QJsonObject& trace)
@@ -554,13 +591,15 @@ void E2ETest::e2e02CoordinateConversion()
     QVERIFY(status != nullptr);
 
     const QPoint p1(400, 300);
-    QTest::mouseMove(m_viewport->renderWidget(), toRenderWidgetPoint(p1));
+    // 直接投递鼠标移动：QTest::mouseMove 走 OS 光标位置，窗口未被激活时
+    // 事件会落到前台窗口，状态栏收不到坐标（与模块行为无关的环境抖动）。
+    sendMouse(m_viewport->renderWidget(), QEvent::MouseMove, toRenderWidgetPoint(p1), Qt::NoButton, Qt::NoButton);
     // 状态栏必须先给出带单位的真实坐标；初始占位文案 "Position: -" 不算数。
     QTRY_VERIFY_WITH_TIMEOUT(status->positionIndicatorText().contains(QStringLiteral("mm")), kWaitMs);
     const QString text1 = status->positionIndicatorText();
 
     const QPoint p2(700, 500);
-    QTest::mouseMove(m_viewport->renderWidget(), toRenderWidgetPoint(p2));
+    sendMouse(m_viewport->renderWidget(), QEvent::MouseMove, toRenderWidgetPoint(p2), Qt::NoButton, Qt::NoButton);
 
     double maxError = 0.0;
     const QVector<QPointF> worlds{
@@ -853,6 +892,234 @@ void E2ETest::e2e08WindowResize()
     // 还原尺寸，避免影响后续用例与手工复跑。
     m_window->resize(originalSize);
     QVERIFY(QTest::qWaitFor([this, originalSize]() { return m_window->size() == originalSize; }, kWaitMs));
+}
+
+// E2E-09（F8）：撤销/重做整链 —— 选中 → 改属性 → 撤销 → 重做。
+// 断言每一步的 id、属性值、选择集稳定；并连续撤销到空、重做到尾。
+void E2ETest::e2e09UndoRedoChain()
+{
+    const QString idA = addLine(QPointF(0, 0), QPointF(100, 0));
+    const QString idB = addLine(QPointF(0, 50), QPointF(100, 50));
+    QVERIFY(!idA.isEmpty() && !idB.isEmpty());
+
+    IUndoRedoManager* undo = m_document->editService()->undoManager();
+    QVERIFY2(undo != nullptr, "undo manager is not wired to the document edit service");
+    QVERIFY2(undo->canUndo(), "creating entities should leave an undoable command");
+
+    // 选中：真实点击第一条线，选择集必须只含它。
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(50, 0))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().value(0), idA);
+    const QStringList selectionBeforeEdit = selectedIds();
+
+    const QString nameBefore = entityName(idA);
+    const QString renamed = QStringLiteral("F8_Renamed");
+
+    bool ok = false;
+    const Eg::EntityId eidA = static_cast<Eg::EntityId>(idA.toULongLong(&ok));
+    QVERIFY(ok);
+    // 属性修改走 SceneEditService（属性面板落库的同一入口，面板控件路径由 E2E-06 覆盖）。
+    m_document->editService()->renameEntity(eidA, renamed.toStdString());
+    QTRY_COMPARE_WITH_TIMEOUT(entityName(idA), renamed, kWaitMs);
+
+    // 撤销属性修改：属性回滚，id 仍在，选择集不变。
+    m_runtime->invoke(QStringLiteral("edit.undo"));
+    QTRY_COMPARE_WITH_TIMEOUT(entityName(idA), nameBefore, kWaitMs);
+    QVERIFY2(m_document->allEntityIdsQ().contains(idA), "entity id changed after undo");
+    QCOMPARE(selectedIds(), selectionBeforeEdit);
+
+    // 重做属性修改：属性恢复，id 不变，选择集不变。
+    m_runtime->invoke(QStringLiteral("edit.redo"));
+    QTRY_COMPARE_WITH_TIMEOUT(entityName(idA), renamed, kWaitMs);
+    QVERIFY2(m_document->allEntityIdsQ().contains(idA), "entity id changed after redo");
+    QCOMPARE(selectedIds(), selectionBeforeEdit);
+
+    // 连续撤销到空：没有可撤销项、场景为空、无残留选择。
+    int undoSteps = 0;
+    while (undo->canUndo() && undoSteps < 64)
+    {
+        undo->undo();
+        ++undoSteps;
+    }
+    QVERIFY2(!undo->canUndo(), "undo stack did not drain to empty");
+    QCOMPARE(m_document->allEntityIdsQ().size(), 0);
+    QVERIFY2(selectedIds().isEmpty(), "selection should be pruned when entities are undone away");
+
+    // 重做到尾：图元数与 id 全部恢复，属性回到重做后的终态。
+    int redoSteps = 0;
+    while (undo->canRedo() && redoSteps < 64)
+    {
+        undo->redo();
+        ++redoSteps;
+    }
+    QVERIFY2(!undo->canRedo(), "redo stack did not drain to the end");
+    const QVector<QString> finalIds = m_document->allEntityIdsQ();
+    QCOMPARE(finalIds.size(), 2);
+    QVERIFY2(finalIds.contains(idA) && finalIds.contains(idB), "entity ids are not stable across undo/redo");
+    QCOMPARE(entityName(idA), renamed);
+    QCOMPARE(entityName(idB), QString());
+    QVERIFY2(selectedIds().isEmpty(), "redo should not resurrect a stale selection");
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("undoStepsToEmpty"), undoSteps);
+    trace.insert(QStringLiteral("redoStepsToEnd"), redoSteps);
+    trace.insert(QStringLiteral("idsStableAcrossUndoRedo"), true);
+    trace.insert(QStringLiteral("propertyReturnedOnUndo"), true);
+    trace.insert(QStringLiteral("selectionStableDuringPropertyUndoRedo"), true);
+    trace.insert(QStringLiteral("finalEntityCount"), 2);
+    recordCase(QStringLiteral("E2E-09"), trace);
+}
+
+// E2E-10（F9）：场景规模三档 —— 空场景 / 单图元 / 数千图元。
+// 场景树构建、全选、刷新排空各有明确时间预算，实测值打印到输出。
+void E2ETest::e2e10SceneScale()
+{
+    constexpr int kScale = 3000;
+    constexpr double kEmptyBuildBudgetMs = 200.0;
+    constexpr double kSingleBuildBudgetMs = 200.0;
+    constexpr double kScaleBuildBudgetMs = 1500.0;
+    constexpr double kScaleSelectBudgetMs = 5000.0;
+    constexpr double kScaleRefreshBudgetMs = 5000.0;
+
+    Eg::SceneManager* scene = m_document->editService()->sceneManager();
+    QVERIFY(scene != nullptr);
+
+    auto buildTopology = [scene]() {
+        QElapsedTimer timer;
+        timer.start();
+        const SceneTreeTopology2D topology = SceneTreeBuilder2D::buildTopology(scene);
+        const double elapsedMs = static_cast<double>(timer.nsecsElapsed()) / 1.0e6;
+        return std::make_pair(elapsedMs, topology.topLevel.size());
+    };
+
+    // 档 1：空场景
+    QCOMPARE(m_document->allEntityIdsQ().size(), 0);
+    const auto emptyBuild = buildTopology();
+    QCOMPARE(emptyBuild.second, 0);
+    QVERIFY2(emptyBuild.first < kEmptyBuildBudgetMs,
+        qPrintable(QStringLiteral("empty topology build %1 ms > %2 ms")
+                       .arg(emptyBuild.first)
+                       .arg(kEmptyBuildBudgetMs)));
+
+    // 档 2：单图元
+    const QString singleId = addLine(QPointF(0, 0), QPointF(100, 0));
+    QVERIFY(!singleId.isEmpty());
+    const auto singleBuild = buildTopology();
+    QCOMPARE(singleBuild.second, 1);
+    QVERIFY2(singleBuild.first < kSingleBuildBudgetMs,
+        qPrintable(QStringLiteral("single topology build %1 ms > %2 ms")
+                       .arg(singleBuild.first)
+                       .arg(kSingleBuildBudgetMs)));
+
+    // 档 3：数千图元 —— 批量直提，避免把 3000 次撤销记录算进性能样本。
+    std::vector<std::unique_ptr<Eg::AprEntity>> batch;
+    batch.reserve(kScale);
+    for (int i = 0; i < kScale; ++i)
+    {
+        const double y = i * 1.0;
+        batch.push_back(std::make_unique<Eg::AprLine>(
+            std::vector<Ut::Vec2d>{ Ut::Vec2d(0.0, y), Ut::Vec2d(100.0, y) }));
+    }
+
+    QElapsedTimer refreshTimer;
+    refreshTimer.start();
+    const std::vector<Eg::EntityId> added =
+        m_document->editService()->addEntities(std::move(batch), "E2E scale", CommitMode::Direct);
+    QCOMPARE(static_cast<int>(added.size()), kScale);
+    QTRY_COMPARE_WITH_TIMEOUT(m_document->allEntityIdsQ().size(), kScale + 1, kWaitMs);
+    waitUiSettled();
+    const double refreshMs = static_cast<double>(refreshTimer.nsecsElapsed()) / 1.0e6;
+
+    const auto scaleBuild = buildTopology();
+    QCOMPARE(scaleBuild.second, kScale + 1);
+    QVERIFY2(scaleBuild.first < kScaleBuildBudgetMs,
+        qPrintable(QStringLiteral("scale topology build %1 ms > %2 ms")
+                       .arg(scaleBuild.first)
+                       .arg(kScaleBuildBudgetMs)));
+
+    // 场景树面板也要真实刷新到相同行数。
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    auto* scenePanel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    QVERIFY2(scenePanel != nullptr, "scene panel not found");
+    auto* sceneView = scenePanel->findChild<QTreeView*>();
+    QVERIFY2(sceneView != nullptr, "scene tree view not found");
+    QTRY_VERIFY_WITH_TIMEOUT(sceneView->model() != nullptr && sceneView->model()->rowCount() == kScale + 1, kWaitMs);
+
+    // 选择：全选后选择集数量与场景一致，并排空刷新。
+    QElapsedTimer selectTimer;
+    selectTimer.start();
+    m_runtime->invoke(QStringLiteral("edit.select_all"));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), kScale + 1, kWaitMs);
+    waitUiSettled();
+    const double selectMs = static_cast<double>(selectTimer.nsecsElapsed()) / 1.0e6;
+
+    QVERIFY2(selectMs < kScaleSelectBudgetMs,
+        qPrintable(QStringLiteral("select-all %1 ms > %2 ms").arg(selectMs).arg(kScaleSelectBudgetMs)));
+    QVERIFY2(refreshMs < kScaleRefreshBudgetMs,
+        qPrintable(QStringLiteral("refresh drain %1 ms > %2 ms").arg(refreshMs).arg(kScaleRefreshBudgetMs)));
+
+    qInfo().nospace() << "[E2E-10] emptyBuildMs=" << emptyBuild.first
+                      << " singleBuildMs=" << singleBuild.first
+                      << " scaleBuildMs=" << scaleBuild.first
+                      << " refreshMs=" << refreshMs
+                      << " selectMs=" << selectMs
+                      << " rows=" << scaleBuild.second
+                      << " budgets(ms)=" << kScaleBuildBudgetMs << "/" << kScaleRefreshBudgetMs << "/"
+                      << kScaleSelectBudgetMs;
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("emptyTopologyRows"), 0);
+    trace.insert(QStringLiteral("singleTopologyRows"), 1);
+    trace.insert(QStringLiteral("scaleTopologyRows"), kScale + 1);
+    trace.insert(QStringLiteral("emptyBuildWithinBudget"), emptyBuild.first < kEmptyBuildBudgetMs);
+    trace.insert(QStringLiteral("singleBuildWithinBudget"), singleBuild.first < kSingleBuildBudgetMs);
+    trace.insert(QStringLiteral("scaleBuildWithinBudget"), scaleBuild.first < kScaleBuildBudgetMs);
+    trace.insert(QStringLiteral("refreshWithinBudget"), refreshMs < kScaleRefreshBudgetMs);
+    trace.insert(QStringLiteral("selectWithinBudget"), selectMs < kScaleSelectBudgetMs);
+    trace.insert(QStringLiteral("selectedAfterSelectAll"), kScale + 1);
+    recordCase(QStringLiteral("E2E-10"), trace);
+}
+
+// E2E-11（F11）：绘制中途 Esc 取消 —— 无残留图元、无残留选择、无未完成刷新。
+void E2ETest::e2e11EscapeCancelDraw()
+{
+    QVERIFY2(m_viewport->setActiveTool(QStringLiteral("LineTool")), "LineTool is not registered");
+    QCOMPARE(m_viewport->activeToolName(), QStringLiteral("LineTool"));
+
+    ToolManager* tools = m_viewport->toolManager();
+    QVERIFY(tools != nullptr);
+    QVERIFY(tools->getActiveTool() != nullptr);
+
+    const int entityCountBefore = m_document->allEntityIdsQ().size();
+    QCOMPARE(entityCountBefore, 0);
+
+    // 第一点：进入绘制态，但还没有提交任何图元。
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(20, 20))));
+    QTRY_VERIFY_WITH_TIMEOUT(tools->getActiveTool()->isDrawingActive(), kWaitMs);
+    QCOMPARE(m_document->allEntityIdsQ().size(), entityCountBefore);
+
+    // Esc 取消当前构造。
+    QTest::keyClick(m_viewport, Qt::Key_Escape);
+    QTRY_VERIFY_WITH_TIMEOUT(!tools->getActiveTool()->isDrawingActive(), kWaitMs);
+
+    QCOMPARE(m_document->allEntityIdsQ().size(), entityCountBefore);
+    QVERIFY2(selectedIds().isEmpty(), "cancelled drawing left a selection behind");
+    // 一级取消语义：留在当前绘图工具，不退回选择工具。
+    QCOMPARE(m_viewport->activeToolName(), QStringLiteral("LineTool"));
+
+    waitUiSettled();
+    QVERIFY2(m_viewport->refreshCoordinator()->pendingLevel() == UI::SceneRefreshLevel::None,
+        "cancelled drawing left an unfinished refresh");
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("drawingStarted"), true);
+    trace.insert(QStringLiteral("entitiesAfterCancel"), entityCountBefore);
+    trace.insert(QStringLiteral("selectionAfterCancel"), 0);
+    trace.insert(QStringLiteral("stayedInDrawingTool"), true);
+    trace.insert(QStringLiteral("pendingLevelAfterCancel"), 0);
+    recordCase(QStringLiteral("E2E-11"), trace);
 }
 
 void E2ETest::cleanupTestCase()

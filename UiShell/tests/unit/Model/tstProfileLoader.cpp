@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -68,6 +69,7 @@ private slots:
     void rejectsOversizedProfile();
     void rejectsTooManyPanels();
     void rejectsDeepMenu();
+    void parsesMaximalProfileWithinTimeBudget();
 };
 
 // 最小可用 profile：只声明区域，子区域按 "<区域>.main" 自动补全，面板可直接挂载。
@@ -589,6 +591,94 @@ void ProfileLoaderTest::rejectsDeepMenu()
     const ProfileLoadResult result = ProfileParser::loadFromJson(json);
     QVERIFY(!result.isOk());
     QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("depth")));
+}
+
+// B19：接近结构上限的**合法** profile 解析性能。
+// 门槛：不超过 2000 ms（Release 下应远低于此）；实测值打印到测试输出。
+void ProfileLoaderTest::parsesMaximalProfileWithinTimeBudget()
+{
+    constexpr int kAreasPerRegion = 8;
+    constexpr int kChildrenPerMenu = 15;
+    constexpr qint64 kParseBudgetMs = 2000;
+
+    QJsonArray regions;
+    QJsonArray panels;
+    int panelIndex = 0;
+    for (int r = 0; r < ProfileLimits::maxRegions; ++r)
+    {
+        QJsonArray areas;
+        for (int a = 0; a < kAreasPerRegion; ++a)
+        {
+            const QString areaId = QStringLiteral("r%1.a%2").arg(r).arg(a);
+            areas.append(QJsonObject{ { QStringLiteral("id"), areaId },
+                { QStringLiteral("order"), 100 + a },
+                { QStringLiteral("stretch"), a == 0 ? 1 : 0 } });
+
+            if (panelIndex < ProfileLimits::maxPanels)
+            {
+                panels.append(QJsonObject{ { QStringLiteral("id"), QStringLiteral("p%1").arg(panelIndex) },
+                    { QStringLiteral("factory"), QStringLiteral("test.panel") },
+                    { QStringLiteral("area"), areaId } });
+                ++panelIndex;
+            }
+        }
+
+        regions.append(QJsonObject{ { QStringLiteral("id"), QStringLiteral("r%1").arg(r) },
+            { QStringLiteral("type"), r == 0 ? QStringLiteral("CenterView") : QStringLiteral("LeftDock") },
+            { QStringLiteral("areas"), areas } });
+    }
+    QCOMPARE(panels.size(), ProfileLimits::maxPanels);
+
+    // 64 个顶层子菜单 × (自身 1 + 15 个命令) = 1024 = maxMenuNodes。
+    QJsonArray menus;
+    for (int m = 0; m < ProfileLimits::maxTopLevelMenus; ++m)
+    {
+        QJsonArray children;
+        for (int c = 0; c < kChildrenPerMenu; ++c)
+        {
+            children.append(QJsonObject{ { QStringLiteral("type"), QStringLiteral("command") },
+                { QStringLiteral("id"), QStringLiteral("m%1c%2").arg(m).arg(c) },
+                { QStringLiteral("commandId"), QStringLiteral("file.new") } });
+        }
+        menus.append(QJsonObject{ { QStringLiteral("type"), QStringLiteral("submenu") },
+            { QStringLiteral("id"), QStringLiteral("m%1").arg(m) },
+            { QStringLiteral("titleKey"), QStringLiteral("menu.file") },
+            { QStringLiteral("children"), children } });
+    }
+
+    const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+        { QStringLiteral("profileId"), QStringLiteral("bulk") },
+        { QStringLiteral("brand"),
+            QJsonObject{ { QStringLiteral("product"), QStringLiteral("April") },
+                { QStringLiteral("organization"), QStringLiteral("CAD") },
+                { QStringLiteral("theme"), QStringLiteral("dark") } } },
+        { QStringLiteral("regions"), regions },
+        { QStringLiteral("panels"), panels },
+        { QStringLiteral("menus"), menus } };
+
+    const QByteArray json = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    QVERIFY2(json.size() < ProfileLimits::maxProfileBytes, "maximal legal profile should fit the size limit");
+
+    QElapsedTimer timer;
+    timer.start();
+    const ProfileLoadResult result = ProfileParser::loadFromJson(json);
+    const qint64 elapsedMs = timer.elapsed();
+
+    QVERIFY2(result.isOk(), "maximal legal profile should parse without errors");
+    QVERIFY(result.profileModel.has_value());
+    const ProfileModel& model = *result.profileModel;
+    QCOMPARE(model.regions.size(), ProfileLimits::maxRegions);
+    QCOMPARE(model.panels.size(), ProfileLimits::maxPanels);
+    QCOMPARE(model.menus.size(), ProfileLimits::maxTopLevelMenus);
+
+    qInfo().nospace() << "[B19] bytes=" << json.size() << " regions=" << model.regions.size()
+                      << " panels=" << model.panels.size() << " menus=" << model.menus.size()
+                      << " parseMs=" << elapsedMs << " budgetMs=" << kParseBudgetMs;
+
+    QVERIFY2(elapsedMs < kParseBudgetMs,
+        qPrintable(QStringLiteral("maximal profile parse took %1 ms (budget %2 ms)")
+                       .arg(elapsedMs)
+                       .arg(kParseBudgetMs)));
 }
 
 QTEST_GUILESS_MAIN(ProfileLoaderTest)
