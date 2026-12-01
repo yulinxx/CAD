@@ -225,7 +225,7 @@ TEST(UndoRedoExtendedRegressionTest, ImportBatch_UndoRemovesAll)
 
 // ---- 选中状态在 undo/redo 后的恢复 ----
 
-TEST(UndoRedoExtendedRegressionTest, SelectionState_DrawUndoSelectionCleared)
+TEST(UndoRedoExtendedRegressionTest, SelectionState_DeleteUndoSelectionRestored)
 {
     Eg::SceneManager scene;
     UndoRedoManager undoMgr(&scene);
@@ -250,11 +250,11 @@ TEST(UndoRedoExtendedRegressionTest, SelectionState_DrawUndoSelectionCleared)
     undoMgr.executeCommand(Eg::createDeleteEntitiesCommand(&scene, &deletedId, 1, "Delete entity"));
     EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
 
-    // undo: selection state is not auto-restored
+    // undo: 图元回归后按删除前的选择快照恢复选中（M4 锁定语义）
     undoMgr.undo();
-    EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
+    EXPECT_EQ(scene.getSelectedEntityCount(), 1u);
 
-    // redo: selection state remains unchanged
+    // redo: 再次删除，选择集随之清空
     undoMgr.redo();
     EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
 }
@@ -293,10 +293,10 @@ TEST(UndoRedoExtendedRegressionTest, SelectionState_MultipleSelectAfterUndo)
     undoMgr.executeCommand(Eg::createDeleteEntitiesCommand(&scene, &deletedId, 1, "Delete entity"));
     EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
 
-    // undo: entity restored but selection state is not auto-restored
+    // undo: 图元回归后恢复删除前的选择（删除时选中的是 id2）
     undoMgr.undo();
     EXPECT_EQ(scene.getEntityCount(), 2u);
-    EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
+    EXPECT_EQ(scene.getSelectedEntityCount(), 1u);
 }
 
 // ---- 脏标记状态测试 ----
@@ -640,8 +640,8 @@ TEST(UndoRedoExtendedRegressionTest, DeleteUndo_SelectionViaSceneManager)
 
     undoMgr.undo();
     EXPECT_EQ(scene.getEntityCount(), 1u);
-    // selection state is not auto-restored after undo
-    EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
+    // 撤销删除后按删除前的选择快照恢复选中
+    EXPECT_EQ(scene.getSelectedEntityCount(), 1u);
 }
 
 // ---- 导入后撤销/重做选中状态恢复 ----
@@ -674,10 +674,10 @@ TEST(UndoRedoExtendedRegressionTest, UndoRedo_ImportEntitySelectionRestore)
     EXPECT_EQ(scene.getEntityCount(), 0u);
     EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
 
-    // undo: entity restored but selection state is not auto-restored
+    // undo: 图元回归后恢复删除前的选中
     undoMgr.undo();
     EXPECT_EQ(scene.getEntityCount(), 1u);
-    EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
+    EXPECT_EQ(scene.getSelectedEntityCount(), 1u);
 
     // redo: entity deleted again
     undoMgr.redo();

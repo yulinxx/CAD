@@ -323,6 +323,13 @@ namespace Apr
                     if (m_selectionServices)
                         m_selectionServices->setSelectedEntityIds(ids);
                 });
+            m_sceneTreePanel = tree;
+            // 面板可能晚于选择模型创建：先用当前选择补齐，避免树上高亮为空。
+            if (m_selectionServices)
+            {
+                const QStringList current = m_selectionServices->selectedEntityIds();
+                tree->setSelectedIds(QSet<QString>(current.begin(), current.end()));
+            }
             return tree;
         }
 
@@ -373,6 +380,13 @@ namespace Apr
         // 属性面板订阅统一选择通知：场景树/视口/程序化选择都经场景广播到达这里。
         m_selectionSubscription = m_selectionServices->subscribeSelectionChanged([this]() {
             refreshPropertiesPanel();
+            // 场景树反向同步：视口点选、程序化选择都要落到树上。
+            // setSelectedIds 内部屏蔽了 selectionModel 信号，不会回弹成写选择集。
+            if (m_sceneTreePanel && m_selectionServices)
+            {
+                const QStringList ids = m_selectionServices->selectedEntityIds();
+                m_sceneTreePanel->setSelectedIds(QSet<QString>(ids.begin(), ids.end()));
+            }
         });
     }
 

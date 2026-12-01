@@ -10,6 +10,8 @@
 #include "ports/ILayerPanelServices.h"        // Apr::ILayerPanelServices（图层色块面板窄接口）
 #include "ports/ISelectionServices.h"         // Apr::ISelectionServices（统一选择通知）
 
+class SceneTreePanel;
+
 namespace Apr
 {
     // M2/M3：April 客户的中央视图。
@@ -59,6 +61,8 @@ namespace Apr
         ISelectionServices* m_selectionServices = nullptr;
         std::unique_ptr<ISelectionSubscription> m_selectionSubscription;
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
+        // 场景树同样订阅统一选择通知：视口/程序化选择要反选到树上。
+        QPointer<SceneTreePanel> m_sceneTreePanel;
         // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
         int m_layerClickSequence = 0;
     };

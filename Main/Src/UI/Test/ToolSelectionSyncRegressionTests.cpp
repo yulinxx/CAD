@@ -1465,3 +1465,48 @@ TEST(GizmoBodyDragRegressionTest, CornerHandleScaleIsUndoable)
     EXPECT_NEAR(back.width(), 100.0, 1e-9);
     EXPECT_NEAR(back.height(), 100.0, 1e-9);
 }
+// 框选预览的方向样式：相交（左→右）与完全包含（右→左）必须给出不同的 containedOnly 标志。
+// ToolInitializer 按该标志映射颜色（相交=绿色系、包含=蓝色系），所以这是样式分支的唯一输入。
+// 不做像素级颜色断言：覆盖层是 OpenGL 叠加，grab 结果受 AA/主题/DPR 影响，像素比对易碎；
+// 改为在回调边界断言方向标志，颜色映射在 ToolInitializer 中是单行分支。
+TEST(SelectToolRectPreviewTest, DragDirectionDrivesContainedFlag)
+{
+    struct PreviewCapture
+    {
+        bool called = false;
+        bool containedOnly = false;
+        int pointCount = 0;
+    };
+
+    auto drive = [](const QPointF& from, const QPointF& to) {
+        SelectTool tool;
+        ToolContext2D ctx;
+        PreviewCapture capture;
+        ctx.onRectPreviewLegacy = [&capture](const Eg::AprLine* rect, bool containedOnly) {
+            if (!rect)
+            {
+                return;
+            }
+            capture.called = true;
+            capture.containedOnly = containedOnly;
+            capture.pointCount = static_cast<int>(rect->pointRef().size());
+        };
+        tool.initialize(ctx);
+
+        QMouseEvent press(QEvent::MouseButtonPress, from, from, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        EXPECT_TRUE(tool.onMousePress(from, &press));
+        QMouseEvent move(QEvent::MouseMove, to, to, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        EXPECT_TRUE(tool.onMouseMove(to, &move));
+        return capture;
+    };
+
+    const PreviewCapture leftToRight = drive(QPointF(0, 0), QPointF(120, 80));
+    EXPECT_TRUE(leftToRight.called);
+    EXPECT_EQ(leftToRight.pointCount, 4);
+    EXPECT_FALSE(leftToRight.containedOnly);  // 左→右 = 相交
+
+    const PreviewCapture rightToLeft = drive(QPointF(120, 80), QPointF(0, 0));
+    EXPECT_TRUE(rightToLeft.called);
+    EXPECT_EQ(rightToLeft.pointCount, 4);
+    EXPECT_TRUE(rightToLeft.containedOnly);  // 右→左 = 完全包含
+}

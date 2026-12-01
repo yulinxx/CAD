@@ -311,6 +311,8 @@ private slots:
     void e2e19ShiftAdditiveAndInvert();
     void e2e20SelectionSurvivalDeleteUndo();
     void e2e21SceneTreeVisColumn();
+    void e2e22ShiftAdditiveOnOverlapAndEmpty();
+    void e2e23SelectionSyncInspectorAndTree();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
@@ -1332,10 +1334,10 @@ void E2ETest::e2e13TreeIncrementalAndFullRefresh()
     QVERIFY(panel != nullptr);
     auto* view = panel->findChild<QTreeView*>();
     QVERIFY(view != nullptr);
-    QAbstractItemModel* model = view->model();
-    QVERIFY(model != nullptr);
 
-    QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 0, kWaitMs);
+    // 不缓存 model 指针：绑定刷新会 deleteLater 旧模型再 setModel，
+    // 跨事件循环重试时旧指针已悬空。等待条件始终从 view 现取。
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != nullptr && view->model()->rowCount() == 0, kWaitMs);
     QTest::qWait(50);  // 等上一条清空触发的 16ms 合并刷新落地
 
     QAbstractItemModel* initialModel = view->model();
@@ -1628,6 +1630,24 @@ void E2ETest::e2e20SelectionSurvivalDeleteUndo()
     undo->redo();
     waitUiSettled();
     QCOMPARE(selectedIds().size(), 0);
+
+    // 多轮撤销/重做交替：每轮撤销都必须回到删除那一刻的 {A,B}，重做都清空。
+    for (int round = 0; round < 2; ++round)
+    {
+        undo->undo();
+        waitUiSettled();
+        QVERIFY(scene->findAprEntityById(eidA) != nullptr);
+        QVERIFY(scene->findAprEntityById(eidB) != nullptr);
+        QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+        QVERIFY(selectedIds().contains(idA));
+        QVERIFY(selectedIds().contains(idB));
+
+        undo->redo();
+        waitUiSettled();
+        QVERIFY(scene->findAprEntityById(eidA) == nullptr);
+        QVERIFY(scene->findAprEntityById(eidB) == nullptr);
+        QCOMPARE(selectedIds().size(), 0);
+    }
 }
 
 // E2E-21：场景树 Vis 列——勾选指示器在真实窗口可见，点击后图元显隐立即生效，
@@ -1708,6 +1728,109 @@ void E2ETest::e2e21SceneTreeVisColumn()
         QPoint(refreshedCell.left() + 12, refreshedCell.center().y()));
     QTRY_VERIFY_WITH_TIMEOUT(scene->findAprEntityById(eid)->visible(), kWaitMs);
     waitUiSettled();
+}
+
+// E2E-22：Shift 只加选不切换；Shift 点空白保持选择；重叠命中加选 z 序最上层。
+void E2ETest::e2e22ShiftAdditiveOnOverlapAndEmpty()
+{
+    const QString idA = addLine(QPointF(0, 0), QPointF(100, 0));
+    const QString idB = addLine(QPointF(0, 0), QPointF(100, 0));  // 后创建，z 序在上
+    const QString idC = addLine(QPointF(0, 100), QPointF(100, 100));
+    QVERIFY(!idA.isEmpty() && !idB.isEmpty() && !idC.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    auto clickWorld = [this](const QPointF& p, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+        QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, mods,
+            toRenderWidgetPoint(screenPointForWorld(p)));
+    };
+
+    SceneEditService* edit = m_document->editService();
+    QVERIFY(edit != nullptr);
+    Eg::SceneManager* scene = edit->sceneManager();
+    QVERIFY(scene != nullptr);
+    bool ok = false;
+    const Eg::EntityId eidA = static_cast<Eg::EntityId>(idA.toULongLong(&ok));
+    QVERIFY(ok);
+    Eg::AprEntity* entityA = scene->findAprEntityById(eidA);
+    QVERIFY(entityA != nullptr);
+
+    // 程序化预选 A，再用 Shift 点重叠位置：必须追加最上层的 B，且不碰已选的 A。
+    // 若实现取「最近」或取底层，这里会追加 A（集合不变）或 B 之外的东西。
+    scene->selectEntities(Eg::VecAprEntityPtr{ entityA });
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    QCOMPARE(selectedIds().front(), idA);
+
+    clickWorld(QPointF(50, 0), Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 2, kWaitMs);
+    QVERIFY(selectedIds().contains(idA));
+    QVERIFY(selectedIds().contains(idB));
+
+    // Shift 点空白：只加选，不清空、不切换。
+    clickWorld(QPointF(80, 300), Qt::ShiftModifier);
+    QTest::qWait(100);
+    QCOMPARE(selectedIds().size(), 2);
+    QVERIFY(selectedIds().contains(idA));
+    QVERIFY(selectedIds().contains(idB));
+
+    // 无修饰点另一处空白：普通点击才清空。
+    clickWorld(QPointF(80, 340));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+}
+
+// E2E-23：选择变化后，属性面板与场景树的联动刷新必须真实发生。
+void E2ETest::e2e23SelectionSyncInspectorAndTree()
+{
+    const QString id = addLine(QPointF(0, 0), QPointF(100, 0));
+    QVERIFY(!id.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    m_runtime->activatePanel(QStringLiteral("inspector"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:scene")) != nullptr
+            && m_window->findChild<QWidget*>(QStringLiteral("panel:inspector")) != nullptr;
+    }, kWaitMs));
+
+    auto* scenePanel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    auto* propsPanel = m_window->findChild<QWidget*>(QStringLiteral("panel:inspector"));
+    QVERIFY(scenePanel != nullptr);
+    QVERIFY(propsPanel != nullptr);
+    auto* sceneView = scenePanel->findChild<QTreeView*>();
+    auto* propsTree = propsPanel->findChild<QTreeWidget*>();
+    QVERIFY(sceneView != nullptr);
+    QVERIFY(propsTree != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(sceneView->model() != nullptr && sceneView->model()->rowCount() == 1, kWaitMs);
+
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(50, 0))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+
+    // 属性面板：选中后出现 Name 行，值为该图元名称。
+    QTreeWidgetItem* nameItem = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((nameItem = findItemByName(propsTree, QStringLiteral("Name"))) != nullptr, kWaitMs);
+    QCOMPARE(nameItem->text(1), entityName(id));
+
+    // 场景树：对应行被反选同步选中。
+    QTRY_VERIFY_WITH_TIMEOUT(sceneView->selectionModel() != nullptr
+            && !sceneView->selectionModel()->selectedIndexes().isEmpty(), kWaitMs);
+    bool treeRowSelected = false;
+    for (const QModelIndex& index : sceneView->selectionModel()->selectedIndexes())
+    {
+        if (index.row() == 0)
+        {
+            treeRowSelected = true;
+        }
+    }
+    QVERIFY2(treeRowSelected, "scene tree did not sync the viewport selection");
+
+    // 清空选择：两处联动都必须回落。
+    QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
+        toRenderWidgetPoint(screenPointForWorld(QPointF(80, 300))));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(sceneView->selectionModel()->selectedIndexes().isEmpty(), kWaitMs);
 }
 
 // E2E-14：面板比 SceneTreeBinding 活得更久——绑定销毁后懒加载回调必须返回空，
