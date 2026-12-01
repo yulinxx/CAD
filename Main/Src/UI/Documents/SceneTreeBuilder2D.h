@@ -49,6 +49,4 @@ public:
 private:
     /// 将引擎图元类型转为显示名
     static QString typeName(Eg::EType eType);
-    /// 递归收集某群组的所有成员图元 ID（用于从顶层剔除已入群组的图元）
-    static void collectGroupedEntityIds(Eg::SceneManager* scene, qint64 groupId, QSet<qint64>& out);
 };

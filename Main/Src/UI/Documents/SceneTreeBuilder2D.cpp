@@ -47,6 +47,13 @@ namespace
         }
         return name;
     }
+
+    /// 选中 ID 直接转字符串集合：避免 getSelectedEntities() 先拷贝一份指针 vector。
+    bool collectSelectedIdString2D(Eg::EntityId id, void* ctx)
+    {
+        static_cast<QSet<QString>*>(ctx)->insert(QString::number(static_cast<qint64>(id)));
+        return true;
+    }
 }  // namespace
 
 QString SceneTreeBuilder2D::typeName(Eg::EType eType)
@@ -234,12 +241,6 @@ QSet<QString> SceneTreeBuilder2D::selectedIds(Eg::SceneManager* scene)
         return ids;
     }
 
-    for (const auto* e : scene->getSelectedEntities())
-    {
-        if (e)
-        {
-            ids.insert(QString::number(static_cast<qint64>(e->id)));
-        }
-    }
+    scene->forEachSelectedEntityId(&collectSelectedIdString2D, &ids);
     return ids;
 }

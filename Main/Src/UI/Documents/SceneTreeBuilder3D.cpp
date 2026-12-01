@@ -32,6 +32,13 @@ namespace
         static_cast<std::unordered_set<uint64_t>*>(ctx)->insert(id);
         return true;
     }
+
+    /// 对外返回字符串集合时同样走 id 直读，不再先拷贝一份选中 mesh 指针。
+    bool collectSelectedIdString3D(Eg::EntityId id, void* ctx)
+    {
+        static_cast<QSet<QString>*>(ctx)->insert(QString::number(static_cast<qint64>(id)));
+        return true;
+    }
 }  // namespace
 
 SceneTreeNode3D SceneTreeBuilder3D::buildMeshNode(const Eg::AprMeshEntity* mesh, bool selected)
@@ -100,14 +107,6 @@ QSet<QString> SceneTreeBuilder3D::selectedIds(Eg::SceneManager3D* scene)
         return ids;
     }
 
-    std::vector<const Eg::AprMeshEntity*> meshes;
-    scene->forEachSelectedMesh(&collectMesh, &meshes);
-    for (const Eg::AprMeshEntity* mesh : meshes)
-    {
-        if (mesh)
-        {
-            ids.insert(QString::number(mesh->id));
-        }
-    }
+    scene->forEachSelectedEntityId(&collectSelectedIdString3D, &ids);
     return ids;
 }
