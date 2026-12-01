@@ -205,9 +205,8 @@ int aprilShellPostAppInit(int argc, char** argv)
         APR_WARN("[AprilShellStartup] CrashHandler initialization failed, continuing without crash capture");
     }
 
-    const int licensingExit = LicensingBootstrap::runGate(AppPathManager::configDir());
-    if (licensingExit != 0)
-        return licensingExit;
+    // runGate 挪到 main.cpp 的 QTimer::singleShot 里执行——对话框必须在
+    // 主事件循环已启动、NSApp finishLaunching 之后才真正可见。
 
     return 0;
 }

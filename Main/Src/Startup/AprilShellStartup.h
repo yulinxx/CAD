@@ -23,6 +23,12 @@ int aprilShellHandleCliFlags(int argc, char** argv, int* smokeExitMs);
 /**
  * @brief QApplication 创建之后、UiShell 窗口创建之前的应用初始化。
  * @return 0 继续启动；非 0 作为退出码返回。
+ *
+ * 注意：本函数只负责 BundleResources / AppInitializer / CrashHandler 等
+ * 基础初始化。LicensingBootstrap::runGate 涉及弹 QDialog，必须在主事件
+ * 循环已启动（app.exec() 之后）才调用，否则 macOS 上 QDialog::exec()
+ * 不会真正创建 NSWindow（Dock 闪但窗口不出来）。由 main 在 QTimer 回调
+ * 里单独触发。
  */
 int aprilShellPostAppInit(int argc, char** argv);
 

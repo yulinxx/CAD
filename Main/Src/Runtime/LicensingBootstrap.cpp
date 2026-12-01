@@ -60,6 +60,18 @@ namespace
         APR_DEBUGF("[LicensingBootstrap] early dialog font: base=%dpt applied=%dpt", pointSize, font.pointSize());
     }
 
+    // 启动早期对话框前置：在主窗口尚未创建时，QMessageBox/QDialog 以 nullptr 为 parent，
+    // macOS 不会自动把它提到最前面，用户看起来像"软件没启动"。
+    // 这里强制置顶 + 激活 + raise，确保对话框可见并拿到焦点。
+    void presentEarlyDialog(QDialog& dlg)
+    {
+        dlg.setWindowFlag(Qt::WindowStaysOnTopHint, true);
+        dlg.show();
+        dlg.raise();
+        dlg.activateWindow();
+        QApplication::processEvents();
+    }
+
     // 只读探测：不写任何持久化状态，上下文在本函数内创建并销毁
     LicenseProbe probeLicense(const LicenseConfig& config)
     {
@@ -162,6 +174,7 @@ int LicensingBootstrap::runGate(const QString& configDir)
         QObject::connect(exitBtn, &QPushButton::clicked, [&expiredChoice]() {
             expiredChoice = 1;
         });
+        presentEarlyDialog(expiredBox);
         expiredBox.exec();
 
         if (expiredChoice != 0)
@@ -172,6 +185,7 @@ int LicensingBootstrap::runGate(const QString& configDir)
 
         // 用户选择注册 → 激活成功才继续，否则退出
         LicenseDialog dlg(configDir);
+        presentEarlyDialog(dlg);
         if (dlg.exec() != QDialog::Accepted)
         {
             APR_WARN("[LicensingBootstrap] Trial expired: user cancelled activation, exiting");
@@ -199,6 +213,7 @@ int LicensingBootstrap::runGate(const QString& configDir)
         QObject::connect(contBtn, &QPushButton::clicked, [&trialChoice]() {
             trialChoice = 1;
         });
+        presentEarlyDialog(trialBox);
         trialBox.exec();
 
         APR_DEBUGF("[LicensingBootstrap] Trial dialog choice=%d", trialChoice);
@@ -207,6 +222,7 @@ int LicensingBootstrap::runGate(const QString& configDir)
         {
             // 用户选择注册 → 激活成功则应用 License features，失败仍以试用模式继续
             LicenseDialog dlg(configDir);
+            presentEarlyDialog(dlg);
             if (dlg.exec() == QDialog::Accepted)
             {
                 APR_INFO("[LicensingBootstrap] Trial active: user activated license, upgrading to licensed mode");
@@ -248,6 +264,7 @@ int LicensingBootstrap::runGate(const QString& configDir)
     // 没有有效许可证且用户未在试用期流程中注册 → 弹出激活对话框
     APR_DEBUG("[LicensingBootstrap] License check failed, showing license dialog");
     LicenseDialog dlg(configDir);
+    presentEarlyDialog(dlg);
     if (dlg.exec() != QDialog::Accepted)
     {
         APR_WARN("[LicensingBootstrap] License check rejected by user");
