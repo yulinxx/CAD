@@ -64,7 +64,8 @@
       "areas": [
         {
           "id": "right.main",
-          "order": 10
+          "order": 10,
+          "orientation": "horizontal"
         }
       ]
     },
@@ -129,6 +130,16 @@
       "factory": "april.panel",
       "area": "left.main",
       "order": 10
+    },
+    {
+      "id": "layers",
+      "factory": "april.panel",
+      "area": "right.main",
+      "order": 5,
+      "preferredWidth": 40,
+      "props": {
+        "kind": "layers"
+      }
     },
     {
       "id": "inspector",

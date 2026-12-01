@@ -7,6 +7,7 @@
 #include "UiShell/Contract/WidgetFactory.h"   // AA::IWidgetFactory / AA::PanelCreateRequest
 #include "UI/Widgets/UiPropertiesPanel.h"     // PropertiesPanelWidget（面板只消费数据模型）
 #include "ports/IPropertyPanelServices.h"     // Apr::IPropertyPanelServices（窄接口）
+#include "ports/ILayerPanelServices.h"        // Apr::ILayerPanelServices（图层色块面板窄接口）
 
 namespace Apr
 {
@@ -26,8 +27,8 @@ namespace Apr
     //   editToolbar       -> TopToolBar            （顶部编辑工具栏，命令顺序来自 props.commands）
     //   scene             -> SceneTreePanel        （旧场景树；service 注入后 setMode2D/3D）
     //   inspector         -> PropertiesPanelWidget （旧属性面板）
+    //   layers            -> RightToolBar           （旧右侧图层色块条，数据源来自图层端口）
     //   status            -> StatusBar             （旧状态栏，UI2D）
-    //   layers            -> SceneTreePanel / 占位 （旧图层面板占位，service 注入后接入）
     // props.kind 是显式的面板类型，优先于 panelId 的历史映射。
     // 未识别 panelId：返回空 QWidget 占位。
     class PanelFactory : public AA::IWidgetFactory
@@ -41,12 +42,18 @@ namespace Apr
         // 属性面板由算法适配层供给 PropertyModel / IPropertyEditTarget；面板不再自建数据。
         void setPropertyServices(IPropertyPanelServices* services) { m_propertyServices = services; }
 
+        // 图层面板的数据源与激活动作由组合根适配层提供；面板只渲染色块并上报点击。
+        void setLayerServices(ILayerPanelServices* services) { m_layerServices = services; }
+
     private:
         void refreshPropertiesPanel();
 
         AprilWorkbench* m_workbench = nullptr;
         IPropertyPanelServices* m_propertyServices = nullptr;
+        ILayerPanelServices* m_layerServices = nullptr;
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
         QStringList m_lastSelectionIds;
+        // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
+        int m_layerClickSequence = 0;
     };
 }  // namespace Apr

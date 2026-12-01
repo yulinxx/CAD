@@ -3,14 +3,18 @@
 #include "IViewportServices.h"
 #include "DefaultViewportFactory.h"
 #include "IPropertyPanelServices.h"
+#include "ILayerPanelServices.h"
 
 class ApplicationCompositionRoot;   // AprilCore；只在 .cpp include
 
 namespace Apr
 {
     // 低耦合 adapter：把 AprilCore::ApplicationCompositionRoot 适配到客户层窄端口。
-    // 组合根只见布尔就绪查询；属性面板只见 PropertyModel / IPropertyEditTarget。
-    class CompositionRootAdapter : public IViewportServices, public IPropertyPanelServices
+    // 组合根只见布尔就绪查询；属性面板只见 PropertyModel / IPropertyEditTarget；
+    // 图层面板只见 LayerManager 快照与图层激活动作。
+    class CompositionRootAdapter : public IViewportServices,
+                                   public IPropertyPanelServices,
+                                   public ILayerPanelServices
     {
     public:
         explicit CompositionRootAdapter(ApplicationCompositionRoot& root);
@@ -23,8 +27,16 @@ namespace Apr
         PropertyModel buildPropertyModel(const QStringList& ids) const override;
         std::shared_ptr<IPropertyEditTarget> createEditTarget(const QStringList& ids) override;
 
+        // ILayerPanelServices：色块面板只依赖图层快照与激活动作
+        LayerManager* layerManager() override;
+        QtLayerManagerBridge* layerManagerBridge() override;
+        void setCurrentLayer(int layerId) override;
+        void applyLayerActivation(int layerId) override;
+        void openLayerManager(QWidget* parent) override;
+
         IViewportFactory* viewportFactory() { return &m_viewportFactory; }
         IPropertyPanelServices* propertyPanelServices() { return this; }
+        ILayerPanelServices* layerPanelServices() { return this; }
 
     private:
         ApplicationCompositionRoot* m_root = nullptr;

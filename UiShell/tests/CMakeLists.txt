@@ -350,6 +350,15 @@ target_compile_definitions(${_tstInteraction} PRIVATE
     UI_TEST_TRANSLATIONS_DIR="${UI_QM_DIR}")
 add_dependencies(${_tstInteraction} ${UI_TRANSLATIONS_TARGET})
 
+# April 生产客户的图层面板接线：直接构造客户 PanelFactory，断言
+# profile 声明的 layers 面板会被建成旧 UI2D 的 RightToolBar 色块条。
+if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+    target_compile_definitions(${_tstInteraction} PRIVATE UI_CUSTOMER_IS_APRIL=1)
+    target_include_directories(${_tstInteraction} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April")
+    target_link_libraries(${_tstInteraction} PRIVATE AprilUi UI2D)
+endif()
+
 # ------------------------------------------------------------
 # 源码级检查（分层依赖、导出面）：实现集中在 cmake/UiChecks.cmake。
 # ------------------------------------------------------------

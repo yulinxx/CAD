@@ -228,6 +228,17 @@ void CustomerProfileTest::aprilProfileRestoresToolbarsAndNativeMenu()
     QVERIFY(findPanel(model, QStringLiteral("inspector")) != nullptr);
     QVERIFY(findPanel(model, QStringLiteral("status")) != nullptr);
 
+    // 右侧图层色块条：与属性面板横向并排，固定 40px 宽度，kind 由客户工厂识别。
+    const PaneAreaSpec* rightMain = findPaneArea(model, QStringLiteral("right.main"));
+    QVERIFY(rightMain != nullptr);
+    QCOMPARE(rightMain->flow, PaneAreaFlow::Horizontal);
+
+    const PanelSpec* layers = findPanel(model, QStringLiteral("layers"));
+    QVERIFY(layers != nullptr);
+    QCOMPARE(layers->paneAreaId.toStdString(), std::string("right.main"));
+    QCOMPARE(layers->preferredWidth, 40);
+    QCOMPARE(layers->props.value(QStringLiteral("kind")).toString().toStdString(), std::string("layers"));
+
     // Top-level menu order comes from profile order, not from id alphabetical order.
     // Without order the parser sorts by id and Draw/Edit jump ahead of File.
     const QStringList expectedMenus{ QStringLiteral("file"), QStringLiteral("edit"),

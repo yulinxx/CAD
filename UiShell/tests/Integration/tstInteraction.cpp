@@ -42,6 +42,11 @@
 #include "UiShell/i18n/ITranslationService.h"
 #include "UiDialogs/AboutDialogs.h"
 
+#if defined(UI_CUSTOMER_IS_APRIL)
+#include "panels/PanelFactory.h"
+#include "UI2D/ToolBar/RightToolBar.h"
+#endif
+
 using namespace AA;
 
 namespace
@@ -499,6 +504,9 @@ private slots:
     void dialogParamsCarryStyleSeries();
     void skinCoversSharedWidgets();
     void allSixThemesApply();
+#if defined(UI_CUSTOMER_IS_APRIL)
+    void aprilLayerPanelFactoryCreatesSwatchStrip();
+#endif
 };
 
 // 真实点击菜单栏展开下拉，再点击菜单项：全程走 QTest 事件，不直接 trigger。
@@ -1743,6 +1751,25 @@ void InteractionTest::externalProfileBrandFeedsAboutDialog()
     QCOMPARE(factory.received.value(QString::fromLatin1(DialogParam::Product)).toString(),
         QStringLiteral("Explicit Product"));
 }
+
+#if defined(UI_CUSTOMER_IS_APRIL)
+// April profile 声明的右侧图层色块条必须由工厂建成旧 UI2D RightToolBar，
+// 而不是空占位：面板 id/kind 任一命中都要落到同一控件。
+void InteractionTest::aprilLayerPanelFactoryCreatesSwatchStrip()
+{
+    Apr::PanelFactory factory;
+
+    AA::PanelCreateRequest request;
+    request.strPanelId = QStringLiteral("layers");
+    request.props = QJsonObject{ { QStringLiteral("kind"), QStringLiteral("layers") } };
+    std::unique_ptr<QWidget> panel(factory.create(request));
+
+    QVERIFY(panel != nullptr);
+    auto* bar = qobject_cast<RightToolBar*>(panel.get());
+    QVERIFY2(bar != nullptr, "layers panel must be a RightToolBar swatch strip");
+    QCOMPARE(bar->objectName(), QStringLiteral("panel:layers"));
+}
+#endif
 
 // 客户模块入口：返回可用的模块描述。
 void InteractionTest::customerModuleIsUsable()
