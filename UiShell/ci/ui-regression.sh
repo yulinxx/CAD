@@ -42,9 +42,9 @@ echo "UiE2E build dir: ${ROOT_DIR}/${BUILD_DIR}"
 python3 "${ROOT_DIR}/UiShell/ci/check-translations.py"
 
 # April profile 面板回归：ui.json 声明（右侧图层色块条）与客户 PanelFactory 的可创建性；
-# 属性面板（空态、多选、就地编辑、Esc 取消、只读折叠）同属本回归网门禁。
+# 属性面板与双击属性对话框（空态、多选、就地编辑、Esc 取消、只读折叠）同属本回归网门禁。
 # 这些用例不需要真实显示环境，但必须通过。
-ctest --test-dir "${ROOT_DIR}/${BUILD_DIR}" -R '^(UiTstCustomerProfile|UiTstInteraction|UiTstPropertiesPanel)$' --output-on-failure
+ctest --test-dir "${ROOT_DIR}/${BUILD_DIR}" -R '^(UiTstCustomerProfile|UiTstInteraction|UiTstPropertiesPanel|UiTstPropertiesDialog)$' --output-on-failure
 
 # macOS 窗口服务器在紧随构建/大量 GUI 测试之后偶发延迟激活窗口，
 # 首次 show() 可能超时但单独复跑必过；允许一次重试，失败两次才算回归失败。

@@ -488,7 +488,7 @@ void RenderViewport2D::initializeTools()
     ctx.onEntityDoubleClick = [this](Eg::AprEntity* entity) {
         if (entity)
         {
-            // 传入 editService：对话框 Apply 走 EntityPropertyEditSession2D（与侧栏同一撤销语义）
+            // 传入 editService：对话框就地编辑走 EntityPropertyEditSession2D（与侧栏同一撤销语义）
             EntityPropertiesDialog2D::showDialog(this, entity, m_document ? m_document->editService() : nullptr);
         }
     };

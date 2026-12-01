@@ -423,6 +423,15 @@ target_include_directories(${_tstPropertiesPanel} PRIVATE
     "${UI_SHELL_SOURCE_DIR}/../Main/Src"
     "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets")
 
+# 双击属性对话框：单栏清单 + 就地编辑；不再保留批量 Apply。
+msUiAddTest(NAME PropertiesDialog
+    SOURCES unit/Properties/tstPropertiesDialog.cpp
+    LIBS UICommon
+    LABELS unit
+    GUI)
+msUiTestTargetName(_tstPropertiesDialog PropertiesDialog)
+set_target_properties(${_tstPropertiesDialog} PROPERTIES AUTOMOC ON)
+
 # ------------------------------------------------------------
 # M1 真实 GUI 回归网：真实拉起 AprilShell 窗口，禁止 offscreen。
 # 不使用 msUiAddTest(GUI)，避免继承 offscreen 环境；缺显示环境时测试自身失败。
