@@ -29,6 +29,15 @@
 #include "Engine2D/AprEntity/AprBezier2.h"
 #include "Engine2D/AprEntity/AprText.h"
 #include "Engine2D/AprEntity/AprSmartLine.h"
+#include "Engine2D/AprEntity/AprPolygon.h"
+#include "Engine2D/AprEntity/AprPath.h"
+#include "Engine2D/AprEntity/AprArc.h"
+#include "Engine2D/AprEntity/AprCircle.h"
+#include "Engine2D/AprEntity/AprEllipse.h"
+#include "Engine2D/AprEntity/AprBezier.h"
+#include "Engine2D/AprEntity/AprBezier2.h"
+#include "Engine2D/AprEntity/AprNurbs.h"
+#include "Engine2D/Geometry/Geo2DPath.h"
 #include "Engine2D/Text/TextConverter.h"
 #include "Engine/Text/FontParameters.h"
 
@@ -1377,6 +1386,273 @@ void EditOperationRegistry::registerTextOps()
         {
             editService->applyEditBatch(std::move(batch), "Convert Text to Path");
             APR_INFOF("[EditOperationRegistry] TextToPath: converted %d text entities", converted);
+        }
+    });
+
+    Ops::declare(reg, OperationId::Edit_ConvertToPath, [editService] {
+        if (!editService || !editService->sceneManager())
+            return;
+        auto* scene = editService->sceneManager();
+        const auto selected = scene->getSelectedEntities();
+        if (selected.empty())
+            return;
+
+        auto toPathFromPolyline = [](const Ut::Vec2dVector& pts, bool closed, const Eg::AprEntity* src) -> std::unique_ptr<Eg::AprPath> {
+            if (pts.size() < 2)
+                return nullptr;
+            auto p = std::make_unique<Eg::AprPath>();
+            p->basePoint = pts.front();
+            p->bClosed = closed;
+            size_t end = pts.size();
+            if (closed && end > 1 && (pts.front() - pts.back()).length() < 1e-6)
+                --end;
+            for (size_t i = 1; i < end; ++i)
+            {
+                Eg::AprPathSeg seg;
+                seg.kind = Eg::AprPathSegKind::Line;
+                seg.end = pts[i];
+                p->addSegment(seg);
+            }
+            if (src)
+            {
+                p->setLayer(src->layer());
+                p->setLayerId(src->layerId());
+                p->setOverrideColor(src->getColor());
+            }
+            return p;
+        };
+
+        std::function<std::vector<std::unique_ptr<Eg::AprEntity>>(Eg::AprEntity*)> convertOne;
+        convertOne = [&](Eg::AprEntity* e) -> std::vector<std::unique_ptr<Eg::AprEntity>> {
+            std::vector<std::unique_ptr<Eg::AprEntity>> out;
+            if (!e)
+                return out;
+            if (e->eType == Eg::EType::PATH)
+            {
+                out.push_back(std::unique_ptr<Eg::AprEntity>(e->clone()));
+                return out;
+            }
+            if (e->eType == Eg::EType::LINE)
+            {
+                auto* line = static_cast<Eg::AprLine*>(e);
+                const auto& pts = line->pointRef();
+                if (pts.size() < 2)
+                    return out;
+                auto p = std::make_unique<Eg::AprPath>();
+                p->basePoint = pts.front();
+                p->bClosed = line->bClosed;
+                for (size_t i = 1; i < pts.size(); ++i)
+                {
+                    Eg::AprPathSeg seg;
+                    seg.kind = Eg::AprPathSegKind::Line;
+                    seg.end = pts[i];
+                    p->addSegment(seg);
+                }
+                p->setLayer(e->layer()); p->setLayerId(e->layerId()); p->setOverrideColor(e->getColor());
+                out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::POLYGON)
+            {
+                auto* poly = static_cast<Eg::AprPolygon*>(e);
+                const auto& v = poly->vertices();
+                if (v.size() < 2)
+                    return out;
+                auto p = toPathFromPolyline(Ut::Vec2dVector(v.begin(), v.end()), poly->bClosed, e);
+                if (p) out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::BEZIER)
+            {
+                auto* b = static_cast<Eg::AprBezier*>(e);
+                auto p = std::make_unique<Eg::AprPath>();
+                p->basePoint = b->basePoint;
+                Eg::AprPathSeg seg;
+                seg.kind = Eg::AprPathSegKind::Cubic;
+                seg.c1 = b->ptCtrl0;
+                seg.c2 = b->ptCtrl1;
+                seg.end = b->ptEnd;
+                p->addSegment(seg);
+                p->setLayer(e->layer()); p->setLayerId(e->layerId()); p->setOverrideColor(e->getColor());
+                out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::BEZIER2)
+            {
+                auto* b = static_cast<Eg::AprBezier2*>(e);
+                auto p = std::make_unique<Eg::AprPath>();
+                p->basePoint = b->basePoint;
+                Eg::AprPathSeg seg;
+                seg.kind = Eg::AprPathSegKind::Quad;
+                seg.c1 = b->ptCtrl;
+                seg.end = b->ptEnd;
+                p->addSegment(seg);
+                p->setLayer(e->layer()); p->setLayerId(e->layerId()); p->setOverrideColor(e->getColor());
+                out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::ARC)
+            {
+                auto* a = static_cast<Eg::AprArc*>(e);
+                auto p = std::make_unique<Eg::AprPath>();
+                const double sx = a->basePoint.x() + a->dRadius * std::cos(a->dStartAngle);
+                const double sy = a->basePoint.y() + a->dRadius * std::sin(a->dStartAngle);
+                const double ex = a->basePoint.x() + a->dRadius * std::cos(a->dEndAngle);
+                const double ey = a->basePoint.y() + a->dRadius * std::sin(a->dEndAngle);
+                p->basePoint = {sx, sy};
+                Eg::AprPathSeg seg;
+                seg.kind = Eg::AprPathSegKind::Arc;
+                seg.end = {ex, ey};
+                seg.arcCenter = a->basePoint;
+                seg.arcRadius = a->dRadius;
+                seg.arcStartAngle = a->dStartAngle;
+                seg.arcEndAngle = a->dEndAngle;
+                seg.arcCCW = (a->dEndAngle >= a->dStartAngle);
+                p->addSegment(seg);
+                p->setLayer(e->layer()); p->setLayerId(e->layerId()); p->setOverrideColor(e->getColor());
+                out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::CIRCLE)
+            {
+                auto* c = static_cast<Eg::AprCircle*>(e);
+                auto p = std::make_unique<Eg::AprPath>();
+                const double r = c->dRadius;
+                p->basePoint = {c->basePoint.x() + r, c->basePoint.y()};
+                Eg::AprPathSeg s1; s1.kind = Eg::AprPathSegKind::Arc;
+                s1.end = {c->basePoint.x() - r, c->basePoint.y()};
+                s1.arcCenter = c->basePoint; s1.arcRadius = r; s1.arcStartAngle = 0.0; s1.arcEndAngle = M_PI; s1.arcCCW = true;
+                p->addSegment(s1);
+                Eg::AprPathSeg s2; s2.kind = Eg::AprPathSegKind::Arc;
+                s2.end = p->basePoint;
+                s2.arcCenter = c->basePoint; s2.arcRadius = r; s2.arcStartAngle = M_PI; s2.arcEndAngle = 2.0 * M_PI; s2.arcCCW = true;
+                p->addSegment(s2);
+                p->bClosed = true;
+                p->setLayer(e->layer()); p->setLayerId(e->layerId()); p->setOverrideColor(e->getColor());
+                out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::ELLIPSE)
+            {
+                // Fallback: flatten to polyline path (preserves shape, loses exact ellipse param)
+                auto pts = Eg::Geo2DPath::toPolyline(e, Eg::GeometryContext{});
+                auto p = toPathFromPolyline(pts, true, e);
+                if (p) out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::SMARTLINE)
+            {
+                auto* sl = static_cast<Eg::AprSmartLine*>(e);
+                auto p = std::make_unique<Eg::AprPath>();
+                p->basePoint = sl->basePoint;
+                p->bClosed = sl->bClosed;
+                for (size_t i = 0; i < sl->segmentCount(); ++i)
+                {
+                    const Eg::AprEntity* segEnt = sl->segment(i);
+                    if (!segEnt) continue;
+                    if (segEnt->eType == Eg::EType::LINE)
+                    {
+                        auto* ln = static_cast<const Eg::AprLine*>(segEnt);
+                        const auto& pts = ln->pointRef();
+                        for (size_t j = 1; j < pts.size(); ++j)
+                        {
+                            Eg::AprPathSeg ps; ps.kind = Eg::AprPathSegKind::Line; ps.end = pts[j];
+                            p->addSegment(ps);
+                        }
+                    }
+                    else if (segEnt->eType == Eg::EType::BEZIER)
+                    {
+                        auto* b = static_cast<const Eg::AprBezier*>(segEnt);
+                        Eg::AprPathSeg ps; ps.kind = Eg::AprPathSegKind::Cubic; ps.c1 = b->ptCtrl0; ps.c2 = b->ptCtrl1; ps.end = b->ptEnd;
+                        p->addSegment(ps);
+                    }
+                    else if (segEnt->eType == Eg::EType::BEZIER2)
+                    {
+                        auto* b = static_cast<const Eg::AprBezier2*>(segEnt);
+                        Eg::AprPathSeg ps; ps.kind = Eg::AprPathSegKind::Quad; ps.c1 = b->ptCtrl; ps.end = b->ptEnd;
+                        p->addSegment(ps);
+                    }
+                    else if (segEnt->eType == Eg::EType::ARC)
+                    {
+                        auto* a = static_cast<const Eg::AprArc*>(segEnt);
+                        Eg::AprPathSeg ps; ps.kind = Eg::AprPathSegKind::Arc; ps.end = a->value(1.0);
+                        ps.arcCenter = a->basePoint; ps.arcRadius = a->dRadius; ps.arcStartAngle = a->dStartAngle; ps.arcEndAngle = a->dEndAngle; ps.arcCCW = (a->dEndAngle >= a->dStartAngle);
+                        p->addSegment(ps);
+                    }
+                    else
+                    {
+                        // fallback: flatten segment
+                        auto pts = Eg::Geo2DPath::toPolyline(segEnt, Eg::GeometryContext{});
+                        if (pts.size() >= 2)
+                        {
+                            for (size_t j = 1; j < pts.size(); ++j)
+                            {
+                                Eg::AprPathSeg ps; ps.kind = Eg::AprPathSegKind::Line; ps.end = pts[j]; p->addSegment(ps);
+                            }
+                        }
+                    }
+                }
+                p->setLayer(e->layer()); p->setLayerId(e->layerId()); p->setOverrideColor(e->getColor());
+                out.push_back(std::move(p));
+                return out;
+            }
+            if (e->eType == Eg::EType::TEXT)
+            {
+                // Convert text to paths via TextConverter -> SmartLine outlines -> AprPath
+                auto* text = static_cast<Eg::AprText*>(e);
+                Eg::TextConverter converter;
+                Eg::InputTextParam param;
+                param.strText = text->textStr();
+                param.strFontFamily = text->fontNameStr();
+                param.dFontSize = text->dHeight;
+                param.bBold = text->bBold;
+                param.bItalic = text->bItalic;
+                param.pos = Ut::Vec2d(text->basePoint.x(), text->basePoint.y());
+                param.nAlignment = (text->hAlign == Eg::AprTextHAlign::Center) ? 1
+                    : (text->hAlign == Eg::AprTextHAlign::Right)                 ? 2 : 0;
+                auto lines = converter.doConvert(param);
+                if (std::abs(text->dRotation) > 1e-12)
+                {
+                    const Ut::Mat3d rot = Ut::Mat3d::rotateAround(text->dRotation, Ut::Vec2d(text->basePoint.x(), text->basePoint.y()));
+                    for (auto& line : lines) { if (line) line->transform(rot); }
+                }
+                for (auto& line : lines)
+                {
+                    if (!line) continue;
+                    auto converted = convertOne(line.get());
+                    for (auto& c : converted) out.push_back(std::move(c));
+                }
+                return out;
+            }
+
+            // Fallback: flatten any other supported shape to a polyline path
+            auto pts = Eg::Geo2DPath::toPolyline(e, Eg::GeometryContext{});
+            if (pts.size() >= 2)
+            {
+                bool closed = Eg::Geo2DPath::isClosedContour(e, Eg::GeometryContext{});
+                auto p = toPathFromPolyline(pts, closed, e);
+                if (p) out.push_back(std::move(p));
+            }
+            return out;
+        };
+
+        SceneEditBatch batch;
+        int converted = 0;
+        for (Eg::AprEntity* e : selected)
+        {
+            if (!e) continue;
+            auto paths = convertOne(e);
+            if (paths.empty())
+                continue;
+            for (auto& p : paths)
+                batch.toAdd.push_back(std::move(p));
+            batch.toRemove.push_back(e->id);
+            ++converted;
+        }
+        if (converted > 0 && !batch.empty())
+        {
+            editService->applyEditBatch(std::move(batch), "Convert to Path");
+            APR_INFOF("[EditOperationRegistry] ConvertToPath: converted %d entities", converted);
         }
     });
 
