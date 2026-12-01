@@ -14,6 +14,7 @@
 #include <QtTest/QtTest>
 
 #include <QAction>
+#include <QAbstractItemModel>
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
@@ -300,6 +301,7 @@ private slots:
     void e2e09UndoRedoChain();
     void e2e10SceneScale();
     void e2e11EscapeCancelDraw();
+    void e2e12RealCursorCoordinateMapping();
     void cleanupTestCase();
 
 private:
@@ -591,8 +593,10 @@ void E2ETest::e2e02CoordinateConversion()
     QVERIFY(status != nullptr);
 
     const QPoint p1(400, 300);
-    // 直接投递鼠标移动：QTest::mouseMove 走 OS 光标位置，窗口未被激活时
-    // 事件会落到前台窗口，状态栏收不到坐标（与模块行为无关的环境抖动）。
+    // 注意：这里直接向 renderWidget 投递 MouseMove，**不覆盖**「真实 OS 光标 → 窗口坐标」
+    // 这一段（QTest::mouseMove 依赖前台窗口与真实光标位置，未激活时会落到别的窗口）。
+    // 本用例只锁定：视口收到 MouseMove 后，坐标换算与状态栏单位文案正确。
+    // 真实光标路径由独立的 opt-in 用例 E2E-12（UI_E2E_REAL_CURSOR=1）单独覆盖，不让本用例降级背锅。
     sendMouse(m_viewport->renderWidget(), QEvent::MouseMove, toRenderWidgetPoint(p1), Qt::NoButton, Qt::NoButton);
     // 状态栏必须先给出带单位的真实坐标；初始占位文案 "Position: -" 不算数。
     QTRY_VERIFY_WITH_TIMEOUT(status->positionIndicatorText().contains(QStringLiteral("mm")), kWaitMs);
@@ -973,43 +977,104 @@ void E2ETest::e2e09UndoRedoChain()
 
 // E2E-10（F9）：场景规模三档 —— 空场景 / 单图元 / 数千图元。
 // 场景树构建、全选、刷新排空各有明确时间预算，实测值打印到输出。
+//
+// 测量点定义（避免以后拿不同起止点对比）：
+//   topologyBuildMs  = 调用 SceneTreeBuilder2D::buildTopology() 到返回。
+//                      含 O(N) 遍历 + 顶层行索引（id + isGroup）填充；
+//                      不含 UI 模型 reset、视图绘制、行元数据懒读取。
+//                      计时点后立即断言：行数 == 场景实体数、每行 id 可解析、无重复，
+//                      证明量到的是「完整顶层拓扑」，不是空壳。
+//   metaRealizeMs    = 对每条顶层行调用 rowMeta()，读取名称/类型/显隐/锁定/选中。
+//                      等价于「模型为渲染/选择提供全量行数据」的算法层成本（图层名传 nullptr 略过）。
+//   modelRealizeMs   = 遍历场景树面板模型，对每条顶层行取 Qt::DisplayRole 显示文本。
+//                      强制触发 UI 模型的懒读取，证明不是「只有行索引、没有行内容」的空壳。
+//   refreshMs        = addEntities() 调用前开始，到实体数到位且 pendingLevel==None。
+//                      含场景变更通知、刷新协调器提交与 UI 模型刷新。
+//   selectMs         = edit.select_all 命令前开始，到选择集数量到位且刷新排空。
 void E2ETest::e2e10SceneScale()
 {
     constexpr int kScale = 3000;
     constexpr double kEmptyBuildBudgetMs = 200.0;
     constexpr double kSingleBuildBudgetMs = 200.0;
     constexpr double kScaleBuildBudgetMs = 1500.0;
+    constexpr double kScaleMetaBudgetMs = 500.0;
     constexpr double kScaleSelectBudgetMs = 5000.0;
     constexpr double kScaleRefreshBudgetMs = 5000.0;
 
     Eg::SceneManager* scene = m_document->editService()->sceneManager();
     QVERIFY(scene != nullptr);
 
+    // 一次构建同时返回耗时与完整性证据；断言放在 lambda 外（QVERIFY 在非 void lambda 里无法正确返回）。
+    struct TopologySample
+    {
+        double ms = 0.0;
+        qsizetype rows = 0;
+        qsizetype resolved = 0;  // 能在场景/群组管理器里解析到的行数
+        qsizetype unique = 0;    // 去重后的行 id 数
+        SceneTreeTopology2D topology;
+    };
+
     auto buildTopology = [scene]() {
         QElapsedTimer timer;
         timer.start();
-        const SceneTreeTopology2D topology = SceneTreeBuilder2D::buildTopology(scene);
-        const double elapsedMs = static_cast<double>(timer.nsecsElapsed()) / 1.0e6;
-        return std::make_pair(elapsedMs, topology.topLevel.size());
+        TopologySample sample;
+        sample.topology = SceneTreeBuilder2D::buildTopology(scene);
+        sample.ms = static_cast<double>(timer.nsecsElapsed()) / 1.0e6;
+        sample.rows = sample.topology.topLevel.size();
+
+        QSet<qint64> seen;
+        for (const SceneTreeRow2D& row : sample.topology.topLevel)
+        {
+            seen.insert(row.id);
+            const Eg::EntityId id = static_cast<Eg::EntityId>(row.id);
+            const bool found = row.isGroup ? (scene->groupManager().findGroup(id) != nullptr)
+                                           : (scene->findEntityById(id) != nullptr);
+            if (found)
+            {
+                ++sample.resolved;
+            }
+        }
+        sample.unique = seen.size();
+        return sample;
+    };
+
+    // 全量行元数据读取：这是渲染/选择真正需要的「行内容」，与拓扑索引分开计时。
+    auto realizeAllRows = [scene](const SceneTreeTopology2D& topology) {
+        QElapsedTimer timer;
+        timer.start();
+        qsizetype named = 0;
+        for (const SceneTreeRow2D& row : topology.topLevel)
+        {
+            const SceneTreeRowMeta2D meta = SceneTreeBuilder2D::rowMeta(scene, nullptr, row);
+            if (!meta.typeName.isEmpty())
+            {
+                ++named;
+            }
+        }
+        return std::make_pair(static_cast<double>(timer.nsecsElapsed()) / 1.0e6, named);
     };
 
     // 档 1：空场景
     QCOMPARE(m_document->allEntityIdsQ().size(), 0);
-    const auto emptyBuild = buildTopology();
-    QCOMPARE(emptyBuild.second, 0);
-    QVERIFY2(emptyBuild.first < kEmptyBuildBudgetMs,
+    const TopologySample emptyBuild = buildTopology();
+    QCOMPARE(emptyBuild.rows, 0);
+    QCOMPARE(emptyBuild.resolved, emptyBuild.rows);
+    QCOMPARE(emptyBuild.unique, emptyBuild.rows);
+    QVERIFY2(emptyBuild.ms < kEmptyBuildBudgetMs,
         qPrintable(QStringLiteral("empty topology build %1 ms > %2 ms")
-                       .arg(emptyBuild.first)
+                       .arg(emptyBuild.ms)
                        .arg(kEmptyBuildBudgetMs)));
 
     // 档 2：单图元
     const QString singleId = addLine(QPointF(0, 0), QPointF(100, 0));
     QVERIFY(!singleId.isEmpty());
-    const auto singleBuild = buildTopology();
-    QCOMPARE(singleBuild.second, 1);
-    QVERIFY2(singleBuild.first < kSingleBuildBudgetMs,
+    const TopologySample singleBuild = buildTopology();
+    QCOMPARE(singleBuild.rows, 1);
+    QCOMPARE(singleBuild.resolved, singleBuild.rows);
+    QCOMPARE(singleBuild.unique, singleBuild.rows);
+    QVERIFY2(singleBuild.ms < kSingleBuildBudgetMs,
         qPrintable(QStringLiteral("single topology build %1 ms > %2 ms")
-                       .arg(singleBuild.first)
+                       .arg(singleBuild.ms)
                        .arg(kSingleBuildBudgetMs)));
 
     // 档 3：数千图元 —— 批量直提，避免把 3000 次撤销记录算进性能样本。
@@ -1031,12 +1096,24 @@ void E2ETest::e2e10SceneScale()
     waitUiSettled();
     const double refreshMs = static_cast<double>(refreshTimer.nsecsElapsed()) / 1.0e6;
 
-    const auto scaleBuild = buildTopology();
-    QCOMPARE(scaleBuild.second, kScale + 1);
-    QVERIFY2(scaleBuild.first < kScaleBuildBudgetMs,
+    const TopologySample scaleBuild = buildTopology();
+    // 完整性证据：拓扑行数必须等于场景实体数，且每行 id 都能解析、无重复。
+    const qsizetype sceneCount = static_cast<qsizetype>(scene->getEntityCount());
+    QCOMPARE(sceneCount, kScale + 1);
+    QCOMPARE(scaleBuild.rows, sceneCount);
+    QCOMPARE(scaleBuild.resolved, scaleBuild.rows);
+    QCOMPARE(scaleBuild.unique, scaleBuild.rows);
+    QVERIFY2(scaleBuild.ms < kScaleBuildBudgetMs,
         qPrintable(QStringLiteral("scale topology build %1 ms > %2 ms")
-                       .arg(scaleBuild.first)
+                       .arg(scaleBuild.ms)
                        .arg(kScaleBuildBudgetMs)));
+
+    const auto metaRealize = realizeAllRows(scaleBuild.topology);
+    QCOMPARE(metaRealize.second, scaleBuild.rows);
+    QVERIFY2(metaRealize.first < kScaleMetaBudgetMs,
+        qPrintable(QStringLiteral("scale row metadata %1 ms > %2 ms")
+                       .arg(metaRealize.first)
+                       .arg(kScaleMetaBudgetMs)));
 
     // 场景树面板也要真实刷新到相同行数。
     m_runtime->activatePanel(QStringLiteral("scene"));
@@ -1045,6 +1122,28 @@ void E2ETest::e2e10SceneScale()
     auto* sceneView = scenePanel->findChild<QTreeView*>();
     QVERIFY2(sceneView != nullptr, "scene tree view not found");
     QTRY_VERIFY_WITH_TIMEOUT(sceneView->model() != nullptr && sceneView->model()->rowCount() == kScale + 1, kWaitMs);
+
+    // 强制让面板模型为每条顶层行产出显示数据（等价于渲染/选择所需的行内容），
+    // 避免「只有行索引、元数据还没读」的空壳被当成已就绪。
+    QElapsedTimer modelTimer;
+    modelTimer.start();
+    qsizetype modelRowsWithText = 0;
+    QAbstractItemModel* treeModel = sceneView->model();
+    for (int row = 0; row < treeModel->rowCount(); ++row)
+    {
+        // 名称/类型在列 1/2；列 0 只有复选框，DisplayRole 本来为空。
+        const QModelIndex index = treeModel->index(row, 1);
+        if (!treeModel->data(index, Qt::DisplayRole).toString().isEmpty())
+        {
+            ++modelRowsWithText;
+        }
+    }
+    const double modelRealizeMs = static_cast<double>(modelTimer.nsecsElapsed()) / 1.0e6;
+    QCOMPARE(modelRowsWithText, kScale + 1);
+    QVERIFY2(modelRealizeMs < kScaleMetaBudgetMs,
+        qPrintable(QStringLiteral("panel model full-row realize %1 ms > %2 ms")
+                       .arg(modelRealizeMs)
+                       .arg(kScaleMetaBudgetMs)));
 
     // 选择：全选后选择集数量与场景一致，并排空刷新。
     QElapsedTimer selectTimer;
@@ -1059,22 +1158,37 @@ void E2ETest::e2e10SceneScale()
     QVERIFY2(refreshMs < kScaleRefreshBudgetMs,
         qPrintable(QStringLiteral("refresh drain %1 ms > %2 ms").arg(refreshMs).arg(kScaleRefreshBudgetMs)));
 
-    qInfo().nospace() << "[E2E-10] emptyBuildMs=" << emptyBuild.first
-                      << " singleBuildMs=" << singleBuild.first
-                      << " scaleBuildMs=" << scaleBuild.first
+    qInfo().nospace() << "[E2E-10] emptyBuildMs=" << emptyBuild.ms
+                      << " singleBuildMs=" << singleBuild.ms
+                      << " scaleBuildMs=" << scaleBuild.ms
+                      << " scaleRows=" << scaleBuild.rows
+                      << " sceneCount=" << sceneCount
+                      << " resolved=" << scaleBuild.resolved
+                      << " unique=" << scaleBuild.unique
+                      << " metaRealizeMs=" << metaRealize.first
+                      << " metaRows=" << metaRealize.second
+                      << " modelRealizeMs=" << modelRealizeMs
+                      << " modelRowsWithText=" << modelRowsWithText
                       << " refreshMs=" << refreshMs
                       << " selectMs=" << selectMs
-                      << " rows=" << scaleBuild.second
-                      << " budgets(ms)=" << kScaleBuildBudgetMs << "/" << kScaleRefreshBudgetMs << "/"
-                      << kScaleSelectBudgetMs;
+                      << " budgets(ms)=" << kScaleBuildBudgetMs << "/" << kScaleMetaBudgetMs << "/"
+                      << kScaleRefreshBudgetMs << "/" << kScaleSelectBudgetMs;
 
     QJsonObject trace;
     trace.insert(QStringLiteral("emptyTopologyRows"), 0);
     trace.insert(QStringLiteral("singleTopologyRows"), 1);
     trace.insert(QStringLiteral("scaleTopologyRows"), kScale + 1);
-    trace.insert(QStringLiteral("emptyBuildWithinBudget"), emptyBuild.first < kEmptyBuildBudgetMs);
-    trace.insert(QStringLiteral("singleBuildWithinBudget"), singleBuild.first < kSingleBuildBudgetMs);
-    trace.insert(QStringLiteral("scaleBuildWithinBudget"), scaleBuild.first < kScaleBuildBudgetMs);
+    // 拓扑完整性证据：行数 == 场景实体数，且每行可解析、无重复。
+    trace.insert(QStringLiteral("scaleRowsEqualSceneCount"), scaleBuild.rows == sceneCount);
+    trace.insert(QStringLiteral("scaleRowsResolved"), static_cast<double>(scaleBuild.resolved));
+    trace.insert(QStringLiteral("scaleRowsUnique"), static_cast<double>(scaleBuild.unique));
+    trace.insert(QStringLiteral("scaleMetaRowsRealized"), static_cast<double>(metaRealize.second));
+    trace.insert(QStringLiteral("scaleModelRowsRealized"), static_cast<double>(modelRowsWithText));
+    trace.insert(QStringLiteral("emptyBuildWithinBudget"), emptyBuild.ms < kEmptyBuildBudgetMs);
+    trace.insert(QStringLiteral("singleBuildWithinBudget"), singleBuild.ms < kSingleBuildBudgetMs);
+    trace.insert(QStringLiteral("scaleBuildWithinBudget"), scaleBuild.ms < kScaleBuildBudgetMs);
+    trace.insert(QStringLiteral("scaleMetaWithinBudget"), metaRealize.first < kScaleMetaBudgetMs);
+    trace.insert(QStringLiteral("scaleModelRealizeWithinBudget"), modelRealizeMs < kScaleMetaBudgetMs);
     trace.insert(QStringLiteral("refreshWithinBudget"), refreshMs < kScaleRefreshBudgetMs);
     trace.insert(QStringLiteral("selectWithinBudget"), selectMs < kScaleSelectBudgetMs);
     trace.insert(QStringLiteral("selectedAfterSelectAll"), kScale + 1);
@@ -1120,6 +1234,41 @@ void E2ETest::e2e11EscapeCancelDraw()
     trace.insert(QStringLiteral("stayedInDrawingTool"), true);
     trace.insert(QStringLiteral("pendingLevelAfterCancel"), 0);
     recordCase(QStringLiteral("E2E-11"), trace);
+}
+
+// E2E-12（opt-in）：真实 OS 光标 → 窗口坐标 → 状态栏。
+// 默认跳过：QTest::mouseMove 依赖前台窗口与真实光标位置，在无人值守环境会抖动。
+// 需要时单独跑：UI_E2E_REAL_CURSOR=1 ./UiE2E e2e12RealCursorCoordinateMapping
+void E2ETest::e2e12RealCursorCoordinateMapping()
+{
+    if (!qEnvironmentVariableIsSet("UI_E2E_REAL_CURSOR"))
+    {
+        QSKIP("opt-in real-cursor case; set UI_E2E_REAL_CURSOR=1 to run it");
+    }
+
+    addLine(QPointF(0, 0), QPointF(200, 0));
+    auto* status = m_window->findChild<StatusBar*>(QStringLiteral("panel:status"));
+    QVERIFY2(status != nullptr, "status panel not found");
+
+    m_window->raise();
+    m_window->activateWindow();
+    QVERIFY2(QTest::qWaitForWindowActive(m_window.get(), kWaitMs),
+        "real-cursor case requires an active window; bring it to the foreground and retry");
+
+    const QPoint target(400, 300);
+    const QString before = status->positionIndicatorText();
+    QTest::mouseMove(m_viewport->renderWidget(), toRenderWidgetPoint(target));
+    QTRY_VERIFY_WITH_TIMEOUT(status->positionIndicatorText().contains(QStringLiteral("mm")), kWaitMs);
+    const QString after = status->positionIndicatorText();
+
+    const QPointF world = m_viewport->mapToScene(target);
+    QVERIFY(std::isfinite(world.x()) && std::isfinite(world.y()));
+    QVERIFY2(after != before, "real cursor move did not change the position indicator");
+
+    qInfo().nospace() << "[E2E-12] target=" << target.x() << "," << target.y()
+                      << " world=" << world.x() << "," << world.y()
+                      << " statusChanged=" << (after != before)
+                      << " statusHasUnit=" << after.contains(QStringLiteral("mm"));
 }
 
 void E2ETest::cleanupTestCase()
