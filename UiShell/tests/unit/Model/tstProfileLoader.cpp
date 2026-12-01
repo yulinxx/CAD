@@ -63,6 +63,7 @@ private slots:
     void parsesBrandMetadata();
     void rejectsInvalidBrandType();
     void titleBarDefaultsWhenAbsent();
+    void explicitEmptyButtonListKeepsNoButtons();
     void warnsUnknownTopLevelField();
     void rejectsOversizedProfile();
     void rejectsTooManyPanels();
@@ -500,6 +501,31 @@ void ProfileLoaderTest::titleBarDefaultsWhenAbsent()
     QCOMPARE(model.titleBar.listButtons.size(), 3);
     QCOMPARE(model.window.minWidth, 800);
     QCOMPARE(model.window.minHeight, 600);
+}
+
+void ProfileLoaderTest::explicitEmptyButtonListKeepsNoButtons()
+{
+    // 显式空数组表示“不要任何标题栏按钮”，不能被缺省值覆盖。
+    const QByteArray empty = R"json({
+  "version": 2,
+  "profileId": "p",
+  "regions": [ { "id": "center", "type": "CenterView" } ],
+  "titleBar": { "buttons": [] }
+})json";
+    const ProfileLoadResult emptyResult = ProfileParser::loadFromJson(empty);
+    QVERIFY2(emptyResult.isOk(), "explicit empty buttons should parse");
+    QVERIFY(emptyResult.profileModel->titleBar.listButtons.isEmpty());
+
+    // 非数组类型是错误路径。
+    const QByteArray invalid = R"json({
+  "version": 2,
+  "profileId": "p",
+  "regions": [ { "id": "center", "type": "CenterView" } ],
+  "titleBar": { "buttons": "close" }
+})json";
+    const ProfileLoadResult invalidResult = ProfileParser::loadFromJson(invalid);
+    QVERIFY(!invalidResult.isOk());
+    QVERIFY(hasErrorContaining(invalidResult.diagnostics, QStringLiteral("must be an array")));
 }
 
 void ProfileLoaderTest::warnsUnknownTopLevelField()
