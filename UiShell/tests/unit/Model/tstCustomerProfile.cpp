@@ -79,6 +79,7 @@ private slots:
     void goodLaserProfileIsValid();
     void titleBarConfigsDiffer();
     void aprilProfileRestoresToolbarsAndNativeMenu();
+    void aprilProfileCarriesBrandForAboutDialog();
 };
 
 // 三个客户配置都必须能被框架的通用解析器接受；
@@ -257,6 +258,22 @@ void CustomerProfileTest::aprilProfileRestoresToolbarsAndNativeMenu()
         contextCommands.append(child.commandId);
     QVERIFY(contextCommands.contains(QStringLiteral("edit.delete")));
     QVERIFY(contextCommands.contains(QStringLiteral("edit.select_all")));
+}
+
+// About 对话框的通用 brand 参数来自 profile，而不是客户代码里的第二份品牌常量。
+// 缺了这段时 help.about 只能显示版本号，产品/公司/版权等都会是空的。
+void CustomerProfileTest::aprilProfileCarriesBrandForAboutDialog()
+{
+    const ProfileLoadResult result = loadCustomer(QStringLiteral("April"));
+    QVERIFY2(result.isOk(), errorText(result).c_str());
+    QVERIFY(result.profileModel.has_value());
+
+    const ProfileModel& model = *result.profileModel;
+    QCOMPARE(model.brand.strProduct.toStdString(), std::string("April CAD"));
+    QCOMPARE(model.brand.strOrganization.toStdString(), std::string("April Technology"));
+    QCOMPARE(model.brand.strWebsite.toStdString(), std::string("https://april-cad.com"));
+    QCOMPARE(model.brand.strEmail.toStdString(), std::string("support@april-cad.com"));
+    QVERIFY(!model.brand.strCopyright.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(CustomerProfileTest)

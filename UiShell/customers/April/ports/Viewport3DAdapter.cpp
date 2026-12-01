@@ -17,8 +17,9 @@ namespace Apr
     {
         m_vp = new Viewport3D(parent);
 #if BUILD_UI3D
+        // setRenderer 内部会用 Viewport3D 自身完成 initialize；
+        // 不能再传 nullptr，否则适配器会丢掉父控件。
         m_vp->setRenderer(std::make_unique<RenderWidget3DAdapter>());
-        m_vp->initialize(nullptr);
 #endif
     }
 
@@ -28,6 +29,24 @@ namespace Apr
 
     void Viewport3DAdapter::resetView() { if (m_vp) m_vp->resetCamera(); }
     void Viewport3DAdapter::zoomToSelection() { if (m_vp) m_vp->fitAll(); }
+
+    void Viewport3DAdapter::setSceneDocument3D(SceneDocument3D* document)
+    {
+        m_sceneDocument = document;
+#if BUILD_UI3D
+        if (m_vp && m_sceneDocument)
+            m_vp->setSceneDocument(m_sceneDocument);
+#endif
+    }
+
+    void Viewport3DAdapter::setCameraController3D(CameraController3D* controller)
+    {
+        m_cameraController = controller;
+#if BUILD_UI3D
+        if (m_vp && m_cameraController)
+            m_vp->setCameraController(m_cameraController);
+#endif
+    }
 
     // 3D 无直接“绘制/测量”；保留 port，不转发未知命令。
     void Viewport3DAdapter::setDrawingEnabled(bool /*enabled*/) {}

@@ -2,7 +2,9 @@
 
 #include "ICadViewport.h"
 
-class Viewport3D;   // AprilUi；只在 .cpp 里 include
+class Viewport3D;          // AprilUi；只在 .cpp 里 include
+class SceneDocument3D;     // UI3D；只在 .cpp 里 include
+class CameraController3D;  // UI3D；只在 .cpp 里 include
 
 namespace Apr
 {
@@ -20,9 +22,15 @@ namespace Apr
         void setMeasureMode(bool enabled) override;
         bool setActiveTool(const QString& toolName) override;
 
+        // 工厂在创建后注入；必须在 setRenderer 之后调用，渲染控件才存在。
+        void setSceneDocument3D(SceneDocument3D* document);
+        void setCameraController3D(CameraController3D* controller);
+
         Viewport3D* raw() const;
 
     private:
         Viewport3D* m_vp = nullptr;
+        SceneDocument3D* m_sceneDocument = nullptr;
+        CameraController3D* m_cameraController = nullptr;
     };
 }  // namespace Apr

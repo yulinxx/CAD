@@ -41,6 +41,8 @@ namespace Apr
             // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根的动作中枢；
             // 不注入时视口工厂拿不到活动视口，菜单点击静默无效。
             dvf->setViewportActionHub(root.viewportActionHub());
+            // 3D 文档/相机绑定组合根持有的 SceneManager3D；切到 3D 时才有场景可渲染。
+            dvf->setSceneManager3D(root.sceneManager3D());
         }
         workbench.setViewportFactory(adapter.viewportFactory()); // Apr::IViewportFactory -> Apr::DefaultViewportFactory
         const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus() || adapter.hasUiServices();

@@ -10,6 +10,9 @@
 > 全目标构建 + `UiTst|UiLayerCheck` **28/28** + `UiE2E` + 冒烟，详见 §0.5.1；
 > **M3 2D 交互语义与 M4 菜单点击/快捷键的真实 GUI 交互级验收仍待补**
 > （真实窗口已验证“能起来 + Metal 视口 + 事件循环”，未做人机交互点验，见 §0.5 与 §6）。
+> 2026-12-01 收尾：3D 入口已接 `SceneDocument3D` / `CameraController3D`（`UiApril` 随
+> `BUILD_UI3D` 打开编译开关），About 品牌参数改由 `ui.json` 的 `brand` 段提供，
+> `UiE2E` 新增 3D 切换场景（共 25 个），详见 §6.2。
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
 > 目标是把现有 `Main` 的 UI 外壳改成 SampleFrame 的架构：`UiContract` 契约层 +
@@ -442,7 +445,8 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 路径（实体类型枚举计数、`.sy` 格式识别、光栅加工路径与机床行程限制），与 M6 无关。
 2026-12-01 真实窗口环境复跑完整 baseline（28/28 + `UiE2E` + 全目标构建 + 真实窗口冒烟）通过，见 §0.5.1。
 用户 WIP（Engine 子模块、include ratchet 等）仍未提交，本轮未触碰。
-属性面板目前只接 2D 会话（组合根未暴露 `SceneEditService3D`），3D 下展示空模型；后续需补 3D 编辑服务注入。
+3D 视口已接 `SceneDocument3D` + `CameraController3D`（见 §6.2），不再切到空占位；
+属性面板目前仍只接 2D 会话（组合根未暴露 `SceneEditService3D`），3D 下展示空模型；后续需补 3D 编辑服务注入。
 
 **已知低耦合例外（显式登记，避免被误认为已完成）**：
 
@@ -525,3 +529,27 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - 同步 `Docs/01-当前架构/UiShell框架迁移.md`。
 
 后续在真实 GUI 会话补 M3/M4 运行时验收。
+
+## 6.2 2026-12-01 3D 入口 / About 数据 / 门禁收尾
+
+1. **3D 入口真正接线**：
+   - `UiShell/customers/April/CMakeLists.txt` 在 `BUILD_UI3D=ON` 时给 `UiApril` 定义
+     `BUILD_UI3D=1` 并链接 `UI3D`。此前客户库没拿到该宏，`AprilWorkbench::createCenterView3D`
+     与 `Viewport3DAdapter` 整段被编译为空占位。
+   - 新增 `ports/Viewport3DServices.{h,cpp}`：客户层持有 `SceneDocument3D`（借用组合根的
+     `SceneManager3D`）与 `CameraController3D`，与 `DefaultViewportFactory` 同寿命。
+   - `DefaultViewportFactory::create3D` 在创建 `Viewport3DAdapter` 后注入文档/相机；
+     `Viewport3DAdapter` 不再调用 `initialize(nullptr)`（`setRenderer` 已用视口自身完成初始化）。
+   - 结果：`view.switch_to_3d` 挂出真实 `Viewport3D`，渲染控件完成 `initialize`，相机可操作；
+     3D 属性面板仍为空模型（组合根未暴露 `SceneEditService3D`）。
+2. **About 数据**：`customers/April/ui.json` 增加 `brand` 段（product / organization /
+   copyright / website / email）。`ShellRuntime::applyBrand` 把它转成 `brandParams`，
+   `DialogController` 在打开 `dialog.about` 时合并；不再只有版本号。
+   `UiTstCustomerProfile` 增加 `aprilProfileCarriesBrandForAboutDialog` 守卫。
+3. **回归网**：`UiE2E` 新增 `e2e25SwitchTo3D`（切 3D → 校验 `Viewport3D`/renderer ready → 切回 2D），
+   真实 GUI 下 25 个场景通过。
+4. **门禁**：`ui-shell-baseline.sh` 在 `UI_SHELL_RUN_E2E=1` 时追加真实 GUI `UiE2E`；
+   CI 默认仍不跑（GitHub runner 无真实显示），但文档明确它是本机/专用 runner 的必跑项。
+
+**本轮验证**：`UiTst|UiLayerCheck` 28/28；真实窗口 `UiE2E` 25 场景通过；
+`AprilShell` 冒烟通过。

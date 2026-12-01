@@ -3,6 +3,7 @@
 #
 # 用法：
 #   BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh
+#   UI_SHELL_RUN_E2E=1 BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh  # 需真实 GUI
 #
 # 关键参数不可省略：
 #   -DUI_CUSTOMER=April   显式固定产品客户（默认已是 April，显式传可避免沿用旧缓存）
@@ -30,6 +31,14 @@ cmake --build "${BUILD_DIR}" --target AprilShell UiApril AprilUi AprilCore April
 cmake --build "${BUILD_DIR}"
 
 ctest --test-dir "${BUILD_DIR}" -R "UiTst|UiLayerCheck" --output-on-failure
+
+# 真实 GUI 回归网（25 场景）：默认跳过，因为 CI/offscreen 没有原生窗口。
+# 本机或带显示器的 runner 显式设 UI_SHELL_RUN_E2E=1 才执行。
+if [[ "${UI_SHELL_RUN_E2E:-0}" == "1" ]]; then
+    ctest --test-dir "${BUILD_DIR}" -R "^UiE2E$" --output-on-failure
+else
+    echo "UiE2E skipped (set UI_SHELL_RUN_E2E=1 on a real display)."
+fi
 
 # 外壳冒烟：最小 profile（无 CenterView）下 AprilShell 必须进入事件循环。
 # 完整 April profile 会创建 Metal 视口，offscreen 平台没有原生窗口，不能用冒烟判定。

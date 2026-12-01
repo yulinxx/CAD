@@ -1,6 +1,13 @@
 {
   "version": 2,
   "profileId": "april",
+  "brand": {
+    "product": "April CAD",
+    "organization": "April Technology",
+    "copyright": "Copyright (C) 2026 April Technology. All rights reserved.",
+    "website": "https://april-cad.com",
+    "email": "support@april-cad.com"
+  },
   "titleBar": {
     "title": "April",
     "buttons": [

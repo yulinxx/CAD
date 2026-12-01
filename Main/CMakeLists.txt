@@ -481,7 +481,6 @@ april_apply_app_target_settings(AprilUi)
 
 # 对外暴露头文件目录与关键链接依赖，让 customers/April 等消费者能
 # #include "UI/..." 并直接用 RenderViewport2D / Viewport3D / UiServices 等类型。
-# （M3 框架移植；当前不保证编译，待 Engine 子模块处理后一并验证。）
 target_include_directories(AprilUi
     PUBLIC
         "${SRC_ROOT}"

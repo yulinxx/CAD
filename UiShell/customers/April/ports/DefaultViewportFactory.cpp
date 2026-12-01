@@ -22,6 +22,10 @@ namespace Apr
 
     ICadViewport* DefaultViewportFactory::create3D(QWidget* parent)
     {
-        return new Viewport3DAdapter(parent);
+        auto* adapter = new Viewport3DAdapter(parent);
+        // 和 2D 一样在工厂里完成注入：没有文档/相机时 3D 只会是空视口。
+        adapter->setSceneDocument3D(m_services3D.sceneDocument());
+        adapter->setCameraController3D(m_services3D.cameraController());
+        return adapter;
     }
 }  // namespace Apr

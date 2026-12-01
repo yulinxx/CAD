@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ICadViewport.h"
+#include "Viewport3DServices.h"
 
 class SceneDocument2D;
 class OperationBus;
@@ -8,6 +9,11 @@ class ISelectionService;
 class LayerManager;
 class QtLayerManagerBridge;
 class ViewportActionHub;
+
+namespace Eg
+{
+    class SceneManager3D;
+}
 
 namespace Apr
 {
@@ -30,6 +36,9 @@ namespace Apr
         // 视图命令中枢：create2D 后把新视口登记进去，菜单的 zoom/pan 命令才有落点。
         void setViewportActionHub(::ViewportActionHub* hub) { m_viewportActionHub = hub; }
 
+        // 3D：文档/相机随工厂存活；创建视口时注入，避免切换 3D 得到空视口。
+        void setSceneManager3D(::Eg::SceneManager3D* sceneManager) { m_services3D.setSceneManager(sceneManager); }
+
     private:
         ::SceneDocument2D* m_sceneDocument2D = nullptr;
         ::OperationBus* m_operationBus = nullptr;
@@ -37,5 +46,6 @@ namespace Apr
         ::LayerManager* m_layerManager = nullptr;
         ::QtLayerManagerBridge* m_layerManagerBridge = nullptr;
         ::ViewportActionHub* m_viewportActionHub = nullptr;
+        Viewport3DServices m_services3D;
     };
 }  // namespace Apr
