@@ -2,11 +2,14 @@
  * @file SceneDocument2D.cpp
  * @brief 2D 场景文档实现
  *
- * 管理 2D 文档的创建、加载和保存。
+ * 文档只做「引擎场景的 UI 外观」：场景由注入的 SceneEditService 持有，
+ * 所有创建/删除都走同一个编辑服务（保证撤销语义），不再保留自建场景或
+ * 临时直写路径。
  */
 #include "SceneDocument2D.h"
 
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine/AprEntity/EType.h"
 #include "Engine/EntityIdUtils.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/AprEntity/AprCircle.h"
@@ -22,8 +25,63 @@
 #include "Ut/Vec.h"
 #include "Log/AprLogger.h"
 
-#include <QUuid>
-#include <typeinfo>
+#include <algorithm>
+
+namespace
+{
+    Ut::Vec2d toVec2d(const QPointF& p)
+    {
+        return { p.x(), p.y() };
+    }
+
+    // 稳定类型标识：不依赖 typeid 的 mangled 名，也不随界面语言变化。
+    // 供 entityInfos() 这类外部读取用；展示文案仍由场景树/属性面板各自翻译。
+    QString stableEntityTypeName(Eg::EType type)
+    {
+        switch (type)
+        {
+        case Eg::EType::POINT:
+            return QStringLiteral("POINT");
+        case Eg::EType::LINE:
+            return QStringLiteral("LINE");
+        case Eg::EType::POLYGON:
+            return QStringLiteral("POLYGON");
+        case Eg::EType::ARC:
+            return QStringLiteral("ARC");
+        case Eg::EType::CIRCLE:
+            return QStringLiteral("CIRCLE");
+        case Eg::EType::ELLIPSE:
+            return QStringLiteral("ELLIPSE");
+        case Eg::EType::BEZIER2:
+            return QStringLiteral("BEZIER2");
+        case Eg::EType::BEZIER:
+            return QStringLiteral("BEZIER");
+        case Eg::EType::SPLINE:
+            return QStringLiteral("SPLINE");
+        case Eg::EType::NURBS:
+            return QStringLiteral("NURBS");
+        case Eg::EType::SMARTLINE:
+            return QStringLiteral("SMARTLINE");
+        case Eg::EType::PATH:
+            return QStringLiteral("PATH");
+        case Eg::EType::TEXT:
+            return QStringLiteral("TEXT");
+        case Eg::EType::BAR_CODE:
+            return QStringLiteral("BAR_CODE");
+        case Eg::EType::QR_CODE:
+            return QStringLiteral("QR_CODE");
+        case Eg::EType::IMAGE:
+            return QStringLiteral("IMAGE");
+        case Eg::EType::MESH:
+            return QStringLiteral("MESH");
+        case Eg::EType::GROUP:
+            return QStringLiteral("GROUP");
+        case Eg::EType::UNKNOWN:
+        default:
+            return QStringLiteral("UNKNOWN");
+        }
+    }
+}  // namespace
 
 // ========== SceneDocumentBase 元数据覆盖 ==========
 
@@ -50,8 +108,6 @@ void SceneDocument2D::setFilePath(const char* path)
 bool SceneDocument2D::isModified() const
 {
     // 文档的「已修改」直接取场景的脏标记：引擎层（SceneManager）是唯一事实源。
-    // 文档层以前另存了一份 m_isModified，只在 create* 里置 true，既不被读取、
-    // 也不会在保存后清除 —— 是纯粹的死状态。
     return m_scene ? m_scene->isDirty() : false;
 }
 
@@ -71,61 +127,29 @@ void SceneDocument2D::setModified(bool modified)
     }
 }
 
-static Ut::Vec2d toVec2d(const QPointF& p)
-{
-    return { p.x(), p.y() };
-}
-
-SceneDocument2D::SceneDocument2D()
-    : m_scene(new Eg::SceneManager())
-    , m_editService(nullptr)
-{
-}
-
 SceneDocument2D::SceneDocument2D(SceneEditService* editService)
-    : m_scene(editService ? editService->sceneManager() : new Eg::SceneManager())
+    : m_scene(editService ? editService->sceneManager() : nullptr)
     , m_editService(editService)
 {
 }
 
-SceneDocument2D::~SceneDocument2D()
-{
-    if (!m_editService)
-    {
-        delete m_scene;
-    }
-}
+SceneDocument2D::~SceneDocument2D() = default;
 
-void SceneDocument2D::setEditService(SceneEditService* editService)
+QString SceneDocument2D::addEntity(std::unique_ptr<Eg::AprEntity> entity, const char* description)
 {
-    m_editService = editService;
-    if (editService && !m_scene)
+    if (!m_editService || !m_scene || !entity)
     {
-        m_scene = editService->sceneManager();
+        return {};
     }
+
+    Eg::AprEntity* added = m_editService->addEntity(std::move(entity), description);
+    return added ? QString::number(added->id) : QString();
 }
 
 QString SceneDocument2D::createLine(const QPointF& start, const QPointF& end)
 {
     auto line = std::make_unique<Eg::AprLine>(std::vector<Ut::Vec2d>{ toVec2d(start), toVec2d(end) });
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(line), "Create Line");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(line), "Create Entity", CommitMode::Direct);
-    }
-
-    if (!added)
-    {
-        return {};
-    }
-
-    return QString::number(added->id);
+    return addEntity(std::move(line), "Create Line");
 }
 
 QString SceneDocument2D::createPolyline(const QVector<QPointF>& points)
@@ -141,20 +165,7 @@ QString SceneDocument2D::createPolyline(const QVector<QPointF>& points)
         pts.push_back(toVec2d(p));
     }
     auto line = std::make_unique<Eg::AprLine>(pts);
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(line), "Create Polyline");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(line), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(line), "Create Polyline");
 }
 
 QString SceneDocument2D::createCircle(const QPointF& center, double radius)
@@ -162,20 +173,7 @@ QString SceneDocument2D::createCircle(const QPointF& center, double radius)
     auto circle = std::make_unique<Eg::AprCircle>();
     circle->basePoint = toVec2d(center);
     circle->dRadius = radius;
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(circle), "Create Circle");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(circle), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(circle), "Create Circle");
 }
 
 QString SceneDocument2D::createArc(const QPointF& center, double radius, double startDeg, double endDeg)
@@ -187,20 +185,7 @@ QString SceneDocument2D::createArc(const QPointF& center, double radius, double 
     constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
     arc->dStartAngle = startDeg * kDegToRad;
     arc->dEndAngle = endDeg * kDegToRad;
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(arc), "Create Arc");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(arc), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(arc), "Create Arc");
 }
 
 QString SceneDocument2D::createPolygon(const QVector<QPointF>& vertices)
@@ -219,21 +204,7 @@ QString SceneDocument2D::createPolygon(const QVector<QPointF>& vertices)
         verts.push_back(toVec2d(v));
     }
     polygon->basePoint = verts.front();
-    Eg::AprEntity* added = nullptr;
-
-    // 优先通过编辑服务添加（支持撤销），否则直接添加到场景
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(polygon), "Create Polygon");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(polygon), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(polygon), "Create Polygon");
 }
 
 QString SceneDocument2D::createBezier2(const QPointF& start, const QPointF& control, const QPointF& end)
@@ -242,20 +213,7 @@ QString SceneDocument2D::createBezier2(const QPointF& start, const QPointF& cont
     bezier->basePoint = toVec2d(start);
     bezier->ptCtrl = toVec2d(control);
     bezier->ptEnd = toVec2d(end);
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(bezier), "Create Bezier2");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(bezier), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(bezier), "Create Bezier2");
 }
 
 QString SceneDocument2D::createBezier(
@@ -266,20 +224,7 @@ QString SceneDocument2D::createBezier(
     bezier->ptCtrl0 = toVec2d(control1);
     bezier->ptCtrl1 = toVec2d(control2);
     bezier->ptEnd = toVec2d(end);
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(bezier), "Create Bezier");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(bezier), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(bezier), "Create Bezier");
 }
 
 QString SceneDocument2D::createNurbs(const QVector<QPointF>& controlPoints)
@@ -296,20 +241,7 @@ QString SceneDocument2D::createNurbs(const QVector<QPointF>& controlPoints)
         nurbs->addControlPoint(toVec2d(p));
     }
     nurbs->updateKnots();
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(nurbs), "Create NURBS");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(nurbs), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(nurbs), "Create NURBS");
 }
 
 QString SceneDocument2D::createSmartLine(const QVector<QPointF>& points)
@@ -325,20 +257,7 @@ QString SceneDocument2D::createSmartLine(const QVector<QPointF>& points)
             std::make_unique<Eg::AprLine>(std::vector<Ut::Vec2d>{ toVec2d(points[i]), toVec2d(points[i + 1]) });
         smartLine->addSegment(segment.release(), true);
     }
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(smartLine), "Create SmartLine");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(smartLine), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(smartLine), "Create SmartLine");
 }
 
 QString SceneDocument2D::createText(const QPointF& position, const QString& text, double height)
@@ -352,20 +271,7 @@ QString SceneDocument2D::createText(const QPointF& position, const QString& text
     textEntity->basePoint = toVec2d(position);
     textEntity->setText(strText.c_str());
     textEntity->dHeight = height;
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(textEntity), "Create Text");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(textEntity), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(textEntity), "Create Text");
 }
 
 QString SceneDocument2D::createSpline(const QVector<QPointF>& points)
@@ -382,24 +288,15 @@ QString SceneDocument2D::createSpline(const QVector<QPointF>& points)
         nurbs->addControlPoint(toVec2d(p));
     }
     nurbs->updateKnots();
-    Eg::AprEntity* added = nullptr;
-
-    if (m_editService)
-    {
-        added = m_editService->addEntity(std::move(nurbs), "Create Spline");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        added = directEdit.addEntity(std::move(nurbs), "Create Entity", CommitMode::Direct);
-    }
-
-    QString id = added ? QString::number(added->id) : QString();
-    return id;
+    return addEntity(std::move(nurbs), "Create Spline");
 }
 
 QString SceneDocument2D::entityIdAt(const QPointF& point, double tolerance) const
 {
+    if (!m_scene)
+    {
+        return {};
+    }
     auto hits = m_scene->queryByPoint(toVec2d(point), tolerance);
     if (hits.empty())
     {
@@ -410,8 +307,12 @@ QString SceneDocument2D::entityIdAt(const QPointF& point, double tolerance) cons
 
 QVector<QString> SceneDocument2D::allEntityIdsQ() const
 {
-    auto all = m_scene->getAllEntities();
     QVector<QString> ids;
+    if (!m_scene)
+    {
+        return ids;
+    }
+    auto all = m_scene->getAllEntities();
     ids.reserve(static_cast<int>(all.size()));
     for (const auto& e : all)
     {
@@ -422,14 +323,19 @@ QVector<QString> SceneDocument2D::allEntityIdsQ() const
 
 QVector<SceneEntityInfo2D> SceneDocument2D::entityInfos() const
 {
-    auto all = m_scene->getAllEntities();
     QVector<SceneEntityInfo2D> infos;
+    if (!m_scene)
+    {
+        return infos;
+    }
+    auto all = m_scene->getAllEntities();
     infos.reserve(static_cast<int>(all.size()));
     for (const auto& e : all)
     {
         SceneEntityInfo2D info;
         info.id = QString::number(e->id);
-        info.type = QString::fromLatin1(typeid(*e).name());
+        // 稳定 ASCII 标识，替换原先 typeid(*e).name() 的 mangled 结果。
+        info.type = stableEntityTypeName(e->eType);
         infos.push_back(info);
     }
     return infos;
@@ -451,19 +357,14 @@ bool SceneDocument2D::tryRemoveEntity(const QString& id)
         return false;
     }
 
-    if (m_editService)
+    if (!m_editService)
     {
-        m_editService->deleteEntities({ eid }, "Delete Entity");
-    }
-    else
-    {
-        SceneEditService directEdit(m_scene, nullptr);
-        directEdit.deleteEntitiesDirect({ m_scene->findAprEntityById(eid) });
+        APR_WARNF("[SceneDocument2D] remove rejected: document has no edit service '%s'", qPrintable(id));
+        return false;
     }
 
-    APR_DEBUGF("[SceneDocument2D] entity removed: id=%s via=%s",
-        qPrintable(id),
-        m_editService ? "SceneEditService" : "SceneManager");
+    m_editService->deleteEntities({ eid }, "Delete Entity");
+    APR_DEBUGF("[SceneDocument2D] entity removed: id=%s via=SceneEditService", qPrintable(id));
     return true;
 }
 
@@ -474,6 +375,10 @@ void SceneDocument2D::removeEntity(const QString& id)
 
 void SceneDocument2D::forEachEntityId(void (*visitor)(const char*, void*), void* ctx) const
 {
+    if (!m_scene || !visitor)
+    {
+        return;
+    }
     auto all = m_scene->getAllEntities();
     for (const auto& e : all)
     {
@@ -500,7 +405,7 @@ void SceneDocument2D::clear()
         return;
     }
 
-    const auto count = m_scene->getAllEntities().size();
+    const auto count = m_scene->getEntityCount();
     m_scene->clearScene();
     APR_DEBUGF("[SceneDocument2D] document cleared: entities=%lld", static_cast<long long>(count));
 }

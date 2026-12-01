@@ -38,7 +38,8 @@ struct SceneEntityInfo2D
 class SceneDocument2D : public UI::SceneDocumentBase
 {
 public:
-    SceneDocument2D();
+    /// 文档必须绑定一个编辑服务；不提供自建场景的默认构造。
+    /// 传入 nullptr 时文档为只读空壳（所有写操作返回失败），不再隐式创建 SceneManager。
     explicit SceneDocument2D(SceneEditService* editService);
     ~SceneDocument2D() override;
 
@@ -48,8 +49,6 @@ public:
     /// 不再向 UI 暴露底层 SceneManager。
     /// 需要场景对象的渲染桥接层请通过 editService()->sceneManager() 获取，
     /// 其余 UI 一律通过本类外观方法或 SceneEditService 操作场景。
-    void setEditService(SceneEditService* editService);
-
     SceneEditService* editService() const
     {
         return m_editService;
@@ -103,6 +102,10 @@ public:
     void setModified(bool modified) override;
 
 private:
+    /// 统一创建入口：所有 create* 共用同一个场景与同一个撤销入口。
+    /// 编辑服务缺失时返回空 id（文档为只读空壳），不再回退到临时直写。
+    QString addEntity(std::unique_ptr<Eg::AprEntity> entity, const char* description);
+
     Eg::SceneManager* m_scene{ nullptr };
     SceneEditService* m_editService{ nullptr };
 
