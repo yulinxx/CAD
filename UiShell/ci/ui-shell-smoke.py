@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""AprilShell headless smoke test.
+"""AprilShell smoke test.
 
 Verify only that the shell can assemble a profile and reach the event loop.
 No CenterView is created, so no native Metal/OpenGL surface is required
 (MetalSurface cannot be created with the offscreen platform plugin).
 
-An explicit --profile also exercises the command-line contract in README.
+Default platform is offscreen; set SMOKE_QT_QPA_PLATFORM (e.g. cocoa) to run
+the same smoke in a real-window environment. An explicit --profile also
+exercises the command-line contract in README.
 """
 import json
 import os
@@ -43,7 +45,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         profile = pathlib.Path(tmp) / "ui.json"
         profile.write_text(json.dumps(PROFILE, ensure_ascii=False), encoding="utf-8")
-        env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
+        # 默认 offscreen（无原生窗口时唯一可靠的冒烟平台）；
+        # 真实窗口环境可用 SMOKE_QT_QPA_PLATFORM=cocoa 等显式覆盖。
+        env = dict(os.environ)
+        env["QT_QPA_PLATFORM"] = os.environ.get("SMOKE_QT_QPA_PLATFORM", "offscreen")
         proc = subprocess.Popen(
             [str(EXE), "--lang", "zh_CN", "--profile=" + str(profile)],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

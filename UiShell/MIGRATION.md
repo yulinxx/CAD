@@ -2,11 +2,14 @@
 
 > **状态唯一事实源：本文。** `Docs/01-当前架构/UiShell框架迁移.md` 只做摘要并回指本文。
 >
-> 当前状态（2026-11-28）：M0–M6 已完成。M0–M4 的框架/脚手架（契约层、shell 运行时、
+> 当前状态（2026-12-01 更新）：M0–M6 已完成。M0–M4 的框架/脚手架（契约层、shell 运行时、
 > `UiDialogs`、客户库、ports & adapters、命令适配）已落地；M3 修掉了栈上 adapter 悬空导致的
 > 启动崩溃；M5 数据化已完成（profile 驱动品牌/关于框/六套主题/默认语言/外置资源）；
 > M6 已把 `April` 生产入口切到 UiShell `AppBootstrap`，旧 UI 实现移到测试专用目录。
-> **M3 2D 交互语义与 M4 菜单点击/快捷键的真实 GUI 运行时验收仍待补**（offscreen 环境限制，见 §0.5）。
+> 2026-12-01 在真实窗口环境（macOS / cocoa / Metal Apple M5）跑通完整 Step 0 baseline：
+> 全目标构建 + `UiTst|UiLayerCheck` **28/28** + `UiE2E` + 冒烟，详见 §0.5.1；
+> **M3 2D 交互语义与 M4 菜单点击/快捷键的真实 GUI 交互级验收仍待补**
+> （真实窗口已验证“能起来 + Metal 视口 + 事件循环”，未做人机交互点验，见 §0.5 与 §6）。
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
 > 目标是把现有 `Main` 的 UI 外壳改成 SampleFrame 的架构：`UiContract` 契约层 +
@@ -27,8 +30,11 @@
 ## 0.5 Step 0 基线（已验证，2026-11-27）
 
 本节的命令是后续每个里程碑的**固定验收底线**；任何提交都必须保持它们全绿。
-`UI_CUSTOMER=April` 是必须显式指定的：`UiShell` 默认客户是 `MantiSoft`，
-不指定时根本不会生成 `AprilShell` / `UiApril` 目标。
+`UI_CUSTOMER=April` 显式指定是为了避免沿用旧缓存；当前 `UiShell/cmake/UiProjectDefaults.cmake`
+的 `UI_CUSTOMER` 默认值本身就是 `April`，`UiShell/customers/` 下目前只有 `April` 一个客户
+（SampleFrame 自带的 MantiSoft/GoodLaser/TyvokStudio 仍留在只读 `SampleFrame/customers/`）。
+不指定 `UI_CUSTOMER=April` 在旧的 `MantiSoft` 默认配置下根本不会生成 `AprilShell` / `UiApril` 目标，
+保留显式传参即可。
 
 一键脚本（已固化进 `.github/workflows/ui-shell-baseline.yml`；脚本放在
 `UiShell/ci/`，因为仓库的 `scripts/` 被 `.gitignore` 排除，放那里 CI 取不到）：
@@ -54,10 +60,11 @@ python3 UiShell/ci/ui-shell-smoke.py
 | --- | --- |
 | configure（依赖方向审计 + UI→Engine include ratchet） | 通过 |
 | `ninja AprilShell UiApril AprilUi AprilCore April` | 通过；产物 `build/bin_Qt6/shell/Release/AprilShell`、`libUiShell.dylib`、`libUiApril.dylib` |
-| `ctest -R "UiTst|UiLayerCheck"` | **25/25 通过**（24 个 `UiTst*` 单测，含 `UiTstAprilMenuCatalog`、`UiTstProfileCommands` + `UiTstInteraction` + `UiLayerCheck`） |
+| `ctest -R "UiTst|UiLayerCheck"` | **28/28 通过**（27 个 `UiTst*` + `UiLayerCheck`；另有独立 `UiE2E` 一项，不在本正则内） |
 | 旧 `April`（`QT_QPA_PLATFORM=offscreen`） | 进入事件循环，未退出 |
 | `AprilShell` 最小 profile 冒烟（`--profile=`，无 CenterView） | **通过**：进入事件循环；同时验证 `--profile` 命令行优先级 |
-| `AprilShell` 完整 `ui.json`（offscreen） | 仍会崩在 `MetalSurface` 创建：offscreen 平台没有原生窗口，属环境限制，不是 UiShell 代码缺陷；真实 macOS 窗口下另行验收 |
+| `AprilShell` 完整 `ui.json`（offscreen） | 仍会崩在 `MetalSurface` 创建：offscreen 平台没有原生窗口，属环境限制，不是 UiShell 代码缺陷；offscreen 不能用于此项验收 |
+| `AprilShell` 完整 `ui.json`（真实窗口，`QT_QPA_PLATFORM=cocoa`） | **通过**：进入事件循环，`MetalSurface` 正常创建（2026-12-01 复验，Apple M5）；见 §0.5.1 |
 | `SampleFrame/` 只读 | 无 tracked 文件，且全目录 SHA-256 快照前后一致（456 个文件） |
 
 Step 0 为使 April 满足共享集成测试契约，在 `customers/April/CustomerModule.cpp`
@@ -75,14 +82,31 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 全新的空 build 目录当前会卡在 vcpkg baseline（`versions/baseline.json` 在本地 vcpkg
 提交中缺失），因此基线验收使用已配置好的 `build/`；该环境问题单独处理，不要误判为框架回归。
 
+### 0.5.1 真实窗口环境复验（2026-12-01，macOS arm64 / Qt 6.12.0 / AppleClang / Metal Apple M5）
+
+在**真实窗口**（`QT_QPA_PLATFORM=cocoa`，非 offscreen）下复跑：
+
+1. `BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh` 完整通过：configure →
+   `AprilShell UiApril AprilUi AprilCore April` → **全目标构建** → `UiTst|UiLayerCheck` **28/28** → 冒烟 → `UiShell Step 0 baseline OK`；
+   （先前文档称全目标构建被用户 WIP 阻塞，本次实跑通过；用户 WIP 仍在，未触碰；未重跑全量 `ctest`，§M6 末尾记录的 9~10 个无关失败不代表已消失。）
+2. `ctest -R UiE2E` 通过。
+3. 真实窗口冒烟（临时 runner，不改仓库；baseline 自带 `ui-shell-smoke.py` 默认仍走 offscreen，
+   现可用 `SMOKE_QT_QPA_PLATFORM=cocoa` 覆盖，见 `UiShell/ci/ui-shell-smoke.py`）：
+   - `AprilShell` + 最小 profile → 事件循环到达，无崩溃；
+   - `AprilShell` + **完整 April profile** → 事件循环到达，**`MetalSurface` 正常创建**（此前仅 offscreen 崩，真实窗口不崩）；
+   - 生产 `April.app` → 事件循环到达；`[Renderx] [metal] device ready: Apple M5`、24/24 管线、
+     `createSurface`、`RenderWidget backend=Metal`、19 工具初始化、命令/场景接线完成、授权 trial 正常。
+4. **未覆盖**：真实人机交互级验收（M3 2D 绘图/选择/变换/撤销；M4 菜单点击/快捷键同一命令路径）仍未做，见 §6。
+5. 本轮修复的遗留问题见 §M6 末尾 2026-12-01 条目（`ruler.svg` 缺失等）。
+
 ## 1. M0 已完成的内容
 
 | 项 | 结果 |
 | --- | --- |
 | 新子系统 | `UiShell/`（源码来自 SampleFrame，构建脚本已适配根工程） |
 | 根工程接入 | `CMakeLists.txt` 新增 `BUILD_UI_SHELL`，默认 `ON` |
-| 产物 | `build/bin_Qt6/shell/Release/MantiSoft`、`libUiShell.dylib`、`libUiMantiSoft.dylib` |
-| 测试 | 24 个 Qt Test + `UiLayerCheck`，共 25 项全部通过 |
+| 产物 | `build/bin_Qt6/shell/Release/MantiSoft`、`libUiShell.dylib`、`libUiMantiSoft.dylib`（M0 当时默认客户为 MantiSoft；现默认 `UI_CUSTOMER=April`，产物为 `AprilShell` + `libUiApril`，见 §0.5） |
+| 测试 | M0 当时 24 个 Qt Test + `UiLayerCheck`，共 25 项全部通过（现已增至 `UiTst|UiLayerCheck` 28/28，见 §0.5） |
 | 旧应用 | `April` 目标未改动；configure 的依赖方向审计仍通过 |
 
 ### 移植时修掉的三个问题
@@ -355,19 +379,20 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 
 这些回归全部并入既有测试二进制（`UiTstCustomerProfile` / `UiTstTranslation` /
 `UiTstInteraction` / `MainTests`），不新增 M5 测试目标；`ctest -R "UiTst|UiLayerCheck"`
-仍保持 25/25。`SampleFrame/` SHA-256 快照未改。
+仍保持全绿（M6 时 25/25，现 28/28）。`SampleFrame/` SHA-256 快照未改。
 
 - **验收（M6 提交时）**：`BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh` 通过（25/25
   层检/单测 + `AprilShell smoke OK`）；`cmake --build build` 全目标构建通过；
-  `Tools/package_smoke_test.py` 的 staged 安装/运行/升级/卸载冒烟通过。默认
-  `-DUI_CUSTOMER=MantiSoft` 不生成 `AprilShell` / `UiApril`。全量 `ctest` 为 4881/4891 通过；
-  10 个失败集中在 SY 格式注册、Raster/CAM 运动规划与 Hardware 加工链路径（M6 未触碰）。
-- **当前工作区复验**：`ctest -R "UiTst|UiLayerCheck"` 仍为 25/25；本轮 `MainTests` 新增的
-  4 条生产接线用例全部通过。全目标构建此刻被用户 WIP 阻塞（Engine/2D 缺
+  `Tools/package_smoke_test.py` 的 staged 安装/运行/升级/卸载冒烟通过。当时默认
+  `-DUI_CUSTOMER=MantiSoft` 不生成 `AprilShell` / `UiApril`（现默认 `UI_CUSTOMER=April`，见 §0.5）。
+  全量 `ctest` 为 4881/4891 通过；10 个失败集中在 SY 格式注册、Raster/CAM 运动规划与 Hardware 加工链路径（M6 未触碰）。
+- **当前工作区复验**：`ctest -R "UiTst|UiLayerCheck"` 为 28/28；本轮 `MainTests` 新增的
+  4 条生产接线用例全部通过。M6 时全目标构建曾被用户 WIP 阻塞（Engine/2D 缺
   `Engine2D/Geometry/Geo2DEdit.h`、`IPropertySink::addInt/addBool`、`Vec::sqrLength`），
-  按约定不修改这些 WIP；待其复位后重跑 baseline 与打包冒烟。
+  按约定不修改这些 WIP；2026-12-01 真实窗口环境实跑完整 baseline（含全目标构建）通过，见 §0.5.1；
+  打包冒烟 `Tools/package_smoke_test.py` 为 M6 时记录，本轮未重跑。
 
-### 命令状态与右键统一（进行中，未提交）
+### 命令状态与右键统一（已并入提交；交互级验收仍待真实会话）
 
 本轮继续做“菜单 / 工具栏 / 右键 / 面板统一走命令”的基础设施，仍保持 core 不认识客户：
 
@@ -415,6 +440,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 `python3 Tools/package_smoke_test.py --build-dir build --qt-dir "$HOME/Qt/6.12.0/macos"`（PASSED）。
 全量 `ctest --test-dir build -j 4` 共 9 个失败，均在未改动的 CAM / SY / Raster / ProcessingJob
 路径（实体类型枚举计数、`.sy` 格式识别、光栅加工路径与机床行程限制），与 M6 无关。
+2026-12-01 真实窗口环境复跑完整 baseline（28/28 + `UiE2E` + 全目标构建 + 真实窗口冒烟）通过，见 §0.5.1。
 用户 WIP（Engine 子模块、include ratchet 等）仍未提交，本轮未触碰。
 属性面板目前只接 2D 会话（组合根未暴露 `SceneEditService3D`），3D 下展示空模型；后续需补 3D 编辑服务注入。
 
@@ -457,14 +483,45 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - `Apr::IViewportFactory` + `Apr::RenderViewport2DAdapter`(2D) + `Apr::Viewport3DAdapter`(3D) + `Apr::CompositionRootAdapter`；旧 `RenderViewport2D`/`Viewport3D`/`ApplicationCompositionRoot` 关进 adapter。
 - `customers/April` 唯一耦合 `AprilUi`/`AprilCore`；`UiShell` 不见。
 - `AprilShell` 与 M6 后的 `April` 都不依赖 `Main::AppBootstrapper`（已删除）。
-- 仍：`AprilWorkbench` customer 层持有服务用于适配；M3 交互运行时 / M4 菜单点击运行时待真实 GUI 验收。
+- 仍：`AprilWorkbench` customer 层持有服务用于适配；M3 交互运行时 / M4 菜单点击运行时的**交互级**验收待真实 GUI 会话
+  （2026-12-01 真实窗口已验证启动 + Metal + 事件循环，见 §0.5.1）。
 
 同步 `Docs/01-当前架构/UiShell框架迁移.md`。
 
 ## 6. 本轮未做的事
 
-- M3 的 2D 交互与 M4 的菜单点击/快捷键运行时验收，仍待真实 GUI 会话（offscreen 限制见 §0.5）；
+- M3 的 2D 交互与 M4 的菜单点击/快捷键**交互级**运行时验收，仍待真实 GUI 会话手测
+  （offscreen 限制见 §0.5；2026-12-01 真实窗口下启动/Metal/事件循环级已验证，见 §0.5.1）；
 - 生产路径未搬入旧 `UICommon` 的 QSS 原文；UiShell 使用数据化 profile 与等价的薄差异层；
-- 未修改 `SampleFrame/`，未触碰用户 WIP（`.gitignore`、`Tools/`、小写子模块、`Docs/00-*`、`Docs/06-*`）。
+- 3D 属性编辑服务注入（组合根未暴露 `SceneEditService3D`，3D 下属性面板为空模型）；
+- 未修改 `SampleFrame/`，未触碰用户 WIP（`.gitignore`、`Tools/`、小写子模块、`Docs/00-*`、`Docs/06-*`、
+  `Engine`/`UI` 子模块已有改动）。
+
+## 6.1 2026-12-01 问题修复与文档同步
+
+**问题修复**：
+
+1. **缺图标 `ruler.svg`**：`View_Measure`（`UI/2D/Src/Operation/CommandCatalog.cpp`，在 `UI` 子模块内）与
+   `UiShell/customers/April/ui.json` 的 `view.measure` 引用 `:/ui/common/Icons/Actions/ruler.svg`，
+   但仓库无此文件、`UI/Common/Resources/ui_common.qrc` 未注册 → `qt.svg` 告警（不崩溃）。
+   新增 `UI/Common/Resources/Icons/Actions/ruler.svg`（24×24、stroke=currentColor，与 `UI/Common/Resources/Icons/Actions/*` 风格一致）
+   并在 `ui_common.qrc` 注册；重建后 `AprilShell` 完整 profile 与生产 `April.app` 真实窗口启动**无 `ruler.svg` / `qt.svg` 告警**。
+   （改动落在 `UI` 子模块内，未提交子模块，未覆盖用户 WIP。）
+2. **baseline 冒烟不能真实窗口**：`UiShell/ci/ui-shell-smoke.py` 原硬编码 `QT_QPA_PLATFORM=offscreen`；
+   改为默认仍 `offscreen`，可用 `SMOKE_QT_QPA_PLATFORM=cocoa`（等）显式覆盖；不影响既有 CI。
+   真实窗口验收见 §0.5.1。`SampleFrame/` 未改。
+3. **`dialog.about` overridden**：`DialogRegistry: dialog id 'dialog.about' overridden (later factory replaces earlier)`
+   为既定“客户工厂覆盖共享默认”语义，良性，**不改**。
+4. **offscreen 完整 profile 崩 `MetalSurface`**：环境限制；真实窗口（cocoa）下完整 profile 通过，见 §0.5 行 `AprilShell 完整 ui.json（真实窗口…）`。
+5. **授权 `License_Check` 失败回退 Trial**、**`Vision coords.json` 缺失跳过标定**：环境/运行数据，与框架迁移无关，**不改**。
+
+**文档同步**（本轮纠正的过期表述）：
+
+- `UiShell` 默认客户 `MantiSoft` → 现 `UiProjectDefaults.cmake` 默认 `UI_CUSTOMER=April`；`UiShell/customers/` 仅 `April`（§0.5、§M0）；
+- `UiTst|UiLayerCheck` 数量 25/25 → **28/28**（新增 `UiTstSceneTreePanel` / `UiTstPropertiesPanel` / `UiTstPropertiesDialog` / `UiTstCommandTable` 等；另 `UiE2E` 独立，M6 时 25 → 今 28）；
+- “命令状态与右键统一（进行中，未提交）” → 已并入提交；交互级验收仍待真实会话；
+- “全目标构建被用户 WIP 阻塞” → M6 时记录；2026-12-01 真实窗口实跑完整 baseline（含全目标构建）通过，WIP 未复位未触碰、全量 `ctest` 无关失败口径不变；
+- 头部状态日期更新；§0.5 增加 §0.5.1 真实窗口复验记录。
+- 同步 `Docs/01-当前架构/UiShell框架迁移.md`。
 
 后续在真实 GUI 会话补 M3/M4 运行时验收。

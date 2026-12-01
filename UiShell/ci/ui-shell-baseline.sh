@@ -33,6 +33,7 @@ ctest --test-dir "${BUILD_DIR}" -R "UiTst|UiLayerCheck" --output-on-failure
 
 # 外壳冒烟：最小 profile（无 CenterView）下 AprilShell 必须进入事件循环。
 # 完整 April profile 会创建 Metal 视口，offscreen 平台没有原生窗口，不能用冒烟判定。
+# 冒烟默认 QT_QPA_PLATFORM=offscreen；真实窗口环境可 `SMOKE_QT_QPA_PLATFORM=cocoa` 覆盖。
 python3 "${ROOT}/UiShell/ci/ui-shell-smoke.py"
 
 echo "UiShell Step 0 baseline OK (customer=April)."
