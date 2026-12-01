@@ -68,6 +68,7 @@
 #include "Engine/AprEntity/AprEntity.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Interaction/LayerManager.h"
 #include "Engine/Edit/IUndoRedoManager.h"
 #include "UI/Documents/SceneTreeBuilder2D.h"
 #include "UI2D/DrawTools/ITool.h"
@@ -302,6 +303,8 @@ private slots:
     void e2e10SceneScale();
     void e2e11EscapeCancelDraw();
     void e2e12RealCursorCoordinateMapping();
+    void e2e13TreeIncrementalAndFullRefresh();
+    void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
 private:
@@ -1269,6 +1272,142 @@ void E2ETest::e2e12RealCursorCoordinateMapping()
                       << " world=" << world.x() << "," << world.y()
                       << " statusChanged=" << (after != before)
                       << " statusHasUnit=" << after.contains(QStringLiteral("mm"));
+}
+
+// E2E-13：场景树增量契约——纯新增只追加行；结构/图层/显隐/锁定变化回退全量刷新。
+void E2ETest::e2e13TreeIncrementalAndFullRefresh()
+{
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:scene")) != nullptr;
+    }, kWaitMs));
+
+    auto* panel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    QVERIFY(panel != nullptr);
+    auto* view = panel->findChild<QTreeView*>();
+    QVERIFY(view != nullptr);
+    QAbstractItemModel* model = view->model();
+    QVERIFY(model != nullptr);
+
+    QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 0, kWaitMs);
+    QTest::qWait(50);  // 等上一条清空触发的 16ms 合并刷新落地
+
+    QAbstractItemModel* initialModel = view->model();
+    QSignalSpy inserted(initialModel, &QAbstractItemModel::rowsInserted);
+
+    // 纯新增：模型实例不变，只追加行（不走 setMode2D 重建）。
+    const QString idA = m_document->createLine(QPointF(0, 0), QPointF(100, 0));
+    QVERIFY(!idA.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(view->model(), initialModel, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(initialModel->rowCount(), 1, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inserted.count() >= 1, kWaitMs);
+    waitUiSettled();
+
+    SceneEditService* edit = m_document->editService();
+    QVERIFY(edit != nullptr);
+    Eg::SceneManager* scene = edit->sceneManager();
+    QVERIFY(scene != nullptr);
+    bool ok = false;
+    const Eg::EntityId eidA = static_cast<Eg::EntityId>(idA.toULongLong(&ok));
+    QVERIFY(ok);
+
+    // 显隐/锁定/图层：非纯新增，绑定必须走 refresh()，面板重建模型实例。
+    QAbstractItemModel* before = view->model();
+    edit->setEntitiesVisible({ eidA }, false);
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != before, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(view->model()->rowCount(), 1, kWaitMs);
+
+    before = view->model();
+    edit->setEntitiesVisible({ eidA }, true);
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != before, kWaitMs);
+
+    before = view->model();
+    edit->setEntitiesLocked({ eidA }, true);
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != before, kWaitMs);
+
+    before = view->model();
+    edit->setEntitiesLocked({ eidA }, false);
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != before, kWaitMs);
+
+    LayerManager* layers = edit->layerManager();
+    QVERIFY(layers != nullptr);
+    const int newLayer = layers->createLayer("E2E_Layer");
+    QVERIFY(newLayer >= 0);
+    Eg::AprEntity* entityA = scene->findAprEntityById(eidA);
+    QVERIFY(entityA != nullptr);
+
+    before = view->model();
+    QVERIFY(layers->assignEntityToLayer(entityA, newLayer));
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != before, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(view->model()->rowCount(), 1, kWaitMs);
+
+    // 第二个纯新增仍然只追加，不重建模型。
+    QAbstractItemModel* beforeAddB = view->model();
+    const QString idB = m_document->createLine(QPointF(0, 50), QPointF(100, 50));
+    QVERIFY(!idB.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(view->model(), beforeAddB, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(beforeAddB->rowCount(), 2, kWaitMs);
+    bool okB = false;
+    const Eg::EntityId eidB = static_cast<Eg::EntityId>(idB.toULongLong(&okB));
+    QVERIFY(okB);
+
+    // 结构变化（入群改变拓扑 revision）：必须全量重建，且群组子节点可懒加载。
+    QAbstractItemModel* beforeGroup = view->model();
+    edit->groupEntities({ eidA, eidB }, "E2E_Group");
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != beforeGroup, kWaitMs);
+    QAbstractItemModel* grouped = view->model();
+    QVERIFY(grouped != nullptr);
+    QTRY_COMPARE_WITH_TIMEOUT(grouped->rowCount(), 1, kWaitMs);
+
+    const QModelIndex groupIndex = grouped->index(0, 0);
+    QVERIFY(groupIndex.isValid());
+    grouped->fetchMore(groupIndex);
+    QTRY_COMPARE_WITH_TIMEOUT(grouped->rowCount(groupIndex), 2, kWaitMs);
+}
+
+// E2E-14：面板比 SceneTreeBinding 活得更久——绑定销毁后懒加载回调必须返回空，
+// 不得解引用已销毁的场景（防 UAF）。本用例会销毁客户模块，必须放在最后。
+void E2ETest::e2e14PanelOutlivesBinding()
+{
+    addLine(QPointF(0, 0), QPointF(100, 0));
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:scene")) != nullptr;
+    }, kWaitMs));
+
+    auto* panel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    QVERIFY(panel != nullptr);
+    auto* view = panel->findChild<QTreeView*>();
+    QVERIFY(view != nullptr);
+    QAbstractItemModel* model = view->model();
+    QVERIFY(model != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(model->rowCount() > 0, kWaitMs);
+
+    const QString nameBefore = model->index(0, 1).data(Qt::DisplayRole).toString();
+    QVERIFY2(!nameBefore.isEmpty(), "precondition: row meta provider must be alive");
+
+    // 销毁客户模块：绑定与场景先于面板销毁，面板仍由外壳运行时/窗口持有。
+    if (m_module.runtimeBinding)
+    {
+        m_module.runtimeBinding->bindRuntime(nullptr);
+    }
+    if (m_module.owner)
+    {
+        m_module.owner->destroy();
+        m_module.owner = nullptr;
+    }
+    m_module.runtimeBinding = nullptr;
+    m_booted = false;
+    m_document = nullptr;
+    m_viewport = nullptr;
+    m_selection = nullptr;
+    m_workbench = nullptr;
+    m_adapter = nullptr;
+
+    // 行仍在模型里；回调若不判绑定存活就会解引用死场景。
+    QCOMPARE(model->rowCount(), 1);
+    QVERIFY(model->index(0, 1).data(Qt::DisplayRole).toString().isEmpty());
+    QVERIFY(model->index(0, 2).data(Qt::DisplayRole).toString().isEmpty());
 }
 
 void E2ETest::cleanupTestCase()

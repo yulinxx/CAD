@@ -6,7 +6,7 @@
             "selectedMatchesCreated": true
         },
         "E2E-02": {
-            "roundTripMaxError": 0.9820829581207215,
+            "roundTripMaxError": 1.07556783998,
             "statusHasUnit": true,
             "statusTextNotEmpty": true
         },

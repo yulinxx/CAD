@@ -229,8 +229,10 @@ namespace Apr
         bool fullRefresh = false;
         for (const Eg::SceneChange& change : changes.changes)
         {
-            if (!Eg::hasSceneChangeKind(change.kinds, Eg::SceneChangeKind::Added)
-                || !scene->findEntityById(change.entityId))
+            // Added 位会随图元记录并集累积（可见性/图层等变更后仍带着 Added），
+            // 不能只看"有 Added"就判定纯新增；必须整条记录只有 Added 才是真正的新行。
+            const bool pureAdd = change.kinds == Eg::SceneChangeKind::Added;
+            if (!pureAdd || !scene->findEntityById(change.entityId))
             {
                 fullRefresh = true;
                 break;
