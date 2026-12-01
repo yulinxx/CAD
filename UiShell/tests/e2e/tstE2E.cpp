@@ -307,6 +307,8 @@ private slots:
     void e2e12RealCursorCoordinateMapping();
     void e2e13TreeIncrementalAndFullRefresh();
     void e2e15PickingBoundaries();
+    void e2e16ZoomAnchorAndLimits();
+    void e2e17PanScreenWorldConsistency();
     void e2e18BoxSelectionDirection();
     void e2e19ShiftAdditiveAndInvert();
     void e2e20SelectionSurvivalDeleteUndo();
@@ -1453,6 +1455,117 @@ void E2ETest::e2e15PickingBoundaries()
     clickWorld(QPointF(0.005, 400));
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
     QCOMPARE(selectedIds().front(), idTiny);
+}
+
+// E2E-16：滚轮缩放限位（MIN/MAX）与光标锚定——缩放前后光标下的世界点不漂移。
+void E2ETest::e2e16ZoomAnchorAndLimits()
+{
+    addLine(QPointF(0, 0), QPointF(200, 100));
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    // 偏心锚点：中心点的锚定误差可能被对称采样掩盖，偏一点更灵敏。
+    const QPoint anchor = m_viewport->rect().center() + QPoint(60, 40);
+    auto wheelAt = [this, anchor](int deltaY) {
+        QWheelEvent event(QPointF(anchor), QPointF(m_viewport->mapToGlobal(anchor)), QPoint(), QPoint(0, deltaY),
+            Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(m_viewport, &event);
+    };
+
+    const Camera2D before = m_viewport->cameraState();
+    const QPointF anchorWorldBefore = m_viewport->mapToScene(anchor);
+
+    wheelAt(120);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX > before.zoomX * 1.0001, kWaitMs);
+    const double zoomIn = m_viewport->cameraState().zoomX;
+    const QPointF anchorWorldAfter = m_viewport->mapToScene(anchor);
+    const double driftInPx = std::hypot(anchorWorldAfter.x() - anchorWorldBefore.x(),
+                                      anchorWorldAfter.y() - anchorWorldBefore.y()) * zoomIn;
+
+    wheelAt(-120);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX < zoomIn, kWaitMs);
+    const QPointF anchorWorldBack = m_viewport->mapToScene(anchor);
+    const double driftOutPx = std::hypot(anchorWorldBack.x() - anchorWorldBefore.x(),
+                                       anchorWorldBack.y() - anchorWorldBefore.y()) * m_viewport->cameraState().zoomX;
+
+    QVERIFY2(driftInPx < 2.0, qPrintable(QStringLiteral("zoom-in anchor drifted %1 px").arg(driftInPx)));
+    QVERIFY2(driftOutPx < 2.0, qPrintable(QStringLiteral("zoom-out anchor drifted %1 px").arg(driftOutPx)));
+
+    // 上限：先逼近 MAX_ZOOM，再滚一格必须停在 MAX_ZOOM，不能越界。
+    Camera2D nearMax = m_viewport->cameraState();
+    nearMax.zoomX = Camera2D::MAX_ZOOM * 0.95f;
+    nearMax.zoomY = Camera2D::MAX_ZOOM * 0.95f;
+    m_viewport->setCameraState(nearMax);
+    wheelAt(120);
+    const double zoomAtMax = m_viewport->cameraState().zoomX;
+    QVERIFY2(std::isfinite(zoomAtMax) && std::fabs(zoomAtMax - Camera2D::MAX_ZOOM) <= Camera2D::MAX_ZOOM * 1.0e-4,
+        qPrintable(QStringLiteral("max zoom not clamped: %1").arg(zoomAtMax)));
+
+    // 下限：逼近 MIN_ZOOM 后滚一格必须停在 MIN_ZOOM。
+    Camera2D nearMin = m_viewport->cameraState();
+    nearMin.zoomX = Camera2D::MIN_ZOOM * 1.05f;
+    nearMin.zoomY = Camera2D::MIN_ZOOM * 1.05f;
+    m_viewport->setCameraState(nearMin);
+    wheelAt(-120);
+    const double zoomAtMin = m_viewport->cameraState().zoomX;
+    QVERIFY2(std::isfinite(zoomAtMin) && std::fabs(zoomAtMin - Camera2D::MIN_ZOOM) <= Camera2D::MIN_ZOOM * 1.0e-4,
+        qPrintable(QStringLiteral("min zoom not clamped: %1").arg(zoomAtMin)));
+
+    // 顺带锁定工具名错误分支：未知工具必须被拒绝，不能静默接受。
+    QVERIFY2(!m_viewport->setActiveTool(QStringLiteral("E2E_NoSuchTool")), "unknown tool name must be rejected");
+}
+
+// E2E-17：中键平移后 screen→world 一致——图元随拖动同量位移，回算世界点不变。
+void E2ETest::e2e17PanScreenWorldConsistency()
+{
+    // 斜线：水平单线会让 zoomToFit 的包围盒高度退化为 0，刷新节流可能长期不收敛。
+    const QString id = addLine(QPointF(0, 0), QPointF(200, 100));
+    QVERIFY(!id.isEmpty());
+    m_viewport->zoomToFit();
+    waitUiSettled();
+
+    const QPointF worldPoint(100.0, 50.0);
+    const QPoint screenBefore = screenPointForWorld(worldPoint);
+    QVERIFY(screenBefore.x() >= 0);
+
+    const QPointF panBefore = m_viewport->cameraState().panOffset;
+    const double zoom = std::max(1.0e-9, static_cast<double>(m_viewport->cameraState().zoomX));
+    QWidget* widget = m_viewport->renderWidget();
+    const QPoint start = toRenderWidgetPoint(screenBefore);
+    const QPoint drag(90, 60);
+    sendMouse(widget, QEvent::MouseButtonPress, start, Qt::MiddleButton, Qt::MiddleButton);
+    sendMouse(widget, QEvent::MouseMove, start + drag, Qt::NoButton, Qt::MiddleButton);
+    sendMouse(widget, QEvent::MouseButtonRelease, start + drag, Qt::MiddleButton, Qt::NoButton);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().panOffset != panBefore, kWaitMs);
+
+    // 这里不再等刷新收敛：平移会触发视口扩展/重绘，刷新节流与坐标换算无关；
+    // 本用例只验证 screen→world 映射，拾取走场景数据而非渲染账本。
+
+    // 抓取拖动语义：同一世界点的屏幕位置随拖动移动同样的像素量。
+    const QPoint screenAfter = screenPointForWorld(worldPoint);
+    const QPoint screenDelta = screenAfter - screenBefore;
+    const bool panDeltaMatches =
+        qAbs(screenDelta.x() - drag.x()) <= 2 && qAbs(screenDelta.y() - drag.y()) <= 2;
+
+    // 在新屏幕位置上回算世界坐标，仍应落在原世界点。
+    const QPointF worldAfter = m_viewport->mapToScene(screenAfter);
+    const double roundTripPx =
+        std::hypot(worldAfter.x() - worldPoint.x(), worldAfter.y() - worldPoint.y()) * zoom;
+
+    // 输入路由走同一条换算：平移后点该屏幕位置仍命中同一条线。
+    m_selection->clear();
+    QTest::mouseClick(widget, Qt::LeftButton, Qt::NoModifier, toRenderWidgetPoint(screenAfter));
+    QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
+    const bool pickAfterPan = selectedIds().value(0) == id;
+
+    QVERIFY2(panDeltaMatches,
+        qPrintable(QStringLiteral("screen delta after pan mismatch: (%1,%2) vs drag (%3,%4)")
+                       .arg(screenDelta.x())
+                       .arg(screenDelta.y())
+                       .arg(drag.x())
+                       .arg(drag.y())));
+    QVERIFY2(roundTripPx < 2.0, qPrintable(QStringLiteral("post-pan round-trip error %1 px").arg(roundTripPx)));
+    QVERIFY2(pickAfterPan, "picking at the panned screen position did not hit the original entity");
 }
 
 // E2E-18：框选方向——左→右相交，右→左完全包含；Ctrl/Shift 均为追加。

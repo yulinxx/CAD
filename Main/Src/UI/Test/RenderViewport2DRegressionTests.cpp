@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QInputMethodEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QKeyEvent>
@@ -31,6 +32,7 @@
 #include "UI/Render/RenderViewport2D.h"
 #include "UI/Render/ViewportInputRouter.h"
 #include "RenderWidget.h"
+#include "UI/Documents/SceneDocument2D.h"
 #include "UI/Widgets/ViewportSelector.h"
 #include "UI/Services/ISelectionService.h"
 #include "UI2D/DrawTools/BaseTool.h"
@@ -39,6 +41,8 @@
 #include "UI2D/DrawTools/ToolManager.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Core/SceneWriteGateway.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/AprEntity/AprCircle.h"
 #include "Engine2D/AprEntity/AprPolygon.h"
@@ -48,6 +52,7 @@
 #include <vector>
 #include <string>
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 // ---- SceneRefreshCoordinator 完整生命周期测试 ----
@@ -1890,4 +1895,328 @@ TEST(RenderViewport2DRegressionTest, ViewportSelector_SelectionBBoxIgnoresUnknow
 
     ViewportSelector selector(&scene, &svc);
     EXPECT_FALSE(selector.selectionBBox().has_value());
+}
+
+// =====================================================================================
+// 错误/早退分支补测（M4 覆盖率：RenderViewport2D / ViewportInputRouter）
+//
+// 这些分支此前只在真实 GUI 的特定时序下才会走到（未知工具名、空选择的 zoom_selection、
+// 无工具/无绘制态的键盘请求、输入法查询、双击/右键分发），单测里没有固定下来。
+// 这里按生产入口直接驱动，断言的是「不消费/不崩溃/拒绝」这类契约，而不是实现细节。
+// =====================================================================================
+
+namespace
+{
+    // 空闲探针：非选择工具、非绘制态，用于覆盖「退出工具」与「不消费」分支。
+    class IdleProbeTool : public BaseTool
+    {
+    public:
+        IdleProbeTool()
+            : BaseTool("IdleProbeTool")
+        {
+        }
+
+        // 输入法事件由该工具消费，验证 IME 转发链的 consumed 分支。
+        bool onInputMethodEvent(QInputMethodEvent*) override
+        {
+            return true;
+        }
+    };
+
+    // 绘制中探针：isDrawingActive/stepBackDrawing 为真，用于覆盖绘制态分支。
+    class DrawingProbeTool : public BaseTool
+    {
+    public:
+        DrawingProbeTool()
+            : BaseTool("DrawingProbeTool")
+        {
+        }
+
+        bool isDrawingActive() const override
+        {
+            return true;
+        }
+
+        bool stepBackDrawing() override
+        {
+            return true;
+        }
+    };
+
+    // 视口 + 场景文档 + 工具系统的完整依赖（setDocument 之后 initializeTools 才会生效）。
+    struct ViewportRig
+    {
+        ViewportRig()
+            : undo(&scene)
+            , edit(&scene, &undo)
+            , document(&edit)
+        {
+            viewport.resize(800, 600);
+            widget = viewport.findChild<RenderWidget*>();
+            if (widget)
+            {
+                widget->resize(800, 600);
+            }
+            viewport.setDocument(&document);
+            viewport.initializeTools();
+        }
+
+        Eg::SceneManager scene;
+        UndoRedoManager undo;
+        SceneEditService edit;
+        SceneDocument2D document;
+        RenderViewport2D viewport;
+        RenderWidget* widget{ nullptr };
+    };
+
+    // 路由 + 工具管理器（SelectTool 常驻，另带空闲/绘制探针）。
+    struct RouterToolRig
+    {
+        explicit RouterToolRig(const char* activeTool)
+        {
+            widget.resize(800, 600);
+            router.setRenderWidget(&widget);
+            router.setCamera(&camera);
+
+            ToolContext2D ctx;
+            ctx.sceneContext = &scene;
+            tm.registerTool<SelectTool>("SelectTool");
+            tm.registerTool<IdleProbeTool>("IdleProbeTool");
+            tm.registerTool<DrawingProbeTool>("DrawingProbeTool");
+            tm.initializeTools(ctx);
+            if (activeTool)
+            {
+                tm.setActiveTool(QString::fromUtf8(activeTool));
+            }
+            router.setToolManager(&tm);
+        }
+
+        Eg::SceneManager scene;
+        RenderWidget widget;
+        Camera2D camera;
+        ToolManager tm;
+        ViewportInputRouter router;
+    };
+}  // namespace
+
+TEST(RenderViewport2DRegressionTest, Viewport_UnknownToolNameIsRejected)
+{
+    ViewportRig rig;
+    ASSERT_NE(rig.widget, nullptr);
+    ASSERT_TRUE(rig.viewport.setActiveTool(QStringLiteral("SelectTool")));
+
+    // 未知工具名：必须返回 false 并保留当前工具，不能被静默接受。
+    EXPECT_FALSE(rig.viewport.setActiveTool(QStringLiteral("NoSuchTool")));
+    EXPECT_EQ(rig.viewport.activeToolName(), QStringLiteral("SelectTool"));
+}
+
+TEST(RenderViewport2DRegressionTest, Viewport_ZoomToSelectionWithoutSelectionFallsBack)
+{
+    ViewportRig rig;
+    // 无选择 → 回退到 zoomToFit/resetView，不应留下坏相机。
+    rig.viewport.zoomToSelection();
+    EXPECT_GT(rig.viewport.cameraState().zoomX, 0.0f);
+    EXPECT_TRUE(std::isfinite(rig.viewport.cameraState().zoomX));
+}
+
+TEST(RenderViewport2DRegressionTest, Viewport_CoordinateHelpersAndRefreshWrappers)
+{
+    ViewportRig rig;
+    ASSERT_NE(rig.widget, nullptr);
+
+    const QPoint local(200, 150);
+    const QPointF world = rig.viewport.widgetToWorld(local);
+    const QPointF fromGlobal = rig.viewport.mapGlobalToScene(rig.widget->mapToGlobal(local));
+    EXPECT_NEAR(world.x(), fromGlobal.x(), 1e-3);
+    EXPECT_NEAR(world.y(), fromGlobal.y(), 1e-3);
+
+    // 未移动过鼠标时，粘贴锚点回退到视口中心。
+    const QPointF pasteAnchor = rig.viewport.pasteAnchorWorld();
+    const QPointF center = rig.viewport.viewportCenterWorld();
+    EXPECT_TRUE(std::isfinite(pasteAnchor.x()));
+    EXPECT_TRUE(std::isfinite(center.x()));
+
+    // 三个刷新入口都应可安全转发。
+    rig.viewport.requestRepaint();
+    rig.viewport.requestLightRefresh();
+    rig.viewport.requestFullRefresh();
+}
+
+TEST(RenderViewport2DRegressionTest, Viewport_ZoomInOutAndModeToggles)
+{
+    ViewportRig rig;
+    const float before = rig.viewport.cameraState().zoomX;
+
+    rig.viewport.zoomIn();
+    EXPECT_GT(rig.viewport.cameraState().zoomX, before);
+    rig.viewport.zoomOut();
+    EXPECT_NEAR(rig.viewport.cameraState().zoomX, before, before * 1e-3f);
+
+    rig.viewport.setPanModeEnabled(true);
+    EXPECT_TRUE(rig.viewport.isPanModeEnabled());
+    rig.viewport.setPanModeEnabled(false);
+    EXPECT_FALSE(rig.viewport.isPanModeEnabled());
+
+    rig.viewport.setDrawingEnabled(true);
+    rig.viewport.setMeasureMode(true);
+    rig.viewport.setDrawingEnabled(false);
+    rig.viewport.setMeasureMode(false);
+}
+
+TEST(RenderViewport2DRegressionTest, Viewport_SelectionRequestForwardersWithoutDrawing)
+{
+    ViewportRig rig;
+    ASSERT_TRUE(rig.viewport.setActiveTool(QStringLiteral("SelectTool")));
+
+    // 选择工具空闲态：四条请求都由路由返回 false（视口只做转发）。
+    EXPECT_FALSE(rig.viewport.handleEscapeRequest());
+    EXPECT_FALSE(rig.viewport.handleStepBackRequest());
+    EXPECT_FALSE(rig.viewport.handleTextDeleteRequest(false));
+    EXPECT_FALSE(rig.viewport.handleTextDeleteRequest(true));
+    EXPECT_FALSE(rig.viewport.handleTextUndoRequest(false));
+    EXPECT_FALSE(rig.viewport.handleTextUndoRequest(true));
+}
+
+TEST(RenderViewport2DRegressionTest, Viewport_EventHandlersForwardToRouter)
+{
+    ViewportRig rig;
+    ASSERT_NE(rig.widget, nullptr);
+
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(400, 300), QPointF(400, 300), Qt::LeftButton,
+        Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&rig.viewport, &press);
+
+    QMouseEvent move(QEvent::MouseMove, QPointF(420, 320), QPointF(420, 320), Qt::NoButton, Qt::LeftButton,
+        Qt::NoModifier);
+    QCoreApplication::sendEvent(&rig.viewport, &move);
+
+    QMouseEvent release(QEvent::MouseButtonRelease, QPointF(420, 320), QPointF(420, 320), Qt::LeftButton,
+        Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&rig.viewport, &release);
+
+    QMouseEvent dbl(QEvent::MouseButtonDblClick, QPointF(400, 300), QPointF(400, 300), Qt::LeftButton,
+        Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&rig.viewport, &dbl);
+
+    // 光标进出与右键菜单事件：Enter/Leave 只刷新光标，ContextMenu 转发到上层信号。
+    QEvent enter(QEvent::Enter);
+    QCoreApplication::sendEvent(rig.widget, &enter);
+    QEvent leave(QEvent::Leave);
+    QCoreApplication::sendEvent(rig.widget, &leave);
+
+    QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, QPoint(400, 300), QPoint(400, 300));
+    QCoreApplication::sendEvent(&rig.viewport, &contextMenu);
+    SUCCEED();
+}
+
+TEST(RenderViewport2DRegressionTest, InputRouter_InputMethodQueriesWithoutTool)
+{
+    RenderWidget widget;
+    widget.resize(800, 600);
+    Camera2D camera;
+    ViewportInputRouter router;
+    router.setRenderWidget(&widget);
+    router.setCamera(&camera);
+
+    // inputMethodQuery 在 RenderWidget 中是 protected override，经 QWidget 公开接口调用。
+    QWidget* imeWidget = &widget;
+
+    // 无工具管理器：ImEnabled 恒真，其余查询走安全默认。
+    EXPECT_TRUE(imeWidget->inputMethodQuery(Qt::ImEnabled).toBool());
+    EXPECT_TRUE(imeWidget->inputMethodQuery(Qt::ImCursorRectangle).toRectF().isEmpty());
+    EXPECT_FALSE(imeWidget->inputMethodQuery(Qt::ImSurroundingText).isValid());
+    EXPECT_FALSE(imeWidget->inputMethodQuery(Qt::ImCursorPosition).isValid());
+    EXPECT_FALSE(imeWidget->inputMethodQuery(Qt::ImAnchorPosition).isValid());
+
+    QInputMethodEvent ime;
+    EXPECT_FALSE(router.handleInputMethodEvent(&ime));
+    EXPECT_TRUE(router.inputMethodCursorRect().isEmpty());
+}
+
+TEST(RenderViewport2DRegressionTest, InputRouter_InputMethodQueriesWithTool)
+{
+    RouterToolRig rig("IdleProbeTool");
+    // 有活动工具：IME 事件被工具消费，空 caret 不产生矩形。
+    QWidget* imeWidget = &rig.widget;
+    EXPECT_TRUE(imeWidget->inputMethodQuery(Qt::ImSurroundingText).isValid());
+    QInputMethodEvent ime;
+    EXPECT_TRUE(rig.router.handleInputMethodEvent(&ime));
+    EXPECT_TRUE(rig.router.inputMethodCursorRect().isEmpty());
+}
+
+TEST(RenderViewport2DRegressionTest, InputRouter_DoubleClickAndRightClickDispatch)
+{
+    RouterToolRig rig("IdleProbeTool");
+
+    QMouseEvent dblLeft(QEvent::MouseButtonDblClick, QPointF(400, 300), QPointF(400, 300), Qt::LeftButton,
+        Qt::LeftButton, Qt::NoModifier);
+    rig.router.handleMouseDoubleClick(&dblLeft);
+    EXPECT_TRUE(dblLeft.isAccepted());
+
+    // 非左键双击不派发给工具。
+    QMouseEvent dblRight(QEvent::MouseButtonDblClick, QPointF(400, 300), QPointF(400, 300), Qt::RightButton,
+        Qt::RightButton, Qt::NoModifier);
+    rig.router.handleMouseDoubleClick(&dblRight);
+    EXPECT_FALSE(dblRight.isAccepted());
+
+    // 非选择工具空闲态右键 = 退出工具，事件被消费。
+    QMouseEvent rightPress(QEvent::MouseButtonPress, QPointF(400, 300), QPointF(400, 300), Qt::RightButton,
+        Qt::RightButton, Qt::NoModifier);
+    rig.router.handleMousePress(&rightPress);
+    EXPECT_TRUE(rightPress.isAccepted());
+
+    // 左/右键之外的按钮不进入选择/平移分支，事件必须被显式忽略。
+    QMouseEvent backPress(QEvent::MouseButtonPress, QPointF(400, 300), QPointF(400, 300), Qt::BackButton,
+        Qt::BackButton, Qt::NoModifier);
+    rig.router.handleMousePress(&backPress);
+    EXPECT_FALSE(backPress.isAccepted());
+
+    QMouseEvent backRelease(QEvent::MouseButtonRelease, QPointF(400, 300), QPointF(400, 300), Qt::BackButton,
+        Qt::NoButton, Qt::NoModifier);
+    rig.router.handleMouseRelease(&backRelease);
+    EXPECT_FALSE(backRelease.isAccepted());
+}
+
+TEST(RenderViewport2DRegressionTest, InputRouter_SpaceWhileDrawingIsDispatchedToTool)
+{
+    RouterToolRig rig("DrawingProbeTool");
+    QKeyEvent space(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    rig.router.handleKeyPress(&space);
+
+    // 绘制中空格属于工具，不进入临时平移态。
+    EXPECT_TRUE(space.isAccepted());
+    EXPECT_FALSE(rig.router.isSpaceHeld());
+}
+
+TEST(RenderViewport2DRegressionTest, InputRouter_DoubleSpaceReleaseZoomsToSelection)
+{
+    ViewportInputRouter router;
+    int zoomCalls = 0;
+    router.setZoomToSelectionCallback([&zoomCalls]() { ++zoomCalls; });
+
+    QKeyEvent press1(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    router.handleKeyPress(&press1);
+    QKeyEvent release1(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier);
+    router.handleKeyRelease(&release1);
+
+    QKeyEvent press2(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    router.handleKeyPress(&press2);
+    QKeyEvent release2(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier);
+    router.handleKeyRelease(&release2);
+
+    EXPECT_EQ(zoomCalls, 1);
+}
+
+TEST(RenderViewport2DRegressionTest, InputRouter_StepBackAndTextEditToolBranches)
+{
+    RouterToolRig idle("IdleProbeTool");
+    // 空闲非选择工具：回退/文字请求都不消费；ESC 退回选择工具。
+    EXPECT_FALSE(idle.router.handleStepBackRequest());
+    EXPECT_FALSE(idle.router.handleTextDeleteRequest(false));
+    EXPECT_FALSE(idle.router.handleTextUndoRequest(true));
+    EXPECT_TRUE(idle.router.handleEscapeRequest());
+
+    RouterToolRig drawing("DrawingProbeTool");
+    // 绘制中：Delete/Backspace 回退一个落点由工具消费。
+    EXPECT_TRUE(drawing.router.handleStepBackRequest());
 }
