@@ -5,7 +5,7 @@
 #   BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh
 #
 # 关键参数不可省略：
-#   -DUI_CUSTOMER=April   UiShell 默认是 MantiSoft，不指定就不会生成 AprilShell / UiApril
+#   -DUI_CUSTOMER=April   显式固定产品客户（默认已是 April，显式传可避免沿用旧缓存）
 #   -DBUILD_TESTS=ON      UiLayerCheck 与 UiTst* 才会注册进 ctest
 #
 # 每个迁移里程碑提交前都必须跑通本脚本。SampleFrame/ 是只读参考，既不参与
