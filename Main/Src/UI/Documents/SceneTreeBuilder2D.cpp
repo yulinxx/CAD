@@ -205,13 +205,35 @@ SceneTreeRowMeta2D SceneTreeBuilder2D::rowMeta(Eg::SceneManager* scene, LayerMan
     {
         meta.typeName = typeName(Eg::EType::GROUP);
         meta.displayName = meta.typeName;
-        meta.visible = true;
         if (auto* group = scene->groupManager().findGroup(static_cast<Eg::EntityId>(row.id)))
         {
             if (group->name() && *group->name())
             {
                 meta.displayName = friendlyGroupName(group->name());
             }
+
+            // 群组行状态由成员派生：显隐=全员可见（含所在图层），锁定=任一成员/图层锁定。
+            // 之前恒为 visible=true，导致隐藏成员/锁定层在树上完全看不出来。
+            bool any = false;
+            bool allVisible = true;
+            bool anyLocked = false;
+            bool allSelected = true;
+            for (Eg::AprEntity* member : group->flatten())
+            {
+                if (!member)
+                {
+                    continue;
+                }
+                any = true;
+                const int layerId = layers ? layers->getEntityLayer(member) : member->layerId();
+                const bool layerVisible = !layers || layers->isLayerVisible(layerId);
+                allVisible = allVisible && member->visible() && layerVisible;
+                anyLocked = anyLocked || member->locked() || (layers && layers->isLayerLocked(layerId));
+                allSelected = allSelected && member->selected();
+            }
+            meta.visible = any ? allVisible : true;
+            meta.locked = anyLocked;
+            meta.selected = any && allSelected;
         }
         return meta;
     }

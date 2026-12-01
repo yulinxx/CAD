@@ -5,6 +5,8 @@
 
 #include "Composition/ApplicationCompositionRoot.h"
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/GroupManager.h"
+#include "Engine2D/AprEntity/AprGroup.h"
 #include "Engine2D/Core/SceneNotifier.h"
 #include "Engine/Scene/SceneChangeSet.h"
 #include "UI/Documents/SceneTreeBuilder2D.h"
@@ -134,16 +136,34 @@ namespace Apr
 
         // Vis 列勾选：面板只上报意图，显隐落到场景编辑服务（可撤销），
         // 场景随后广播 VisibilityChanged，回流成行刷新与画布重绘。
+        // 行 id 也可能是群组：群组的眼睛=整组成员，逐一按图元设置不可撤销且会漏隐藏成员。
         connect(panel, &SceneTreePanel::visibilityToggled, this,
             [this](const QString& id, bool visible) {
-                if (!m_root)
+                if (!m_root || !m_scene)
                     return;
                 bool ok = false;
                 const qlonglong value = id.toLongLong(&ok);
                 if (!ok)
                     return;
-                if (SceneEditService* edit = m_root->sceneEditService())
-                    edit->setEntitiesVisible({ static_cast<Eg::EntityId>(value) }, visible);
+                SceneEditService* edit = m_root->sceneEditService();
+                if (!edit)
+                    return;
+
+                std::vector<Eg::EntityId> targets;
+                if (Eg::AprGroup* group = m_scene->groupManager().findGroup(static_cast<Eg::EntityId>(value)))
+                {
+                    for (Eg::AprEntity* member : group->flatten())
+                    {
+                        if (member)
+                            targets.push_back(member->id);
+                    }
+                }
+                else
+                {
+                    targets.push_back(static_cast<Eg::EntityId>(value));
+                }
+                if (!targets.empty())
+                    edit->setEntitiesVisible(targets, visible);
             });
 
         // The panel starts with no model; install the 2D model before any

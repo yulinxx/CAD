@@ -7,11 +7,14 @@
 #include "SelectionService.h"
 
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/GroupManager.h"
+#include "Engine2D/AprEntity/AprGroup.h"
 #include "Log/AprLogger.h"
 #include "Engine/EntityIdUtils.h"
 #include "Ut/Vec.h"
 
 #include <string>
+#include <unordered_set>
 
 SelectionService::SelectionService(Eg::SceneManager* sceneManager)
     : m_sceneManager(sceneManager)
@@ -103,8 +106,17 @@ void SelectionService::selectMultiple(const char* const* ids, size_t count)
 
     // 批量入口：收集图元后一次性批量选择（selectRange 整体替换选择集），
     // 而非循环调用 selectEntity（单选择替换语义，会导致只保留最后一个）。
+    // id 可能来自场景树的行：行 id 既可能是图元，也可能是群组。群组必须展开成
+    // 成员图元，否则点群组行会查不到图元、把选择集清空。
     std::vector<Eg::IEntity*> entities;
-    entities.reserve(count);
+    std::unordered_set<Eg::EntityId> seen;
+    auto appendEntity = [&](Eg::IEntity* entity) {
+        if (entity && seen.insert(entity->getId()).second)
+        {
+            entities.push_back(entity);
+        }
+    };
+
     for (size_t i = 0; i < count; ++i)
     {
         if (!ids[i])
@@ -118,10 +130,18 @@ void SelectionService::selectMultiple(const char* const* ids, size_t count)
             continue;
         }
 
-        auto* entity = m_sceneManager->findEntityById(*eid);
-        if (entity)
+        if (auto* entity = m_sceneManager->findEntityById(*eid))
         {
-            entities.push_back(entity);
+            appendEntity(entity);
+            continue;
+        }
+
+        if (Eg::AprGroup* group = m_sceneManager->groupManager().findGroup(*eid))
+        {
+            for (Eg::AprEntity* member : group->flatten())
+            {
+                appendEntity(member);
+            }
         }
     }
     m_sceneManager->selectEntities(entities);
