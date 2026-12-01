@@ -86,7 +86,7 @@
       "factory": "april.panel",
       "area": "left.main",
       "order": 5,
-      "preferredWidth": 56,
+      "preferredWidth": 40,
       "props": {
         "kind": "drawTools"
       }

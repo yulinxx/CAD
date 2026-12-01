@@ -117,7 +117,10 @@ namespace AA
 
         PaneAreaEntry& area = m_paneAreas[index];
         widget->setParent(area.widget);
-        area.layout->addWidget(widget, 1);
+        // 横向子区域里每个面板都给 1 份 stretch 会把工具栏和相邻面板推开；
+        // 这些面板应按 profile 顺序紧贴排列，剩余空间留给区域末端或可调宽面板自身。
+        const int stretch = (area.layout->direction() == QBoxLayout::LeftToRight) ? 0 : 1;
+        area.layout->addWidget(widget, stretch);
         // 面板自身声明的期望尺寸：覆盖子区域默认布局，0 表示由子区域决定。
         if (info.nWidth > 0)
             widget->setFixedWidth(info.nWidth);

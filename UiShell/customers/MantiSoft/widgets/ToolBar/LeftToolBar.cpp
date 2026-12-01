@@ -250,10 +250,16 @@ namespace MS
         buildBottomButtons(botLay);
 
         // 底部展开/收起按钮（旧版 BarCollapseIcon / BarExpandIcon）
-        m_expandBtn = makeLeftBtn(this, QStringLiteral("expand"), ltr("Contract"),
+        // 与 Layer / Log 按钮共用同样的 4px 水平内边距，避免在 40px 工具栏里左偏。
+        auto* expandSection = new QWidget(this);
+        auto* expandLay = new QHBoxLayout(expandSection);
+        expandLay->setContentsMargins(4, 0, 4, 0);
+        expandLay->setSpacing(0);
+        m_expandBtn = makeLeftBtn(expandSection, QStringLiteral("expand"), ltr("Contract"),
             "ExpandDown.svg");
         connect(m_expandBtn, &QToolButton::clicked, this, &LeftToolBar::onExpandToggle);
-        mainLay->addWidget(m_expandBtn);
+        expandLay->addWidget(m_expandBtn);
+        mainLay->addWidget(expandSection);
 
         // 旧版底部固定 37px 留白（spacer2），保证展开/收起按钮不贴底；收起时一起隐藏
         m_bottomSpacer = new QWidget(this);
