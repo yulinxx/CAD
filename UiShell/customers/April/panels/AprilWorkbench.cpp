@@ -37,12 +37,19 @@ namespace Apr
             m_cadViewport->setActiveToolCallback(m_activeToolCallback);
     }
 
+    void AprilWorkbench::setSelectionCountSink(SelectionCountSink sink)
+    {
+        m_selectionCountSink = std::move(sink);
+        attachViewportCallbacks();
+    }
+
     void AprilWorkbench::attachViewportCallbacks()
     {
         if (m_cadViewport)
         {
             m_cadViewport->setPositionCallback(m_positionSink);
             m_cadViewport->setActiveToolCallback(m_activeToolCallback);
+            m_cadViewport->setSelectionCountCallback(m_selectionCountSink);
         }
     }
     ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport; }

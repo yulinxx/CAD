@@ -23,6 +23,7 @@ namespace Apr
         QWidget* widget() override;
         void setPositionCallback(PositionCallback callback) override;
         void setActiveToolCallback(ActiveToolCallback callback) override;
+        void setSelectionCountCallback(SelectionCountCallback callback) override;
         void resetView() override;
         void zoomToSelection() override;
         void setDrawingEnabled(bool enabled) override;
@@ -50,5 +51,7 @@ namespace Apr
         QMetaObject::Connection m_entitySubmitConnection;
         ActiveToolCallback m_activeToolCallback;
         QMetaObject::Connection m_activeToolConnection;
+        SelectionCountCallback m_selectionCountCallback;
+        QMetaObject::Connection m_selectionCountConnection;
     };
 }  // namespace Apr

@@ -55,6 +55,33 @@ namespace Apr
         }
     }
 
+    void RenderViewport2DAdapter::setSelectionCountCallback(SelectionCountCallback callback)
+    {
+        m_selectionCountCallback = std::move(callback);
+        if (m_selectionCountConnection)
+            QObject::disconnect(m_selectionCountConnection);
+        m_selectionCountConnection = QMetaObject::Connection();
+
+        if (!m_vp || !m_selectionCountCallback)
+            return;
+
+        auto pushCount = [this]() {
+            if (!m_selectionCountCallback || !m_vp)
+                return;
+            int count = 0;
+            if (ISelectionService* selection = m_vp->selectionService())
+            {
+                selection->visitSelectedIds(
+                    [](const char*, void* context) { ++*static_cast<int*>(context); }, &count);
+            }
+            m_selectionCountCallback(count);
+        };
+        m_selectionCountConnection =
+            QObject::connect(m_vp, &RenderViewport2D::selectionChanged, m_vp, pushCount);
+        // 面板可能晚于选择发生才创建：注册时先补一次当前值。
+        pushCount();
+    }
+
     void RenderViewport2DAdapter::resetView() { if (m_vp) m_vp->resetView(); }
     void RenderViewport2DAdapter::zoomToSelection() { if (m_vp) m_vp->zoomToSelection(); }
     void RenderViewport2DAdapter::setDrawingEnabled(bool enabled) { if (m_vp) m_vp->setDrawingEnabled(enabled); }

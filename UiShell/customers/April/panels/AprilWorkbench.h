@@ -40,6 +40,10 @@ namespace Apr
         // 活动工具回写：面板先注册回调，workbench 负责装到当前/后续视口。
         void setActiveToolCallback(ICadViewport::ActiveToolCallback callback);
 
+        // 选中数量下沉点：状态栏注册 sink，workbench 把它装到当前/后续视口。
+        using SelectionCountSink = ICadViewport::SelectionCountCallback;
+        void setSelectionCountSink(SelectionCountSink sink);
+
         ICadViewport* cadViewport() const;   ///< 最近 createCenterView 产出的 port（不暴露 raw 旧视口）
 
     protected:
@@ -53,6 +57,7 @@ namespace Apr
         IViewportFactory* m_viewportFactory = nullptr;
         PositionSink m_positionSink;
         ICadViewport::ActiveToolCallback m_activeToolCallback;
+        SelectionCountSink m_selectionCountSink;
         ICadViewport* m_cadViewport = nullptr;      // 不持有；factory 产出，widget() 交给 Qt
     };
 }  // namespace Apr

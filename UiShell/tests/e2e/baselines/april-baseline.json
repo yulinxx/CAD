@@ -7,7 +7,7 @@
         },
         "E2E-02": {
             "roundTripMaxError": 0.9820829581207215,
-            "statusHasUnit": false,
+            "statusHasUnit": true,
             "statusTextNotEmpty": true
         },
         "E2E-03": {
@@ -18,7 +18,9 @@
         "E2E-04": {
             "afterCtrlClick": 2,
             "afterEmptyClick": 0,
-            "afterSelectAll": 3
+            "afterSelectAll": 3,
+            "statusSelectionCountAfterSelectAll": "Selected: 3",
+            "statusSelectionEmptyAfterClear": true
         },
         "E2E-05": {
             "actionEnabled": true,

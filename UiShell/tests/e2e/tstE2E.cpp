@@ -554,7 +554,8 @@ void E2ETest::e2e02CoordinateConversion()
 
     const QPoint p1(400, 300);
     QTest::mouseMove(m_viewport->renderWidget(), toRenderWidgetPoint(p1));
-    QTRY_VERIFY_WITH_TIMEOUT(!status->positionIndicatorText().isEmpty(), kWaitMs);
+    // 状态栏必须先给出带单位的真实坐标；初始占位文案 "Position: -" 不算数。
+    QTRY_VERIFY_WITH_TIMEOUT(status->positionIndicatorText().contains(QStringLiteral("mm")), kWaitMs);
     const QString text1 = status->positionIndicatorText();
 
     const QPoint p2(700, 500);
@@ -634,13 +635,22 @@ void E2ETest::e2e04SelectionSet()
         toRenderWidgetPoint(screenPointForWorld(QPointF(50, 300))));
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
 
+    auto* status = m_window->findChild<StatusBar*>(QStringLiteral("panel:status"));
+    QVERIFY2(status != nullptr, "status panel not found");
+    QTRY_VERIFY_WITH_TIMEOUT(status->selectionIndicatorText().isEmpty(), kWaitMs);
+    const bool statusEmptyAfterClear = status->selectionIndicatorText().isEmpty();
+
     m_runtime->invoke(QStringLiteral("edit.select_all"));
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 3, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(status->selectionIndicatorText().contains(QStringLiteral("3")), kWaitMs);
+    const QString statusAfterSelectAll = status->selectionIndicatorText();
 
     QJsonObject trace;
     trace.insert(QStringLiteral("afterCtrlClick"), 2);
     trace.insert(QStringLiteral("afterEmptyClick"), 0);
     trace.insert(QStringLiteral("afterSelectAll"), 3);
+    trace.insert(QStringLiteral("statusSelectionEmptyAfterClear"), statusEmptyAfterClear);
+    trace.insert(QStringLiteral("statusSelectionCountAfterSelectAll"), statusAfterSelectAll);
     recordCase(QStringLiteral("E2E-04"), trace);
 }
 

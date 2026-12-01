@@ -27,6 +27,11 @@ namespace Apr
         using ActiveToolCallback = std::function<void(const QString&)>;
         virtual void setActiveToolCallback(ActiveToolCallback) {}
 
+        // 选中数量回写：状态栏只关心数量，不接触 selection service。
+        // 注册时立即回调一次当前值，避免面板晚建时显示为空。
+        using SelectionCountCallback = std::function<void(int)>;
+        virtual void setSelectionCountCallback(SelectionCountCallback) {}
+
         // UI 意图 -> 算法层（不暴露 SceneManager/SceneDocument2D）
         virtual void resetView() = 0;
         virtual void zoomToSelection() = 0;

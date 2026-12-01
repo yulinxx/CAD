@@ -297,6 +297,11 @@ namespace Apr
                     if (StatusBar* statusBar = weakBar.data())
                         statusBar->setPositionValues(x, y, QStringLiteral("mm"), true);
                 });
+                // 选中数量来自视口选择变化；与坐标 sink 一样由 workbench 负责装到当前/后续视口。
+                m_workbench->setSelectionCountSink([weakBar](int count) {
+                    if (StatusBar* statusBar = weakBar.data())
+                        statusBar->setSelectionCount(count);
+                });
             }
             return bar;
         }
