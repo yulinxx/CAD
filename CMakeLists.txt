@@ -280,7 +280,8 @@ endif()
 # 输入 ToolpathJobInput（中性 POD），输出 CamPlan（有序工序 + 路径 + 统计）。
 # CAM 不 include Engine2D/UICommon/RenderBridge/Hardware 头；
 # Engine2D 类型 → ToolpathJobInput 的转换在 Main/Src/CAM/CamInputBridge（唯一桥接点）。
-# 依赖方向：CAM → Log + Utility（PUBLIC），将来 M1 加 Engraving（PRIVATE），M2 加 Hardware/MotionPlan（PRIVATE）。
+# 依赖方向：CAM → Utility（PUBLIC）+ Clipper2（PRIVATE，几何布尔/偏置）；
+# 不依赖 Engine2D / Engraving / Hardware / UI / Log。
 if(BUILD_CAM)
     add_subdirectory(CAM/CAM)
     message(STATUS "  CAM: ENABLED")
