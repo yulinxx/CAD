@@ -42,8 +42,10 @@ cmake -S "$ROOT" -B "$BUILD_DIR" \
     -DVCPKG_MANIFEST_INSTALL=OFF \
     -DVCPKG_INSTALLED_DIR="${VCPKG_INSTALLED_DIR:-$HOME/vcpkg/installed}"
 
-echo "== build MainTests + UiE2E =="
-cmake --build "$BUILD_DIR" --target MainTests UiE2E
+echo "== build MainTests + UiE2E + UI2D unit tests =="
+# UI2DCoreTests/TextEditServiceTests 直接编译 DrawTools 源码，
+# 不跑它们，DrawTools 分组就只剩 E2E 的少量行，度量会系统性偏低。
+cmake --build "$BUILD_DIR" --target MainTests UiE2E UI2DCoreTests TextEditServiceTests
 
 PROF_DIR="$BUILD_DIR/coverage"
 rm -rf "$PROF_DIR"
@@ -53,9 +55,56 @@ unset QT_QPA_PLATFORM
 TEST_STATUS=0
 
 echo "== run contract tests =="
+QT_QPA_PLATFORM=offscreen \
 LLVM_PROFILE_FILE="$PROF_DIR/profraw/contract-%p-%m.profraw" \
     "$BUILD_DIR/bin_Qt6/Release/MainTests" \
     --gtest_filter='SceneDocument2DContractTest.*' || TEST_STATUS=1
+
+# M4 五个分组的「相关单测套件」：视口渲染 / 输入路由 / 导航 / 选择服务 / DrawTools。
+# 只跑相关套件，不跑整个 MainTests：后者含与本门禁无关且依赖环境的历史用例，
+# 把它们的红/绿混进来会让门禁失去针对性。分组与 70% 下限保持不变。
+RELATED_FILTER='SelectionServiceTest.*'
+RELATED_FILTER+=':RenderViewport2DRegressionTest.*'
+RELATED_FILTER+=':ViewportInputRegressionTest.*'
+RELATED_FILTER+=':MouseDispatchRegressionTest.*'
+RELATED_FILTER+=':KeyRoutingRegressionTest.*'
+RELATED_FILTER+=':FrameTimerRegressionTest.*'
+RELATED_FILTER+=':SelectionSyncRegressionTest.*'
+RELATED_FILTER+=':SetDocumentRegressionTest.*'
+RELATED_FILTER+=':ShowEventRegressionTest.*'
+RELATED_FILTER+=':RefreshDirtyTrackingTest.*'
+RELATED_FILTER+=':RefreshIntegrationTest.*'
+RELATED_FILTER+=':ViewportRefreshRegressionTest.*'
+RELATED_FILTER+=':RefreshChainRegressionTest.*'
+RELATED_FILTER+=':RefreshCleanupRegressionTest.*'
+RELATED_FILTER+=':RefreshPathRegressionTest.*'
+RELATED_FILTER+=':RefreshSuppressionTest.*'
+RELATED_FILTER+=':ToolSelectionSyncRegressionTest.*'
+RELATED_FILTER+=':SelectToolRegressionTest.*'
+RELATED_FILTER+=':GizmoBodyDragRegressionTest.*'
+RELATED_FILTER+=':SelectionSyncExtendedTest.*'
+RELATED_FILTER+=':SelectToolRectPreviewTest.*'
+RELATED_FILTER+=':UndoRedoExtendedRegressionTest.*'
+RELATED_FILTER+=':WorkbenchSwitchResidueTest.*'
+RELATED_FILTER+=':CommandUiWiringTest.*'
+RELATED_FILTER+=':AprilWorkbenchWiringTest.*'
+RELATED_FILTER+=':DrawToolBarWidgetTest.*'
+RELATED_FILTER+=':MixedSelectionRenderTest.*'
+RELATED_FILTER+=':SceneEditIntegrationTest.*'
+
+echo "== run related unit suites (M4 modules) =="
+QT_QPA_PLATFORM=offscreen \
+LLVM_PROFILE_FILE="$PROF_DIR/profraw/units-%p-%m.profraw" \
+    "$BUILD_DIR/bin_Qt6/Release/MainTests" \
+    --gtest_filter="$RELATED_FILTER" || TEST_STATUS=1
+
+echo "== run UI2D unit suites (DrawTools) =="
+QT_QPA_PLATFORM=offscreen \
+LLVM_PROFILE_FILE="$PROF_DIR/profraw/ui2dcore-%p-%m.profraw" \
+    "$BUILD_DIR/bin_Qt6/Release/UI2DCoreTests" || TEST_STATUS=1
+QT_QPA_PLATFORM=offscreen \
+LLVM_PROFILE_FILE="$PROF_DIR/profraw/textedit-%p-%m.profraw" \
+    "$BUILD_DIR/bin_Qt6/Release/TextEditServiceTests" || TEST_STATUS=1
 
 echo "== run UiE2E =="
 LLVM_PROFILE_FILE="$PROF_DIR/profraw/e2e-%p-%m.profraw" \
@@ -71,34 +120,34 @@ BINARIES=(
     # UI2D 是普通库，产物在 bin_Qt6/Release，不在 shell/Release。
     # 路径写错会让 DrawTools 分组整组 MISSING（度量失效，不是覆盖率低）。
     "$BUILD_DIR/bin_Qt6/Release/libUI2D.dylib"
+    # 这两个单测直接编译 DrawTools 源码，必须作为独立 object 一起导出。
+    "$BUILD_DIR/bin_Qt6/Release/UI2DCoreTests"
+    "$BUILD_DIR/bin_Qt6/Release/TextEditServiceTests"
 )
+OBJECT_ARGS=()
 for bin in "${BINARIES[@]}"; do
     [ -f "$bin" ] || continue
-    name="$(basename "$bin")"
-    $LLVM_COV export "$bin" -instr-profile="$PROF_DIR/all.profdata" \
-        > "$PROF_DIR/exports/$name.json" 2>/dev/null || true
+    OBJECT_ARGS+=(-object "$bin")
 done
 
-echo "== coverage summary =="
-M4="$CHECK_M4" python3 - "$PROF_DIR/exports" <<'PY'
-import glob, json, os, sys
+# 一次导出合并所有二进制：同一源文件在多个产物里各有一份计数器。
+# 逐产物导出后「取最大值」或「逐份求和」都不是并集——各跑一半的分支会被误判为未覆盖。
+$LLVM_COV export "${OBJECT_ARGS[@]}" -instr-profile="$PROF_DIR/all.profdata" \
+    > "$PROF_DIR/combined.json" 2>/dev/null
 
-export_dir = sys.argv[1]
+echo "== coverage summary =="
+M4="$CHECK_M4" python3 - "$PROF_DIR/combined.json" <<'PY'
+import json, os, sys
+
+export_path = sys.argv[1]
 m4 = os.environ.get("M4") == "1"
 
-# basename -> (covered, count)，同一文件出现在多个二进制时取覆盖行数的最大值。
+data = json.load(open(export_path))
 files = {}
-for path in glob.glob(os.path.join(export_dir, "*.json")):
-    try:
-        data = json.load(open(path))
-    except Exception:
-        continue
-    for f in data.get("data", [{}])[0].get("files", []):
-        name = os.path.basename(f["filename"])
-        s = f["summary"]["lines"]
-        cov, cnt = s["covered"], s["count"]
-        if name not in files or cov > files[name][0]:
-            files[name] = (cov, cnt)
+for f in data.get("data", [{}])[0].get("files", []):
+    name = os.path.basename(f["filename"])
+    s = f["summary"]["lines"]
+    files[name] = (s["covered"], s["count"])
 
 def pct(cov, cnt):
     return 100.0 * cov / cnt if cnt else 0.0
@@ -121,21 +170,17 @@ groups = {
 
 print("\n== M4 coverage floor (%0.0f%%) ==" % FLOOR)
 failed = False
+all_files = data.get("data", [{}])[0].get("files", [])
 for label, match in groups.items():
     cov = cnt = 0
     found = 0
-    for path in glob.glob(os.path.join(export_dir, "*.json")):
-        try:
-            data = json.load(open(path))
-        except Exception:
-            continue
-        for f in data.get("data", [{}])[0].get("files", []):
-            name = os.path.basename(f["filename"])
-            if match(name, f["filename"]):
-                s = f["summary"]["lines"]
-                cov += s["covered"]
-                cnt += s["count"]
-                found += 1
+    for f in all_files:
+        name = os.path.basename(f["filename"])
+        if match(name, f["filename"]):
+            s = f["summary"]["lines"]
+            cov += s["covered"]
+            cnt += s["count"]
+            found += 1
     if not found or cnt == 0:
         print(f"  MISSING {label}: module not found in coverage data")
         failed = True
