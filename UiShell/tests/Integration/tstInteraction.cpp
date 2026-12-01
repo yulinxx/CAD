@@ -18,6 +18,7 @@
 #include <QMenuBar>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QStyle>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolBar>
@@ -34,6 +35,7 @@
 #include "UiShell/Contract/Command.h"
 #include "UiShell/Contract/CommandTable.h"
 #include "UiShell/Contract/CustomerModule.h"
+#include "UiShell/Contract/FeatureFlag.h"
 #include "UiShell/Contract/HostContext.h"
 #include "UiShell/Titlebar/ITitleBarView.h"
 #include "UiShell/i18n/IQtTextProvider.h"
@@ -469,6 +471,7 @@ private slots:
     void builtinMenusComeFromProfile();
     void dialogResultReachesCommandArgs();
     void panelVisibilityFollowsProfileAndActivate();
+    void featureFlagTogglesPanelThroughReplan();
     void refreshCenterViewRecreatesCustomerWidget();
     void profileLanguageCommandHasSingleBinding();
     void languageSwitchUpdatesMenusAndActions();
@@ -987,8 +990,34 @@ void InteractionTest::builtinMenusComeFromProfile()
 
     auto* view = shell->findChild<QMenu*>(QStringLiteral("msui.menu.view"));
     QVERIFY(view != nullptr);
-    QVERIFY(view->findChild<QMenu*>(QStringLiteral("msui.menu.theme")) != nullptr);
+    auto* themeMenu = view->findChild<QMenu*>(QStringLiteral("msui.menu.theme"));
+    QVERIFY(themeMenu != nullptr);
+    // 未注册 theme.* 命令时走本地 QAction 兜底（hasRegisteredCommand==false 分支）；
+    // 语言菜单没有兜底，整段缺席。
+    QVERIFY(!themeMenu->actions().isEmpty());
+    QVERIFY(themeMenu->actions().front()->objectName().startsWith(QStringLiteral("msui.action.theme.")));
     QVERIFY(shell->findChild<QMenu*>(QStringLiteral("msui.menu.language")) == nullptr);
+
+    // 勾选互斥：主题动作在同一个 QActionGroup 里，切换后只能有一个 checked。
+    QAction* dark = nullptr;
+    for (QAction* action : themeMenu->actions())
+    {
+        if (action->objectName() == QStringLiteral("msui.action.theme.dark"))
+            dark = action;
+    }
+    QVERIFY(dark != nullptr);
+    dark->trigger();
+    QCoreApplication::processEvents();
+
+    auto* refreshedThemeMenu = shell->findChild<QMenu*>(QStringLiteral("msui.menu.theme"));
+    QVERIFY(refreshedThemeMenu != nullptr);
+    int checkedCount = 0;
+    for (QAction* action : refreshedThemeMenu->actions())
+    {
+        if (action->isCheckable() && action->isChecked())
+            ++checkedCount;
+    }
+    QCOMPARE(checkedCount, 1);
 
     auto* help = shell->findChild<QMenu*>(QStringLiteral("msui.menu.help"));
     QVERIFY(help != nullptr);
@@ -1149,6 +1178,50 @@ void InteractionTest::panelVisibilityFollowsProfileAndActivate()
     QVERIFY(!tools->isVisible());
     QVERIFY(runtime->activatePanel(QStringLiteral("tools")));
     QVERIFY(tools->isVisible());
+}
+
+// 开关变化导致结构变化时必须整体重规划：面板随 requiredCapabilities 上线/下线。
+void InteractionTest::featureFlagTogglesPanelThroughReplan()
+{
+    test::FakeWidgetFactoryRegistry registry;
+    test::FakeWidgetFactory factory;
+    registry.registerFactory(QStringLiteral("test.panel"), &factory);
+
+    ApiPtr<IFeatureFlagStore> flags(createFeatureFlagStore());
+    QVERIFY(flags);
+
+    ShellServices shellServices;
+    shellServices.widgetReg = &registry;
+    shellServices.featureFlags = flags.get();
+    ApiPtr<IShellRuntime> runtime(createShellRuntime(shellServices));
+    QVERIFY(runtime);
+
+    const QJsonArray regions{
+        QJsonObject{ { QStringLiteral("id"), QStringLiteral("left") },
+            { QStringLiteral("type"), QStringLiteral("LeftDock") },
+            { QStringLiteral("order"), 20 },
+            { QStringLiteral("areas"),
+                QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("left.main") } } } } },
+        QJsonObject{ { QStringLiteral("id"), QStringLiteral("center") },
+            { QStringLiteral("type"), QStringLiteral("CenterView") },
+            { QStringLiteral("order"), 30 } } };
+    const QJsonArray panels{
+        QJsonObject{ { QStringLiteral("id"), QStringLiteral("tools") },
+            { QStringLiteral("factory"), QStringLiteral("test.panel") },
+            { QStringLiteral("area"), QStringLiteral("left.main") },
+            { QStringLiteral("requiredCapabilities"), QJsonArray{ QStringLiteral("ui.extra") } } } };
+    const QByteArray profile = test::makeProfileJson(
+        QStringLiteral("interaction.flags"), regions, QJsonObject(), QJsonArray(), panels);
+    QVERIFY2(runtime->loadFromJson(profile), qPrintable(runtime->lastError()));
+    showShell(*runtime);
+
+    QVERIFY(runtime->regionContainerForPanel(QStringLiteral("tools")) == nullptr);
+
+    flags->enable(QStringLiteral("ui.extra"));
+    QTRY_VERIFY_WITH_TIMEOUT(runtime->regionContainerForPanel(QStringLiteral("tools")) != nullptr, 3000);
+
+    flags->disable(QStringLiteral("ui.extra"));
+    QTRY_VERIFY_WITH_TIMEOUT(runtime->regionContainerForPanel(QStringLiteral("tools")) == nullptr, 3000);
 }
 
 // 客户切换 2D/3D 后只改自己的 viewport kind；外壳必须能通用地重建中央视图，
@@ -2068,7 +2141,14 @@ void InteractionTest::allSixThemesApply()
         QVERIFY(!qApp->styleSheet().isEmpty());
     }
 
+    // 非深色主题走 standardPalette 回退分支：调色板必须真的回到系统标准色。
     runtime->switchTheme(QString::fromLatin1(ThemeId::Light));
+    QCOMPARE(qApp->palette(), QApplication::style()->standardPalette());
+
+    // 未知主题：ThemeController 找不到任何 qss → 拒绝应用，当前主题保持不变。
+    const QString before = runtime->theme();
+    runtime->switchTheme(QStringLiteral("no.such.theme"));
+    QCOMPARE(runtime->theme(), before);
 }
 
 QTEST_MAIN(InteractionTest)

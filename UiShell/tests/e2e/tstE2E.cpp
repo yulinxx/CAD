@@ -600,6 +600,7 @@ void E2ETest::e2e03ZoomAndPan()
         Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
     QApplication::sendEvent(m_viewport, &zoomOut);
     QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX < zoomed, kWaitMs);
+    const double zoomedOut = m_viewport->cameraState().zoomX;
 
     const QPointF panBefore = m_viewport->cameraState().panOffset;
     QWidget* renderWidget = m_viewport->renderWidget();
@@ -609,10 +610,24 @@ void E2ETest::e2e03ZoomAndPan()
     sendMouse(renderWidget, QEvent::MouseButtonRelease, childCenter + QPoint(80, 50), Qt::MiddleButton, Qt::NoButton);
     QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().panOffset != panBefore, kWaitMs);
 
+    // 连续快速操作：连发 20 次滚轮，不允许崩溃/NaN，方向必须累积。
+    const double rapidBefore = m_viewport->cameraState().zoomX;
+    for (int i = 0; i < 20; ++i)
+    {
+        QWheelEvent rapid(QPointF(center), QPointF(global), QPoint(), QPoint(0, 120),
+            Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(m_viewport, &rapid);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX > rapidBefore, kWaitMs);
+    const bool rapidStable = std::isfinite(m_viewport->cameraState().zoomX)
+        && std::isfinite(m_viewport->cameraState().panOffset.x());
+
     QJsonObject trace;
     trace.insert(QStringLiteral("zoomInRatio"), zoomed / before.zoomX);
-    trace.insert(QStringLiteral("zoomOutLessThanZoomIn"), m_viewport->cameraState().zoomX < zoomed);
+    trace.insert(QStringLiteral("zoomOutLessThanZoomIn"), zoomedOut < zoomed);
     trace.insert(QStringLiteral("panChanged"), m_viewport->cameraState().panOffset != panBefore);
+    trace.insert(QStringLiteral("rapidZoomStable"), rapidStable);
+    trace.insert(QStringLiteral("rapidZoomGrew"), m_viewport->cameraState().zoomX > rapidBefore);
     recordCase(QStringLiteral("E2E-03"), trace);
 }
 

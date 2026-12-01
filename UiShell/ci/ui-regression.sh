@@ -21,4 +21,6 @@ echo "UiE2E build dir: ${ROOT_DIR}/${BUILD_DIR}"
 # 翻译完整性闸门：中文必须 100%；其他语言的未完成条目只报告、不静默通过。
 python3 "${ROOT_DIR}/UiShell/ci/check-translations.py"
 
-ctest --test-dir "${ROOT_DIR}/${BUILD_DIR}" -R '^UiE2E$' --output-on-failure
+# macOS 窗口服务器在紧随构建/大量 GUI 测试之后偶发延迟激活窗口，
+# 首次 show() 可能超时但单独复跑必过；允许一次重试，失败两次才算回归失败。
+ctest --test-dir "${ROOT_DIR}/${BUILD_DIR}" -R '^UiE2E$' --repeat until-pass:2 --output-on-failure

@@ -12,6 +12,8 @@
         },
         "E2E-03": {
             "panChanged": true,
+            "rapidZoomGrew": true,
+            "rapidZoomStable": true,
             "zoomInRatio": 1.1000000083567678,
             "zoomOutLessThanZoomIn": true
         },

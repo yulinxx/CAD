@@ -284,6 +284,45 @@ void ProfileLoaderTest::rejectsStructuralLimitOverflows()
         QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("too many menu nodes")));
     }
 
+    // 单个区域的子区域数超限。
+    {
+        QJsonArray areas;
+        for (int i = 0; i < ProfileLimits::maxPaneAreasPerRegion + 1; ++i)
+            areas.append(QJsonObject{ { QStringLiteral("id"), QStringLiteral("a%1").arg(i) } });
+        const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+            { QStringLiteral("profileId"), QStringLiteral("p") },
+            { QStringLiteral("regions"),
+                QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("left") },
+                    { QStringLiteral("type"), QStringLiteral("LeftDock") },
+                    { QStringLiteral("areas"), areas } } } } };
+        const ProfileLoadResult result =
+            ProfileParser::loadFromJson(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        QVERIFY(!result.isOk());
+        QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("too many areas")));
+    }
+
+    // 右键菜单数量超限。
+    {
+        QJsonArray contextMenus;
+        for (int i = 0; i < ProfileLimits::maxTopLevelMenus + 1; ++i)
+        {
+            contextMenus.append(QJsonObject{ { QStringLiteral("type"), QStringLiteral("submenu") },
+                { QStringLiteral("id"), QStringLiteral("ctx%1").arg(i) },
+                { QStringLiteral("titleKey"), QStringLiteral("menu.ctx") },
+                { QStringLiteral("children"), QJsonArray() } });
+        }
+        const QJsonObject root{ { QStringLiteral("version"), kProfileVersion },
+            { QStringLiteral("profileId"), QStringLiteral("p") },
+            { QStringLiteral("regions"),
+                QJsonArray{ QJsonObject{ { QStringLiteral("id"), QStringLiteral("center") },
+                    { QStringLiteral("type"), QStringLiteral("CenterView") } } } },
+            { QStringLiteral("contextMenus"), contextMenus } };
+        const ProfileLoadResult result =
+            ProfileParser::loadFromJson(QJsonDocument(root).toJson(QJsonDocument::Compact));
+        QVERIFY(!result.isOk());
+        QVERIFY(hasErrorContaining(result.diagnostics, QStringLiteral("too many context menus")));
+    }
+
     // builtin 菜单 id 只允许 language / theme。
     {
         const QJsonArray menus{ QJsonObject{
