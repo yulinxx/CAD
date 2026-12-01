@@ -154,15 +154,18 @@ namespace Apr
         Eg::SceneManager* scene = m_scene;
         LayerManager* layers = m_layers;
         const SceneTreeTopology2D topology = SceneTreeBuilder2D::buildTopology(scene);
+        // 面板可能比本绑定活得更久（绑定随客户模块销毁，面板归外壳窗口）。
+        // 懒加载回调里用弱引用确认绑定仍在，避免解绑/销毁后回调仍解引用已销毁的场景。
+        QPointer<SceneTreeBinding> alive(this);
         m_panel->setMode2D(topology,
-            [scene, layers](qint64 id, bool isGroup) {
-                if (!scene)
+            [alive, scene, layers](qint64 id, bool isGroup) {
+                if (!alive || !scene)
                     return SceneTreeRowMeta2D{};
                 return SceneTreeBuilder2D::rowMeta(
                     scene, layers, SceneTreeRow2D{ id, isGroup });
             },
-            [scene](qint64 groupId) {
-                if (!scene)
+            [alive, scene](qint64 groupId) {
+                if (!alive || !scene)
                     return QVector<SceneTreeRow2D>{};
                 return SceneTreeBuilder2D::groupMembers(scene, groupId);
             });
