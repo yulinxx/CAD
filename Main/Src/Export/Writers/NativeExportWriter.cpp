@@ -8,6 +8,8 @@
 #include "FileIO/AprDocument.h"
 #include "FileIO/ProcessModelSnapshot.h"
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/GroupManager.h"
+#include "Engine2D/AprEntity/AprGroup.h"
 #include "Engine3D/SceneManager3D.h"
 #include "Engine3D/AprEntity/AprMeshEntity.h"
 #include "Log/AprLogger.h"
@@ -44,6 +46,35 @@ static QString nativeProfileValueSetMissingWarning()
     return QStringLiteral(
         "Native .apr export saved the layer table but no hardware-profile value set: "
         "layer profile bindings point at runtime defaults after reopening.");
+}
+
+/// 递归写出一棵群组（先建自身，再成员/子组，最后子组递归）。
+/// 图元 id 直接沿用运行时 id：NativeExportWriter 走借用路径时不重排 id。
+static void addGroupTreeToDoc(Fio::AprDocument& doc, const Eg::AprGroup* group)
+{
+    if (!group)
+    {
+        return;
+    }
+
+    const uint64_t parentId = group->parentGroup() ? group->parentGroup()->id : 0;
+    doc.addGroup(group->id, group->name(), parentId);
+
+    for (const Eg::AprEntity* entity : group->entities())
+    {
+        if (entity)
+        {
+            doc.addGroupMember(group->id, entity->id);
+        }
+    }
+    for (const Eg::AprGroup* child : group->subGroups())
+    {
+        if (child)
+        {
+            doc.addGroupSubGroup(group->id, child->id);
+            addGroupTreeToDoc(doc, child);
+        }
+    }
 }
 
 /// 把主线程采到的加工语义快照写进文档。两个出参分开记录，便于只缺值集时
@@ -129,6 +160,15 @@ ExportResult NativeExportWriter::write(const ExportContext& context, const Fio::
             {
                 doc.addBorrowedEntity(e.get());
             }
+        }
+    }
+
+    // ---- 群组：随图元一起落盘；否则保存重开后组选择/文字编辑结构全部消失 ----
+    if (context.sceneManager)
+    {
+        for (const Eg::AprGroup* top : context.sceneManager->groupManager().getTopLevelGroups())
+        {
+            addGroupTreeToDoc(doc, top);
         }
     }
 
