@@ -98,59 +98,6 @@
     </message>
 </context>
 <context>
-    <name>about</name>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="51"/>
-        <source>about.mantisoft.product</source>
-        <translation>MantiSoft</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="52"/>
-        <source>about.mantisoft.company</source>
-        <translation>MantiSoft Co., Ltd.</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="53"/>
-        <source>about.mantisoft.copyright</source>
-        <translation>Copyright © MantiSoft</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="54"/>
-        <source>about.tyvokstudio.product</source>
-        <translation>TyvokStudio</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="55"/>
-        <source>about.tyvokstudio.company</source>
-        <translation>Tyvok Studio</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="56"/>
-        <source>about.tyvokstudio.copyright</source>
-        <translation>Copyright © Tyvok Studio</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="57"/>
-        <source>about.tyvokstudio.license</source>
-        <translation>License</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="58"/>
-        <source>about.goodlaser.product</source>
-        <translation>GoodLaser</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="59"/>
-        <source>about.goodlaser.company</source>
-        <translation>GoodLaser</translation>
-    </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="60"/>
-        <source>about.goodlaser.copyright</source>
-        <translation>Copyright © GoodLaser</translation>
-    </message>
-</context>
-<context>
     <name>command</name>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="31"/>
@@ -237,27 +184,6 @@
         <source>command.window.reset</source>
         <translation>Reset Window</translation>
     </message>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="48"/>
-        <source>command.sample.run</source>
-        <translation>Run Sample</translation>
-    </message>
-</context>
-<context>
-    <name>goodlaser</name>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="16"/>
-        <source>goodlaser.title</source>
-        <translation>GoodLaser</translation>
-    </message>
-</context>
-<context>
-    <name>mantisoft</name>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="14"/>
-        <source>mantisoft.title</source>
-        <translation>MantiSoft</translation>
-    </message>
 </context>
 <context>
     <name>menu</name>
@@ -310,14 +236,6 @@
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="28"/>
         <source>menu.window</source>
         <translation>Window</translation>
-    </message>
-</context>
-<context>
-    <name>tyvokstudio</name>
-    <message>
-        <location filename="../../src/i18n/ProfileTextIds.cpp" line="15"/>
-        <source>tyvokstudio.title</source>
-        <translation>TyvokStudio</translation>
     </message>
 </context>
 </TS>

@@ -11,18 +11,21 @@ class QTranslator;
 namespace AA
 {
     // 基于 Qt 原生 QTranslator 的翻译装载器：只负责 .qm 的装载/卸载与回退，
-    // 不保存任何 key → 文案的映射（文案全部在每个 DLL 自己的 .ts 里）。
+    // 不保存任何 key → 文案的映射（文案全部在各模块自己的 .ts 里）。
     //
-    // 多 DLL 约定：
-    //   - 每个 UI DLL 带自己的翻译文件，命名跟库走：UiShell_zh_CN.qm、
-    //     UiMantiSoft_zh_CN.qm ……；.qm 由各自的 .ts 生成。
-    //   - 加载与切换只在宿主这一处（本类）完成，DLL 内部不 installTranslator。
+    // 多模块约定：
+    //   - 每个 UI 库带自己的翻译文件，命名跟库走：<库名>_<语言>.qm；
+    //     .qm 由各自的 .ts 生成。
+    //   - 加载与切换只在宿主这一处（本类）完成，库内部不 installTranslator。
     //   - 同一语言下按目录内实际存在的 *_<language>.qm 逐个装载，
-    //     因此新增客户 DLL 不需要改宿主代码，也不会漏掉某个 DLL 的文案。
+    //     因此新增客户库不需要改宿主代码，也不会漏掉某个库的文案。
     //
     // 源语言是英文：代码里的可翻译文本一律写成英文 source，由 .ts 翻译成目标语言；
     // 缺条目时 Qt 直接返回 source，即英文原文。profile 的稳定 key（menu.file）
     // 在英文下同样需要 .qm，因此每个模块都保留 en_US 的 .ts。
+    //
+    // 支持的语言由实现内的语言表驱动：归一化、支持判断、历史短码别名
+    // 都从同一张表派生，新增语种只改那张表。
     //
     // 具体类不导出：调用方一律使用 createTranslationService() 返回的 ITranslationService*。
     class TranslationService final : public ITranslationService
@@ -39,8 +42,7 @@ namespace AA
         QStringList builtinLanguages() const override;
 
         // "en" / "en-US" / "EN_us" → en_US；"zh-Hans" / "zh_TW" → zh_CN；
-        // ja / ko / fr / de / es / pt / ru / ar / it / hi / tr / vi 同理；
-        // 空 → 空（表示“未指定，跟随系统”）；其他语言原样保留。
+        // 其余受支持语种同理；空 → 空（表示“未指定，跟随系统”）；其他语言原样保留。
         QString normalizeLanguageId(const QString& id) const override;
 
         // 是否为内置支持的语言（归一化后比较）。
@@ -72,10 +74,12 @@ namespace AA
         }
 
     private:
-        // 装载某个语言下所有模块 .qm；shell 必须存在，其余尽力装载
+        // 装载某个语言下所有模块 .qm；shell 必须存在，其余尽力装载。
         int loadLanguage(const QString& lang);
-        // 只按给定文件名后缀装载；loadLanguage() 会再尝试该语言的短码别名。
+        // 只按给定语言段装载文件名；loadLanguage() 会再补装该语言的历史短码别名。
         int loadLanguageFiles(const QString& lang);
+        // 该语言需要补装的历史短码文件名（无别名时为空）。
+        QStringList legacyShortCodes(const QString& lang) const;
 
         // 装载单个 .qm 文件；失败返回 false 且不改变已装载列表。
         bool loadFile(const QString& path);

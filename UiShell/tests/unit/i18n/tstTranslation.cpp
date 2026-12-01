@@ -41,10 +41,9 @@ private slots:
     void unknownLanguageFallsBackToEnglish();
     void switchingLanguageChangesText();
     void uninstallFallsBackToKey();
-    void customerPanelTextFollowsLanguage();
+    void dialogTextFollowsLanguage();
     void titleBarTooltipFollowsLanguage();
     void japaneseTranslationIsProvided();
-    void goodLaserTitleResolves();
 
 private:
     // 通过导出面取得实现，测试与宿主走同一条工厂路径。
@@ -167,8 +166,6 @@ void TranslationServiceTest::contextComesFromKeyPrefix()
 
     QCOMPARE(textContextForKey(QStringLiteral("menu.file")).toStdString(),
         std::string("menu"));
-    QCOMPARE(textContextForKey(QStringLiteral("mantisoft.title")).toStdString(),
-        std::string("mantisoft"));
     QCOMPARE(textContextForKey(QStringLiteral("command.file.new")).toStdString(),
         std::string("command"));
     QCOMPARE(textContextForKey(QStringLiteral("plain")).toStdString(),
@@ -184,8 +181,6 @@ void TranslationServiceTest::englishTranslatorProvidesEnglishText()
 
     ApiPtr<IQtTextProvider> text(createQtTextProvider());
     QCOMPARE(text->text(QStringLiteral("menu.file")).toStdString(), std::string("File"));
-    QCOMPARE(text->text(QStringLiteral("mantisoft.title")).toStdString(),
-        std::string("MantiSoft · Manufacturing Workbench"));
     QCOMPARE(text->text(QStringLiteral("command.file.new")).toStdString(), std::string("New"));
 }
 
@@ -241,22 +236,19 @@ void TranslationServiceTest::uninstallFallsBackToKey()
     QCOMPARE(text->text(QStringLiteral("menu.file")).toStdString(), std::string("menu.file"));
 }
 
-// 客户面板里的代码文案同样走 translator，不能出现“切英文仍是中文”。
-void TranslationServiceTest::customerPanelTextFollowsLanguage()
+// 非 shell 模块的代码文案同样走 translator：对话框库的 .qm 也要按语言装载，
+// 不能出现“切英文仍是中文”或“只有菜单翻译、对话框没翻译”。
+void TranslationServiceTest::dialogTextFollowsLanguage()
 {
     QVERIFY2(m_service->install(QStringLiteral("en_US"), translationsDirectory()),
         qPrintable(m_service->lastError()));
-    QCOMPARE(QCoreApplication::translate("MantiSoft", "MantiSoft top toolbar").toStdString(),
-        std::string("MantiSoft top toolbar"));
-    QCOMPARE(QCoreApplication::translate("TyvokStudio", "Outline Layer").toStdString(),
-        std::string("Outline Layer"));
+    QCOMPARE(QCoreApplication::translate("AboutDialog", "Close").toStdString(),
+        std::string("Close"));
 
     QVERIFY2(m_service->install(QStringLiteral("zh_CN"), translationsDirectory()),
         qPrintable(m_service->lastError()));
-    QCOMPARE(QCoreApplication::translate("MantiSoft", "MantiSoft top toolbar").toStdString(),
-        std::string("MantiSoft \u9876\u90e8\u5de5\u5177\u680f"));
-    QCOMPARE(QCoreApplication::translate("TyvokStudio", "Outline Layer").toStdString(),
-        std::string("\u8f6e\u5ed3\u5c42"));
+    QCOMPARE(QCoreApplication::translate("AboutDialog", "Close").toStdString(),
+        std::string("\u5173\u95ed"));
 }
 
 // 标题栏按钮提示也已纳入翻译。
@@ -273,7 +265,7 @@ void TranslationServiceTest::titleBarTooltipFollowsLanguage()
         std::string("\u6700\u5c0f\u5316"));
 }
 
-// 新增语种必须真的有 .qm：日文菜单与客户文案都能解析成日文。
+// 新增语种必须真的有 .qm：shell 菜单与对话框文案都能解析成日文。
 void TranslationServiceTest::japaneseTranslationIsProvided()
 {
     QVERIFY2(m_service->install(QStringLiteral("ja_JP"), translationsDirectory()),
@@ -282,23 +274,8 @@ void TranslationServiceTest::japaneseTranslationIsProvided()
 
     ApiPtr<IQtTextProvider> text(createQtTextProvider());
     QCOMPARE(text->text(QStringLiteral("menu.file")).toStdString(), std::string("\u30d5\u30a1\u30a4\u30eb"));
-    QCOMPARE(QCoreApplication::translate("MantiSoft", "MantiSoft top toolbar").toStdString(),
-        std::string("MantiSoft \u4e0a\u90e8\u30c4\u30fc\u30eb\u30d0\u30fc"));
-}
-
-// 回归：GoodLaser 标题 key 之前漏配小写 goodlaser context，导致标题栏直接显示命令 id。
-void TranslationServiceTest::goodLaserTitleResolves()
-{
-    QVERIFY2(m_service->install(QStringLiteral("en_US"), translationsDirectory()),
-        qPrintable(m_service->lastError()));
-    ApiPtr<IQtTextProvider> text(createQtTextProvider());
-    QCOMPARE(text->text(QStringLiteral("goodlaser.title")).toStdString(),
-        std::string("GoodLaser · Laser Workbench"));
-
-    QVERIFY2(m_service->install(QStringLiteral("zh_CN"), translationsDirectory()),
-        qPrintable(m_service->lastError()));
-    QCOMPARE(text->text(QStringLiteral("goodlaser.title")).toStdString(),
-        std::string("GoodLaser \u00b7 \u6fc0\u5149\u5de5\u4f5c\u53f0"));
+    QCOMPARE(QCoreApplication::translate("AboutDialog", "Close").toStdString(),
+        std::string("\u9589\u3058\u308b"));
 }
 
 QTEST_GUILESS_MAIN(TranslationServiceTest)

@@ -2,32 +2,62 @@
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QHash>
 #include <QLocale>
 #include <QStringList>
 #include <QTranslator>
+
+#include <iterator>
 
 namespace AA
 {
     namespace
     {
-        const QString kEnUs = QStringLiteral("en_US");
-        const QString kZhCn = QStringLiteral("zh_CN");
-        const QString kJaJp = QStringLiteral("ja_JP");
-        const QString kKoKr = QStringLiteral("ko_KR");
-        const QString kRuRu = QStringLiteral("ru_RU");
-        const QString kDeDe = QStringLiteral("de_DE");
-        const QString kFrFr = QStringLiteral("fr_FR");
-        const QString kEsEs = QStringLiteral("es_ES");
-        const QString kPtPt = QStringLiteral("pt_PT");
-        const QString kArAr = QStringLiteral("ar_AR");
-        const QString kItIt = QStringLiteral("it_IT");
-        const QString kHiIn = QStringLiteral("hi_IN");
-        const QString kTrTr = QStringLiteral("tr_TR");
-        const QString kViVn = QStringLiteral("vi_VN");
+        // 一种内置语言的完整命名信息。
+        //   id         —— 归一化后的唯一标识，也是 .qm 文件名里的语言段（zh_CN）。
+        //   prefix     —— 系统 locale / --lang 的语言前缀，大小写不敏感匹配
+        //                 （zh-Hans、zh_TW 都落到 zh_CN）。
+        //   legacyCode —— 历史客户 .qm 使用的短码文件名（April_zh.qm）；
+        //                 没有短码历史时为空，表示只装规范化文件名。
+        struct LanguageDescriptor
+        {
+            const char* id;
+            const char* prefix;
+            const char* legacyCode;
+        };
 
-        // 框架 DLL 的翻译文件固定叫 UiShell_<language>.qm。
+        // 顺序即 builtinLanguages() 的返回顺序；英文在首位作为源语言与最终回退。
+        // 归一化、支持判断、短码别名全部从这张表派生 —— 新增语种只改这里。
+        constexpr LanguageDescriptor kLanguages[] = {
+            { "en_US", "en", nullptr },
+            { "zh_CN", "zh", "zh" },
+            { "ja_JP", "ja", "ja" },
+            { "ko_KR", "ko", "ko" },
+            { "fr_FR", "fr", "fr" },
+            { "de_DE", "de", "de" },
+            { "es_ES", "es", "es" },
+            { "pt_PT", "pt", "pt" },
+            { "ru_RU", "ru", "ru" },
+            { "ar_AR", "ar", "ar" },
+            { "it_IT", "it", "it" },
+            { "hi_IN", "hi", "hi" },
+            { "tr_TR", "tr", "tr" },
+            { "vi_VN", "vi", "vi" },
+        };
+
+        const QString kEnUs = QStringLiteral("en_US");
+
+        // 框架 shell 库的翻译文件固定叫 UiShell_<language>.qm。
         const QString kShellModule = QStringLiteral("UiShell");
+
+        const LanguageDescriptor* descriptorForId(const QString& id)
+        {
+            for (const LanguageDescriptor& entry : kLanguages)
+            {
+                if (id == QLatin1String(entry.id))
+                    return &entry;
+            }
+            return nullptr;
+        }
 
         QString qmFileName(const QString& module, const QString& language)
         {
@@ -42,28 +72,6 @@ namespace AA
 
             return fileName.left(fileName.size() - suffix.size());
         }
-
-        // 历史客户 .qm 用短码命名（April_zh.qm）；规范化后的 locale id 仍优先，
-        // 短码只在别名阶段补装，避免为一个客户把命名规则写进通用加载器。
-        QStringList shortCodeAliases(const QString& language)
-        {
-            static const QHash<QString, QStringList> aliases{
-                { kZhCn, QStringList{ QStringLiteral("zh") } },
-                { kJaJp, QStringList{ QStringLiteral("ja") } },
-                { kKoKr, QStringList{ QStringLiteral("ko") } },
-                { kRuRu, QStringList{ QStringLiteral("ru") } },
-                { kDeDe, QStringList{ QStringLiteral("de") } },
-                { kFrFr, QStringList{ QStringLiteral("fr") } },
-                { kEsEs, QStringList{ QStringLiteral("es") } },
-                { kPtPt, QStringList{ QStringLiteral("pt") } },
-                { kArAr, QStringList{ QStringLiteral("ar") } },
-                { kItIt, QStringList{ QStringLiteral("it") } },
-                { kHiIn, QStringList{ QStringLiteral("hi") } },
-                { kTrTr, QStringList{ QStringLiteral("tr") } },
-                { kViVn, QStringList{ QStringLiteral("vi") } },
-            };
-            return aliases.value(language);
-        }
     }  // namespace
 
     TranslationService::TranslationService()
@@ -77,57 +85,37 @@ namespace AA
 
     QStringList TranslationService::builtinLanguages() const
     {
-        // 英文是源语言，放在首位作为默认与最终回退。
-        return { kEnUs, kZhCn, kJaJp, kKoKr, kFrFr, kDeDe, kEsEs, kPtPt,
-            kRuRu, kArAr, kItIt, kHiIn, kTrTr, kViVn };
+        QStringList languages;
+        languages.reserve(static_cast<int>(std::size(kLanguages)));
+        for (const LanguageDescriptor& entry : kLanguages)
+            languages.append(QString::fromLatin1(entry.id));
+        return languages;
     }
 
     QString TranslationService::normalizeLanguageId(const QString& id) const
     {
         const QString trimmed = id.trimmed();
-        // 空 strId 表示“未指定语言”，由 defaultLanguage() 决定跟随系统。
+        // 空 id 表示“未指定语言”，由 defaultLanguage() 决定跟随系统。
         if (trimmed.isEmpty())
             return QString();
 
-        QString normalized = trimmed;
         // "en-US" 与 "en_US" 是同一种语言，先统一分隔符再比较。
+        QString normalized = trimmed;
         normalized.replace(QLatin1Char('-'), QLatin1Char('_'));
         const QString lower = normalized.toLower();
+
         // 只按语言前缀匹配，地区差异（zh_TW、en_GB、de_AT）统一归到内置翻译。
-        if (lower.startsWith(QLatin1String("en")))
-            return kEnUs;
-        if (lower.startsWith(QLatin1String("zh")))
-            return kZhCn;
-        if (lower.startsWith(QLatin1String("ja")))
-            return kJaJp;
-        if (lower.startsWith(QLatin1String("ko")))
-            return kKoKr;
-        if (lower.startsWith(QLatin1String("fr")))
-            return kFrFr;
-        if (lower.startsWith(QLatin1String("de")))
-            return kDeDe;
-        if (lower.startsWith(QLatin1String("es")))
-            return kEsEs;
-        if (lower.startsWith(QLatin1String("pt")))
-            return kPtPt;
-        if (lower.startsWith(QLatin1String("ru")))
-            return kRuRu;
-        if (lower.startsWith(QLatin1String("ar")))
-            return kArAr;
-        if (lower.startsWith(QLatin1String("it")))
-            return kItIt;
-        if (lower.startsWith(QLatin1String("hi")))
-            return kHiIn;
-        if (lower.startsWith(QLatin1String("tr")))
-            return kTrTr;
-        if (lower.startsWith(QLatin1String("vi")))
-            return kViVn;
+        for (const LanguageDescriptor& entry : kLanguages)
+        {
+            if (lower.startsWith(QLatin1String(entry.prefix)))
+                return QString::fromLatin1(entry.id);
+        }
         return trimmed;
     }
 
     bool TranslationService::isSupported(const QString& lang) const
     {
-        return builtinLanguages().contains(lang);
+        return descriptorForId(lang) != nullptr;
     }
 
     QString TranslationService::defaultLanguage() const
@@ -188,9 +176,17 @@ namespace AA
     {
         // 规范化文件名优先；历史短码文件名作为别名补装。
         int loaded = loadLanguageFiles(lang);
-        for (const QString& alias : shortCodeAliases(lang))
+        for (const QString& alias : legacyShortCodes(lang))
             loaded += loadLanguageFiles(alias);
         return loaded;
+    }
+
+    QStringList TranslationService::legacyShortCodes(const QString& lang) const
+    {
+        const LanguageDescriptor* entry = descriptorForId(lang);
+        if (!entry || !entry->legacyCode)
+            return {};
+        return { QString::fromLatin1(entry->legacyCode) };
     }
 
     int TranslationService::loadLanguageFiles(const QString& lang)
@@ -201,8 +197,8 @@ namespace AA
         if (loadFile(m_directory + QLatin1Char('/') + qmFileName(kShellModule, lang)))
             ++loaded;
 
-        // 其余 DLL 的翻译按目录里实际存在的文件装载：
-        // 新增客户 DLL 只要把 <Target>_<language>.qm 放进同一目录，就自动生效。
+        // 其余库的翻译按目录里实际存在的文件装载：
+        // 新增客户库只要把 <库名>_<language>.qm 放进同一目录，就自动生效。
         const QStringList filters{ QStringLiteral("*_") + lang + QStringLiteral(".qm") };
         const QStringList files = QDir(m_directory).entryList(filters, QDir::Files, QDir::Name);
 
