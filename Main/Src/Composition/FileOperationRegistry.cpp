@@ -187,6 +187,14 @@ void FileOperationRegistry::resetDocumentState()
         m_sceneManager->clearDirty();
     }
 
+    // 图层文档也是文档内容：新建/切换文档必须回到默认图层表，否则上一份文档的
+    // 自定义图层、颜色、锁定/隐藏、加工顺序、工艺参数与 Profile 绑定会串进新文档。
+    // 放在场景清空之后：resetToDefaultDocument 会重建 AprLayer 与 entityLayerMap。
+    if (m_layerManager)
+    {
+        m_layerManager->resetToDefaultDocument();
+    }
+
     if (m_stateCenter)
     {
         m_stateCenter->setCurrentDocumentId(QString());
