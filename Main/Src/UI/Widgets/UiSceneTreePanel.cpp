@@ -12,11 +12,20 @@
 
 #include <QAbstractItemModel>
 #include <QAction>
+#include <QApplication>
+#include <QEvent>
 #include <QHeaderView>
 #include <QItemSelectionModel>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QModelIndex>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QStandardItemModel>
+#include <QStyle>
+#include <QStyleOptionButton>
+#include <QStyleOptionViewItem>
+#include <QStyledItemDelegate>
 #include <QShortcut>
 #include <QTreeView>
 #include <QVariant>
@@ -33,7 +42,113 @@ namespace
     constexpr int kNameRole = Qt::UserRole + 1;
     constexpr int kVisRole = Qt::UserRole + 2;
     constexpr int kIsGroupRole = Qt::UserRole + 3;
+
+    /// Vis 列勾选指示器矩形（与列内位置、行高无关的统一布局）。
+    QRect visibilityIndicatorRect(const QStyleOptionViewItem& option)
+    {
+        QStyle* style = option.widget ? option.widget->style() : QApplication::style();
+        int width = style->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, option.widget);
+        int height = style->pixelMetric(QStyle::PM_IndicatorHeight, nullptr, option.widget);
+        if (width <= 0)
+        {
+            width = 14;
+        }
+        if (height <= 0)
+        {
+            height = 14;
+        }
+        const QRect row = option.rect;
+        const int left = row.left() + 6;
+        return QRect(left, row.top() + (row.height() - height) / 2, width, height);
+    }
 }  // namespace
+
+// ---- Vis 列委托 ----
+
+/// Vis 列委托：自绘可见性勾选指示器并处理点击切换。
+///
+/// 不依赖平台样式的条目勾选原语：Qt 的 macOS 样式（QMacStyle）对
+/// PE_IndicatorItemViewItemCheck 不产出任何像素，条目视图自带的勾选框因此整列空白
+/// （已用同进程内的普通 QTreeView + QStandardItemModel 复现）。这里统一用
+/// PE_IndicatorCheckBox 自绘，各平台呈现一致，并自行命中测试保证点击可切换。
+class VisColumnDelegate final : public QStyledItemDelegate
+{
+public:
+    explicit VisColumnDelegate(QObject* parent = nullptr)
+        : QStyledItemDelegate(parent)
+    {
+    }
+
+    void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override
+    {
+        if (index.column() != 0)
+        {
+            QStyledItemDelegate::paint(painter, option, index);
+            return;
+        }
+
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        // 屏蔽平台样式的条目勾选框，避免在会绘制的平台上与本委托重复画一次。
+        opt.features &= ~QStyleOptionViewItem::HasCheckIndicator;
+
+        QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, opt.widget);
+
+        const QVariant checkState = index.data(Qt::CheckStateRole);
+        if (!checkState.isValid())
+        {
+            return;
+        }
+
+        QStyleOptionButton indicator;
+        indicator.rect = visibilityIndicatorRect(option);
+        indicator.state = QStyle::State_Enabled;
+        if (qvariant_cast<Qt::CheckState>(checkState) == Qt::Checked)
+        {
+            indicator.state |= QStyle::State_On;
+        }
+        else
+        {
+            indicator.state |= QStyle::State_Off;
+        }
+        style->drawPrimitive(QStyle::PE_IndicatorCheckBox, &indicator, painter, opt.widget);
+    }
+
+    bool editorEvent(
+        QEvent* event, QAbstractItemModel* model, const QStyleOptionViewItem& option, const QModelIndex& index) override
+    {
+        if (index.column() != 0)
+        {
+            return QStyledItemDelegate::editorEvent(event, model, option, index);
+        }
+        if (!(model->flags(index) & Qt::ItemIsUserCheckable))
+        {
+            return false;
+        }
+
+        bool toggle = false;
+        if (event->type() == QEvent::MouseButtonRelease)
+        {
+            auto* mouse = static_cast<QMouseEvent*>(event);
+            // 命中区略大于指示器，便于点中小尺寸勾选框。
+            toggle = visibilityIndicatorRect(option).adjusted(-3, -3, 3, 3)
+                .contains(mouse->position().toPoint());
+        }
+        else if (event->type() == QEvent::KeyPress)
+        {
+            const int key = static_cast<QKeyEvent*>(event)->key();
+            toggle = (key == Qt::Key_Space || key == Qt::Key_Select);
+        }
+        if (!toggle)
+        {
+            return false;
+        }
+
+        const bool checked = model->data(index, Qt::CheckStateRole).toInt() == Qt::Checked;
+        return model->setData(index, checked ? Qt::Unchecked : Qt::Checked, Qt::CheckStateRole);
+    }
+};
 
 // ---- 2D 模型：懒加载模型（从 UiSceneTreePanel2D.cpp 提取） ----
 
@@ -695,6 +810,9 @@ SceneTreePanel::SceneTreePanel(QWidget* parent)
         tr("Scene hierarchy. Double-click to rename; right-click for Show/Hide, Lock, Delete and selection tools."));  // 场景层级。双击重命名；右键显示/隐藏、锁定、删除和选择工具。
     m_view->header()->setToolTip(tr("Click a column header to sort the tree"));  // 点击列标题对树进行排序
     layout->addWidget(m_view);
+
+    // Vis 列勾选框由本控件自绘（平台样式的条目勾选原语在 macOS 上不绘制）。
+    m_view->setItemDelegateForColumn(0, new VisColumnDelegate(m_view));
 
     // 注意：QItemSelectionModel 的 connect 延迟到 setMode2D/setMode3D 中执行，
     // 因为构造时 QTreeView 尚未 setModel()，selectionModel() 返回 nullptr。

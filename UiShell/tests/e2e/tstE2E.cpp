@@ -305,6 +305,7 @@ private slots:
     void e2e11EscapeCancelDraw();
     void e2e12RealCursorCoordinateMapping();
     void e2e13TreeIncrementalAndFullRefresh();
+    void e2e21SceneTreeVisColumn();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
@@ -1403,6 +1404,86 @@ void E2ETest::e2e13TreeIncrementalAndFullRefresh()
     QVERIFY(groupIndex.isValid());
     grouped->fetchMore(groupIndex);
     QTRY_COMPARE_WITH_TIMEOUT(grouped->rowCount(groupIndex), 2, kWaitMs);
+}
+
+// E2E-21：场景树 Vis 列——勾选指示器在真实窗口可见，点击后图元显隐立即生效，
+// 场景广播回流为面板行刷新（勾选态跟随实际可见状态）。
+void E2ETest::e2e21SceneTreeVisColumn()
+{
+    const QString id = addLine(QPointF(0, 0), QPointF(100, 0));
+    QVERIFY(!id.isEmpty());
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:scene")) != nullptr;
+    }, kWaitMs));
+
+    auto* panel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    QVERIFY(panel != nullptr);
+    auto* view = panel->findChild<QTreeView*>();
+    QVERIFY(view != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != nullptr && view->model()->rowCount() == 1, kWaitMs);
+
+    QAbstractItemModel* model = view->model();
+    const QModelIndex index = model->index(0, 0);
+    QVERIFY(index.isValid());
+    QCOMPARE(model->headerData(0, Qt::Horizontal).toString(), QStringLiteral("Vis"));
+    QCOMPARE(model->data(index, Qt::CheckStateRole).toInt(), static_cast<int>(Qt::Checked));
+
+    // 真实渲染证据：Vis 列单元格内必须存在可见内容（勾选指示器），不能整列空白。
+    const QRect cell = view->visualRect(index);
+    QVERIFY2(cell.isValid() && cell.width() > 0, "Vis column cell has no visible rect");
+    const QImage checkedShot = view->viewport()->grab().toImage();
+    const QColor base = view->viewport()->palette().color(QPalette::Base);
+    int paintedPixels = 0;
+    for (int y = cell.top(); y <= cell.bottom(); ++y)
+    {
+        for (int x = cell.left(); x <= cell.right(); ++x)
+        {
+            const QColor pixel = checkedShot.pixelColor(x, y);
+            if (qAbs(pixel.red() - base.red()) + qAbs(pixel.green() - base.green())
+                    + qAbs(pixel.blue() - base.blue())
+                > 24)
+            {
+                ++paintedPixels;
+            }
+        }
+    }
+    QVERIFY2(paintedPixels > 0, "Vis column is blank in the real shell");
+    const QImage checkedCell = checkedShot.copy(cell);
+
+    SceneEditService* edit = m_document->editService();
+    QVERIFY(edit != nullptr);
+    Eg::SceneManager* scene = edit->sceneManager();
+    QVERIFY(scene != nullptr);
+    bool ok = false;
+    const Eg::EntityId eid = static_cast<Eg::EntityId>(id.toULongLong(&ok));
+    QVERIFY(ok);
+    QVERIFY(scene->findAprEntityById(eid) != nullptr);
+    QVERIFY(scene->findAprEntityById(eid)->visible());
+
+    // 点击 Vis 列指示器：场景中的图元必须变为不可见。
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+        QPoint(cell.left() + 12, cell.center().y()));
+    QTRY_VERIFY_WITH_TIMEOUT(!scene->findAprEntityById(eid)->visible(), kWaitMs);
+    waitUiSettled();
+
+    // 场景广播回流：面板刷新后 Vis 列显示未勾选。
+    QTRY_VERIFY_WITH_TIMEOUT(view->model() != nullptr && view->model()->rowCount() == 1, kWaitMs);
+    QAbstractItemModel* refreshed = view->model();
+    QTRY_COMPARE_WITH_TIMEOUT(refreshed->data(refreshed->index(0, 0), Qt::CheckStateRole).toInt(),
+        static_cast<int>(Qt::Unchecked), kWaitMs);
+
+    // 列内容随状态改变（勾选 → 未勾选必须重绘）。
+    const QRect refreshedCell = view->visualRect(refreshed->index(0, 0));
+    QVERIFY2(refreshedCell.isValid(), "refreshed Vis column cell has no visible rect");
+    const QImage uncheckedCell = view->viewport()->grab().toImage().copy(refreshedCell);
+    QVERIFY2(checkedCell != uncheckedCell, "Vis column did not reflect the visibility change");
+
+    // 再次点击恢复可见。
+    QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier,
+        QPoint(refreshedCell.left() + 12, refreshedCell.center().y()));
+    QTRY_VERIFY_WITH_TIMEOUT(scene->findAprEntityById(eid)->visible(), kWaitMs);
+    waitUiSettled();
 }
 
 // E2E-14：面板比 SceneTreeBinding 活得更久——绑定销毁后懒加载回调必须返回空，

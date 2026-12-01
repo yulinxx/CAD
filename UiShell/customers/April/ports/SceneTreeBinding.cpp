@@ -14,6 +14,8 @@
 #include <QTimer>
 #include <QVector>
 
+#include <vector>
+
 namespace Apr
 {
     class SceneTreeBinding::Observer final : public Eg::SceneNotifier::IObserver
@@ -129,6 +131,20 @@ namespace Apr
         connect(panel, &QObject::destroyed, this, [this]() {
             m_panel.clear();
         });
+
+        // Vis 列勾选：面板只上报意图，显隐落到场景编辑服务（可撤销），
+        // 场景随后广播 VisibilityChanged，回流成行刷新与画布重绘。
+        connect(panel, &SceneTreePanel::visibilityToggled, this,
+            [this](const QString& id, bool visible) {
+                if (!m_root)
+                    return;
+                bool ok = false;
+                const qlonglong value = id.toLongLong(&ok);
+                if (!ok)
+                    return;
+                if (SceneEditService* edit = m_root->sceneEditService())
+                    edit->setEntitiesVisible({ static_cast<Eg::EntityId>(value) }, visible);
+            });
 
         // The panel starts with no model; install the 2D model before any
         // appendTopLevelRows() call, otherwise pure-add updates are dropped.

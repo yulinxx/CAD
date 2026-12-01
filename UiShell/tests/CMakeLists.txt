@@ -392,6 +392,24 @@ add_custom_target(ui-shell-test-summary
 )
 
 # ------------------------------------------------------------
+# 场景树面板 Vis 列：可见状态呈现、勾选切换与渲染证据。
+# 直接编译面板源码 + 链接 UICommon，不依赖 UI2D，避免被无关子系统阻塞。
+# ------------------------------------------------------------
+msUiAddTest(NAME SceneTreePanel
+    SOURCES unit/SceneTree/tstSceneTreePanel.cpp
+            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiSceneTreePanel.cpp"
+            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiSceneTreePanel.h"
+    LIBS UICommon
+    LABELS unit
+    GUI)
+msUiTestTargetName(_tstSceneTreePanel SceneTreePanel)
+set_target_properties(${_tstSceneTreePanel} PROPERTIES AUTOMOC ON)
+target_include_directories(${_tstSceneTreePanel} PRIVATE
+    "${UI_SHELL_SOURCE_DIR}/../Main/Src"
+    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Documents"
+    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets")
+
+# ------------------------------------------------------------
 # M1 真实 GUI 回归网：真实拉起 AprilShell 窗口，禁止 offscreen。
 # 不使用 msUiAddTest(GUI)，避免继承 offscreen 环境；缺显示环境时测试自身失败。
 # ------------------------------------------------------------
