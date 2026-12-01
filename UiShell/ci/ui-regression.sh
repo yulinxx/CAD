@@ -18,4 +18,7 @@ unset QT_QPA_PLATFORM
 echo "UiE2E platform: ${QT_QPA_PLATFORM:-<platform default>}"
 echo "UiE2E build dir: ${ROOT_DIR}/${BUILD_DIR}"
 
+# 翻译完整性闸门：中文必须 100%；其他语言的未完成条目只报告、不静默通过。
+python3 "${ROOT_DIR}/UiShell/ci/check-translations.py"
+
 ctest --test-dir "${ROOT_DIR}/${BUILD_DIR}" -R '^UiE2E$' --output-on-failure
