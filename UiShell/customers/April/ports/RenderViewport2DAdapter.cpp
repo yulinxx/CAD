@@ -12,6 +12,7 @@
 #include "UI/Services/ViewportActionHub.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
+#include "UI2D/Edit/QtLayerManagerBridge.h"
 
 namespace Apr
 {
@@ -114,6 +115,37 @@ namespace Apr
     void RenderViewport2DAdapter::setOperationBus(::OperationBus* bus) { if (m_vp) m_vp->setOperationBus(bus); }
     void RenderViewport2DAdapter::setSelectionService(::ISelectionService* service) { if (m_vp) m_vp->setSelectionService(service); }
     void RenderViewport2DAdapter::setLayerManager(::LayerManager* manager) { if (m_vp) m_vp->setLayerManager(manager); }
+
+    void RenderViewport2DAdapter::setLayerManagerBridge(::QtLayerManagerBridge* bridge)
+    {
+        if (m_layerBridge == bridge)
+            return;
+
+        QObject::disconnect(m_layerVisibilityConnection);
+        QObject::disconnect(m_layerOrderConnection);
+        QObject::disconnect(m_layerRemovedConnection);
+        m_layerVisibilityConnection = QMetaObject::Connection();
+        m_layerOrderConnection = QMetaObject::Connection();
+        m_layerRemovedConnection = QMetaObject::Connection();
+
+        m_layerBridge = bridge;
+        if (!m_vp || !m_layerBridge)
+            return;
+
+        // 上下文对象用 m_vp：视口先销毁时 Qt 自动断开，不会回调悬空指针。
+        m_layerVisibilityConnection = QObject::connect(
+            m_layerBridge, &QtLayerManagerBridge::sigLayerVisibilityChanged, m_vp,
+            [vp = m_vp](int layerId, bool visible) {
+                vp->applyLayerVisibilityChanged(layerId, visible);
+            });
+        m_layerOrderConnection = QObject::connect(
+            m_layerBridge, &QtLayerManagerBridge::sigLayerOrderChanged, m_vp,
+            [vp = m_vp]() { vp->requestFullRefresh(); });
+        // 删除图层会改变剩余图层的绘制序号（z-order），同样只能靠全量重建纠正。
+        m_layerRemovedConnection = QObject::connect(
+            m_layerBridge, &QtLayerManagerBridge::sigLayerRemoved, m_vp,
+            [vp = m_vp](int) { vp->requestFullRefresh(); });
+    }
     void RenderViewport2DAdapter::initializeTools() { if (m_vp) m_vp->initializeTools(); }
 
     void RenderViewport2DAdapter::bindViewportActionHub(::ViewportActionHub* hub)

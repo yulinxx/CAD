@@ -37,6 +37,7 @@ namespace Apr
             dvf->setOperationBus(root.operationBus());
             dvf->setSelectionService(root.selectionService());
             dvf->setLayerManager(root.layerManager());
+            dvf->setLayerManagerBridge(root.layerManagerBridge());
             // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根的动作中枢；
             // 不注入时视口工厂拿不到活动视口，菜单点击静默无效。
             dvf->setViewportActionHub(root.viewportActionHub());

@@ -9,6 +9,7 @@ class SceneDocument2D;    // AprilUi/AprilCore；不暴露 raw 给 UiShell
 class OperationBus;       // UI2D/AprilCore
 class ISelectionService;  // AprilUi/AprilCore
 class LayerManager;       // Engine2D
+class QtLayerManagerBridge;  // UI2D
 class ViewportActionHub;  // UI2D 服务；视图命令（zoom_in 等）的活动视口指针
 
 namespace Apr
@@ -35,6 +36,9 @@ namespace Apr
         void setOperationBus(::OperationBus* bus);
         void setSelectionService(::ISelectionService* service);
         void setLayerManager(::LayerManager* manager);
+        // 图层显隐/顺序变化必须直达视口：LayerManager 的 notifySceneChanged 只产生
+        // 图元级 dirty，隐藏层已上传的几何不会被增量刷新剔除，换序也不会重排 z-order。
+        void setLayerManagerBridge(::QtLayerManagerBridge* bridge);
         void initializeTools();
 
         // 把当前视口登记为视图命令中枢的活动视口；adapter 析构时自动撤销。
@@ -53,5 +57,9 @@ namespace Apr
         QMetaObject::Connection m_activeToolConnection;
         SelectionCountCallback m_selectionCountCallback;
         QMetaObject::Connection m_selectionCountConnection;
+        ::QtLayerManagerBridge* m_layerBridge = nullptr;
+        QMetaObject::Connection m_layerVisibilityConnection;
+        QMetaObject::Connection m_layerOrderConnection;
+        QMetaObject::Connection m_layerRemovedConnection;
     };
 }  // namespace Apr
