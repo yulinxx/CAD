@@ -9,6 +9,7 @@
 #include "UI/Documents/SceneDocument2D.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UI/Services/SelectionService.h"
+#include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
 
 namespace Apr
@@ -28,13 +29,55 @@ namespace Apr
             m_vp->setPositionCallback(std::move(callback));
     }
 
+    void RenderViewport2DAdapter::setActiveToolCallback(ActiveToolCallback callback)
+    {
+        m_activeToolCallback = std::move(callback);
+        if (m_activeToolConnection)
+            QObject::disconnect(m_activeToolConnection);
+        m_activeToolConnection = QMetaObject::Connection();
+
+        if (m_vp && m_activeToolCallback)
+        {
+            // 按值捕获回调，避免 adapter 先于视口销毁后 lambda 里出现悬空 this。
+            ActiveToolCallback callback = m_activeToolCallback;
+            m_activeToolConnection = QObject::connect(
+                m_vp, &RenderViewport2D::activeToolChanged, m_vp,
+                [callback = std::move(callback)](const QString& toolName) {
+                    if (callback)
+                        callback(toolName);
+                });
+        }
+    }
+
     void RenderViewport2DAdapter::resetView() { if (m_vp) m_vp->resetView(); }
     void RenderViewport2DAdapter::zoomToSelection() { if (m_vp) m_vp->zoomToSelection(); }
     void RenderViewport2DAdapter::setDrawingEnabled(bool enabled) { if (m_vp) m_vp->setDrawingEnabled(enabled); }
     void RenderViewport2DAdapter::setMeasureMode(bool enabled) { if (m_vp) m_vp->setMeasureMode(enabled); }
     bool RenderViewport2DAdapter::setActiveTool(const QString& toolName) { return m_vp ? m_vp->setActiveTool(toolName) : false; }
 
-    void RenderViewport2DAdapter::setSceneDocument2D(::SceneDocument2D* document) { if (m_vp) m_vp->setDocument(document); }
+    void RenderViewport2DAdapter::setSceneDocument2D(::SceneDocument2D* document)
+    {
+        if (!m_vp)
+            return;
+
+        m_vp->setDocument(document);
+
+        // 视口只负责把工具生成的图元以信号送出；M6 生产路径没有旧 Workbench2D，
+        // 这里补上缺失的接收端，否则绘制结果永远进不了 SceneManager。
+        if (m_entitySubmitConnection)
+            QObject::disconnect(m_entitySubmitConnection);
+        m_entitySubmitConnection = QMetaObject::Connection();
+
+        SceneEditService* edit = document ? document->editService() : nullptr;
+        if (edit)
+        {
+            m_entitySubmitConnection = QObject::connect(
+                m_vp, &RenderViewport2D::entitySubmitRequested, m_vp, [edit](Eg::AprEntity* entity) {
+                    if (entity)
+                        edit->addEntityFromPointer(entity, "Draw");
+                });
+        }
+    }
     void RenderViewport2DAdapter::setOperationBus(::OperationBus* bus) { if (m_vp) m_vp->setOperationBus(bus); }
     void RenderViewport2DAdapter::setSelectionService(::ISelectionService* service) { if (m_vp) m_vp->setSelectionService(service); }
     void RenderViewport2DAdapter::setLayerManager(::LayerManager* manager) { if (m_vp) m_vp->setLayerManager(manager); }

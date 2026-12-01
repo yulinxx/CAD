@@ -30,10 +30,20 @@ namespace Apr
         attachViewportCallbacks();
     }
 
+    void AprilWorkbench::setActiveToolCallback(ICadViewport::ActiveToolCallback callback)
+    {
+        m_activeToolCallback = std::move(callback);
+        if (m_cadViewport)
+            m_cadViewport->setActiveToolCallback(m_activeToolCallback);
+    }
+
     void AprilWorkbench::attachViewportCallbacks()
     {
         if (m_cadViewport)
+        {
             m_cadViewport->setPositionCallback(m_positionSink);
+            m_cadViewport->setActiveToolCallback(m_activeToolCallback);
+        }
     }
     ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport; }
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QObject>
+
 #include "ICadViewport.h"
 
 class RenderViewport2D;   // AprilUi；只在 .cpp 里 include
@@ -19,6 +21,7 @@ namespace Apr
 
         QWidget* widget() override;
         void setPositionCallback(PositionCallback callback) override;
+        void setActiveToolCallback(ActiveToolCallback callback) override;
         void resetView() override;
         void zoomToSelection() override;
         void setDrawingEnabled(bool enabled) override;
@@ -36,5 +39,10 @@ namespace Apr
 
     private:
         RenderViewport2D* m_vp = nullptr;
+        // M6 生产路径接管工具提交的图元：RenderViewport2D 只发信号，
+        // 由 adapter 接到文档的 SceneEditService（旧 Workbench2D 里做过这件事）。
+        QMetaObject::Connection m_entitySubmitConnection;
+        ActiveToolCallback m_activeToolCallback;
+        QMetaObject::Connection m_activeToolConnection;
     };
 }  // namespace Apr

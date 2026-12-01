@@ -37,6 +37,9 @@ namespace Apr
         using PositionSink = std::function<void(double, double)>;
         void setPositionSink(PositionSink sink);
 
+        // 活动工具回写：面板先注册回调，workbench 负责装到当前/后续视口。
+        void setActiveToolCallback(ICadViewport::ActiveToolCallback callback);
+
         ICadViewport* cadViewport() const;   ///< 最近 createCenterView 产出的 port（不暴露 raw 旧视口）
 
     protected:
@@ -49,6 +52,7 @@ namespace Apr
         ViewportKind m_kind = ViewportKind::TwoD;
         IViewportFactory* m_viewportFactory = nullptr;
         PositionSink m_positionSink;
+        ICadViewport::ActiveToolCallback m_activeToolCallback;
         ICadViewport* m_cadViewport = nullptr;      // 不持有；factory 产出，widget() 交给 Qt
     };
 }  // namespace Apr

@@ -1,6 +1,7 @@
 #include "PanelFactory.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QPoint>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -64,46 +65,20 @@ namespace
         return commands;
     }
 
-    QWidget* createDrawToolBar(const AA::PanelCreateRequest& info)
+    QWidget* createDrawToolBar(const AA::PanelCreateRequest& info, Apr::AprilWorkbench* workbench)
     {
         auto* bar = new DrawToolBarWidget(info.parent);
         bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
 
-        // Select/Pan 高亮不再复制到控件属性：共享命令动作的勾选态就是唯一状态源，
-        // 菜单 / 工具栏 / 右键 / 面板因此看到同一份活动工具状态。
+        // 高亮的唯一状态源是共享命令动作的勾选态：菜单 / 工具栏 / 右键 / 面板看到同一份。
+        QVector<QAction*> actions;
         QPointer<QAction> panAction;
         QPointer<QAction> selectAction;
         if (info.host)
         {
             panAction = info.host->commandAction(QStringLiteral("view.pan"));
             selectAction = info.host->commandAction(QStringLiteral("tool.select"));
-            if (panAction)
-                panAction->setCheckable(true);
-            if (selectAction)
-            {
-                selectAction->setCheckable(true);
-                selectAction->setChecked(true);
-            }
-        }
 
-        bar->setIsPanModeCallback([panAction]() {
-            return panAction && panAction->isChecked();
-        });
-        bar->setPanModeToggleCallback([bar, host = info.host, panAction, selectAction]() {
-            const bool enterPan = !(panAction && panAction->isChecked());
-            if (panAction)
-                panAction->setChecked(enterPan);
-            if (selectAction)
-                selectAction->setChecked(!enterPan);
-            bar->setCurrentToolName(enterPan ? QStringLiteral("PanTool") : QStringLiteral("SelectTool"));
-            if (host)
-                host->invoke(enterPan ? QStringLiteral("view.pan") : QStringLiteral("tool.select"));
-            return true;
-        });
-
-        QVector<QAction*> actions;
-        if (info.host)
-        {
             for (const CommandEntry2D& entry : CommandCatalog::commands())
             {
                 if (!entry.shortcutId || !entry.toolName)
@@ -118,28 +93,112 @@ namespace
                 // DrawToolBarWidget 靠 toolName 识别 Select/Pan，并同步活动工具高亮。
                 action->setProperty(kToolNameProperty, QString::fromUtf8(entry.toolName));
                 actions.append(action);
-
-                QObject::connect(action, &QAction::triggered, bar,
-                    [bar, action, panAction, selectAction]() {
-                        if (panAction)
-                            panAction->setChecked(false);
-                        if (selectAction)
-                            selectAction->setChecked(action == selectAction.data());
-                        bar->setCurrentToolName(action->property(kToolNameProperty).toString());
-                    });
             }
+        }
 
-            if (panAction)
+        // April profile 没有给工具命令标 checkable，按钮按下去只有瞬时 :pressed。
+        // 这里按 LeftToolbar 表面补齐勾选态，并用互斥组保证同时只有一个工具高亮。
+        auto* toolGroup = new QActionGroup(bar);
+        toolGroup->setExclusive(true);
+        for (QAction* action : actions)
+        {
+            action->setCheckable(true);
+            toolGroup->addAction(action);
+        }
+        if (selectAction)
+        {
+            selectAction->setCheckable(true);
+            selectAction->setChecked(true);
+        }
+        if (panAction)
+            panAction->setCheckable(true);
+
+        // Pan 不在工具互斥组里，切到 Pan 必须清掉工具勾选态，否则会双高亮。
+        auto clearToolChecks = [actions]() {
+            for (QAction* action : actions)
             {
-                QObject::connect(panAction.data(), &QAction::triggered, bar,
-                    [bar, panAction, selectAction]() {
-                        if (panAction)
-                            panAction->setChecked(true);
-                        if (selectAction)
-                            selectAction->setChecked(false);
-                        bar->setCurrentToolName(QStringLiteral("PanTool"));
-                    });
+                if (action)
+                    action->setChecked(false);
             }
+        };
+
+        bar->setIsPanModeCallback([panAction]() {
+            return panAction && panAction->isChecked();
+        });
+        bar->setPanModeToggleCallback([bar, host = info.host, panAction, selectAction, clearToolChecks]() {
+            const bool enterPan = !(panAction && panAction->isChecked());
+            if (panAction)
+                panAction->setChecked(enterPan);
+            if (selectAction)
+                selectAction->setChecked(!enterPan);
+            if (enterPan)
+                clearToolChecks();
+            bar->setCurrentToolName(enterPan ? QStringLiteral("PanTool") : QStringLiteral("SelectTool"));
+            if (host)
+                host->invoke(enterPan ? QStringLiteral("view.pan") : QStringLiteral("tool.select"));
+            return true;
+        });
+
+        for (QAction* action : actions)
+        {
+            QObject::connect(action, &QAction::triggered, bar, [bar, action, panAction, selectAction]() {
+                if (panAction)
+                    panAction->setChecked(false);
+                if (selectAction)
+                    selectAction->setChecked(action == selectAction.data());
+                bar->setCurrentToolName(action->property(kToolNameProperty).toString());
+            });
+        }
+
+        if (panAction)
+        {
+            QObject::connect(panAction.data(), &QAction::triggered, bar,
+                [bar, panAction, selectAction, clearToolChecks]() {
+                    if (panAction)
+                        panAction->setChecked(true);
+                    if (selectAction)
+                        selectAction->setChecked(false);
+                    clearToolChecks();
+                    bar->setCurrentToolName(QStringLiteral("PanTool"));
+                });
+        }
+
+        // 视口侧的工具切换（Esc 退回 SelectTool、工具内部自动切换）不走 QAction::triggered，
+        // 用 activeToolChanged 回写工具栏，避免按钮高亮停在旧工具上。
+        if (workbench)
+        {
+            QPointer<DrawToolBarWidget> weakBar = bar;
+            workbench->setActiveToolCallback(
+                [weakBar, actions, panAction, selectAction](const QString& toolName) {
+                    if (!weakBar)
+                        return;
+                    const bool isPan = (toolName == QStringLiteral("PanTool"));
+                    if (panAction)
+                        panAction->setChecked(isPan);
+                    if (selectAction)
+                        selectAction->setChecked(toolName == QStringLiteral("SelectTool"));
+                    bool matched = false;
+                    for (QAction* action : actions)
+                    {
+                        if (!action)
+                            continue;
+                        if (!isPan && action->property(kToolNameProperty).toString() == toolName)
+                        {
+                            action->setChecked(true);
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (isPan || !matched)
+                    {
+                        for (QAction* action : actions)
+                        {
+                            if (action)
+                                action->setChecked(false);
+                        }
+                    }
+                    weakBar->setCurrentToolName(toolName);
+                });
         }
 
         bar->setCurrentToolName(QStringLiteral("SelectTool"));
@@ -182,7 +241,7 @@ namespace Apr
             || id == QLatin1String("drawTools") || id == QLatin1String("leftToolbar")
             || id == QLatin1String("left.toolbar") || id == QLatin1String("tools"))
         {
-            return createDrawToolBar(info);
+            return createDrawToolBar(info, m_workbench);
         }
 
         // 顶部编辑工具栏：旧面板 id "editToolbar" 与新 kind 都走这里。

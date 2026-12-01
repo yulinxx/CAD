@@ -22,6 +22,11 @@ namespace Apr
         // 鼠标世界坐标回调：默认空实现，只有支持坐标反馈的视口才 override。
         virtual void setPositionCallback(PositionCallback) {}
 
+        // 活动工具回写：旧 Workbench2D 靠 RenderViewport2D::activeToolChanged 同步
+        // 工具栏勾选态；M6 生产路径改由 workbench 经本回调桥接（例如 Esc 退回 SelectTool）。
+        using ActiveToolCallback = std::function<void(const QString&)>;
+        virtual void setActiveToolCallback(ActiveToolCallback) {}
+
         // UI 意图 -> 算法层（不暴露 SceneManager/SceneDocument2D）
         virtual void resetView() = 0;
         virtual void zoomToSelection() = 0;
