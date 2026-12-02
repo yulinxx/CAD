@@ -2362,6 +2362,11 @@ void E2ETest::e2e25SwitchTo3D()
     QVERIFY2(!topBar3D.contains(QStringLiteral("msui.action.edit.mirror_horizontal")),
         "3D top toolbar must not keep 2D-only commands");
 
+    // 图层色块只属于 2D 场景：3D 工作台必须隐藏。
+    auto* layersPanel = m_window->findChild<QWidget*>(QStringLiteral("panel:layers"));
+    QVERIFY2(layersPanel != nullptr, "layers panel must exist in the profile");
+    QVERIFY2(layersPanel->isHidden(), "2D layers strip must be hidden in 3D");
+
     QPointer<Viewport3D> firstViewport3D(viewport3D);
 
     // 切回 2D，避免 e2e14 及清理阶段拿到悬空的旧视口。
@@ -2374,6 +2379,7 @@ void E2ETest::e2e25SwitchTo3D()
     // 切回 2D 后恢复 2D 数据源。
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
+    QVERIFY2(!layersPanel->isHidden(), "2D layers strip must come back after leaving 3D");
 
     // 切回 2D：顶部工具栏必须恢复 2D 命令集。
     const QStringList topBar2D = topToolBarActionIds();

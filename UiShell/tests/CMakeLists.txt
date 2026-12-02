@@ -336,6 +336,13 @@ msUiAddTest(NAME ApiPtr
     LIBS ${UI_SHELL_TARGET}
     LABELS unit)
 
+# 面板工作台过滤：切换 2D/3D 只改变可见性，不重建控件树，切回后恢复。
+msUiAddTest(NAME WorkbenchPanels
+    SOURCES unit/Assembly/tstWorkbenchPanels.cpp
+    LIBS ${UI_TESTHELPERS_TARGET}
+    LABELS unit
+    GUI)
+
 # ------------------------------------------------------------
 # 集成交互：菜单点击、模态关于对话框、面板激活、语言切换。
 # ------------------------------------------------------------

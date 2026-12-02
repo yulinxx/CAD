@@ -255,19 +255,12 @@ namespace Apr
         const QString id = info.strPanelId;
         const QString kind = info.props.value(QStringLiteral("kind")).toString();
 
-        // 左侧绘图工具栏：profile 用 kind 显式指定，旧面板 id 继续按历史语义映射。
-        // 3D 工作台不显示 2D 绘图工具条；后续若有 3D 专用左栏可在此分支扩展。
+        // 左侧绘图工具栏：2D 专属，由 ui.json 的 workbenches 过滤。
         if (kind == QLatin1String("drawTools") || id == QLatin1String("draw")
             || id == QLatin1String("drawTools") || id == QLatin1String("leftToolbar")
             || id == QLatin1String("left.toolbar") || id == QLatin1String("tools"))
         {
-            if (m_workbench && m_workbench->kind() == Apr::ViewportKind::ThreeD)
-                return nullptr;
-            QWidget* bar = createDrawToolBar(info, m_workbench);
-            m_drawToolsPanel = bar;
-            if (m_threeD && bar)
-                bar->setVisible(false);
-            return bar;
+            return createDrawToolBar(info, m_workbench);
         }
 
         // 顶部编辑工具栏：旧面板 id "editToolbar" 与新 kind 都走这里。
@@ -460,8 +453,7 @@ namespace Apr
             panel->setWorkbenchMode(is3D ? PropertiesPanelWidget::WorkbenchMode::ThreeD
                                          : PropertiesPanelWidget::WorkbenchMode::TwoD);
         }
-        if (QWidget* drawTools = m_drawToolsPanel.data())
-            drawTools->setVisible(!is3D);
+        // 2D 专属面板（drawTools/layers）由 ui.json 的 workbenches 过滤，不再在此硬编码隐藏。
         // 视口切换后原选中集属于另一个场景：立即按当前数据源重建，避免显示过期 2D 内容。
         // 强制重建：3D 当前选中为空时 id 列表与旧缓存都为空，不强制会被去重逻辑跳过。
         refreshPropertiesPanel(true);

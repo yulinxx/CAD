@@ -67,6 +67,9 @@ namespace AA
         // 只重建中央视图：客户切换工作台形态后复用同一装配计划。
         void refreshCenterView();
 
+        // 设置当前工作台并按 profile 的 workbenches 调整面板可见性（不重建控件树）。
+        void setActiveWorkbenchId(const QString& workbenchId);
+
         // 装配诊断
         const QList<Diagnostic>& assemblyDiagnostics() const
         {
@@ -90,6 +93,8 @@ namespace AA
         IWidgetFactory* findFactory(const QString& factoryId);
         void createTitleBarInto(RegionContainer* host);
         QMenuBar* createMenuBar(QWidget* parent);
+        // 按 m_activeWorkbenchId 同步已挂载面板的可见性；不重建任何控件。
+        void applyPanelVisibility();
         // attach / rebuild / refresh 共用的唯一定点：把当前窗口、框架与标题栏绑在一起。
         void bindTitleBarToWindow();
         bool embedsMenuInTitleBar() const;
@@ -103,6 +108,9 @@ namespace AA
         MenuController& m_menuCtrl;
         CommandActions& m_cmdActions;
         IShellHost* m_host = nullptr;
+
+        // 当前工作台标识（"2D"/"3D"）；空表示不做面板工作台过滤。
+        QString m_activeWorkbenchId;
 
         // shell 的通用工具栏面板
         CommandToolBarFactory m_toolBarFactory;

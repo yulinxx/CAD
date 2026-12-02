@@ -172,6 +172,8 @@ namespace AA
                     // 面板自身的期望尺寸：允许 profile 覆盖子区域默认布局，0 表示由子区域决定。
                     panelInfo.nWidth = panel.preferredWidth;
                     panelInfo.nHeight = panel.preferredHeight;
+                    // 工作台限制原样带给运行期：装配计划保持稳定，切换工作台只调整可见性。
+                    panelInfo.workbenches = panel.workbenches;
                     // 工厂私有参数原样透传：模型层不解释内容，缺字段时为空对象。
                     panelInfo.props = panel.props;
                     info.regions[*indexIt].panels.append(panelInfo);

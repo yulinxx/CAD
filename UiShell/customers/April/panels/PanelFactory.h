@@ -75,8 +75,6 @@ namespace Apr
         QPointer<QToolBar> m_topToolBarPanel;
         QVector<QAction*> m_topToolBarActions2D;
         QVector<QAction*> m_topToolBarActions3D;
-        // 2D 绘图工具条：3D 工作台不显示，切回 2D 时恢复。
-        QPointer<QWidget> m_drawToolsPanel;
         // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
         int m_layerClickSequence = 0;
         bool m_threeD = false;

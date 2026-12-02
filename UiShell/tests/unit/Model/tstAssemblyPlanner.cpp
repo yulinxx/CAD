@@ -134,6 +134,7 @@ private slots:
     void titleBarRegionIgnoredOnNonWindows();
     void nativeMenuBarFollowsProfile();
     void structureKeyReflectsPlatformTitleBarMode();
+    void panelWorkbenchesFilterByActiveWorkbench();
 };
 
 // 区域、子区域、面板都按 order 升序重排，同时剔除隐藏区域与开关不足的面板。
@@ -515,6 +516,53 @@ void AssemblyPlannerTest::structureKeyReflectsPlatformTitleBarMode()
         "{ \"id\": \"panel.b\", \"factory\": \"test.panel\", "
         "\"area\": \"left.main\" } ],\n      \"menus\"");
     QVERIFY(build(json).structureKey() != baseKey);
+}
+
+// 面板 workbenches：缺省/空数组表示全部工作台；显式列表按工作台过滤（不区分大小写）。
+void AssemblyPlannerTest::panelWorkbenchesFilterByActiveWorkbench()
+{
+    const QByteArray json = R"json({
+      "version": 2,
+      "profileId": "workbench",
+      "regions": [ { "id": "left", "type": "LeftDock" } ],
+      "panels": [
+        { "id": "shared", "factory": "test.panel", "area": "left.main" },
+        { "id": "empty", "factory": "test.panel", "area": "left.main", "workbenches": [] },
+        { "id": "twoOnly", "factory": "test.panel", "area": "left.main", "workbenches": [ "2D" ] },
+        { "id": "threeOnly", "factory": "test.panel", "area": "left.main", "workbenches": [ "3D" ] }
+      ]
+    })json";
+
+    const auto model = parse(json);
+    QVERIFY(model.has_value());
+    QVERIFY(model->panels.at(0).workbenches.isEmpty());
+    QVERIFY(model->panels.at(1).workbenches.isEmpty());
+    QCOMPARE(model->panels.at(2).workbenches, QStringList{ QStringLiteral("2D") });
+
+    const AssemblyInfo info = planAssembly(*model, FeatureFlagSet());
+
+    const PanelInfo* shared = findPanel(info, QStringLiteral("shared"));
+    const PanelInfo* empty = findPanel(info, QStringLiteral("empty"));
+    const PanelInfo* twoOnly = findPanel(info, QStringLiteral("twoOnly"));
+    const PanelInfo* threeOnly = findPanel(info, QStringLiteral("threeOnly"));
+    QVERIFY(shared && empty && twoOnly && threeOnly);
+
+    // 工作台未知（空）时不做过滤：所有面板按默认可见性显示。
+    for (const PanelInfo* panel : { shared, empty, twoOnly, threeOnly })
+        QVERIFY(panel->visibleInWorkbench(QString()));
+
+    // 缺省/空数组 → 全部工作台可见。
+    QVERIFY(shared->visibleInWorkbench(QStringLiteral("2D")));
+    QVERIFY(shared->visibleInWorkbench(QStringLiteral("3D")));
+    QVERIFY(empty->visibleInWorkbench(QStringLiteral("2D")));
+    QVERIFY(empty->visibleInWorkbench(QStringLiteral("3D")));
+
+    // 显式列表 → 只在该工作台可见，id 比较不区分大小写。
+    QVERIFY(twoOnly->visibleInWorkbench(QStringLiteral("2D")));
+    QVERIFY(twoOnly->visibleInWorkbench(QStringLiteral("2d")));
+    QVERIFY(!twoOnly->visibleInWorkbench(QStringLiteral("3D")));
+    QVERIFY(!threeOnly->visibleInWorkbench(QStringLiteral("2D")));
+    QVERIFY(threeOnly->visibleInWorkbench(QStringLiteral("3D")));
 }
 
 QTEST_GUILESS_MAIN(AssemblyPlannerTest)

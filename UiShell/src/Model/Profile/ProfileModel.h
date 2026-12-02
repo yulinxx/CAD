@@ -42,6 +42,8 @@ namespace AA
         int preferredWidth = 0;
         int preferredHeight = 0;
         QStringList requiredFeatures;
+        // 该面板可见的工作台（"2D"/"3D"）；为空表示全部工作台可见。
+        QStringList workbenches;
         QJsonObject props;
     };
 

@@ -32,7 +32,22 @@ namespace AA
         bool bVisible = true;
         int nWidth = 0;   // 宽度；0 由子区域布局决定
         int nHeight = 0;  // 高度；0 由子区域布局决定
+        // 该面板可见的工作台；为空表示全部工作台可见。由运行期按当前工作台过滤。
+        QStringList workbenches;
         QJsonObject props;
+
+        // 当前工作台是否应显示该面板。workbenchId 为空表示尚未确定工作台，不做过滤。
+        bool visibleInWorkbench(const QString& workbenchId) const
+        {
+            if (workbenchId.isEmpty() || workbenches.isEmpty())
+                return true;
+            for (const QString& wb : workbenches)
+            {
+                if (wb.compare(workbenchId, Qt::CaseInsensitive) == 0)
+                    return true;
+            }
+            return false;
+        }
     };
 
     // 区域信息：生成的区域及其子区域/面板清单

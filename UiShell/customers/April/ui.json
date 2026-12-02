@@ -95,6 +95,9 @@
       "area": "left.main",
       "order": 5,
       "preferredWidth": 40,
+      "workbenches": [
+        "2D"
+      ],
       "props": {
         "kind": "drawTools"
       }
@@ -104,6 +107,10 @@
       "factory": "april.panel",
       "area": "top.toolbar",
       "order": 5,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
       "props": {
         "kind": "topToolbar",
         "commands": [
@@ -141,7 +148,11 @@
       "id": "scene",
       "factory": "april.panel",
       "area": "left.main",
-      "order": 10
+      "order": 10,
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
     },
     {
       "id": "layers",
@@ -149,6 +160,9 @@
       "area": "right.main",
       "order": 5,
       "preferredWidth": 40,
+      "workbenches": [
+        "2D"
+      ],
       "props": {
         "kind": "layers"
       }
@@ -157,13 +171,21 @@
       "id": "inspector",
       "factory": "april.panel",
       "area": "right.main",
-      "order": 10
+      "order": 10,
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
     },
     {
       "id": "status",
       "factory": "april.panel",
       "area": "bottom.main",
-      "order": 10
+      "order": 10,
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
     }
   ],
   "menus": [

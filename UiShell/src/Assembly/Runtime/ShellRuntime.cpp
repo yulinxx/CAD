@@ -150,6 +150,8 @@ namespace AA
         const bool bValid = m_profilePipeline.loadFromJson(json, m_shellServices);
 
         // 加载失败重建空 shell
+        // 先把当前工作台交给 ShellView：rebuild 时按它决定面板初始可见性。
+        m_shellView->setActiveWorkbenchId(m_activeWorkbenchId);
         m_shellView->rebuild();
         m_profilePipeline.setAssemblyDiagnostics(m_shellView->assemblyDiagnostics());
         if (bValid)
@@ -165,6 +167,7 @@ namespace AA
         m_translationDir.clear();
         m_shellServices.brandParams = QJsonObject{};
         const bool bValid = m_profilePipeline.loadFromFile(filePath, m_shellServices);
+        m_shellView->setActiveWorkbenchId(m_activeWorkbenchId);
         m_shellView->rebuild();
         m_profilePipeline.setAssemblyDiagnostics(m_shellView->assemblyDiagnostics());
         if (bValid)
@@ -468,9 +471,13 @@ namespace AA
         m_activeWorkbenchId = workbenchId;
         if (m_menuCtrl)
             m_menuCtrl->setActiveWorkbenchId(workbenchId);
-        // 菜单按工作台过滤：与语言切换一样重建标题栏/菜单，面板树不动。
+        // 面板可见性同样按工作台过滤：只切换显示，不重建面板控件树。
         if (m_shellView)
+        {
+            m_shellView->setActiveWorkbenchId(workbenchId);
+            // 菜单按工作台过滤：与语言切换一样重建标题栏/菜单。
             m_shellView->refreshShell();
+        }
     }
 
     IShellRuntime* createShellRuntime(const ShellServices& services)

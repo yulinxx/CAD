@@ -419,6 +419,26 @@ namespace AA
                 panel.preferredHeight = object.value(QStringLiteral("preferredHeight")).toInt(0);
                 panel.props = object.value(QStringLiteral("props")).toObject();
 
+                // 工作台过滤：缺省或空数组表示全部工作台可见；重复项去重，保持声明顺序。
+                const QJsonValue workbenchesValue = object.value(QStringLiteral("workbenches"));
+                if (!workbenchesValue.isUndefined() && !workbenchesValue.isArray())
+                {
+                    addWarning(diagnostics,
+                        panelPath + QStringLiteral(".workbenches"),
+                        QStringLiteral("must be an array"));
+                }
+                else if (workbenchesValue.isArray())
+                {
+                    for (const QJsonValue& wb : workbenchesValue.toArray())
+                    {
+                        if (!wb.isString())
+                            continue;
+                        const QString wbId = wb.toString().trimmed();
+                        if (!wbId.isEmpty() && !panel.workbenches.contains(wbId, Qt::CaseInsensitive))
+                            panel.workbenches.append(wbId);
+                    }
+                }
+
                 if (panel.strId.isEmpty())
                     addError(diagnostics, panelPath + QStringLiteral(".id"), QStringLiteral("panel id is required"));
 
