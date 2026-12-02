@@ -14,6 +14,7 @@
 #include "UI/Render/RenderWidget3DAdapter.h"   // RenderWidget3DAdapter : IRenderer3D
 #include "UI3D/Edit/SceneEditService3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Service/SceneMonitor3D.h"
 #include "UI3D/Render3D/RenderWidget3D.h"
 
 // SceneEditService3D 在视口切换时会先清理旧视口上的回调。RenderWidget3D 随
@@ -157,6 +158,8 @@ namespace Apr
 
     Viewport3DAdapter::~Viewport3DAdapter()
     {
+        if (m_sceneChangedConnection)
+            QObject::disconnect(m_sceneChangedConnection);
         unbindSceneEditService();
     }
 
@@ -222,6 +225,25 @@ namespace Apr
         }
 #else
         (void)service;
+#endif
+    }
+
+    void Viewport3DAdapter::setSceneMonitor3D(SceneMonitor3D* monitor)
+    {
+#if BUILD_UI3D
+        if (m_sceneChangedConnection)
+            QObject::disconnect(m_sceneChangedConnection);
+        m_sceneChangedConnection = QMetaObject::Connection();
+        if (!monitor)
+            return;
+        m_sceneChangedConnection = QObject::connect(
+            monitor, &SceneMonitor3D::sceneChanged, m_lifetimeGuard.get(), [this]() {
+                // 渲染桥只在编辑服务绑定后存在；视口销毁后桥已置空，这里自然跳过。
+                if (m_renderBridge)
+                    m_renderBridge->markSceneDirty();
+            });
+#else
+        (void)monitor;
 #endif
     }
 

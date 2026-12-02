@@ -13,6 +13,7 @@ class Viewport3D;              // AprilUi；只在 .cpp 里 include
 class SceneDocument3D;         // UI3D；只在 .cpp 里 include
 class CameraController3D;      // UI3D；只在 .cpp 里 include
 class SceneEditService3D;      // UI3D；只在 .cpp 里 include
+class SceneMonitor3D;          // UI3D；只在 .cpp 里 include
 class OperationBus3D;          // UI3D；只在 .cpp 里 include
 class RenderWidgetBridge3D;    // 视口销毁后仍可安全调用的转发桥；只在 .cpp 里定义
 
@@ -40,6 +41,8 @@ namespace Apr
         // gizmo/变换绑定：把渲染控件接到 3D 场景编辑服务上。
         // 同时安装变换 undo 回调；视口销毁前会自动解绑，避免服务持有悬空指针。
         void setSceneEditService3D(SceneEditService3D* service);
+        // 场景变更监视：导入等绕过编辑服务的写入只会发出场景变更，视口必须据此重绘。
+        void setSceneMonitor3D(SceneMonitor3D* monitor);
         void setOperationBus3D(OperationBus3D* bus);
         void setContextMenuHandler(std::function<void(const QPoint&)> handler);
 
@@ -64,5 +67,6 @@ namespace Apr
         SelectionChangedCallback m_selectionChangedCallback;
         std::function<void(const QPoint&)> m_contextMenuHandler;
         QMetaObject::Connection m_contextMenuConnection;
+        QMetaObject::Connection m_sceneChangedConnection;
     };
 }  // namespace Apr

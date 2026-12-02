@@ -31,6 +31,8 @@ namespace Apr
         // 渲染控件必须在文档注入后才能创建；随后接上 3D 编辑服务，
         // 属性面板的 gizmo/变换撤销才会落到同一条 SceneEditService3D 上。
         adapter->setSceneEditService3D(m_services3D.sceneEditService());
+        // 必须在编辑服务绑定之后：渲染桥由它创建，监视器回调才能转发到渲染控件。
+        adapter->setSceneMonitor3D(m_services3D.sceneMonitor());
         adapter->setOperationBus3D(m_services3D.operationBus());
         if (m_contextMenuHandler3D)
             adapter->setContextMenuHandler(m_contextMenuHandler3D);
