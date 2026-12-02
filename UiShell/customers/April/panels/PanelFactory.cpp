@@ -250,7 +250,11 @@ namespace Apr
         {
             if (m_workbench && m_workbench->kind() == Apr::ViewportKind::ThreeD)
                 return nullptr;
-            return createDrawToolBar(info, m_workbench);
+            QWidget* bar = createDrawToolBar(info, m_workbench);
+            m_drawToolsPanel = bar;
+            if (m_threeD && bar)
+                bar->setVisible(false);
+            return bar;
         }
 
         // 顶部编辑工具栏：旧面板 id "editToolbar" 与新 kind 都走这里。
@@ -408,6 +412,8 @@ namespace Apr
             panel->setWorkbenchMode(is3D ? PropertiesPanelWidget::WorkbenchMode::ThreeD
                                          : PropertiesPanelWidget::WorkbenchMode::TwoD);
         }
+        if (QWidget* drawTools = m_drawToolsPanel.data())
+            drawTools->setVisible(!is3D);
         // 视口切换后原选中集属于另一个场景：立即按当前数据源重建，避免显示过期 2D 内容。
         refreshPropertiesPanel();
         if (m_sceneTreePanel && m_selectionServices)

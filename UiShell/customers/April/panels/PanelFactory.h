@@ -66,6 +66,8 @@ namespace Apr
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
         // 场景树同样订阅统一选择通知：视口/程序化选择要反选到树上。
         QPointer<SceneTreePanel> m_sceneTreePanel;
+        // 2D 绘图工具条：3D 工作台不显示，切回 2D 时恢复。
+        QPointer<QWidget> m_drawToolsPanel;
         // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
         int m_layerClickSequence = 0;
         bool m_threeD = false;
