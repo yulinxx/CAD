@@ -15,7 +15,10 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <memory>
+#include <thread>
 #include <vector>
 
 #include <QString>
@@ -1176,6 +1179,46 @@ namespace
         EXPECT_FALSE(m_job->lastCompileResult().ok);
     }
 
+    /// 编译期取消必须有明确终态：不是普通编译错误，也不能留下上一次成功统计。
+    TEST_F(ProcessingJobServiceTest, CancelDuringCompile_HasCancelledTerminalState)
+    {
+        startSimulatedDevice();
+        // 足够多的图元让编译跨过多个轮询点，给后台线程置位取消的机会
+        for (int i = 0; i < 2000; ++i)
+        {
+            const double x = static_cast<double>(i % 100) * 2.0;
+            const double y = static_cast<double>(i / 100) * 2.0;
+            addLine(m_scene, x, y, x + 1.0, y);
+        }
+        ToolpathJobSpec spec;
+        spec.jobId = QStringLiteral("cancel-job");
+
+        std::atomic<bool> stop{ false };
+        std::thread canceller([&] {
+            while (!stop.load())
+            {
+                QString ignored;
+                // active=false 时 abortJob 仍会置位 compileCancel，正好覆盖编译期
+                m_job->abortJob(ignored);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+
+        QString error;
+        const bool started = m_job->startJob(m_scene, nullptr, spec, error);
+        stop.store(true);
+        canceller.join();
+
+        EXPECT_FALSE(started);
+        EXPECT_FALSE(m_job->isRunning());
+        const ToolpathCompileResult& result = m_job->lastCompileResult();
+        EXPECT_FALSE(result.ok);
+        EXPECT_FALSE(result.error.isEmpty());
+        EXPECT_EQ(result.error, error);
+        EXPECT_EQ(m_log.finishedCount, 1);
+        EXPECT_FALSE(m_log.finishedSuccess);
+    }
+
     /// 门控在编译之前：设备没起来时不应该白白编译一遍十万条指令。
     TEST_F(ProcessingJobServiceTest, StartJobChecksGateBeforeCompiling)
     {
@@ -1183,9 +1226,11 @@ namespace
 
         QString error;
         EXPECT_FALSE(m_job->startJob(m_scene, nullptr, ToolpathJobSpec{}, error));
-        // 没有编译发生，所以上一次编译结果仍是初始的「未成功」
-        EXPECT_FALSE(m_job->lastCompileResult().ok);
-        EXPECT_TRUE(m_job->lastCompileResult().error.isEmpty());
+        // 门控拒绝也是一次明确的失败：结果必须反映本次调用的原因，而不是残留
+        const ToolpathCompileResult& result = m_job->lastCompileResult();
+        EXPECT_FALSE(result.ok);
+        EXPECT_FALSE(result.error.isEmpty());
+        EXPECT_EQ(result.error, error);
     }
 
 // ==================== Hardware 批 1：开工/停光/下发/报警链路 ====================
