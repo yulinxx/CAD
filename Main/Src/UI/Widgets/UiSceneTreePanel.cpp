@@ -21,6 +21,7 @@
 #include <QModelIndex>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPixmap>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QStyleOptionButton>
@@ -101,8 +102,19 @@ public:
             return;
         }
 
+        const QRect indicatorRect = visibilityIndicatorRect(option);
+        // macOS(QMacStyle) 的 PE_IndicatorCheckBox 忽略 rect 与 painter 变换，永远画在
+        // painter 原点；逐行直接绘制会让所有勾选框叠在视图左上角。先渲染到独立 Pixmap，
+        // 再按行矩形 blit，保证每行都在自己的 cell 内。Pixmap 按设备像素比建，
+        // 避免 Retina 下被放大后发虚。
+        const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : 1.0;
+        QPixmap indicatorPixmap(
+            QSize(qRound(indicatorRect.width() * dpr), qRound(indicatorRect.height() * dpr)));
+        indicatorPixmap.setDevicePixelRatio(dpr);
+        indicatorPixmap.fill(Qt::transparent);
+
         QStyleOptionButton indicator;
-        indicator.rect = visibilityIndicatorRect(option);
+        indicator.rect = QRect(QPoint(0, 0), indicatorRect.size());
         indicator.state = QStyle::State_Enabled;
         if (qvariant_cast<Qt::CheckState>(checkState) == Qt::Checked)
         {
@@ -112,7 +124,11 @@ public:
         {
             indicator.state |= QStyle::State_Off;
         }
-        style->drawPrimitive(QStyle::PE_IndicatorCheckBox, &indicator, painter, opt.widget);
+        {
+            QPainter pixmapPainter(&indicatorPixmap);
+            style->drawPrimitive(QStyle::PE_IndicatorCheckBox, &indicator, &pixmapPainter, nullptr);
+        }
+        painter->drawPixmap(indicatorRect.topLeft(), indicatorPixmap);
     }
 
     bool editorEvent(
