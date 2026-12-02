@@ -454,7 +454,6 @@ namespace Apr
     void PanelFactory::setThreeD(bool is3D)
     {
         m_threeD = is3D;
-        m_lastPropertyIds.clear();
         rebuildTopToolBar();
         if (PropertiesPanelWidget* panel = m_propertiesPanel.data())
         {
@@ -464,7 +463,8 @@ namespace Apr
         if (QWidget* drawTools = m_drawToolsPanel.data())
             drawTools->setVisible(!is3D);
         // 视口切换后原选中集属于另一个场景：立即按当前数据源重建，避免显示过期 2D 内容。
-        refreshPropertiesPanel();
+        // 强制重建：3D 当前选中为空时 id 列表与旧缓存都为空，不强制会被去重逻辑跳过。
+        refreshPropertiesPanel(true);
         if (m_sceneTreePanel && m_selectionServices)
         {
             const QStringList ids = m_selectionServices->selectedEntityIds();
@@ -472,7 +472,7 @@ namespace Apr
         }
     }
 
-    void PanelFactory::refreshPropertiesPanel()
+    void PanelFactory::refreshPropertiesPanel(bool force)
     {
         PropertiesPanelWidget* panel = m_propertiesPanel.data();
         if (!panel || !m_propertyServices)
@@ -480,7 +480,7 @@ namespace Apr
 
         // 每次选择变化都重建编辑会话：会话只持有图元 id，撤销后不会留下悬空指针。
         const QStringList ids = m_selectionServices ? m_selectionServices->selectedEntityIds() : QStringList{};
-        if (ids == m_lastPropertyIds)
+        if (!force && ids == m_lastPropertyIds)
             return;
         m_lastPropertyIds = ids;
         panel->setEditTarget(m_propertyServices->createEditTarget(ids));

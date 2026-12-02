@@ -61,7 +61,7 @@ namespace Apr
     private:
         QWidget* createTopToolBar(const AA::PanelCreateRequest& info);
         void rebuildTopToolBar();
-        void refreshPropertiesPanel();
+        void refreshPropertiesPanel(bool force = false);
 
         AprilWorkbench* m_workbench = nullptr;
         IPropertyPanelServices* m_propertyServices = nullptr;
