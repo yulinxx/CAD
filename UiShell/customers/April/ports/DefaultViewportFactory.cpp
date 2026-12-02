@@ -17,6 +17,8 @@ namespace Apr
         adapter->initializeTools();
         // 登记活动视口：ViewOperationRegistry 的 zoom/pan 命令经中枢转发到这里。
         adapter->bindViewportActionHub(m_viewportActionHub);
+        if (m_contextMenuHandler2D)
+            adapter->setContextMenuHandler(m_contextMenuHandler2D);
         return adapter;
     }
 

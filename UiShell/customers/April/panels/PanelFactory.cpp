@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QPointer>
+#include <QSizePolicy>
 #include <QStringList>
 #include <QTimer>
 #include <QToolBar>
@@ -72,6 +73,8 @@ namespace
     {
         auto* bar = new DrawToolBarWidget(info.parent);
         bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
+        // LeftDock 垂直堆叠里所有面板 stretch=1；工具条应按内容高度收缩，把空间留给场景树。
+        bar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 
         // 高亮的唯一状态源是共享命令动作的勾选态：菜单 / 工具栏 / 右键 / 面板看到同一份。
         QVector<QAction*> actions;
@@ -309,6 +312,7 @@ namespace Apr
         {
             auto* tree = new SceneTreePanel(parent);
             tree->setObjectName(QStringLiteral("panel:") + id);
+            tree->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
             if (info.host)
             {
                 tree->setContextMenuHandler([host = info.host, tree](const QPoint& globalPos) {
@@ -395,6 +399,7 @@ namespace Apr
     void PanelFactory::setThreeD(bool is3D)
     {
         m_threeD = is3D;
+        m_lastPropertyIds.clear();
         if (PropertiesPanelWidget* panel = m_propertiesPanel.data())
         {
             panel->setWorkbenchMode(is3D ? PropertiesPanelWidget::WorkbenchMode::ThreeD
@@ -417,6 +422,9 @@ namespace Apr
 
         // 每次选择变化都重建编辑会话：会话只持有图元 id，撤销后不会留下悬空指针。
         const QStringList ids = m_selectionServices ? m_selectionServices->selectedEntityIds() : QStringList{};
+        if (ids == m_lastPropertyIds)
+            return;
+        m_lastPropertyIds = ids;
         panel->setEditTarget(m_propertyServices->createEditTarget(ids));
         panel->setPropertyModel(m_propertyServices->buildPropertyModel(ids));
     }

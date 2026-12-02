@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include <QContextMenuEvent>
 #include <QWidget>
 
 // ---- AprilUi 旧视口：只在 adapter 内部 include ----
@@ -153,6 +154,23 @@ namespace Apr
         m_actionHub = hub;
         if (m_actionHub)
             m_actionHub->setViewport(m_vp);
+    }
+
+    void RenderViewport2DAdapter::setContextMenuHandler(std::function<void(const QPoint&)> handler)
+    {
+        m_contextMenuHandler = std::move(handler);
+        if (m_contextMenuConnection)
+            QObject::disconnect(m_contextMenuConnection);
+        m_contextMenuConnection = QMetaObject::Connection();
+        if (!m_vp)
+            return;
+
+        m_contextMenuConnection = QObject::connect(
+            m_vp, &RenderViewport2D::contextMenuRequested, m_vp,
+            [this](QContextMenuEvent* event) {
+                if (event && m_contextMenuHandler)
+                    m_contextMenuHandler(event->globalPos());
+            });
     }
 
     RenderViewport2D* RenderViewport2DAdapter::raw() const { return m_vp; }

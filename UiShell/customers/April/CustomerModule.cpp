@@ -15,6 +15,7 @@
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"   // CompositionRootWiring：adapter/viewportFactory 的持有者
 #include "Engine2D/Edit/SceneEditService.h"
+#include "ports/DefaultViewportFactory.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
@@ -144,6 +145,16 @@ namespace AA
             parts->panels.setPropertyServices(parts->wiring.adapter->propertyPanelServices());
             parts->panels.setLayerServices(parts->wiring.adapter->layerPanelServices());
             parts->panels.setSelectionServices(parts->wiring.adapter->selectionServices());
+
+            if (auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(parts->wiring.adapter->viewportFactory()))
+            {
+                auto alive = parts->alive;
+                dvf->setContextMenuHandler2D([parts, alive](const QPoint& globalPos) {
+                    if (!*alive)
+                        return;
+                    Apr::showRuntimeContextMenu(parts->runtime, "canvas.2d", globalPos);
+                });
+            }
 
             // 视口形态变化：属性面板/场景树随 2D/3D 切换数据源。
             // 回调在注册时立即同步一次当前形态。

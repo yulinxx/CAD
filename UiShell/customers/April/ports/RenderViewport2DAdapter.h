@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QObject>
+#include <QPoint>
+
+#include <functional>
 
 #include "ICadViewport.h"
 
@@ -44,6 +47,7 @@ namespace Apr
         // 把当前视口登记为视图命令中枢的活动视口；adapter 析构时自动撤销。
         // 没有这一步，菜单里的 view.zoom_in/zoom_out/... 会命中空指针而不生效。
         void bindViewportActionHub(::ViewportActionHub* hub);
+        void setContextMenuHandler(std::function<void(const QPoint&)> handler);
 
         RenderViewport2D* raw() const;   // 仅 adapter 内部/测试；不暴露给 UiShell
 
@@ -61,5 +65,7 @@ namespace Apr
         QMetaObject::Connection m_layerVisibilityConnection;
         QMetaObject::Connection m_layerOrderConnection;
         QMetaObject::Connection m_layerRemovedConnection;
+        std::function<void(const QPoint&)> m_contextMenuHandler;
+        QMetaObject::Connection m_contextMenuConnection;
     };
 }  // namespace Apr

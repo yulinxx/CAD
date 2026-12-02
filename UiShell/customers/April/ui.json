@@ -2275,6 +2275,122 @@
           ]
         }
       ]
+    },
+    {
+      "id": "canvas.2d",
+      "type": "submenu",
+      "children": [
+        {
+          "type": "command",
+          "commandId": "edit.cut",
+          "titleKey": "Cut",
+          "iconKey": ":/ui/common/Icons/Actions/cut.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.copy",
+          "titleKey": "Copy",
+          "iconKey": ":/ui/common/Icons/Actions/copy.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.paste",
+          "titleKey": "Paste",
+          "iconKey": ":/ui/common/Icons/Actions/paste.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.delete",
+          "titleKey": "Delete",
+          "iconKey": ":/ui/common/Icons/Actions/delete.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.select_all",
+          "titleKey": "Select All",
+          "iconKey": ":/ui/common/Icons/Actions/select_all.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_in",
+          "titleKey": "Zoom In",
+          "iconKey": ":/ui/common/Icons/View/zoom_in.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_out",
+          "titleKey": "Zoom Out",
+          "iconKey": ":/ui/common/Icons/View/zoom_out.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_fit",
+          "titleKey": "Fit All",
+          "iconKey": ":/ui/common/Icons/View3D/fit.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.reset",
+          "titleKey": "Reset View",
+          "iconKey": ":/ui/common/Icons/View3D/reset.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.layer_manager",
+          "titleKey": "Layer Manager...",
+          "iconKey": ":/ui/common/Icons/View/layers.svg"
+        }
+      ],
+      "workbenches": [
+        "2D"
+      ]
+    },
+    {
+      "id": "canvas.3d",
+      "type": "submenu",
+      "children": [
+        {
+          "type": "command",
+          "commandId": "edit.delete",
+          "titleKey": "Delete",
+          "iconKey": ":/ui/common/Icons/Actions/delete.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.fit_all",
+          "titleKey": "Fit All",
+          "iconKey": ":/ui/common/Icons/View3D/fit.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.reset",
+          "titleKey": "Reset View",
+          "iconKey": ":/ui/common/Icons/View3D/reset.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.toolpath_xray",
+          "titleKey": "Toolpath X-Ray"
+        }
+      ],
+      "workbenches": [
+        "3D"
+      ]
     }
   ]
 }

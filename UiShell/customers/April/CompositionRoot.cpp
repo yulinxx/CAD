@@ -8,9 +8,22 @@
 
 // ---- AprilCore ----
 #include "Composition/ApplicationCompositionRoot.h"
+#include "Engine2D/Core/EntityClipboard.h"
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Interaction/LayerManager.h"
+#include "Engine/Edit/IUndoRedoManager.h"
+#include "UI/Command/CommandActionHubBase.h"
+#include "UI/Command/CommandUiSnapshotBase.h"
+#include "UI2D/Operation/CommandCatalog.h"
 
 // ---- UiShell ----
 #include "UiShell/Assembly/HostWindow.h"
+#include "UiShell/Assembly/IShellRuntime.h"
+
+#include <QGuiApplication>
+#include <QClipboard>
+#include <unordered_map>
 
 namespace Apr
 {
@@ -18,6 +31,92 @@ namespace Apr
     {
         commands.setSink(sink);
     }
+
+    namespace
+    {
+        CommandUiSnapshotBase capture2DSnapshot(ApplicationCompositionRoot& root)
+        {
+            CommandUiSnapshotBase snapshot;
+
+            if (auto* clipboard = root.clipboard())
+                snapshot.hasClipboard = clipboard->hasContent();
+            else if (auto* clipboard = QGuiApplication::clipboard())
+                snapshot.hasClipboard = !clipboard->text().isEmpty();
+
+            if (IUndoRedoManager* undoRedo = root.undoRedoManager())
+            {
+                snapshot.canUndo = undoRedo->canUndo();
+                snapshot.canRedo = undoRedo->canRedo();
+            }
+
+            SceneEditService* edit = root.sceneEditService();
+            Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
+            LayerManager* layers = root.layerManager();
+            if (!scene || !layers)
+                return snapshot;
+
+            std::unordered_map<int, bool> lockedLayerCache;
+            scene->forEachSelected([&](Eg::AprEntity* e) {
+                if (!e)
+                    return;
+                snapshot.selectionCount++;
+                snapshot.hasSelection = true;
+
+                const int layerId = layers->getEntityLayer(e);
+                bool layerLocked = false;
+                auto it = lockedLayerCache.find(layerId);
+                if (it == lockedLayerCache.end())
+                {
+                    layerLocked = layers->isLayerLocked(layerId);
+                    lockedLayerCache.emplace(layerId, layerLocked);
+                }
+                else
+                {
+                    layerLocked = it->second;
+                }
+
+                const bool entityLocked = e->locked();
+                snapshot.anyLockedLayer = snapshot.anyLockedLayer || layerLocked;
+                snapshot.anyLockedEntity = snapshot.anyLockedEntity || entityLocked;
+                if (!layerLocked && !entityLocked)
+                    snapshot.anyEditable = true;
+                if (!e->visible())
+                    snapshot.anyHidden = true;
+            });
+            return snapshot;
+        }
+
+        void installCommandStateResolver(ApplicationCompositionRoot& root, AprilWorkbench& workbench, Commands& commands)
+        {
+            commands.setStateResolver([&root, &workbench](const QString& commandId, AA::CommandStatus& status) {
+                // 只细化“已注册”命令的启用态；未注册仍保持禁用。
+                if (!status.bEnabled)
+                    return;
+                // 3D 工作台下 2D 快照规则不适用；3D 状态由后续 3D resolver 接管。
+                if (workbench.kind() == Apr::ViewportKind::ThreeD)
+                    return;
+
+                // 查 2D 命令规则。找不到则保留默认 enabled。
+                const UI::MenuActionId menuId = CommandCatalog::menuIdForCommandId(commandId);
+                const CommandEntry2D* entry = (menuId != static_cast<UI::MenuActionId>(0))
+                    ? CommandCatalog::findByMenuId(menuId)
+                    : nullptr;
+                if (!entry)
+                {
+                    const OperationId op = CommandCatalog::operationForCommandId(commandId);
+                    if (op != OperationId::None)
+                        entry = CommandCatalog::findByOperation(op);
+                }
+                if (!entry)
+                    return;
+                if (entry->enableRule == Cmd::Always)
+                    return;
+
+                const CommandUiSnapshotBase snapshot = capture2DSnapshot(root);
+                status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
+            });
+        }
+    }  // namespace
 
     bool wireCompositionRoot(ApplicationCompositionRoot& root,
                              AprilWorkbench& workbench,
@@ -67,6 +166,7 @@ namespace Apr
         toolSwitchRegistry.setWorkbench(&workbench);
         toolSwitchRegistry.registerAll();
         attachCommandSink(commands, &sink);
+        installCommandStateResolver(root, workbench, commands);
 
         return viewportWired;
     }
@@ -107,5 +207,11 @@ namespace Apr
         wiring.wired = wireCompositionRoot(
             *root, workbench, commands, *wiring.adapter, sink, toolSwitchRegistry);
         return wiring.wired;
+    }
+
+    void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos)
+    {
+        if (runtime)
+            runtime->showContextMenu(QString::fromUtf8(menuId), globalPos, nullptr);
     }
 }  // namespace Apr
