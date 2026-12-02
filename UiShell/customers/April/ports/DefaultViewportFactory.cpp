@@ -26,6 +26,9 @@ namespace Apr
         // 和 2D 一样在工厂里完成注入：没有文档/相机时 3D 只会是空视口。
         adapter->setSceneDocument3D(m_services3D.sceneDocument());
         adapter->setCameraController3D(m_services3D.cameraController());
+        // 渲染控件必须在文档注入后才能创建；随后接上 3D 编辑服务，
+        // 属性面板的 gizmo/变换撤销才会落到同一条 SceneEditService3D 上。
+        adapter->setSceneEditService3D(m_services3D.sceneEditService());
         return adapter;
     }
 }  // namespace Apr

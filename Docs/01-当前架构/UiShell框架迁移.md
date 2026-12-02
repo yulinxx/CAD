@@ -13,7 +13,8 @@
 > **2026-12-01 收尾：3D 入口接通文档/相机、About 改用 `ui.json` 的 `brand` 段、
 > `UiE2E` 增至 25 个场景；见 `UiShell/MIGRATION.md` §6.2。**
 > **2026-12-02：3D 属性面板/场景树改接 `SceneEditService3D` / `SelectionService3D` /
-> `SceneTreeBuilder3D`，切换视口不再残留 2D 数据；见 `UiShell/MIGRATION.md` §6.3。**
+> `SceneTreeBuilder3D`，并接通 gizmo/变换绑定；切换视口不再残留 2D 数据；见
+> `UiShell/MIGRATION.md` §6.3。**
 > 全量 `ctest`：M6 时 4881/4891 通过；10 个失败位于未触碰的 SY/Raster/CAM/Hardware 路径，
 > 与用户 WIP 子模块一致，需单独复位验证（本轮未重跑全量 ctest）。
 > 命令、产物与启动崩溃根因见 `UiShell/MIGRATION.md` §0.5。

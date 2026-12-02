@@ -32,6 +32,7 @@
 #include <QMenuBar>
 #include <QModelIndex>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QPushButton>
 #include <QScreen>
 #include <QStringList>
@@ -2325,17 +2326,39 @@ void E2ETest::e2e25SwitchTo3D()
     QTRY_VERIFY_WITH_TIMEOUT(viewport3D->isVisible(), kWaitMs);
     QVERIFY2(viewport3D->renderer() != nullptr, "3D renderer must be created");
     QTRY_VERIFY_WITH_TIMEOUT(viewport3D->isRendererReady(), kWaitMs);
+    QVERIFY2(adapter3D->hasBoundRenderWidget(), "3D edit service must bind the render widget");
 
     // 切到 3D 后，共享面板必须改用 3D 数据源：2D 选中内容不得残留，
     // 场景树切到 3D 模型（当前 3D 场景为空）。
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 0, kWaitMs);
 
+    QPointer<Viewport3D> firstViewport3D(viewport3D);
+
     // 切回 2D，避免 e2e14 及清理阶段拿到悬空的旧视口。
     m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
     m_runtime->refreshCenterView();
 
+    // 旧 3D 视口必须真正销毁，编辑服务也要随之解绑。
+    QTRY_VERIFY_WITH_TIMEOUT(firstViewport3D.isNull(), kWaitMs);
+
     // 切回 2D 后恢复 2D 数据源。
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
+
+    // 再切一次 3D：旧渲染控件已销毁，若服务没有解绑，这次绑定会解引用悬空指针。
+    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
+    m_runtime->refreshCenterView();
+    auto* adapter3DAgain = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(adapter3DAgain != nullptr, "second 3D switch must mount a Viewport3DAdapter");
+    Viewport3D* secondViewport3D = adapter3DAgain->raw();
+    QVERIFY2(secondViewport3D != nullptr, "second 3D adapter must own a Viewport3D");
+    QTRY_VERIFY_WITH_TIMEOUT(secondViewport3D->isRendererReady(), kWaitMs);
+    QVERIFY2(adapter3DAgain->hasBoundRenderWidget(), "second 3D viewport must rebind the edit service");
+
+    // 最后切回 2D，供后续用例继续使用。
+    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
+    m_runtime->refreshCenterView();
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 

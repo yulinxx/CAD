@@ -572,10 +572,13 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
    订阅 `SceneMonitor3D::sceneChanged` 重建；3D 显隐走 `SceneEditService3D::setEntitiesVisible`。
 5. **接线**：`AprilWorkbench` 增加视口形态/选择变化 sink；`CustomerModule` 在回调里同步
    adapter、属性面板和场景树；回调带存活令牌，避免客户模块销毁后访问悬空指针。
+6. **gizmo/变换绑定**：`DefaultViewportFactory::create3D` 把渲染控件接到
+   `SceneEditService3D::bindRenderWidget`，并安装 gizmo 撤销回调；
+   服务不直接持有 `RenderWidget3D`，而是经一层转发桥访问，视口销毁时桥先置空、
+   再从服务解绑，避免中央视图重建时回调命中已析构控件。
 
-**回归**：`UiE2E::e2e25SwitchTo3D` 扩展为：2D 选中 → 切 3D（属性面板清空、场景树切 3D 模型）
-→ 切回 2D（恢复 2D 选中与场景树）。`UiTst|UiLayerCheck` 28/28、真实窗口 `UiE2E` 通过、
-`AprilShell` 冒烟通过。
+**回归**：`UiE2E::e2e25SwitchTo3D` 扩展为：2D 选中 → 切 3D（属性面板清空、场景树切 3D 模型、
+编辑服务已绑定）→ 切回 2D（旧视口销毁、恢复 2D 数据）→ 再切 3D（重新绑定不崩溃）。
+`UiTst|UiLayerCheck` 28/28、真实窗口 `UiE2E` 通过、`AprilShell` 冒烟通过。
 
-**仍未做**：3D 属性面板的 gizmo/变换绑定（`SceneEditService3D::bindRenderWidget`）与
-3D 场景树的增量刷新；当前 3D 场景变更整树重建。
+**仍未做**：3D 场景树的增量刷新；当前 3D 场景变更整树重建。

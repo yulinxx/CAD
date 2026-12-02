@@ -10,14 +10,117 @@
 
 #if BUILD_UI3D
 #include <memory>
+#include "Engine3D/Selection/SelectionManager3D.h"
 #include "UI/Render/RenderWidget3DAdapter.h"   // RenderWidget3DAdapter : IRenderer3D
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Render3D/RenderWidget3D.h"
+
+// SceneEditService3D 在视口切换时会先清理旧视口上的回调。RenderWidget3D 随
+// 中央控件销毁，销毁信号到达时虚表已回退到基类；直接回调会命中纯虚函数。
+// 这层桥只转发到存活控件，视口销毁后自动退化为空实现，服务侧指针始终有效。
+class RenderWidgetBridge3D final : public UI3D::IViewportScene3D,
+                                   public UI3D::IViewportTransform3D
+{
+public:
+    explicit RenderWidgetBridge3D(RenderWidget3D* widget) : m_widget(widget) {}
+
+    void detach() { m_widget = nullptr; }
+
+    // ---- IViewportCamera3D ----
+    Camera3D& camera() override { return m_widget ? m_widget->camera() : m_dummyCamera; }
+    void resetView() override { if (m_widget) m_widget->resetView(); }
+    void fitAll() override { if (m_widget) m_widget->fitAll(); }
+    bool worldToScreen(const Ut::Vec3f& world, QPointF& outScreen) const override
+    {
+        return m_widget ? m_widget->worldToScreen(world, outScreen) : false;
+    }
+
+    // ---- IViewportScene3D ----
+    Eg::SelectionManager3D& selectionManager() override
+    {
+        return m_widget ? m_widget->selectionManager() : m_dummySelection;
+    }
+    const Eg::SelectionManager3D& selectionManager() const override
+    {
+        return m_widget ? m_widget->selectionManager() : m_dummySelection;
+    }
+    Eg::SceneManager3D* sceneManager() const override
+    {
+        return m_widget ? m_widget->sceneManager() : nullptr;
+    }
+    void markSceneDirty() override { if (m_widget) m_widget->markSceneDirty(); }
+    void requestSceneUpdate() override { if (m_widget) m_widget->requestSceneUpdate(); }
+    void selectByScreenRect(const QRect& rect, bool additive) override
+    {
+        if (m_widget) m_widget->selectByScreenRect(rect, additive);
+    }
+    Eg::Ray3f buildPickRay(int x, int y) const override
+    {
+        return m_widget ? m_widget->buildPickRay(x, y) : Eg::Ray3f{};
+    }
+    bool supportsMeshSurfacePick() const override
+    {
+        return m_widget ? m_widget->supportsMeshSurfacePick() : false;
+    }
+    void setMeshSurfacePickHandler(MeshSurfacePickHandler handler, void* ctx,
+        MeshSurfacePickCancelHandler cancelHandler) override
+    {
+        if (m_widget) m_widget->setMeshSurfacePickHandler(handler, ctx, cancelHandler);
+    }
+    void setMeshSurfacePickActive(bool active) override
+    {
+        if (m_widget) m_widget->setMeshSurfacePickActive(active);
+    }
+
+    // ---- IViewportTransform3D ----
+    void setTransformMode(Eg::TransformMode mode) override
+    {
+        if (m_widget) m_widget->setTransformMode(mode);
+    }
+    Eg::TransformMode getTransformMode() const override
+    {
+        return m_widget ? m_widget->getTransformMode() : Eg::TransformMode::None;
+    }
+    void setTransformUndoHandler(TransformUndoHandler handler, void* ctx) override
+    {
+        if (m_widget) m_widget->setTransformUndoHandler(handler, ctx);
+    }
+    void setDocumentModifiedHandler(DocumentModifiedHandler handler, void* ctx) override
+    {
+        if (m_widget) m_widget->setDocumentModifiedHandler(handler, ctx);
+    }
+
+private:
+    RenderWidget3D* m_widget = nullptr;
+    // 视口销毁后仍可能被服务读取；用空对象兜底，保证引用返回值合法。
+    Camera3D m_dummyCamera;
+    Eg::SelectionManager3D m_dummySelection;
+};
+#else
+class RenderWidgetBridge3D
+{
+public:
+    void detach() {}
+};
 #endif
 
 namespace Apr
 {
     Viewport3DAdapter::Viewport3DAdapter(QWidget* parent)
     {
+        // 适配器不是 QObject；用独立上下文接视口销毁信号。外壳切换中心视图时
+        // 会先 delete 旧 Viewport3D，必须在它销毁前把编辑服务上的指针解绑，
+        // 否则下一次 bindRenderWidget 会先解引用旧控件。
+        m_lifetimeGuard = std::make_unique<QObject>();
         m_vp = new Viewport3D(parent);
+        QObject::connect(m_vp, &QObject::destroyed, m_lifetimeGuard.get(), [this]() {
+            // 先把桥置空，再让服务解绑：解绑时会清理旧视口回调，
+            // 此时 RenderWidget3D 已进入析构，只能由桥的安全空实现承接。
+            if (m_renderBridge)
+                m_renderBridge->detach();
+            unbindSceneEditService();
+            m_vp = nullptr;
+        });
 #if BUILD_UI3D
         // setRenderer 内部会用 Viewport3D 自身完成 initialize；
         // 不能再传 nullptr，否则适配器会丢掉父控件。
@@ -31,7 +134,10 @@ namespace Apr
 #endif
     }
 
-    Viewport3DAdapter::~Viewport3DAdapter() = default;
+    Viewport3DAdapter::~Viewport3DAdapter()
+    {
+        unbindSceneEditService();
+    }
 
     QWidget* Viewport3DAdapter::widget() { return m_vp; }
 
@@ -54,6 +160,44 @@ namespace Apr
         if (m_vp && m_cameraController)
             m_vp->setCameraController(m_cameraController);
 #endif
+    }
+
+    void Viewport3DAdapter::setSceneEditService3D(SceneEditService3D* service)
+    {
+#if BUILD_UI3D
+        if (m_sceneEditService == service && m_renderBridge)
+        {
+            // 重复注入是幂等的；顺手重装 gizmo 回调，覆盖工具重建后的状态。
+            m_sceneEditService->installGizmoUndoHandler();
+            return;
+        }
+
+        unbindSceneEditService();
+        m_sceneEditService = service;
+        if (!service || !m_vp)
+            return;
+
+        auto* renderer = dynamic_cast<RenderWidget3DAdapter*>(m_vp->renderer());
+        RenderWidget3D* widget = renderer ? renderer->widget() : nullptr;
+        if (!widget)
+            return;
+
+        m_renderBridge = std::make_unique<RenderWidgetBridge3D>(widget);
+        service->bindRenderWidget(m_renderBridge.get());
+        // bind 只保存回调上下文；gizmo 拖动结束的撤销命令由这里显式安装。
+        service->installGizmoUndoHandler();
+#else
+        (void)service;
+#endif
+    }
+
+    void Viewport3DAdapter::unbindSceneEditService()
+    {
+#if BUILD_UI3D
+        if (m_sceneEditService && m_renderBridge)
+            m_sceneEditService->bindRenderWidget(nullptr);
+#endif
+        m_renderBridge.reset();
     }
 
     void Viewport3DAdapter::setSelectionChangedCallback(SelectionChangedCallback callback)
