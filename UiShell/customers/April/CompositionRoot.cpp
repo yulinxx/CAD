@@ -110,7 +110,15 @@ namespace Apr
                 {
                     const OperationId3D op3d = CommandCatalog3D::operationForCommandId(commandId);
                     if (op3d == OperationId3D::None)
+                    {
+                        // 只有 2D 编辑命令在 3D 下置灰（分派层同样拦截）；导入/外壳命令保持可用。
+                        const bool isImport = commandId.startsWith(QLatin1String("file.import_"));
+                        const bool is2DCommand = CommandCatalog::operationForCommandId(commandId) != OperationId::None
+                            || CommandCatalog::menuIdForCommandId(commandId) != static_cast<UI::MenuActionId>(0);
+                        if (is2DCommand && !isImport)
+                            status.bEnabled = false;
                         return;
+                    }
                     const CommandEntry3D* entry = CommandCatalog3D::findByOperation(op3d);
                     if (!entry)
                         return;

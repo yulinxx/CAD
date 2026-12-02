@@ -3,7 +3,10 @@
 #include "UiShell/Contract/BuildFingerprint.h"
 #include "UiShell/Contract/IRuntimeBinding.h"
 
+#include <QCoreApplication>
 #include <QFile>
+#include <QString>
+#include <QTimer>
 
 #include <memory>
 
@@ -15,7 +18,9 @@
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"   // CompositionRootWiring：adapter/viewportFactory 的持有者
 #include "Engine2D/Edit/SceneEditService.h"
+#include "Import/ImportService.h"
 #include "ports/DefaultViewportFactory.h"
+#include "ports/ICadViewport.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
@@ -198,6 +203,52 @@ namespace AA
             parts->fileDropHandler.setCurrentWorkbenchId(
                 parts->centerView.kind() == Apr::ViewportKind::ThreeD ? QStringLiteral("3D") : QStringLiteral("2D"));
             parts->fileDropHandler.installAppEventFilter();
+
+            // 导入后切换到目标工作台并适配视图。ImportService 在导入流程中同步回调，
+            // 而切换会销毁当前视口控件（拖放时它正处于 drop 事件中），因此两项都延后到事件循环执行。
+            // 切换与适配各自会回调一次，待切换的工作台用共享变量合并，重复执行无副作用。
+            if (ImportService* importService = root->importService())
+            {
+                auto alive = parts->alive;
+                auto pendingWorkbench = std::make_shared<QString>();
+                auto runAfterImport = [parts, alive, pendingWorkbench](bool fit) {
+                    if (!*alive)
+                        return;
+                    if (!pendingWorkbench->isEmpty())
+                    {
+                        const bool want3D = *pendingWorkbench == QLatin1String("3D");
+                        pendingWorkbench->clear();
+                        const bool is3D = parts->centerView.kind() == Apr::ViewportKind::ThreeD;
+                        if (want3D != is3D)
+                        {
+                            parts->commandSink.dispatch(want3D
+                                ? QStringLiteral("view.switch_to_3d")
+                                : QStringLiteral("view.switch_to_2d"));
+                        }
+                    }
+                    // 视口适配：2D 无选中时回退为全图，3D 即整场景 fitAll。
+                    if (fit)
+                    {
+                        if (Apr::ICadViewport* viewport = parts->centerView.cadViewport())
+                            viewport->zoomToSelection();
+                    }
+                };
+
+                importService->setWorkbenchSwitchCallback(
+                    [alive, pendingWorkbench, runAfterImport](const QString& workbenchId) {
+                        if (!*alive)
+                            return;
+                        *pendingWorkbench = workbenchId;
+                        QTimer::singleShot(0, QCoreApplication::instance(),
+                            [runAfterImport]() { runAfterImport(false); });
+                    });
+                importService->setViewportFitCallback([alive, runAfterImport]() {
+                    if (!*alive)
+                        return;
+                    QTimer::singleShot(0, QCoreApplication::instance(),
+                        [runAfterImport]() { runAfterImport(true); });
+                });
+            }
         }
         // M3：centerView 是 Apr::CenterView（: Apr::AprilWorkbench），
         // createCenterView 返回现有 RenderViewport2D / Viewport3D；
