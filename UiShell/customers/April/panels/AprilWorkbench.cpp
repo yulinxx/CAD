@@ -19,7 +19,20 @@ namespace Apr
     }
 
     // ---------------- 视口形态 ----------------
-    void AprilWorkbench::setViewportKind(ViewportKind kind) { m_kind = kind; }
+    void AprilWorkbench::setViewportKind(ViewportKind kind)
+    {
+        m_kind = kind;
+        if (m_viewportKindCallback)
+            m_viewportKindCallback(kind);
+    }
+
+    void AprilWorkbench::setViewportKindCallback(ViewportKindCallback callback)
+    {
+        m_viewportKindCallback = std::move(callback);
+        // 注册即同步一次当前形态，避免面板晚注册时停在旧数据源。
+        if (m_viewportKindCallback)
+            m_viewportKindCallback(m_kind);
+    }
 
     // ---------------- 低耦合 port ----------------
     void AprilWorkbench::setViewportFactory(IViewportFactory* factory) { m_viewportFactory = factory; }
@@ -43,6 +56,12 @@ namespace Apr
         attachViewportCallbacks();
     }
 
+    void AprilWorkbench::setSelectionChangedSink(SelectionChangedSink sink)
+    {
+        m_selectionChangedSink = std::move(sink);
+        attachViewportCallbacks();
+    }
+
     void AprilWorkbench::attachViewportCallbacks()
     {
         if (m_cadViewport)
@@ -50,6 +69,7 @@ namespace Apr
             m_cadViewport->setPositionCallback(m_positionSink);
             m_cadViewport->setActiveToolCallback(m_activeToolCallback);
             m_cadViewport->setSelectionCountCallback(m_selectionCountSink);
+            m_cadViewport->setSelectionChangedCallback(m_selectionChangedSink);
         }
     }
     ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport; }

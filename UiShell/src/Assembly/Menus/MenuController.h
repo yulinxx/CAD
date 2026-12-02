@@ -34,6 +34,9 @@ namespace AA
         // 右键菜单与菜单栏共用命令动作池：菜单项 / 勾选 / 快捷键 / 文字不会各存一份。
         QMenu* buildContextMenu(const QList<MenuNodeInfo>& items, QWidget* parent) const;
 
+        void setActiveWorkbenchId(const QString& workbenchId) { m_activeWorkbenchId = workbenchId; }
+        QString activeWorkbenchId() const { return m_activeWorkbenchId; }
+
     private:
         // nativeMenuBar：true 时菜单栏交给系统原生菜单栏
         QMenuBar* buildMenuBar(const QList<MenuNodeInfo>& menus, QWidget* parent, bool nativeMenuBar) const;
@@ -51,8 +54,11 @@ namespace AA
         void walkActions(QAction* action, const QString& strLan, const QString& strTheme);
 
     private:
+        bool isVisibleInActiveWorkbench(const MenuNodeInfo& info) const;
+
         const ShellServices* m_shellServices = nullptr;
         CommandActions& m_actions;
+        QString m_activeWorkbenchId;
 
         CBFunc m_cbLanguage;
         CBFunc m_cbTheme;

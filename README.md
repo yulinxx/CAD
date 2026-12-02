@@ -25,11 +25,11 @@ April/
 │   │   ├── License/          # 激活对话框（LicenseDialog，核心实现见 Licensing/License）
 │   │   └── Composition/      # 依赖注入、命令注册
 │   └── CMakeLists.txt        # 主应用构建配置
-├── UiShell/                  # 新 UI 外壳（SampleFrame 架构，与 Main 并行迁移）
+├── UiShell/                  # 生产 UI 外壳（SampleFrame 架构，M0–M6 已完成）
 │   ├── include/UiShell/      # Contract 契约层（纯接口、稳定 id、纯数据）
 │   ├── src/                  # Model / Assembly / i18n / TitleBar / Platform
 │   ├── dialogs/              # UiDialogs 共享对话框（静态库）
-│   ├── customers/            # 客户模块（MantiSoft / TyvokStudio / GoodLaser）
+│   ├── customers/            # 生产客户模块（April）；样例客户在 tests/fixtures/customers
 │   ├── main/                 # 薄 EXE 入口（AppBootstrap / StartupSession）
 │   └── MIGRATION.md          # Main → UiShell 迁移计划（M0~M6）
 ├── Engine/                   # 图形引擎
@@ -125,10 +125,12 @@ April/
 | **UI2D** | 2D UI 组件：工具栏、绘制工具、属性面板、视口画布（工作台窗口在 Main） | Qt Widgets | UICommon, UiEngineAccess |
 | **UI3D** | 3D 工作台：场景树、设置对话框、3D 视口 | Qt Widgets | UICommon, UiEngineAccess, GeoModelCore |
 
-> **UiShell（迁移中）**：`UiShell/` 是按 SampleFrame 架构建立的新 UI 外壳，
-> 与现有 `Main` 并行存在，默认随根工程构建（`-DBUILD_UI_SHELL=OFF` 可关闭）。
-> 产物在 `build/bin_Qt6/shell/`，测试用 `ctest -R "UiTst|UiLayerCheck"`。
-> 搬迁路线见 `UiShell/MIGRATION.md`。
+> **UiShell（已接管生产入口）**：`UiShell/` 是按 SampleFrame 架构建立的新 UI 外壳，
+> 默认随根工程构建（`-DBUILD_UI_SHELL=OFF` 可关闭）。M0–M6 已完成，`April` 生产入口
+> 已切到 `UiShell/main` 的 `AppBootstrap`；旧 UI 实现保留在 `Main/Src/UI/Test/LegacyUI/` 供回归。
+> 产物在 `build/bin_Qt6/shell/`，基线测试用 `ctest -R "UiTst|UiLayerCheck"`；
+> 真实 GUI 回归用 `ctest -R "^UiE2E$"`（需非 offscreen 显示环境）。
+> 迁移状态与剩余事项见 `UiShell/MIGRATION.md`。
 
 ### 功能模块
 

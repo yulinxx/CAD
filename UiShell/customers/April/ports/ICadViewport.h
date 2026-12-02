@@ -32,6 +32,11 @@ namespace Apr
         using SelectionCountCallback = std::function<void(int)>;
         virtual void setSelectionCountCallback(SelectionCountCallback) {}
 
+        // 选中集变化通知：3D 视口的选择由渲染控件持有，无法像 2D 那样走场景
+        // notifier；这里只上报“变了”，具体选中 id 仍由选择服务读取。
+        using SelectionChangedCallback = std::function<void()>;
+        virtual void setSelectionChangedCallback(SelectionChangedCallback) {}
+
         // UI 意图 -> 算法层（不暴露 SceneManager/SceneDocument2D）
         virtual void resetView() = 0;
         virtual void zoomToSelection() = 0;

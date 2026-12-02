@@ -9,6 +9,14 @@
 #include "UI/Dlg/IPropertyEditTarget.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Service/EntityPropertyEditSession3D.h"
+#include "UI3D/Service/SceneMonitor3D.h"
+#include "UI3D/Service/SelectionService3D.h"
+#endif
+
 // ---- 图层面板：色块数据源与图层激活动作 ----
 #include "Engine/EntityIdGenerator.h"
 #include "Engine/EntityIdUtils.h"   // Eg::parseEntityId
@@ -131,7 +139,11 @@ namespace Apr
     }
 
     void CompositionRootAdapter::ensureSelectionObserver()
-    {        if (m_selectionObserver)
+    {
+        // 订阅表与 2D 观察者解耦：即使 2D 场景暂不可用，3D 选择通知也要能扇出。
+        if (!m_selectionRegistry)
+            m_selectionRegistry = std::make_shared<SelectionRegistry>();
+        if (m_selectionObserver)
             return;
         if (!m_root || !m_root->isBuilt())
             return;
@@ -140,7 +152,6 @@ namespace Apr
         if (!scene)
             return;
 
-        m_selectionRegistry = std::make_shared<SelectionRegistry>();
         m_selectionObserver = std::make_unique<SelectionObserver>(m_selectionRegistry);
         scene->addObserver(m_selectionObserver.get());
         m_observedScene = scene;
@@ -157,10 +168,47 @@ namespace Apr
         return std::make_unique<SelectionSubscription>(m_selectionRegistry, id);
     }
 
+    void CompositionRootAdapter::setThreeD(bool is3D)
+    {
+        m_threeD = is3D;
+    }
+
+    void CompositionRootAdapter::notifySelectionChanged()
+    {
+        notifySelectionHandlers();
+    }
+
+    void CompositionRootAdapter::notifySelectionHandlers()
+    {
+        if (!m_selectionRegistry)
+            return;
+        // 回调期间可能增删订阅，先拷贝一份再逐个通知。
+        std::vector<std::function<void()>> handlers;
+        handlers.reserve(m_selectionRegistry->handlers.size());
+        for (const auto& entry : m_selectionRegistry->handlers)
+            handlers.push_back(entry.second);
+        for (const auto& handler : handlers)
+        {
+            if (handler)
+                handler();
+        }
+    }
+
+    ISelectionService* CompositionRootAdapter::currentSelectionService() const
+    {
+        if (!m_root || !m_root->isBuilt())
+            return nullptr;
+#if BUILD_UI3D
+        if (m_threeD)
+            return m_viewportFactory.services3D().selectionService();
+#endif
+        return m_root->selectionService();
+    }
+
     QStringList CompositionRootAdapter::selectedEntityIds() const
     {
         QStringList ids;
-        ISelectionService* selection = (m_root && m_root->isBuilt()) ? m_root->selectionService() : nullptr;
+        ISelectionService* selection = currentSelectionService();
         if (selection)
             selection->visitSelectedIds(&collectSelectedIdString, &ids);
         return ids;
@@ -168,7 +216,7 @@ namespace Apr
 
     void CompositionRootAdapter::setSelectedEntityIds(const QStringList& ids)
     {
-        ISelectionService* selection = (m_root && m_root->isBuilt()) ? m_root->selectionService() : nullptr;
+        ISelectionService* selection = currentSelectionService();
         if (!selection)
             return;
 
@@ -190,6 +238,33 @@ namespace Apr
         selection->selectMultiple(raw.data(), raw.size());
     }
 
+    Eg::SceneManager3D* CompositionRootAdapter::sceneManager3D() const
+    {
+#if BUILD_UI3D
+        return m_viewportFactory.services3D().sceneManager();
+#else
+        return nullptr;
+#endif
+    }
+
+    SceneEditService3D* CompositionRootAdapter::sceneEditService3D() const
+    {
+#if BUILD_UI3D
+        return m_viewportFactory.services3D().sceneEditService();
+#else
+        return nullptr;
+#endif
+    }
+
+    SceneMonitor3D* CompositionRootAdapter::sceneMonitor3D() const
+    {
+#if BUILD_UI3D
+        return m_viewportFactory.services3D().sceneMonitor();
+#else
+        return nullptr;
+#endif
+    }
+
     bool CompositionRootAdapter::hasSceneDocument2D() const
     {
         return m_root && m_root->isBuilt() && m_root->document2D() != nullptr;
@@ -207,6 +282,15 @@ namespace Apr
 
     PropertyModel CompositionRootAdapter::buildPropertyModel(const QStringList& ids) const
     {
+#if BUILD_UI3D
+        if (m_threeD)
+        {
+            const auto& services = m_viewportFactory.services3D();
+            const EntityPropertyEditSession3D session(
+                services.sceneManager(), toEntityIds(ids), services.sceneEditService());
+            return session.buildModel();
+        }
+#endif
         // 会话每次按 id 重新解析图元；buildModel 不修改场景，也不需要编辑权限。
         SceneEditService* sceneEdit = (m_root && m_root->isBuilt()) ? m_root->sceneEditService() : nullptr;
         const EntityPropertyEditSession2D session(sceneEdit, toEntityIds(ids));
@@ -217,6 +301,14 @@ namespace Apr
     {
         if (!m_root || !m_root->isBuilt())
             return {};
+#if BUILD_UI3D
+        if (m_threeD)
+        {
+            const auto& services = m_viewportFactory.services3D();
+            return std::make_shared<EntityPropertyEditSession3D>(
+                services.sceneManager(), toEntityIds(ids), services.sceneEditService());
+        }
+#endif
         return std::make_shared<EntityPropertyEditSession2D>(m_root->sceneEditService(), toEntityIds(ids));
     }
 

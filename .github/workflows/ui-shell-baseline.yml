@@ -1,7 +1,11 @@
 name: UiShell Baseline (Step 0)
 
 # UiShell 迁移的固定验收门禁。任何里程碑提交都必须保持本工作流全绿。
-# 必须显式 -DUI_CUSTOMER=April：UiShell 默认客户是 MantiSoft。
+# 显式 -DUI_CUSTOMER=April：与 ProductDefaults 保持一致，同时避免沿用旧缓存里的客户。
+# 说明：GitHub runner 没有真实显示环境，因此本工作流不跑 UiE2E（offscreen 会主动失败）；
+# UiE2E 需在本机/带显示器的专用 runner 上执行：
+#   ctest --test-dir build -R '^UiE2E$' --output-on-failure
+# 或 UI_SHELL_RUN_E2E=1 bash UiShell/ci/ui-shell-baseline.sh。
 on:
   push:
     branches: [main, master, develop]

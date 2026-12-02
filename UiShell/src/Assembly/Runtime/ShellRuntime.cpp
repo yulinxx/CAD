@@ -461,6 +461,18 @@ namespace AA
             m_shellView->refreshCenterView();
     }
 
+    void ShellRuntime::setActiveWorkbenchId(const QString& workbenchId)
+    {
+        if (m_activeWorkbenchId == workbenchId)
+            return;
+        m_activeWorkbenchId = workbenchId;
+        if (m_menuCtrl)
+            m_menuCtrl->setActiveWorkbenchId(workbenchId);
+        // 菜单按工作台过滤：与语言切换一样重建标题栏/菜单，面板树不动。
+        if (m_shellView)
+            m_shellView->refreshShell();
+    }
+
     IShellRuntime* createShellRuntime(const ShellServices& services)
     {
         return new ShellRuntime(services);

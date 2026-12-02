@@ -27,6 +27,7 @@ namespace Apr
 
         // ---------------- 视口形态 ----------------
         void setViewportKind(ViewportKind kind);
+        ViewportKind kind() const { return m_kind; }
 
         // ---------------- 低耦合 port ----------------
         // UI 只走 Apr::IViewportFactory + Apr::ICadViewport；不持有/不暴露 RenderViewport2D/Viewport3D/SceneDocument2D/OperationBus 给 UiShell。
@@ -44,6 +45,14 @@ namespace Apr
         using SelectionCountSink = ICadViewport::SelectionCountCallback;
         void setSelectionCountSink(SelectionCountSink sink);
 
+        // 选中集变化下沉点：3D 视口的选择变化经这里回到面板/场景树。
+        using SelectionChangedSink = ICadViewport::SelectionChangedCallback;
+        void setSelectionChangedSink(SelectionChangedSink sink);
+
+        // 视口形态变化通知：客户层据此切换属性面板/场景树的数据源。
+        using ViewportKindCallback = std::function<void(ViewportKind)>;
+        void setViewportKindCallback(ViewportKindCallback callback);
+
         ICadViewport* cadViewport() const;   ///< 最近 createCenterView 产出的 port（不暴露 raw 旧视口）
 
     protected:
@@ -58,6 +67,8 @@ namespace Apr
         PositionSink m_positionSink;
         ICadViewport::ActiveToolCallback m_activeToolCallback;
         SelectionCountSink m_selectionCountSink;
+        SelectionChangedSink m_selectionChangedSink;
+        ViewportKindCallback m_viewportKindCallback;
         ICadViewport* m_cadViewport = nullptr;      // 不持有；factory 产出，widget() 交给 Qt
     };
 }  // namespace Apr

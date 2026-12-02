@@ -5,6 +5,8 @@
 
 #include <QFile>
 
+#include <memory>
+
 // April 只注册共享默认关于框工厂；非本客户的对话框仅存在于测试夹具。
 #include "UiDialogs/AboutDialogs.h"
 
@@ -12,7 +14,9 @@
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"   // CompositionRootWiring：adapter/viewportFactory 的持有者
+#include "Engine2D/Edit/SceneEditService.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
+#include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 
 // 静态链接时 qrc 资源对象需要显式引用一次，否则可能被链接器丢弃。
@@ -45,8 +49,19 @@ namespace Apr
             // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
             CompositionRootWiring wiring;
             Apr::DrawToolSwitchRegistry toolSwitchRegistry;
+            Apr::FileDropHandler fileDropHandler;
             Apr::SceneTreeBinding sceneTree;
             AA::about::AboutDialogFactory aboutDialog;
+
+            // 视口/视口工厂可能在客户模块销毁后仍存活（adapter 由 Qt 父控件兜底）。
+            // 回调先检查这个令牌，避免访问已销毁的 ModuleParts。
+            std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+            AA::IShellRuntime* runtime = nullptr;
+
+            ~ModuleParts() override
+            {
+                *alive = false;
+            }
 
             void destroy() override
             {
@@ -54,13 +69,20 @@ namespace Apr
             }
 
             // 外壳运行时晚于客户模块创建：由 AppBootstrap 显式回绑，命令出口不再查全局。
-            void bindRuntime(AA::IShellRuntime* runtime) override
+            void bindRuntime(AA::IShellRuntime* shellRuntime) override
             {
-                commandSink.setShellRuntime(runtime);
-                if (runtime)
-                    sceneTree.attach(wiring.root, runtime);
+                runtime = shellRuntime;
+                commandSink.setShellRuntime(shellRuntime);
+                if (shellRuntime)
+                {
+                    sceneTree.attach(wiring.root, wiring.adapter.get(), shellRuntime);
+                    // 通过视口形态回调统一同步工作台 id/面板/场景树；回调会设置 runtime workbench id。
+                    centerView.setViewportKind(centerView.kind());
+                }
                 else
+                {
                     sceneTree.detach();
+                }
             }
         };
     }  // namespace
@@ -122,6 +144,44 @@ namespace AA
             parts->panels.setPropertyServices(parts->wiring.adapter->propertyPanelServices());
             parts->panels.setLayerServices(parts->wiring.adapter->layerPanelServices());
             parts->panels.setSelectionServices(parts->wiring.adapter->selectionServices());
+
+            // 视口形态变化：属性面板/场景树随 2D/3D 切换数据源。
+            // 回调在注册时立即同步一次当前形态。
+            auto alive = parts->alive;
+            parts->centerView.setViewportKindCallback(
+                [parts, alive](Apr::ViewportKind kind) {
+                    if (!*alive)
+                        return;
+                    const bool is3D = kind == Apr::ViewportKind::ThreeD;
+                    if (parts->wiring.adapter)
+                        parts->wiring.adapter->setThreeD(is3D);
+                    parts->sceneTree.setThreeD(is3D);
+                    parts->panels.setThreeD(is3D);
+                    parts->fileDropHandler.setCurrentWorkbenchId(is3D ? QStringLiteral("3D") : QStringLiteral("2D"));
+                    parts->commandSink.setThreeD(is3D);
+                });
+
+            // 3D 选择由渲染控件上报；适配层再扇出给面板订阅者。
+            parts->centerView.setSelectionChangedSink([parts, alive]() {
+                if (!*alive)
+                    return;
+                if (parts->wiring.adapter)
+                    parts->wiring.adapter->notifySelectionChanged();
+            });
+        }
+
+        // 文件拖放导入：UiShell 主窗口没有拖放链路，这里安装应用级过滤器兜底。
+        // 3D OBJ/STL/STEP 由 ImportService 按扩展名和当前 workbenchId 路由。
+        if (parts->wiring.root && parts->wiring.root->isBuilt())
+        {
+            auto* root = parts->wiring.root;
+            parts->fileDropHandler.setImportService(root->importService());
+            if (auto* sceneEdit = root->sceneEditService())
+                parts->fileDropHandler.setSceneManager(sceneEdit->sceneManager());
+            parts->fileDropHandler.setLayerManager(root->layerManager());
+            parts->fileDropHandler.setCurrentWorkbenchId(
+                parts->centerView.kind() == Apr::ViewportKind::ThreeD ? QStringLiteral("3D") : QStringLiteral("2D"));
+            parts->fileDropHandler.installAppEventFilter();
         }
         // M3：centerView 是 Apr::CenterView（: Apr::AprilWorkbench），
         // createCenterView 返回现有 RenderViewport2D / Viewport3D；

@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <string>
 #include <vector>
 
 namespace
@@ -379,26 +380,38 @@ TEST(CamBridgeTests, ProcessDetail_WiredPowerCurveCornerAndCommonEdge)
     EXPECT_TRUE(input.ignoredProcessDetails.empty());
 }
 
-TEST(CamBridgeTests, UnsupportedCornerStrategy_StillReportedAsIgnored)
+TEST(CamBridgeTests, UnsupportedCornerConfig_StillReportedAsIgnored)
 {
-    Eg::SceneManager scene;
-    Eg::AprEntity* entity = addPolyline(scene);
-    ASSERT_NE(entity, nullptr);
+    auto ignoredFor = [](int32_t strategy, double factor) {
+        Eg::SceneManager scene;
+        Eg::AprEntity* entity = addPolyline(scene);
+        if (entity == nullptr)
+        {
+            return std::vector<std::string>{};
+        }
+        LayerManager layers(&scene);
+        Eg::ProcessModel model;
+        Eg::LayerProcessEntry entry;
+        entry.layerId = layers.getEntityLayer(entity);
+        entry.detail.hasCorner = true;
+        entry.detail.corner.strategy = strategy;
+        entry.detail.corner.slowdownFactor = factor;
+        model.layers.push_back(entry);
+        layers.setProcessModel(model);
 
-    LayerManager layers(&scene);
-    Eg::ProcessModel model;
-    Eg::LayerProcessEntry entry;
-    entry.layerId = layers.getEntityLayer(entity);
-    entry.detail.hasCorner = true;
-    entry.detail.corner.strategy = 1;  // 圆角过渡：CAM 尚未实现
-    model.layers.push_back(entry);
-    layers.setProcessModel(model);
+        ToolpathJobSpec spec;
+        return CamBridge::buildJobInput(scene, &layers, spec).ignoredProcessDetails;
+    };
 
-    ToolpathJobSpec spec;
-    const Cam::ToolpathJobInput input = CamBridge::buildJobInput(scene, &layers, spec);
-    EXPECT_TRUE(std::find(input.ignoredProcessDetails.begin(),
-                          input.ignoredProcessDetails.end(),
-                          "corner") != input.ignoredProcessDetails.end());
+    auto reportsCorner = [](const std::vector<std::string>& details) {
+        return std::find(details.begin(), details.end(), "corner") != details.end();
+    };
+
+    // 圆角过渡（strategy=1）尚未实现
+    EXPECT_TRUE(reportsCorner(ignoredFor(1, 0.5)));
+    // 降速策略但因子边界 1.0：CAM 的判定为 0 < factor < 1，同样不生效
+    EXPECT_TRUE(reportsCorner(ignoredFor(2, 1.0)));
+    EXPECT_TRUE(reportsCorner(ignoredFor(2, 0.0)));
 }
 
 TEST(CamBridgeTests, RasterZigzag_DirNormalizedToCamContract)

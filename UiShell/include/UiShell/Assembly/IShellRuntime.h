@@ -38,6 +38,10 @@ namespace AA
         // 外壳只认识通用契约，不感知具体 2D/3D 实现。
         virtual void refreshCenterView() = 0;
 
+        // 当前工作台标识（如 "2D"/"3D"）：影响菜单过滤等模式相关装配；空表示不过滤。
+        virtual void setActiveWorkbenchId(const QString& workbenchId) = 0;
+        virtual QString activeWorkbenchId() const = 0;
+
         // 切换皮肤
         virtual void switchTheme(const QString& themeId) = 0;
         virtual QString theme() const = 0;

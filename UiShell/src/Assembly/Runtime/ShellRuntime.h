@@ -56,6 +56,9 @@ namespace AA
         // 重建中央视图（工作台切换）
         void refreshCenterView() override;
 
+        void setActiveWorkbenchId(const QString& workbenchId) override;
+        QString activeWorkbenchId() const override { return m_activeWorkbenchId; }
+
         QMenu* createContextMenu(const QString& contextMenuId, QWidget* parent = nullptr) override;
 
         // 切换皮肤
@@ -202,6 +205,7 @@ namespace AA
         PanelHost m_panelHost{ *this };                 // 面板宿主
         ProfilePipeline m_profilePipeline;
         QString m_strLastMsg;
+        QString m_activeWorkbenchId;
 
         std::unique_ptr<ShellView> m_shellView;
         std::unique_ptr<MenuController> m_menuCtrl;     // 菜单

@@ -57,6 +57,7 @@ namespace AA
         QString strCmdId;       // Command 节点：执行的命令 id
         QString strIconKey;     // 图标 key；由 MenuController 解析成 QIcon
         int nOrder = 100;
+        QStringList workbenches;       // 为空表示全部工作台可见；非空时按当前工作台过滤
 
         // Command 节点属性
         bool bCheckable = false;

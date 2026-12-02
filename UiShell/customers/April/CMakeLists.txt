@@ -7,10 +7,18 @@ msUiAddCustomerLibrary(${UI_CUSTOMER_TARGET})
 #     ICenterViewProvider::createCenterView；视口服务由本客户持有并注入。
 #
 # 资源注册由宿主（April 或 AprilShell）负责；本库不在此引入 qrc。
-# 本轮“框架移植”不保证编译；Engine 子模块处理后再一并验证。
 # ---------------------------------------------------------------------------
 if(TARGET AprilUi)
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE AprilUi)
+endif()
+
+# 3D 视口链路（Viewport3D + SceneDocument3D/CameraController3D）跟随 BUILD_UI3D。
+# UiShell 核心不依赖 UI3D；这里只给 CAD 客户库打开编译开关并补齐链接。
+if(BUILD_UI3D)
+    target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE BUILD_UI3D=1)
+    if(TARGET UI3D)
+        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UI3D)
+    endif()
 endif()
 
 # M6：客户命令出口通过 UiShell 发布的宿主主窗口/活动运行时访问外壳能力。

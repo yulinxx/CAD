@@ -52,6 +52,9 @@ namespace Apr
         // 不依赖具体触发入口（场景树 / 视口 / 图层条程序化选择）。
         void setSelectionServices(ISelectionServices* services);
 
+        // 视口形态：属性面板在 2D/3D 之间切换数据源与工作台模式。
+        void setThreeD(bool is3D);
+
     private:
         void refreshPropertiesPanel();
 
@@ -65,5 +68,6 @@ namespace Apr
         QPointer<SceneTreePanel> m_sceneTreePanel;
         // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
         int m_layerClickSequence = 0;
+        bool m_threeD = false;
     };
 }  // namespace Apr

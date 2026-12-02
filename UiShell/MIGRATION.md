@@ -10,6 +10,9 @@
 > 全目标构建 + `UiTst|UiLayerCheck` **28/28** + `UiE2E` + 冒烟，详见 §0.5.1；
 > **M3 2D 交互语义与 M4 菜单点击/快捷键的真实 GUI 交互级验收仍待补**
 > （真实窗口已验证“能起来 + Metal 视口 + 事件循环”，未做人机交互点验，见 §0.5 与 §6）。
+> 2026-12-01 收尾：3D 入口已接 `SceneDocument3D` / `CameraController3D`（`UiApril` 随
+> `BUILD_UI3D` 打开编译开关），About 品牌参数改由 `ui.json` 的 `brand` 段提供，
+> `UiE2E` 新增 3D 切换场景（共 25 个），详见 §6.2。
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
 > 目标是把现有 `Main` 的 UI 外壳改成 SampleFrame 的架构：`UiContract` 契约层 +
@@ -442,7 +445,8 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 路径（实体类型枚举计数、`.sy` 格式识别、光栅加工路径与机床行程限制），与 M6 无关。
 2026-12-01 真实窗口环境复跑完整 baseline（28/28 + `UiE2E` + 全目标构建 + 真实窗口冒烟）通过，见 §0.5.1。
 用户 WIP（Engine 子模块、include ratchet 等）仍未提交，本轮未触碰。
-属性面板目前只接 2D 会话（组合根未暴露 `SceneEditService3D`），3D 下展示空模型；后续需补 3D 编辑服务注入。
+3D 视口已接 `SceneDocument3D` + `CameraController3D`（见 §6.2），不再切到空占位；
+属性面板/场景树随视口在 2D/3D 数据源之间切换（见 §6.3），3D 选中不再残留 2D 内容。
 
 **已知低耦合例外（显式登记，避免被误认为已完成）**：
 
@@ -493,7 +497,6 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - M3 的 2D 交互与 M4 的菜单点击/快捷键**交互级**运行时验收，仍待真实 GUI 会话手测
   （offscreen 限制见 §0.5；2026-12-01 真实窗口下启动/Metal/事件循环级已验证，见 §0.5.1）；
 - 生产路径未搬入旧 `UICommon` 的 QSS 原文；UiShell 使用数据化 profile 与等价的薄差异层；
-- 3D 属性编辑服务注入（组合根未暴露 `SceneEditService3D`，3D 下属性面板为空模型）；
 - 未修改 `SampleFrame/`，未触碰用户 WIP（`.gitignore`、`Tools/`、小写子模块、`Docs/00-*`、`Docs/06-*`、
   `Engine`/`UI` 子模块已有改动）。
 
@@ -525,3 +528,57 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - 同步 `Docs/01-当前架构/UiShell框架迁移.md`。
 
 后续在真实 GUI 会话补 M3/M4 运行时验收。
+
+## 6.2 2026-12-01 3D 入口 / About 数据 / 门禁收尾
+
+1. **3D 入口真正接线**：
+   - `UiShell/customers/April/CMakeLists.txt` 在 `BUILD_UI3D=ON` 时给 `UiApril` 定义
+     `BUILD_UI3D=1` 并链接 `UI3D`。此前客户库没拿到该宏，`AprilWorkbench::createCenterView3D`
+     与 `Viewport3DAdapter` 整段被编译为空占位。
+   - 新增 `ports/Viewport3DServices.{h,cpp}`：客户层持有 `SceneDocument3D`（借用组合根的
+     `SceneManager3D`）与 `CameraController3D`，与 `DefaultViewportFactory` 同寿命。
+   - `DefaultViewportFactory::create3D` 在创建 `Viewport3DAdapter` 后注入文档/相机；
+     `Viewport3DAdapter` 不再调用 `initialize(nullptr)`（`setRenderer` 已用视口自身完成初始化）。
+   - 结果：`view.switch_to_3d` 挂出真实 `Viewport3D`，渲染控件完成 `initialize`，相机可操作。
+     属性面板/场景树的 3D 数据源随后在 §6.3 补齐。
+2. **About 数据**：`customers/April/ui.json` 增加 `brand` 段（product / organization /
+   copyright / website / email）。`ShellRuntime::applyBrand` 把它转成 `brandParams`，
+   `DialogController` 在打开 `dialog.about` 时合并；不再只有版本号。
+   `UiTstCustomerProfile` 增加 `aprilProfileCarriesBrandForAboutDialog` 守卫。
+3. **回归网**：`UiE2E` 新增 `e2e25SwitchTo3D`（切 3D → 校验 `Viewport3D`/renderer ready → 切回 2D），
+   真实 GUI 下 25 个场景通过。
+4. **门禁**：`ui-shell-baseline.sh` 在 `UI_SHELL_RUN_E2E=1` 时追加真实 GUI `UiE2E`；
+   CI 默认仍不跑（GitHub runner 无真实显示），但文档明确它是本机/专用 runner 的必跑项。
+
+**本轮验证**：`UiTst|UiLayerCheck` 28/28；真实窗口 `UiE2E` 25 场景通过；
+`AprilShell` 冒烟通过。
+
+## 6.3 2026-12-02 3D 属性面板/场景树数据源切换
+
+**问题**：切到 3D 后，共享属性面板和场景树仍消费 2D 数据源，显示切换前的 2D 选中内容。
+根因不是 2D/3D 场景互相污染，而是迁移时只搬了 3D 视口，没有把 3D 选择/属性/场景树接线。
+
+**修复**：
+
+1. **3D 编辑栈**：`ports/Viewport3DServices` 在借用组合根 `SceneManager3D` 的基础上，
+   增持 `UndoRedoManager3D` / `DocumentManager3D` / `SceneEditService3D` /
+   `SelectionService3D` / `SceneMonitor3D`；与 `DefaultViewportFactory` 同寿命。
+2. **数据源切换**：`CompositionRootAdapter::setThreeD` 记录当前视口形态，
+   `buildPropertyModel` / `createEditTarget` / 选择读写按 2D/3D 分支；
+   3D 走 `EntityPropertyEditSession3D` + `SelectionService3D`。
+3. **选择通知**：3D 选择由渲染控件的 `sigSelectionChanged` 经
+   `ICadViewport::setSelectionChangedCallback` 上报，适配层统一扇出到面板订阅者。
+4. **场景树**：`SceneTreeBinding::setThreeD` 在 3D 时改用 `SceneTreeBuilder3D` 生成模型，
+   订阅 `SceneMonitor3D::sceneChanged` 重建；3D 显隐走 `SceneEditService3D::setEntitiesVisible`。
+5. **接线**：`AprilWorkbench` 增加视口形态/选择变化 sink；`CustomerModule` 在回调里同步
+   adapter、属性面板和场景树；回调带存活令牌，避免客户模块销毁后访问悬空指针。
+6. **gizmo/变换绑定**：`DefaultViewportFactory::create3D` 把渲染控件接到
+   `SceneEditService3D::bindRenderWidget`，并安装 gizmo 撤销回调；
+   服务不直接持有 `RenderWidget3D`，而是经一层转发桥访问，视口销毁时桥先置空、
+   再从服务解绑，避免中央视图重建时回调命中已析构控件。
+
+**回归**：`UiE2E::e2e25SwitchTo3D` 扩展为：2D 选中 → 切 3D（属性面板清空、场景树切 3D 模型、
+编辑服务已绑定）→ 切回 2D（旧视口销毁、恢复 2D 数据）→ 再切 3D（重新绑定不崩溃）。
+`UiTst|UiLayerCheck` 28/28、真实窗口 `UiE2E` 通过、`AprilShell` 冒烟通过。
+
+**仍未做**：3D 场景树的增量刷新；当前 3D 场景变更整树重建。

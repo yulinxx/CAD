@@ -455,6 +455,9 @@ target_include_directories(UiE2E PRIVATE
 target_compile_definitions(UiE2E PRIVATE
     UI_E2E_BASELINE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/e2e/baselines"
     UI_E2E_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/e2e")
+if(BUILD_UI3D)
+    target_compile_definitions(UiE2E PRIVATE BUILD_UI3D=1)
+endif()
 add_test(NAME UiE2E COMMAND UiE2E)
 set_tests_properties(UiE2E PROPERTIES
     LABELS "e2e"

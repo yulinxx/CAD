@@ -1,6 +1,13 @@
 {
   "version": 2,
   "profileId": "april",
+  "brand": {
+    "product": "April CAD",
+    "organization": "April Technology",
+    "copyright": "Copyright (C) 2026 April Technology. All rights reserved.",
+    "website": "https://april-cad.com",
+    "email": "support@april-cad.com"
+  },
   "titleBar": {
     "title": "April",
     "buttons": [
@@ -166,35 +173,53 @@
           "type": "command",
           "commandId": "file.new",
           "titleKey": "New",
-          "iconKey": ":/ui/common/Icons/File/new.svg"
+          "iconKey": ":/ui/common/Icons/File/new.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "file.new_3d",
           "type": "command",
           "commandId": "file.new_scene",
           "titleKey": "New",
-          "iconKey": ":/ui/common/Icons/File/new.svg"
+          "iconKey": ":/ui/common/Icons/File/new.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "id": "file.open",
           "type": "command",
           "commandId": "file.open",
           "titleKey": "Open...",
-          "iconKey": ":/ui/common/Icons/File/open.svg"
+          "iconKey": ":/ui/common/Icons/File/open.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "id": "file.save",
           "type": "command",
           "commandId": "file.save",
           "titleKey": "Save",
-          "iconKey": ":/ui/common/Icons/File/save.svg"
+          "iconKey": ":/ui/common/Icons/File/save.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "id": "file.save_as",
           "type": "command",
           "commandId": "file.save_as",
           "titleKey": "Save As...",
-          "iconKey": ":/ui/common/Icons/File/save_as.svg"
+          "iconKey": ":/ui/common/Icons/File/save_as.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -204,7 +229,11 @@
           "type": "submenu",
           "titleKey": "Recent Files",
           "iconKey": ":/ui/common/Icons/File/recent.svg",
-          "children": []
+          "children": [],
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -220,14 +249,20 @@
               "type": "command",
               "commandId": "file.import_all",
               "titleKey": "All Supported...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_all_3d",
               "type": "command",
               "commandId": "file.import_model",
               "titleKey": "All Supported...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "type": "separator"
@@ -237,71 +272,106 @@
               "type": "command",
               "commandId": "file.import_dxf",
               "titleKey": "DXF...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_plt",
               "type": "command",
               "commandId": "file.import_plt",
               "titleKey": "PLT...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_svg",
               "type": "command",
               "commandId": "file.import_svg",
               "titleKey": "SVG...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_pdf",
               "type": "command",
               "commandId": "file.import_pdf",
               "titleKey": "PDF...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_ai",
               "type": "command",
               "commandId": "file.import_ai",
               "titleKey": "AI...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_ug",
               "type": "command",
               "commandId": "file.import_ug",
               "titleKey": "UG...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_image",
               "type": "command",
               "commandId": "file.import_image",
               "titleKey": "Image...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.import_step",
               "type": "command",
               "commandId": "file.import_step",
               "titleKey": "STEP...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "file.import_obj",
               "type": "command",
               "commandId": "file.import_obj",
               "titleKey": "OBJ...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "file.import_stl",
               "type": "command",
               "commandId": "file.import_stl",
               "titleKey": "STL...",
-              "iconKey": ":/ui/common/Icons/File/import.svg"
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
           ]
         },
         {
@@ -315,57 +385,85 @@
               "type": "command",
               "commandId": "file.export_dxf",
               "titleKey": "DXF",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.export_svg",
               "type": "command",
               "commandId": "file.export_svg",
               "titleKey": "SVG",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.export_plt",
               "type": "command",
               "commandId": "file.export_plt",
               "titleKey": "PLT",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.export_bmp",
               "type": "command",
               "commandId": "file.export_bmp",
               "titleKey": "BMP",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "file.export_obj",
               "type": "command",
               "commandId": "file.export_obj",
               "titleKey": "OBJ",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "file.export_stl",
               "type": "command",
               "commandId": "file.export_stl",
               "titleKey": "STL",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "file.export_step",
               "type": "command",
               "commandId": "file.export_step",
               "titleKey": "STEP",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "file.export_png",
               "type": "command",
               "commandId": "file.export_png",
               "titleKey": "PNG",
-              "iconKey": ":/ui/common/Icons/File/export.svg"
+              "iconKey": ":/ui/common/Icons/File/export.svg",
+              "workbenches": [
+                "2D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
           ]
         },
         {
@@ -376,8 +474,16 @@
           "type": "command",
           "commandId": "file.exit",
           "titleKey": "Exit",
-          "iconKey": ":/ui/common/Icons/File/exit.svg"
+          "iconKey": ":/ui/common/Icons/File/exit.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
       ]
     },
     {
@@ -391,14 +497,22 @@
           "type": "command",
           "commandId": "edit.undo",
           "titleKey": "Undo",
-          "iconKey": ":/ui/common/Icons/Actions/undo.svg"
+          "iconKey": ":/ui/common/Icons/Actions/undo.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "id": "edit.redo",
           "type": "command",
           "commandId": "edit.redo",
           "titleKey": "Redo",
-          "iconKey": ":/ui/common/Icons/Actions/redo.svg"
+          "iconKey": ":/ui/common/Icons/Actions/redo.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -408,28 +522,42 @@
           "type": "command",
           "commandId": "edit.select_all",
           "titleKey": "Select All",
-          "iconKey": ":/ui/common/Icons/Actions/select_all.svg"
+          "iconKey": ":/ui/common/Icons/Actions/select_all.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "id": "edit.invert_selection",
           "type": "command",
           "commandId": "edit.invert_selection",
           "titleKey": "Invert Selection",
-          "iconKey": ":/ui/common/Icons/Actions/invert.svg"
+          "iconKey": ":/ui/common/Icons/Actions/invert.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "id": "edit.deselect",
           "type": "command",
           "commandId": "edit.deselect",
           "titleKey": "Clear Selection",
-          "iconKey": ":/ui/common/Icons/Actions/clear.svg"
+          "iconKey": ":/ui/common/Icons/Actions/clear.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.deselect_3d",
           "type": "command",
           "commandId": "edit.clear_selection",
           "titleKey": "Clear Selection",
-          "iconKey": ":/ui/common/Icons/Actions/clear.svg"
+          "iconKey": ":/ui/common/Icons/Actions/clear.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "id": "edit.select_open",
@@ -453,35 +581,50 @@
           "type": "command",
           "commandId": "edit.cut",
           "titleKey": "Cut",
-          "iconKey": ":/ui/common/Icons/Actions/cut.svg"
+          "iconKey": ":/ui/common/Icons/Actions/cut.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.copy",
           "type": "command",
           "commandId": "edit.copy",
           "titleKey": "Copy",
-          "iconKey": ":/ui/common/Icons/Actions/copy.svg"
+          "iconKey": ":/ui/common/Icons/Actions/copy.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.paste",
           "type": "command",
           "commandId": "edit.paste",
           "titleKey": "Paste",
-          "iconKey": ":/ui/common/Icons/Actions/paste.svg"
+          "iconKey": ":/ui/common/Icons/Actions/paste.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.paste_text",
           "type": "command",
           "commandId": "edit.paste_text",
           "titleKey": "Paste as Text",
-          "iconKey": ":/ui/common/Icons/Actions/paste.svg"
+          "iconKey": ":/ui/common/Icons/Actions/paste.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.paste_image",
           "type": "command",
           "commandId": "edit.paste_image",
           "titleKey": "Paste as Image",
-          "iconKey": ":/ui/common/Icons/Actions/paste.svg"
+          "iconKey": ":/ui/common/Icons/Actions/paste.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.paste_in_place",
@@ -505,7 +648,11 @@
           "type": "command",
           "commandId": "edit.delete",
           "titleKey": "Delete",
-          "iconKey": ":/ui/common/Icons/Actions/delete.svg"
+          "iconKey": ":/ui/common/Icons/Actions/delete.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -521,78 +668,115 @@
               "type": "command",
               "commandId": "edit.move",
               "titleKey": "Move",
-              "iconKey": ":/ui/common/Icons/Actions/move.svg"
+              "iconKey": ":/ui/common/Icons/Actions/move.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.rotate_90cw",
               "type": "command",
               "commandId": "edit.rotate_90cw",
               "titleKey": "Rotate 90 CW",
-              "iconKey": ":/ui/common/Icons/Actions/rotate.svg"
+              "iconKey": ":/ui/common/Icons/Actions/rotate.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.rotate_90ccw",
               "type": "command",
               "commandId": "edit.rotate_90ccw",
               "titleKey": "Rotate 90 CCW",
-              "iconKey": ":/ui/common/Icons/Actions/rotate.svg"
+              "iconKey": ":/ui/common/Icons/Actions/rotate.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.rotate_180",
               "type": "command",
               "commandId": "edit.rotate_180",
               "titleKey": "Rotate 180",
-              "iconKey": ":/ui/common/Icons/Actions/rotate.svg"
+              "iconKey": ":/ui/common/Icons/Actions/rotate.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.mirror_horizontal",
               "type": "command",
               "commandId": "edit.mirror_horizontal",
               "titleKey": "Mirror Horizontal",
-              "iconKey": ":/ui/common/Icons/Actions/mirror_h.svg"
+              "iconKey": ":/ui/common/Icons/Actions/mirror_h.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.mirror_vertical",
               "type": "command",
               "commandId": "edit.mirror_vertical",
               "titleKey": "Mirror Vertical",
-              "iconKey": ":/ui/common/Icons/Actions/mirror_v.svg"
+              "iconKey": ":/ui/common/Icons/Actions/mirror_v.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.scale",
               "type": "command",
               "commandId": "edit.scale",
               "titleKey": "Scale",
-              "iconKey": ":/ui/common/Icons/View3D/scale.svg"
+              "iconKey": ":/ui/common/Icons/View3D/scale.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.transform_translate",
               "type": "command",
               "commandId": "edit.transform_translate",
               "titleKey": "Move",
-              "iconKey": ":/ui/common/Icons/Actions/move.svg"
+              "iconKey": ":/ui/common/Icons/Actions/move.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "edit.transform_rotate",
               "type": "command",
               "commandId": "edit.transform_rotate",
               "titleKey": "Rotate",
-              "iconKey": ":/ui/common/Icons/Actions/rotate.svg"
+              "iconKey": ":/ui/common/Icons/Actions/rotate.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "edit.transform_scale",
               "type": "command",
               "commandId": "edit.transform_scale",
               "titleKey": "Scale",
-              "iconKey": ":/ui/common/Icons/View3D/scale.svg"
+              "iconKey": ":/ui/common/Icons/View3D/scale.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "edit.transform_mirror",
               "type": "command",
               "commandId": "edit.mirror",
               "titleKey": "Mirror",
-              "iconKey": ":/ui/common/Icons/Actions/mirror_h.svg"
+              "iconKey": ":/ui/common/Icons/Actions/mirror_h.svg",
+              "workbenches": [
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
           ]
         },
         {
@@ -606,42 +790,60 @@
               "type": "command",
               "commandId": "edit.align_left",
               "titleKey": "Align Left",
-              "iconKey": ":/ui/common/Icons/Actions/align_left.svg"
+              "iconKey": ":/ui/common/Icons/Actions/align_left.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.align_right",
               "type": "command",
               "commandId": "edit.align_right",
               "titleKey": "Align Right",
-              "iconKey": ":/ui/common/Icons/Actions/align_right.svg"
+              "iconKey": ":/ui/common/Icons/Actions/align_right.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.align_center_h",
               "type": "command",
               "commandId": "edit.align_center_h",
               "titleKey": "Center Horizontally",
-              "iconKey": ":/ui/common/Icons/Actions/align_center_h.svg"
+              "iconKey": ":/ui/common/Icons/Actions/align_center_h.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.align_top",
               "type": "command",
               "commandId": "edit.align_top",
               "titleKey": "Align Top",
-              "iconKey": ":/ui/common/Icons/Actions/align_top.svg"
+              "iconKey": ":/ui/common/Icons/Actions/align_top.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.align_bottom",
               "type": "command",
               "commandId": "edit.align_bottom",
               "titleKey": "Align Bottom",
-              "iconKey": ":/ui/common/Icons/Actions/align_bottom.svg"
+              "iconKey": ":/ui/common/Icons/Actions/align_bottom.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "edit.align_center_v",
               "type": "command",
               "commandId": "edit.align_center_v",
               "titleKey": "Center Vertically",
-              "iconKey": ":/ui/common/Icons/Actions/align_center_v.svg"
+              "iconKey": ":/ui/common/Icons/Actions/align_center_v.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "type": "separator"
@@ -653,6 +855,9 @@
               "titleKey": "Distribute",
               "iconKey": ":/ui/common/Icons/Actions/align_center_h.svg"
             }
+          ],
+          "workbenches": [
+            "2D"
           ]
         },
         {
@@ -660,15 +865,25 @@
           "type": "command",
           "commandId": "edit.group",
           "titleKey": "Group",
-          "iconKey": ":/ui/common/Icons/Actions/group.svg"
+          "iconKey": ":/ui/common/Icons/Actions/group.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.ungroup",
           "type": "command",
           "commandId": "edit.ungroup",
           "titleKey": "Ungroup",
-          "iconKey": ":/ui/common/Icons/Actions/ungroup.svg"
+          "iconKey": ":/ui/common/Icons/Actions/ungroup.svg",
+          "workbenches": [
+            "2D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
       ]
     },
     {
@@ -688,36 +903,58 @@
               "type": "command",
               "commandId": "view.zoom_in",
               "titleKey": "Zoom In",
-              "iconKey": ":/ui/common/Icons/View/zoom_in.svg"
+              "iconKey": ":/ui/common/Icons/View/zoom_in.svg",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "view.zoom_out",
               "type": "command",
               "commandId": "view.zoom_out",
               "titleKey": "Zoom Out",
-              "iconKey": ":/ui/common/Icons/View/zoom_out.svg"
+              "iconKey": ":/ui/common/Icons/View/zoom_out.svg",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "view.zoom_fit",
               "type": "command",
               "commandId": "view.zoom_fit",
               "titleKey": "Fit All",
-              "iconKey": ":/ui/common/Icons/View3D/fit.svg"
+              "iconKey": ":/ui/common/Icons/View3D/fit.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.zoom_selection",
               "type": "command",
               "commandId": "view.zoom_selection",
               "titleKey": "Zoom to Selection",
-              "iconKey": ":/ui/common/Icons/View/zoom_selection.svg"
+              "iconKey": ":/ui/common/Icons/View/zoom_selection.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.reset",
               "type": "command",
               "commandId": "view.reset",
               "titleKey": "Reset View",
-              "iconKey": ":/ui/common/Icons/View3D/reset.svg"
+              "iconKey": ":/ui/common/Icons/View3D/reset.svg",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
           ]
         },
         {
@@ -732,7 +969,10 @@
           "type": "command",
           "commandId": "view.pan",
           "titleKey": "Pan",
-          "iconKey": ":/ui/common/Icons/View/pan.svg"
+          "iconKey": ":/ui/common/Icons/View/pan.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -747,20 +987,32 @@
               "id": "view.unit_mm",
               "type": "command",
               "commandId": "view.unit_mm",
-              "titleKey": "mm"
+              "titleKey": "mm",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.unit_cm",
               "type": "command",
               "commandId": "view.unit_cm",
-              "titleKey": "cm"
+              "titleKey": "cm",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.unit_inch",
               "type": "command",
               "commandId": "view.unit_inch",
-              "titleKey": "inch"
+              "titleKey": "inch",
+              "workbenches": [
+                "2D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D"
           ]
         },
         {
@@ -774,29 +1026,44 @@
               "type": "command",
               "commandId": "view.grid_visible",
               "titleKey": "Show Grid",
-              "iconKey": ":/ui/common/Icons/View3D/grid.svg"
+              "iconKey": ":/ui/common/Icons/View3D/grid.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.snap_enabled",
               "type": "command",
               "commandId": "view.snap_enabled",
               "titleKey": "Snap Enabled",
-              "iconKey": ":/ui/common/Icons/View/snap.svg"
+              "iconKey": ":/ui/common/Icons/View/snap.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.ortho_mode",
               "type": "command",
               "commandId": "view.ortho_mode",
               "titleKey": "Ortho Mode",
-              "iconKey": ":/ui/common/Icons/View/ortho.svg"
+              "iconKey": ":/ui/common/Icons/View/ortho.svg",
+              "workbenches": [
+                "2D"
+              ]
             },
             {
               "id": "view.angle_snap",
               "type": "command",
               "commandId": "view.angle_snap",
               "titleKey": "Angle Snap",
-              "iconKey": ":/ui/common/Icons/View/angle_snap.svg"
+              "iconKey": ":/ui/common/Icons/View/angle_snap.svg",
+              "workbenches": [
+                "2D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D"
           ]
         },
         {
@@ -807,7 +1074,10 @@
           "type": "command",
           "commandId": "view.layer_manager",
           "titleKey": "Layer Manager...",
-          "iconKey": ":/ui/common/Icons/View/layers.svg"
+          "iconKey": ":/ui/common/Icons/View/layers.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -823,71 +1093,104 @@
               "type": "command",
               "commandId": "view.fit_all",
               "titleKey": "Fit All",
-              "iconKey": ":/ui/common/Icons/View3D/fit.svg"
+              "iconKey": ":/ui/common/Icons/View3D/fit.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.front",
               "type": "command",
               "commandId": "view.front",
               "titleKey": "Front",
-              "iconKey": ":/ui/common/Icons/View3D/view_front.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_front.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.back",
               "type": "command",
               "commandId": "view.back",
               "titleKey": "Back",
-              "iconKey": ":/ui/common/Icons/View3D/view_back.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_back.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.left",
               "type": "command",
               "commandId": "view.left",
               "titleKey": "Left",
-              "iconKey": ":/ui/common/Icons/View3D/view_left.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_left.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.right",
               "type": "command",
               "commandId": "view.right",
               "titleKey": "Right",
-              "iconKey": ":/ui/common/Icons/View3D/view_right.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_right.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.top",
               "type": "command",
               "commandId": "view.top",
               "titleKey": "Top",
-              "iconKey": ":/ui/common/Icons/View3D/view_top.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_top.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.bottom",
               "type": "command",
               "commandId": "view.bottom",
               "titleKey": "Bottom",
-              "iconKey": ":/ui/common/Icons/View3D/view_bottom.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_bottom.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.isometric",
               "type": "command",
               "commandId": "view.isometric",
               "titleKey": "Isometric",
-              "iconKey": ":/ui/common/Icons/View3D/view_isometric.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_isometric.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.dimetric",
               "type": "command",
               "commandId": "view.dimetric",
               "titleKey": "Dimetric",
-              "iconKey": ":/ui/common/Icons/View3D/view_dimetric.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_dimetric.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.trimetric",
               "type": "command",
               "commandId": "view.trimetric",
               "titleKey": "Trimetric",
-              "iconKey": ":/ui/common/Icons/View3D/view_trimetric.svg"
+              "iconKey": ":/ui/common/Icons/View3D/view_trimetric.svg",
+              "workbenches": [
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "3D"
           ]
         },
         {
@@ -901,35 +1204,53 @@
               "type": "command",
               "commandId": "view.wireframe",
               "titleKey": "Wireframe",
-              "iconKey": ":/ui/common/Icons/View3D/wireframe.svg"
+              "iconKey": ":/ui/common/Icons/View3D/wireframe.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.grid",
               "type": "command",
               "commandId": "view.grid",
               "titleKey": "Show Grid",
-              "iconKey": ":/ui/common/Icons/View3D/grid.svg"
+              "iconKey": ":/ui/common/Icons/View3D/grid.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.bbox",
               "type": "command",
               "commandId": "view.bbox",
               "titleKey": "Show Bounding Box",
-              "iconKey": ":/ui/common/Icons/View3D/bbox.svg"
+              "iconKey": ":/ui/common/Icons/View3D/bbox.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.floor",
               "type": "command",
               "commandId": "view.floor",
               "titleKey": "Show Floor",
-              "iconKey": ":/ui/common/Icons/View3D/floor.svg"
+              "iconKey": ":/ui/common/Icons/View3D/floor.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "view.toolpath_xray",
               "type": "command",
               "commandId": "view.toolpath_xray",
-              "titleKey": "Toolpath X-Ray"
+              "titleKey": "Toolpath X-Ray",
+              "workbenches": [
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "3D"
           ]
         },
         {
@@ -937,15 +1258,25 @@
           "type": "command",
           "commandId": "view.switch_to_2d",
           "titleKey": "Switch to 2D",
-          "iconKey": ":/ui/common/Icons/View3D/switch_to_2d.svg"
+          "iconKey": ":/ui/common/Icons/View3D/switch_to_2d.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "id": "view.switch_to_3d",
           "type": "command",
           "commandId": "view.switch_to_3d",
           "titleKey": "Switch to 3D",
-          "iconKey": ":/ui/common/Icons/View/switch_to_3d.svg"
+          "iconKey": ":/ui/common/Icons/View/switch_to_3d.svg",
+          "workbenches": [
+            "2D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
       ]
     },
     {
@@ -959,14 +1290,20 @@
           "type": "command",
           "commandId": "tool.select",
           "titleKey": "Select",
-          "iconKey": ":/ui/common/Icons/Tools/select.svg"
+          "iconKey": ":/ui/common/Icons/Tools/select.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.point",
           "type": "command",
           "commandId": "tool.point",
           "titleKey": "Point",
-          "iconKey": ":/ui/common/Icons/Tools/point.svg"
+          "iconKey": ":/ui/common/Icons/Tools/point.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -976,28 +1313,40 @@
           "type": "command",
           "commandId": "tool.line",
           "titleKey": "Line",
-          "iconKey": ":/ui/common/Icons/Tools/line.svg"
+          "iconKey": ":/ui/common/Icons/Tools/line.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.polyline",
           "type": "command",
           "commandId": "tool.polyline",
           "titleKey": "Polyline",
-          "iconKey": ":/ui/common/Icons/Tools/polyline.svg"
+          "iconKey": ":/ui/common/Icons/Tools/polyline.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.polygon",
           "type": "command",
           "commandId": "tool.polygon",
           "titleKey": "Polygon",
-          "iconKey": ":/ui/common/Icons/Tools/polygon.svg"
+          "iconKey": ":/ui/common/Icons/Tools/polygon.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.smartline",
           "type": "command",
           "commandId": "tool.smartline",
           "titleKey": "Smart Line",
-          "iconKey": ":/ui/common/Icons/Tools/smartline.svg"
+          "iconKey": ":/ui/common/Icons/Tools/smartline.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1007,35 +1356,50 @@
           "type": "command",
           "commandId": "tool.circle",
           "titleKey": "Circle",
-          "iconKey": ":/ui/common/Icons/Tools/circle.svg"
+          "iconKey": ":/ui/common/Icons/Tools/circle.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.arc",
           "type": "command",
           "commandId": "tool.arc",
           "titleKey": "Arc",
-          "iconKey": ":/ui/common/Icons/Tools/arc.svg"
+          "iconKey": ":/ui/common/Icons/Tools/arc.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.ellipse",
           "type": "command",
           "commandId": "tool.ellipse",
           "titleKey": "Ellipse",
-          "iconKey": ":/ui/common/Icons/Tools/ellipse.svg"
+          "iconKey": ":/ui/common/Icons/Tools/ellipse.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.rectangle",
           "type": "command",
           "commandId": "tool.rectangle",
           "titleKey": "Rectangle",
-          "iconKey": ":/ui/common/Icons/Tools/rectangle.svg"
+          "iconKey": ":/ui/common/Icons/Tools/rectangle.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.triangle",
           "type": "command",
           "commandId": "tool.triangle",
           "titleKey": "Triangle",
-          "iconKey": ":/ui/common/Icons/Tools/triangle.svg"
+          "iconKey": ":/ui/common/Icons/Tools/triangle.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1045,28 +1409,40 @@
           "type": "command",
           "commandId": "tool.bezier2",
           "titleKey": "Quadratic Bezier",
-          "iconKey": ":/ui/common/Icons/Tools/bezier2.svg"
+          "iconKey": ":/ui/common/Icons/Tools/bezier2.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.bezier",
           "type": "command",
           "commandId": "tool.bezier",
           "titleKey": "Cubic Bezier",
-          "iconKey": ":/ui/common/Icons/Tools/bezier.svg"
+          "iconKey": ":/ui/common/Icons/Tools/bezier.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.spline",
           "type": "command",
           "commandId": "tool.spline",
           "titleKey": "Spline",
-          "iconKey": ":/ui/common/Icons/Tools/spline.svg"
+          "iconKey": ":/ui/common/Icons/Tools/spline.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.nurbs",
           "type": "command",
           "commandId": "tool.nurbs",
           "titleKey": "Nurbs",
-          "iconKey": ":/ui/common/Icons/Tools/nurbs.svg"
+          "iconKey": ":/ui/common/Icons/Tools/nurbs.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1076,42 +1452,60 @@
           "type": "command",
           "commandId": "tool.text",
           "titleKey": "Text",
-          "iconKey": ":/ui/common/Icons/Tools/text.svg"
+          "iconKey": ":/ui/common/Icons/Tools/text.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.bitmap",
           "type": "command",
           "commandId": "tool.bitmap",
           "titleKey": "Bitmap",
-          "iconKey": ":/ui/common/Icons/Tools/bitmap.svg"
+          "iconKey": ":/ui/common/Icons/Tools/bitmap.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "tool.qrcode",
           "type": "command",
           "commandId": "tool.qrcode",
           "titleKey": "QR Code",
-          "iconKey": ":/ui/common/Icons/Tools/qrcode.svg"
+          "iconKey": ":/ui/common/Icons/Tools/qrcode.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "model.make_box",
           "type": "command",
           "commandId": "model.make_box",
           "titleKey": "Box",
-          "iconKey": ":/ui/common/Icons/Model3D/primitive_box.svg"
+          "iconKey": ":/ui/common/Icons/Model3D/primitive_box.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "id": "model.make_sphere",
           "type": "command",
           "commandId": "model.make_sphere",
           "titleKey": "Sphere",
-          "iconKey": ":/ui/common/Icons/Model3D/primitive_sphere.svg"
+          "iconKey": ":/ui/common/Icons/Model3D/primitive_sphere.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "id": "model.make_cylinder",
           "type": "command",
           "commandId": "model.make_cylinder",
           "titleKey": "Cylinder",
-          "iconKey": ":/ui/common/Icons/Model3D/primitive_cylinder.svg"
+          "iconKey": ":/ui/common/Icons/Model3D/primitive_cylinder.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -1127,15 +1521,24 @@
               "type": "command",
               "commandId": "model.boolean_fuse",
               "titleKey": "Fuse",
-              "iconKey": ":/ui/common/Icons/Actions/boolean_union.svg"
+              "iconKey": ":/ui/common/Icons/Actions/boolean_union.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "model.boolean_cut",
               "type": "command",
               "commandId": "model.boolean_cut",
               "titleKey": "Cut",
-              "iconKey": ":/ui/common/Icons/Actions/boolean_difference.svg"
+              "iconKey": ":/ui/common/Icons/Actions/boolean_difference.svg",
+              "workbenches": [
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "3D"
           ]
         },
         {
@@ -1149,31 +1552,50 @@
               "type": "command",
               "commandId": "model.split_half_x",
               "titleKey": "Half by X",
-              "iconKey": ":/ui/common/Icons/Actions/cut.svg"
+              "iconKey": ":/ui/common/Icons/Actions/cut.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "model.split_half_y",
               "type": "command",
               "commandId": "model.split_half_y",
               "titleKey": "Half by Y",
-              "iconKey": ":/ui/common/Icons/Actions/cut.svg"
+              "iconKey": ":/ui/common/Icons/Actions/cut.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "model.split_half_z",
               "type": "command",
               "commandId": "model.split_half_z",
               "titleKey": "Half by Z",
-              "iconKey": ":/ui/common/Icons/Actions/cut.svg"
+              "iconKey": ":/ui/common/Icons/Actions/cut.svg",
+              "workbenches": [
+                "3D"
+              ]
             },
             {
               "id": "model.split_by_pick_plane",
               "type": "command",
               "commandId": "model.split_by_pick_plane",
               "titleKey": "By Picked Plane",
-              "iconKey": ":/ui/common/Icons/Actions/cut.svg"
+              "iconKey": ":/ui/common/Icons/Actions/cut.svg",
+              "workbenches": [
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "3D"
           ]
         }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
       ]
     },
     {
@@ -1187,7 +1609,10 @@
           "type": "command",
           "commandId": "edit.offset",
           "titleKey": "Offset...",
-          "iconKey": ":/ui/common/Icons/Actions/offset.svg"
+          "iconKey": ":/ui/common/Icons/Actions/offset.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1197,28 +1622,40 @@
           "type": "command",
           "commandId": "edit.trim",
           "titleKey": "Trim",
-          "iconKey": ":/ui/common/Icons/Actions/trim.svg"
+          "iconKey": ":/ui/common/Icons/Actions/trim.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.extend",
           "type": "command",
           "commandId": "edit.extend",
           "titleKey": "Extend",
-          "iconKey": ":/ui/common/Icons/Actions/extend.svg"
+          "iconKey": ":/ui/common/Icons/Actions/extend.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.fillet",
           "type": "command",
           "commandId": "edit.fillet",
           "titleKey": "Fillet...",
-          "iconKey": ":/ui/common/Icons/Actions/fillet.svg"
+          "iconKey": ":/ui/common/Icons/Actions/fillet.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.chamfer",
           "type": "command",
           "commandId": "edit.chamfer",
           "titleKey": "Chamfer...",
-          "iconKey": ":/ui/common/Icons/Actions/chamfer.svg"
+          "iconKey": ":/ui/common/Icons/Actions/chamfer.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.break",
@@ -1283,28 +1720,40 @@
           "type": "command",
           "commandId": "edit.boolean_union",
           "titleKey": "Union",
-          "iconKey": ":/ui/common/Icons/Actions/boolean_union.svg"
+          "iconKey": ":/ui/common/Icons/Actions/boolean_union.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.boolean_intersection",
           "type": "command",
           "commandId": "edit.boolean_intersection",
           "titleKey": "Intersection",
-          "iconKey": ":/ui/common/Icons/Actions/boolean_intersection.svg"
+          "iconKey": ":/ui/common/Icons/Actions/boolean_intersection.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.boolean_difference",
           "type": "command",
           "commandId": "edit.boolean_difference",
           "titleKey": "Difference",
-          "iconKey": ":/ui/common/Icons/Actions/boolean_difference.svg"
+          "iconKey": ":/ui/common/Icons/Actions/boolean_difference.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "edit.boolean_xor",
           "type": "command",
           "commandId": "edit.boolean_xor",
           "titleKey": "Xor",
-          "iconKey": ":/ui/common/Icons/Actions/boolean_xor.svg"
+          "iconKey": ":/ui/common/Icons/Actions/boolean_xor.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1314,15 +1763,24 @@
           "type": "command",
           "commandId": "algo.bitmap_process",
           "titleKey": "Process Bitmap...",
-          "iconKey": ":/ui/common/Icons/Tools/bitmap.svg"
+          "iconKey": ":/ui/common/Icons/Tools/bitmap.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "algo.vectorize_bitmap",
           "type": "command",
           "commandId": "algo.vectorize_bitmap",
           "titleKey": "Vectorize Bitmap...",
-          "iconKey": ":/ui/common/Icons/Actions/offset.svg"
+          "iconKey": ":/ui/common/Icons/Actions/offset.svg",
+          "workbenches": [
+            "2D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D"
       ]
     },
     {
@@ -1336,35 +1794,50 @@
           "type": "command",
           "commandId": "algo.fill",
           "titleKey": "Fill",
-          "iconKey": ":/ui/common/Icons/Actions/algo_fill.svg"
+          "iconKey": ":/ui/common/Icons/Actions/algo_fill.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "algo.nesting",
           "type": "command",
           "commandId": "algo.nesting",
           "titleKey": "Nesting",
-          "iconKey": ":/ui/common/Icons/Actions/algo_nesting.svg"
+          "iconKey": ":/ui/common/Icons/Actions/algo_nesting.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "algo.array",
           "type": "command",
           "commandId": "algo.array",
           "titleKey": "Array",
-          "iconKey": ":/ui/common/Icons/Actions/algo_array.svg"
+          "iconKey": ":/ui/common/Icons/Actions/algo_array.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "algo.offset",
           "type": "command",
           "commandId": "algo.offset",
           "titleKey": "Offset...",
-          "iconKey": ":/ui/common/Icons/Actions/offset.svg"
+          "iconKey": ":/ui/common/Icons/Actions/offset.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "algo.relief_engraving",
           "type": "command",
           "commandId": "algo.relief_engraving",
           "titleKey": "Bitmap Relief Engraving...",
-          "iconKey": ":/ui/common/Icons/Actions/algo_relief.svg"
+          "iconKey": ":/ui/common/Icons/Actions/algo_relief.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1374,7 +1847,10 @@
           "type": "command",
           "commandId": "algo.test_shapes",
           "titleKey": "Test: Generate Shapes",
-          "iconKey": ":/ui/common/Icons/Actions/algo_fill.svg"
+          "iconKey": ":/ui/common/Icons/Actions/algo_fill.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1384,15 +1860,25 @@
           "type": "command",
           "commandId": "algo.relief_engraving_mesh",
           "titleKey": "Mesh Relief Engraving...",
-          "iconKey": ":/ui/common/Icons/Actions/algo_relief.svg"
+          "iconKey": ":/ui/common/Icons/Actions/algo_relief.svg",
+          "workbenches": [
+            "3D"
+          ]
         },
         {
           "id": "algo.nesting_from_mesh",
           "type": "command",
           "commandId": "algo.nesting_from_mesh",
           "titleKey": "Nesting from Mesh",
-          "iconKey": ":/ui/common/Icons/Actions/group.svg"
+          "iconKey": ":/ui/common/Icons/Actions/group.svg",
+          "workbenches": [
+            "3D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
       ]
     },
     {
@@ -1406,21 +1892,30 @@
           "type": "command",
           "commandId": "laser.start_process",
           "titleKey": "Start Process",
-          "iconKey": ":/ui/common/Icons/Actions/laser.svg"
+          "iconKey": ":/ui/common/Icons/Actions/laser.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "laser.pause_process",
           "type": "command",
           "commandId": "laser.pause_process",
           "titleKey": "Pause Process",
-          "iconKey": ":/ui/common/Icons/Actions/laser.svg"
+          "iconKey": ":/ui/common/Icons/Actions/laser.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "id": "laser.stop_process",
           "type": "command",
           "commandId": "laser.stop_process",
           "titleKey": "Stop Process",
-          "iconKey": ":/ui/common/Icons/Actions/laser.svg"
+          "iconKey": ":/ui/common/Icons/Actions/laser.svg",
+          "workbenches": [
+            "2D"
+          ]
         },
         {
           "type": "separator"
@@ -1430,8 +1925,14 @@
           "type": "command",
           "commandId": "laser.emergency_stop",
           "titleKey": "Emergency Stop",
-          "iconKey": ":/ui/common/Icons/Actions/laser_emergency.svg"
+          "iconKey": ":/ui/common/Icons/Actions/laser_emergency.svg",
+          "workbenches": [
+            "2D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D"
       ]
     },
     {
@@ -1445,7 +1946,11 @@
           "type": "command",
           "commandId": "help.docs",
           "titleKey": "Documentation",
-          "iconKey": ":/ui/common/Icons/Help/docs.svg"
+          "iconKey": ":/ui/common/Icons/Help/docs.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -1455,7 +1960,11 @@
           "type": "command",
           "commandId": "help.settings",
           "titleKey": "Settings",
-          "iconKey": ":/ui/common/Icons/Help/settings.svg"
+          "iconKey": ":/ui/common/Icons/Help/settings.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         },
         {
           "type": "separator"
@@ -1470,44 +1979,76 @@
               "id": "theme.system",
               "type": "command",
               "commandId": "theme.system",
-              "titleKey": "System"
+              "titleKey": "System",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "theme.light",
               "type": "command",
               "commandId": "theme.light",
-              "titleKey": "Light"
+              "titleKey": "Light",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "theme.dark",
               "type": "command",
               "commandId": "theme.dark",
-              "titleKey": "Dark"
+              "titleKey": "Dark",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "theme.blue",
               "type": "command",
               "commandId": "theme.blue",
-              "titleKey": "Blue"
+              "titleKey": "Blue",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "theme.slate",
               "type": "command",
               "commandId": "theme.slate",
-              "titleKey": "Slate"
+              "titleKey": "Slate",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "theme.highcontrast",
               "type": "command",
               "commandId": "theme.highcontrast",
-              "titleKey": "High Contrast"
+              "titleKey": "High Contrast",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "theme.default",
               "type": "command",
               "commandId": "theme.default",
-              "titleKey": "Default"
+              "titleKey": "Default",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
           ]
         },
         {
@@ -1523,86 +2064,146 @@
               "id": "language.en",
               "type": "command",
               "commandId": "language.en",
-              "titleKey": "English"
+              "titleKey": "English",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.zh",
               "type": "command",
               "commandId": "language.zh",
-              "titleKey": "简体中文"
+              "titleKey": "简体中文",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.ja",
               "type": "command",
               "commandId": "language.ja",
-              "titleKey": "日本語"
+              "titleKey": "日本語",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.ko",
               "type": "command",
               "commandId": "language.ko",
-              "titleKey": "한국어"
+              "titleKey": "한국어",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.fr",
               "type": "command",
               "commandId": "language.fr",
-              "titleKey": "Français"
+              "titleKey": "Français",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.de",
               "type": "command",
               "commandId": "language.de",
-              "titleKey": "Deutsch"
+              "titleKey": "Deutsch",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.es",
               "type": "command",
               "commandId": "language.es",
-              "titleKey": "Español"
+              "titleKey": "Español",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.pt",
               "type": "command",
               "commandId": "language.pt",
-              "titleKey": "Português"
+              "titleKey": "Português",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.ru",
               "type": "command",
               "commandId": "language.ru",
-              "titleKey": "Русский"
+              "titleKey": "Русский",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.ar",
               "type": "command",
               "commandId": "language.ar",
-              "titleKey": "العربية"
+              "titleKey": "العربية",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.it",
               "type": "command",
               "commandId": "language.it",
-              "titleKey": "Italiano"
+              "titleKey": "Italiano",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.hi",
               "type": "command",
               "commandId": "language.hi",
-              "titleKey": "हिन्दी"
+              "titleKey": "हिन्दी",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.tr",
               "type": "command",
               "commandId": "language.tr",
-              "titleKey": "Türkçe"
+              "titleKey": "Türkçe",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             },
             {
               "id": "language.vi",
               "type": "command",
               "commandId": "language.vi",
-              "titleKey": "Tiếng Việt"
+              "titleKey": "Tiếng Việt",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
             }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
           ]
         },
         {
@@ -1613,8 +2214,16 @@
           "type": "command",
           "commandId": "help.about",
           "titleKey": "About",
-          "iconKey": ":/ui/common/Icons/Help/about.svg"
+          "iconKey": ":/ui/common/Icons/Help/about.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
         }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
       ]
     }
   ],
@@ -1625,12 +2234,46 @@
       "titleKey": "Scene",
       "order": 10,
       "children": [
-        { "type": "command", "commandId": "edit.delete", "titleKey": "Delete" },
-        { "type": "separator" },
-        { "type": "command", "commandId": "edit.select_all", "titleKey": "Select All" },
-        { "type": "command", "commandId": "edit.deselect", "titleKey": "Clear Selection" },
-        { "type": "separator" },
-        { "type": "command", "commandId": "view.layer_manager", "titleKey": "Layer Manager..." }
+        {
+          "type": "command",
+          "commandId": "edit.delete",
+          "titleKey": "Delete",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.select_all",
+          "titleKey": "Select All",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "command",
+          "commandId": "edit.deselect",
+          "titleKey": "Clear Selection",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.layer_manager",
+          "titleKey": "Layer Manager...",
+          "workbenches": [
+            "2D"
+          ]
+        }
       ]
     }
   ]

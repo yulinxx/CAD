@@ -338,6 +338,8 @@ namespace Apr
         {
             auto* props = new PropertiesPanelWidget(parent);
             props->setObjectName(QStringLiteral("panel:") + id);
+            props->setWorkbenchMode(m_threeD ? PropertiesPanelWidget::WorkbenchMode::ThreeD
+                                             : PropertiesPanelWidget::WorkbenchMode::TwoD);
             m_propertiesPanel = props;
             // 面板可能晚于场景树创建：用当前选择集补齐，避免空面板一直停留。
             refreshPropertiesPanel();
@@ -388,6 +390,23 @@ namespace Apr
                 m_sceneTreePanel->setSelectedIds(QSet<QString>(ids.begin(), ids.end()));
             }
         });
+    }
+
+    void PanelFactory::setThreeD(bool is3D)
+    {
+        m_threeD = is3D;
+        if (PropertiesPanelWidget* panel = m_propertiesPanel.data())
+        {
+            panel->setWorkbenchMode(is3D ? PropertiesPanelWidget::WorkbenchMode::ThreeD
+                                         : PropertiesPanelWidget::WorkbenchMode::TwoD);
+        }
+        // 视口切换后原选中集属于另一个场景：立即按当前数据源重建，避免显示过期 2D 内容。
+        refreshPropertiesPanel();
+        if (m_sceneTreePanel && m_selectionServices)
+        {
+            const QStringList ids = m_selectionServices->selectedEntityIds();
+            m_sceneTreePanel->setSelectedIds(QSet<QString>(ids.begin(), ids.end()));
+        }
     }
 
     void PanelFactory::refreshPropertiesPanel()

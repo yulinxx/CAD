@@ -496,10 +496,17 @@ ProcessingJobService::~ProcessingJobService()
 bool ProcessingJobService::startJob(
     const Eg::SceneManager& scene, const LayerManager* layers, const ToolpathJobSpec& spec, QString& errorOut)
 {
+    // 最近一次编译的结果必须"无论成功失败"都反映本次调用：先整体清空，
+    // 否则任何提前返回都会让上次成功作业的统计留在 lastResult 里。
+    m_impl->lastResult = ToolpathCompileResult{};
+    // 取消请求必须在最开头复位：放到门控/ABI 检查之后会抹掉并发 abortJob 的请求
+    m_impl->compileCancel.store(false);
+
     // 先门控再编译：十万条指令的编译要几百毫秒，
     // 门没关就先编译等于让操作员盯着卡顿的界面等一条「门没关」的提示
     if (!m_impl->checkGate(errorOut))
     {
+        m_impl->lastResult.error = errorOut;
         APR_WARNF("[ProcessingJob] startJob refused: %s", errorOut.toUtf8().constData());
         return false;
     }
@@ -510,6 +517,7 @@ bool ProcessingJobService::startJob(
     if (!CamBridge::abiCompatible())
     {
         errorOut = tr("CAM ABI mismatch: the host and CAM module were built with incompatible layouts");
+        m_impl->lastResult.error = errorOut;
         APR_ERRORF("[ProcessingJob] %s", errorOut.toUtf8().constData());
         return false;
     }
@@ -519,7 +527,6 @@ bool ProcessingJobService::startJob(
 
     // 编译期进度与取消：回调只在 CAM 的轮询点被调用，日志用于诊断长任务卡在哪一阶段；
     // abortJob 从其它线程置位时，CAM 会在下一个轮询点返回 Cancelled。
-    m_impl->compileCancel.store(false);
     Cam::Progress compileProgress;
     compileProgress.onProgress = [](double fraction, const char* stage, void* userData) -> int32_t {
         auto* cancelled = static_cast<std::atomic<bool>*>(userData);
@@ -540,12 +547,13 @@ bool ProcessingJobService::startJob(
         {
             // 编译期取消不是"编译出错"：作业层要有明确终态，否则 UI 只弹错误框，
             // lastResult 还留着上一次成功统计
-            m_impl->lastResult.ok = false;
+            // lastResult 已在函数开头整体清空，这里只补错误文本
             m_impl->lastResult.error = errorOut;
             APR_WARNF("[ProcessingJob] CAM compile cancelled: %s", errorOut.toUtf8().constData());
             emit jobFinished(false, tr("Processing cancelled during compilation"));
             return false;
         }
+        m_impl->lastResult.error = errorOut;
         APR_ERRORF("[ProcessingJob] CAM compile failed: %s", errorOut.toUtf8().constData());
         return false;
     }
@@ -556,6 +564,7 @@ bool ProcessingJobService::startJob(
     if (emitted == 0 || !m_impl->builder.view().valid())
     {
         errorOut = tr("CAM produced no executable motion commands");
+        m_impl->lastResult.error = errorOut;
         APR_ERRORF("[ProcessingJob] %s", errorOut.toUtf8().constData());
         return false;
     }
