@@ -468,9 +468,9 @@ namespace AA
         m_activeWorkbenchId = workbenchId;
         if (m_menuCtrl)
             m_menuCtrl->setActiveWorkbenchId(workbenchId);
-        // 菜单按工作台过滤：与语言切换一样重建标题栏/菜单，面板树不动。
+        // 工作台切换会改变菜单/面板可见性（如 2D 绘图工具栏不应出现在 3D），完整重建。
         if (m_shellView)
-            m_shellView->refreshShell();
+            m_shellView->rebuild();
     }
 
     IShellRuntime* createShellRuntime(const ShellServices& services)

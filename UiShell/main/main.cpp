@@ -23,6 +23,7 @@ int main(int argc, char** argv)
 #endif
 
     QApplication app(argc, argv);
+    app.setAttribute(Qt::AA_DontShowIconsInMenus, false);
 
     // 组织名 + 应用名决定 QSettings 的存放位置（Windows：HKCU\Software\<产品名>\<产品名>）。
     // UI_CUSTOMER_NAME 在各客户 preset 下自动注入，换客户代号不共享用户配置。

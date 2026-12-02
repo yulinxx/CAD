@@ -243,10 +243,13 @@ namespace Apr
         const QString kind = info.props.value(QStringLiteral("kind")).toString();
 
         // 左侧绘图工具栏：profile 用 kind 显式指定，旧面板 id 继续按历史语义映射。
+        // 3D 工作台不显示 2D 绘图工具条；后续若有 3D 专用左栏可在此分支扩展。
         if (kind == QLatin1String("drawTools") || id == QLatin1String("draw")
             || id == QLatin1String("drawTools") || id == QLatin1String("leftToolbar")
             || id == QLatin1String("left.toolbar") || id == QLatin1String("tools"))
         {
+            if (m_workbench && m_workbench->kind() == Apr::ViewportKind::ThreeD)
+                return nullptr;
             return createDrawToolBar(info, m_workbench);
         }
 
