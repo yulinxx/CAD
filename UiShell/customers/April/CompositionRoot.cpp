@@ -8,9 +8,32 @@
 
 // ---- AprilCore ----
 #include "Composition/ApplicationCompositionRoot.h"
+#include "Engine2D/Core/EntityClipboard.h"
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Interaction/LayerManager.h"
+#include "Engine/Edit/IUndoRedoManager.h"
+#include "UI/Command/CommandActionHubBase.h"
+#include "UI/Command/CommandUiSnapshotBase.h"
+#include "UI2D/Operation/CommandCatalog.h"
+
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "Engine3D/Selection/SelectionManager3D.h"
+#include "UI3D/Edit/UndoRedoManager3D.h"
+#include "UI3D/Operation/CommandActionHub3D.h"
+#include "UI3D/Operation/CommandCatalog3D.h"
+#include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Render3D/IViewport3DFacade.h"
+#endif
 
 // ---- UiShell ----
 #include "UiShell/Assembly/HostWindow.h"
+#include "UiShell/Assembly/IShellRuntime.h"
+
+#include <QGuiApplication>
+#include <QClipboard>
+#include <unordered_map>
 
 namespace Apr
 {
@@ -18,6 +41,163 @@ namespace Apr
     {
         commands.setSink(sink);
     }
+
+    namespace
+    {
+        CommandUiSnapshotBase capture2DSnapshot(ApplicationCompositionRoot& root)
+        {
+            CommandUiSnapshotBase snapshot;
+
+            if (auto* clipboard = root.clipboard())
+                snapshot.hasClipboard = clipboard->hasContent();
+            else if (auto* clipboard = QGuiApplication::clipboard())
+                snapshot.hasClipboard = !clipboard->text().isEmpty();
+
+            if (IUndoRedoManager* undoRedo = root.undoRedoManager())
+            {
+                snapshot.canUndo = undoRedo->canUndo();
+                snapshot.canRedo = undoRedo->canRedo();
+            }
+
+            SceneEditService* edit = root.sceneEditService();
+            Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
+            LayerManager* layers = root.layerManager();
+            if (!scene || !layers)
+                return snapshot;
+
+            std::unordered_map<int, bool> lockedLayerCache;
+            scene->forEachSelected([&](Eg::AprEntity* e) {
+                if (!e)
+                    return;
+                snapshot.selectionCount++;
+                snapshot.hasSelection = true;
+
+                const int layerId = layers->getEntityLayer(e);
+                bool layerLocked = false;
+                auto it = lockedLayerCache.find(layerId);
+                if (it == lockedLayerCache.end())
+                {
+                    layerLocked = layers->isLayerLocked(layerId);
+                    lockedLayerCache.emplace(layerId, layerLocked);
+                }
+                else
+                {
+                    layerLocked = it->second;
+                }
+
+                const bool entityLocked = e->locked();
+                snapshot.anyLockedLayer = snapshot.anyLockedLayer || layerLocked;
+                snapshot.anyLockedEntity = snapshot.anyLockedEntity || entityLocked;
+                if (!layerLocked && !entityLocked)
+                    snapshot.anyEditable = true;
+                if (!e->visible())
+                    snapshot.anyHidden = true;
+            });
+            return snapshot;
+        }
+
+        void installCommandStateResolver(ApplicationCompositionRoot& root, AprilWorkbench& workbench, CompositionRootAdapter& adapter, Commands& commands)
+        {
+            commands.setStateResolver([&root, &workbench, &adapter](const QString& commandId, AA::CommandStatus& status) {
+                // 只细化“已注册”命令的启用态；未注册仍保持禁用。
+                if (!status.bEnabled)
+                    return;
+
+                const bool is3D = (workbench.kind() == Apr::ViewportKind::ThreeD);
+
+#if BUILD_UI3D
+                if (is3D)
+                {
+                    const OperationId3D op3d = CommandCatalog3D::operationForCommandId(commandId);
+                    if (op3d == OperationId3D::None)
+                    {
+                        // 只有 2D 编辑命令在 3D 下置灰（分派层同样拦截）；导入/外壳命令保持可用。
+                        const bool isImport = commandId.startsWith(QLatin1String("file.import_"));
+                        const bool is2DCommand = CommandCatalog::operationForCommandId(commandId) != OperationId::None
+                            || CommandCatalog::menuIdForCommandId(commandId) != static_cast<UI::MenuActionId>(0);
+                        if (is2DCommand && !isImport)
+                            status.bEnabled = false;
+                        return;
+                    }
+                    const CommandEntry3D* entry = CommandCatalog3D::findByOperation(op3d);
+                    if (!entry)
+                        return;
+
+                    CommandUiSnapshot3D snapshot;
+                    auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory());
+                    if (dvf)
+                    {
+                        const auto& s3d = dvf->services3D();
+                        if (auto* scene3d = s3d.sceneManager())
+                        {
+                            auto& sel = scene3d->selectionManager();
+                            snapshot.selectionCount = static_cast<int>(sel.getSelectedEntities().size());
+                            snapshot.hasSelection = snapshot.selectionCount > 0;
+                            snapshot.anyEditable = snapshot.hasSelection;
+                        }
+                        if (auto* undo = s3d.undoRedoManager())
+                        {
+                            snapshot.canUndo = undo->canUndo();
+                            snapshot.canRedo = undo->canRedo();
+                        }
+
+                        if (auto* bus3d = s3d.operationBus())
+                        {
+                            if (auto* display = dynamic_cast<UI3D::IViewportDisplay3D*>(bus3d->context().renderWidget))
+                            {
+                                snapshot.wireframe = display->isWireframeMode();
+                                snapshot.grid = display->isShowGrid();
+                                snapshot.bbox = display->isShowBBox();
+                                snapshot.floor = display->isShowFloor();
+                            }
+                        }
+                    }
+
+                    if (entry->enableRule != Cmd::Always)
+                        status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
+
+                    if (entry->checkable)
+                    {
+                        switch (op3d)
+                        {
+                        case OperationId3D::View_Wireframe: status.bChecked = snapshot.wireframe; break;
+                        case OperationId3D::View_Grid: status.bChecked = snapshot.grid; break;
+                        case OperationId3D::View_BBox: status.bChecked = snapshot.bbox; break;
+                        case OperationId3D::View_Floor: status.bChecked = snapshot.floor; break;
+                        default:
+                            break;
+                        }
+                    }
+                    return;
+                }
+#else
+                if (is3D)
+                    return;
+#endif
+
+                // 2D 命令规则
+                const UI::MenuActionId menuId = CommandCatalog::menuIdForCommandId(commandId);
+                const CommandEntry2D* entry = (menuId != static_cast<UI::MenuActionId>(0))
+                    ? CommandCatalog::findByMenuId(menuId)
+                    : nullptr;
+                if (!entry)
+                {
+                    const OperationId op = CommandCatalog::operationForCommandId(commandId);
+                    if (op != OperationId::None)
+                        entry = CommandCatalog::findByOperation(op);
+                }
+                if (!entry)
+                    return;
+
+                const CommandUiSnapshotBase snapshot = capture2DSnapshot(root);
+                if (entry->enableRule != Cmd::Always)
+                    status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
+
+                // 2D checkable 命令：尽量与既有动作状态一致，不在此猜测 toggle 语义。
+                // bChecked 由 CommandActions 保留当前动作状态；如需覆盖，可在此扩展。
+            });
+        }
+    }  // namespace
 
     bool wireCompositionRoot(ApplicationCompositionRoot& root,
                              AprilWorkbench& workbench,
@@ -67,6 +247,7 @@ namespace Apr
         toolSwitchRegistry.setWorkbench(&workbench);
         toolSwitchRegistry.registerAll();
         attachCommandSink(commands, &sink);
+        installCommandStateResolver(root, workbench, adapter, commands);
 
         return viewportWired;
     }
@@ -107,5 +288,11 @@ namespace Apr
         wiring.wired = wireCompositionRoot(
             *root, workbench, commands, *wiring.adapter, sink, toolSwitchRegistry);
         return wiring.wired;
+    }
+
+    void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos)
+    {
+        if (runtime)
+            runtime->showContextMenu(QString::fromUtf8(menuId), globalPos, nullptr);
     }
 }  // namespace Apr

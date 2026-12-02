@@ -41,6 +41,7 @@ namespace Apr
         SceneEditService3D* sceneEditService() const { return m_sceneEditService.get(); }
         SelectionService3D* selectionService() const { return m_selectionService.get(); }
         SceneMonitor3D* sceneMonitor() const { return m_sceneMonitor.get(); }
+        UndoRedoManager3D* undoRedoManager() const { return m_undoRedoManager.get(); }
         OperationBus3D* operationBus() const { return m_operationBus.get(); }
 
     private:

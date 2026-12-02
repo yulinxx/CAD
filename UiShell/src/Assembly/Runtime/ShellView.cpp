@@ -312,7 +312,13 @@ namespace AA
             }
 
             if (QWidget* widget = factory->create(info))
-                container->mountPanel(panelInfo, widget);
+            {
+                // 工作台过滤在挂载时生效：隐藏的面板仍然创建，切换回来时原地恢复。
+                PanelInfo mountInfo = panelInfo;
+                mountInfo.bVisible = panelInfo.bVisible
+                    && panelInfo.visibleInWorkbench(m_activeWorkbenchId);
+                container->mountPanel(mountInfo, widget);
+            }
         }
 
         if (region.type == RegionType::CenterView && m_shellServices.centerView)
@@ -464,6 +470,42 @@ namespace AA
             if (QWidget* widget = m_shellServices.centerView->createCenterView(host))
                 host->setCenterWidget(widget);
             break;
+        }
+    }
+
+    void ShellView::setActiveWorkbenchId(const QString& workbenchId)
+    {
+        if (m_activeWorkbenchId == workbenchId)
+            return;
+
+        m_activeWorkbenchId = workbenchId;
+        applyPanelVisibility();
+    }
+
+    void ShellView::applyPanelVisibility()
+    {
+        for (RegionContainer* container : m_regContainers)
+        {
+            const RegionInfo* region = nullptr;
+            for (const RegionInfo& candidate : m_assemblyInfo.regions)
+            {
+                if (candidate.strId == container->regionId())
+                {
+                    region = &candidate;
+                    break;
+                }
+            }
+            if (!region)
+                continue;
+
+            for (const PanelInfo& panel : region->panels)
+            {
+                if (QWidget* widget = container->panelWidget(panel.strId))
+                {
+                    widget->setVisible(panel.bVisible
+                        && panel.visibleInWorkbench(m_activeWorkbenchId));
+                }
+            }
         }
     }
 

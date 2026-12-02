@@ -38,6 +38,8 @@ namespace Apr
     {
         // 只覆盖自己知道的 enabled；勾选态由 shell 动作池保留，避免把 checkable 命令重置掉。
         status.bEnabled = m_sink ? m_sink->isRegistered(commandId) : false;
+        if (m_stateResolver)
+            m_stateResolver(commandId, status);
     }
 
     // ---------------- 装配 ----------------

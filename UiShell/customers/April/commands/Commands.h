@@ -7,6 +7,8 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <functional>
+
 #include "UiShell/Contract/Command.h"   // AA::ICommandCatalog / ICommandInvoker / ICommandState
 
 #include "OperationCommandSink.h"       // M6：不再依赖旧 ClientConfig/IUiCommandDispatcher
@@ -34,6 +36,9 @@ namespace Apr
         // ---------------- AA::ICommandState ----------------
         void queryState(const QString& commandId, AA::CommandStatus& status) const override;
 
+        using StateResolver = std::function<void(const QString& commandId, AA::CommandStatus& status)>;
+        void setStateResolver(StateResolver resolver) { m_stateResolver = std::move(resolver); }
+
         // ---------------- 装配 ----------------
         void addCommand(const AA::CommandView& command);              ///< 登记命令元数据
         int addCommandsFromProfile(const QByteArray& profileJson);    ///< 从客户 profile 的 menus 递归登记命令
@@ -48,5 +53,6 @@ namespace Apr
 
         QList<AA::CommandView> m_commands;
         ICommandSink* m_sink = nullptr;
+        StateResolver m_stateResolver;
     };
 }  // namespace Apr

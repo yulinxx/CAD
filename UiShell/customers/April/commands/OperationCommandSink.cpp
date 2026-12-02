@@ -159,6 +159,14 @@ namespace Apr
             }
         }
 #endif
+        // 3D 工作台下没有 3D 对应的命令（对齐/镜像/复制等 2D 编辑）不能落到隐藏的 2D 场景上。
+        if (m_threeD)
+        {
+            if (tryDispatchImport(commandId, m_importService))
+                return;
+            APR_WARNF("[OperationCommandSink] Command not available in 3D: %s", qPrintable(commandId));
+            return;
+        }
 
         if (!m_bus)
         {

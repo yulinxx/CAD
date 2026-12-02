@@ -249,12 +249,22 @@ void CustomerProfileTest::aprilProfileRestoresToolbarsAndNativeMenu()
     for (int i = 0; i < expectedMenus.size(); ++i)
         QCOMPARE(model.menus.at(i).strId, expectedMenus.at(i));
 
-    // Scene-tree right-click is declared in the profile too, so it shares command ids
-    // and filtering with the menu bar instead of building private QActions in the widget.
-    QCOMPARE(model.contextMenus.size(), 1);
-    QCOMPARE(model.contextMenus.at(0).strId.toStdString(), std::string("sceneTree"));
+    // Scene-tree and viewport right-click menus are declared in the profile so they share
+    // command ids and filtering with the menu bar instead of building private QActions.
+    QVERIFY(model.contextMenus.size() >= 1);
+    const MenuNodeSpec* sceneTreeMenu = nullptr;
+    bool hasCanvas2D = false;
+    for (const MenuNodeSpec& cm : model.contextMenus)
+    {
+        if (cm.strId == QStringLiteral("sceneTree"))
+            sceneTreeMenu = &cm;
+        if (cm.strId == QStringLiteral("canvas.2d"))
+            hasCanvas2D = true;
+    }
+    QVERIFY(sceneTreeMenu != nullptr);
+    QVERIFY(hasCanvas2D);
     QStringList contextCommands;
-    for (const MenuNodeSpec& child : model.contextMenus.at(0).children)
+    for (const MenuNodeSpec& child : sceneTreeMenu->children)
         contextCommands.append(child.commandId);
     QVERIFY(contextCommands.contains(QStringLiteral("edit.delete")));
     QVERIFY(contextCommands.contains(QStringLiteral("edit.select_all")));

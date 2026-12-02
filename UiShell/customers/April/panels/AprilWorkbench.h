@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 
 #include "UiShell/Contract/WidgetFactory.h"        // AA::ICenterViewProvider
 #include "ports/ICadViewport.h"                    // Apr::ICadViewport + Apr::IViewportFactory
@@ -69,6 +70,7 @@ namespace Apr
         SelectionCountSink m_selectionCountSink;
         SelectionChangedSink m_selectionChangedSink;
         ViewportKindCallback m_viewportKindCallback;
-        ICadViewport* m_cadViewport = nullptr;      // 不持有；factory 产出，widget() 交给 Qt
+        // 单 owner：每次重建中心视图时替换旧适配器，避免 port 泄漏与回调指向旧视口。
+        std::unique_ptr<ICadViewport> m_cadViewport;
     };
 }  // namespace Apr

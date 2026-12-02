@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include <QContextMenuEvent>
 #include <QWidget>
 
 // ---- AprilUi 旧视口：只在 adapter 内部 include ----
@@ -18,13 +19,33 @@ namespace Apr
 {
     RenderViewport2DAdapter::RenderViewport2DAdapter(QWidget* parent)
     {
+        m_lifetimeGuard = std::make_unique<QObject>();
         m_vp = new RenderViewport2D(parent);
+        QObject::connect(m_vp, &QObject::destroyed, m_lifetimeGuard.get(), [this]() {
+            // 视口先于适配器销毁：撤销中枢登记并把指针置空，回调连接由 Qt 自动断开。
+            if (m_actionHub && m_actionHub->viewport() == m_vp)
+                m_actionHub->clearViewport();
+            m_vp = nullptr;
+            m_activeToolConnection = QMetaObject::Connection();
+            m_selectionCountConnection = QMetaObject::Connection();
+        });
     }
 
     RenderViewport2DAdapter::~RenderViewport2DAdapter()
     {
+        // 适配器可能先于视口销毁（workbench 重建）；先断开所有携带 this 的连接，
+        // 再撤销中枢登记，避免视口后续发信号命中悬空回调。
+        QObject::disconnect(m_entitySubmitConnection);
+        QObject::disconnect(m_activeToolConnection);
+        QObject::disconnect(m_selectionCountConnection);
+        QObject::disconnect(m_layerVisibilityConnection);
+        QObject::disconnect(m_layerOrderConnection);
+        QObject::disconnect(m_layerRemovedConnection);
+        QObject::disconnect(m_contextMenuConnection);
+        if (m_vp)
+            m_vp->setPositionCallback({});
         // 视口由父控件管理，析构时可能还活着；先撤销登记，避免中枢指向旧视口。
-        if (m_actionHub && m_actionHub->viewport() == m_vp)
+        if (m_actionHub && m_vp && m_actionHub->viewport() == m_vp)
             m_actionHub->clearViewport();
     }
 
@@ -35,7 +56,6 @@ namespace Apr
         if (m_vp)
             m_vp->setPositionCallback(std::move(callback));
     }
-
     void RenderViewport2DAdapter::setActiveToolCallback(ActiveToolCallback callback)
     {
         m_activeToolCallback = std::move(callback);
@@ -85,8 +105,20 @@ namespace Apr
 
     void RenderViewport2DAdapter::resetView() { if (m_vp) m_vp->resetView(); }
     void RenderViewport2DAdapter::zoomToSelection() { if (m_vp) m_vp->zoomToSelection(); }
-    void RenderViewport2DAdapter::setDrawingEnabled(bool enabled) { if (m_vp) m_vp->setDrawingEnabled(enabled); }
-    void RenderViewport2DAdapter::setMeasureMode(bool enabled) { if (m_vp) m_vp->setMeasureMode(enabled); }
+    bool RenderViewport2DAdapter::setDrawingEnabled(bool enabled)
+    {
+        if (!m_vp)
+            return false;
+        m_vp->setDrawingEnabled(enabled);
+        return true;
+    }
+    bool RenderViewport2DAdapter::setMeasureMode(bool enabled)
+    {
+        if (!m_vp)
+            return false;
+        m_vp->setMeasureMode(enabled);
+        return true;
+    }
     bool RenderViewport2DAdapter::setActiveTool(const QString& toolName) { return m_vp ? m_vp->setActiveTool(toolName) : false; }
 
     void RenderViewport2DAdapter::setSceneDocument2D(::SceneDocument2D* document)
@@ -153,6 +185,23 @@ namespace Apr
         m_actionHub = hub;
         if (m_actionHub)
             m_actionHub->setViewport(m_vp);
+    }
+
+    void RenderViewport2DAdapter::setContextMenuHandler(std::function<void(const QPoint&)> handler)
+    {
+        m_contextMenuHandler = std::move(handler);
+        if (m_contextMenuConnection)
+            QObject::disconnect(m_contextMenuConnection);
+        m_contextMenuConnection = QMetaObject::Connection();
+        if (!m_vp)
+            return;
+
+        m_contextMenuConnection = QObject::connect(
+            m_vp, &RenderViewport2D::contextMenuRequested, m_vp,
+            [this](QContextMenuEvent* event) {
+                if (event && m_contextMenuHandler)
+                    m_contextMenuHandler(event->globalPos());
+            });
     }
 
     RenderViewport2D* RenderViewport2DAdapter::raw() const { return m_vp; }

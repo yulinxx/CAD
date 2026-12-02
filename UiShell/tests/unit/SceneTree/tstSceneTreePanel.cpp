@@ -82,6 +82,7 @@ private slots:
     void visColumnExposesCheckState3D();
     void visColumnRendersCheckState2D();
     void visColumnRendersCheckState3D();
+    void visColumnRendersEveryRow3D();
     void clickingIndicatorRequestsVisibility2D();
     void clickingIndicatorRequestsVisibility3D();
 };
@@ -220,6 +221,57 @@ void SceneTreePanelTest::visColumnRendersCheckState3D()
     const QImage uncheckedShot = view->viewport()->grab().toImage();
     QVERIFY2(checkedShot.copy(cell) != uncheckedShot.copy(cell),
         "Vis column did not repaint after the visibility state changed");
+}
+
+void SceneTreePanelTest::visColumnRendersEveryRow3D()
+{
+    // 多行回归：macOS 上 PE_IndicatorCheckBox 曾忽略 rect，导致所有行的指示器叠在
+    // 视图原点，只有第一行看起来有勾选框。这里逐行断言 Vis 列确有 ink。
+    SceneTreeModel3D data;
+    for (int i = 0; i < 4; ++i)
+    {
+        SceneTreeNode3D node;
+        node.id = QString::number(100 + i);
+        node.displayName = QStringLiteral("Mesh-%1").arg(i);
+        node.typeName = QStringLiteral("Mesh");
+        node.visible = (i % 2 == 0);  // 勾选/未勾选交替，两种状态都要画指示器
+        data.nodes.append(node);
+    }
+
+    SceneTreePanel panel;
+    panel.resize(360, 240);
+    panel.setMode3D(data);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+
+    auto* view = panel.findChild<QTreeView*>();
+    QVERIFY(view != nullptr);
+    QAbstractItemModel* model = view->model();
+    QVERIFY(model != nullptr);
+    QCOMPARE(model->rowCount(), int(data.nodes.size()));
+
+    const QImage shot = view->viewport()->grab().toImage();
+    const qreal dpr = shot.devicePixelRatio();
+    const auto toPixels = [dpr](const QRect& logical) {
+        return QRect(qRound(logical.x() * dpr), qRound(logical.y() * dpr),
+            qRound(logical.width() * dpr), qRound(logical.height() * dpr));
+    };
+
+    for (int row = 0; row < model->rowCount(); ++row)
+    {
+        const QRect cell = view->visualRect(model->index(row, 0));
+        QVERIFY2(cell.isValid() && cell.width() > 0,
+            qPrintable(QStringLiteral("row %1 Vis cell has no visible rect").arg(row)));
+        const QRect cellPixels = toPixels(cell).intersected(shot.rect());
+        QVERIFY2(cellPixels.width() > 1 && cellPixels.height() > 1,
+            qPrintable(QStringLiteral("row %1 Vis cell is outside the viewport").arg(row)));
+
+        // 取本行 cell 右侧空白处作为背景色（隔行换色，不能统一用 palette Base）。
+        const QColor background = shot.pixelColor(cellPixels.right() - 2, cellPixels.center().y());
+        // 只在本行 cell 内取样：既要求有 ink，也保证 ink 落在本行 cell 内。
+        QVERIFY2(nonBackgroundPixels(shot, cellPixels, background) > 0,
+            qPrintable(QStringLiteral("row %1 Vis cell is blank: no check indicator was painted").arg(row)));
+    }
 }
 
 void SceneTreePanelTest::clickingIndicatorRequestsVisibility2D()

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QPointer>
+#include <QToolBar>
+#include <QVector>
 
 #include "AprilWorkbench.h"
 
@@ -10,6 +12,7 @@
 #include "ports/ILayerPanelServices.h"        // Apr::ILayerPanelServices（图层色块面板窄接口）
 #include "ports/ISelectionServices.h"         // Apr::ISelectionServices（统一选择通知）
 
+class QAction;
 class SceneTreePanel;
 
 namespace Apr
@@ -27,7 +30,7 @@ namespace Apr
     //
     // panelId 约定（与 ui.json regions/areas 对应；旧 Workbench2D 用同名面板）：
     //   drawTools / tools -> DrawToolBarWidget     （左侧绘图工具栏，绑定 shell QAction）
-    //   editToolbar       -> TopToolBar            （顶部编辑工具栏，命令顺序来自 props.commands）
+    //   editToolbar       -> TopToolBar            （顶部编辑工具栏，2D/3D 命令来自 props.commands / props.commands3D）
     //   scene             -> SceneTreePanel        （旧场景树；service 注入后 setMode2D/3D）
     //   inspector         -> PropertiesPanelWidget （旧属性面板）
     //   layers            -> RightToolBar           （旧右侧图层色块条，数据源来自图层端口）
@@ -56,7 +59,9 @@ namespace Apr
         void setThreeD(bool is3D);
 
     private:
-        void refreshPropertiesPanel();
+        QWidget* createTopToolBar(const AA::PanelCreateRequest& info);
+        void rebuildTopToolBar();
+        void refreshPropertiesPanel(bool force = false);
 
         AprilWorkbench* m_workbench = nullptr;
         IPropertyPanelServices* m_propertyServices = nullptr;
@@ -66,8 +71,13 @@ namespace Apr
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
         // 场景树同样订阅统一选择通知：视口/程序化选择要反选到树上。
         QPointer<SceneTreePanel> m_sceneTreePanel;
+        // 顶部工具栏是同一个控件：保存 2D/3D 两套动作，切模式时重建（含分隔符，nullptr 表示分隔符）。
+        QPointer<QToolBar> m_topToolBarPanel;
+        QVector<QAction*> m_topToolBarActions2D;
+        QVector<QAction*> m_topToolBarActions3D;
         // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
         int m_layerClickSequence = 0;
         bool m_threeD = false;
+        QStringList m_lastPropertyIds;
     };
 }  // namespace Apr

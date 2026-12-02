@@ -336,6 +336,13 @@ msUiAddTest(NAME ApiPtr
     LIBS ${UI_SHELL_TARGET}
     LABELS unit)
 
+# 面板工作台过滤：切换 2D/3D 只改变可见性，不重建控件树，切回后恢复。
+msUiAddTest(NAME WorkbenchPanels
+    SOURCES unit/Assembly/tstWorkbenchPanels.cpp
+    LIBS ${UI_TESTHELPERS_TARGET}
+    LABELS unit
+    GUI)
+
 # ------------------------------------------------------------
 # 集成交互：菜单点击、模态关于对话框、面板激活、语言切换。
 # ------------------------------------------------------------
@@ -357,6 +364,23 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
     target_include_directories(${_tstInteraction} PRIVATE
         "${UI_SHELL_SOURCE_DIR}/customers/April")
     target_link_libraries(${_tstInteraction} PRIVATE AprilUi UI2D)
+endif()
+
+# 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
+if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME ViewportContract
+        SOURCES unit/Customers/tstViewportContract.cpp
+        LIBS ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstViewportContract ViewportContract)
+    target_include_directories(${_tstViewportContract} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+    if(BUILD_UI3D)
+        target_compile_definitions(${_tstViewportContract} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstViewportContract} PRIVATE UI3D)
+    endif()
 endif()
 
 # ------------------------------------------------------------

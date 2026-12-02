@@ -6,7 +6,9 @@
 #include <QPoint>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QList>
 #include <QPointer>
+#include <QSizePolicy>
 #include <QStringList>
 #include <QTimer>
 #include <QToolBar>
@@ -45,18 +47,23 @@ namespace
         return commandId.isEmpty() ? object.value(QStringLiteral("id")).toString() : commandId;
     }
 
-    // 顶部工具栏命令顺序由 April profile 声明；老 profile 没写时回退到 2D 命令目录的
-    // TopToolbar 表面，避免工具栏恢复后仍是空的。
-    QStringList topToolbarCommands(const QJsonObject& props)
+    QStringList commandsFromArray(const QJsonArray& configured)
     {
         QStringList commands;
-        const QJsonArray configured = props.value(QStringLiteral("commands")).toArray();
         for (const QJsonValue& value : configured)
         {
             const QString commandId = commandIdOf(value);
             if (!commandId.isEmpty())
                 commands.append(commandId);
         }
+        return commands;
+    }
+
+    // 顶部工具栏命令顺序由 April profile 声明；老 profile 没写时回退到 2D 命令目录的
+    // TopToolbar 表面，避免工具栏恢复后仍是空的。
+    QStringList topToolbarCommands(const QJsonObject& props)
+    {
+        QStringList commands = commandsFromArray(props.value(QStringLiteral("commands")).toArray());
         if (!commands.isEmpty())
             return commands;
 
@@ -68,10 +75,39 @@ namespace
         return commands;
     }
 
+    // 3D 命令集只从 profile 读；老 profile 缺 commands3D 时沿用 2D 集，保持旧行为。
+    QStringList topToolbarCommands3D(const QJsonObject& props, const QStringList& fallback)
+    {
+        const QStringList commands =
+            commandsFromArray(props.value(QStringLiteral("commands3D")).toArray());
+        return commands.isEmpty() ? fallback : commands;
+    }
+
+    // 把命令 id 解析成外壳动作池里的 QAction；分隔符用 nullptr 表示。
+    QVector<QAction*> resolveTopToolBarActions(const QStringList& commands, AA::IShellHost* host)
+    {
+        QVector<QAction*> actions;
+        if (!host)
+            return actions;
+        for (const QString& commandId : commands)
+        {
+            if (commandId == QLatin1String(kSeparatorCommand))
+            {
+                actions.append(nullptr);
+                continue;
+            }
+            if (QAction* action = host->commandAction(commandId))
+                actions.append(action);
+        }
+        return actions;
+    }
+
     QWidget* createDrawToolBar(const AA::PanelCreateRequest& info, Apr::AprilWorkbench* workbench)
     {
         auto* bar = new DrawToolBarWidget(info.parent);
         bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
+        // LeftDock 垂直堆叠里所有面板 stretch=1；工具条应按内容高度收缩，把空间留给场景树。
+        bar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
 
         // 高亮的唯一状态源是共享命令动作的勾选态：菜单 / 工具栏 / 右键 / 面板看到同一份。
         QVector<QAction*> actions;
@@ -209,26 +245,6 @@ namespace
         return bar;
     }
 
-    QWidget* createTopToolBar(const AA::PanelCreateRequest& info)
-    {
-        auto* bar = new TopToolBar(info.parent);
-        bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
-
-        if (info.host)
-        {
-            for (const QString& commandId : topToolbarCommands(info.props))
-            {
-                if (commandId == QLatin1String(kSeparatorCommand))
-                {
-                    bar->addSeparator();
-                    continue;
-                }
-                if (QAction* action = info.host->commandAction(commandId))
-                    bar->addAction(action);
-            }
-        }
-        return bar;
-    }
 }  // namespace
 
 namespace Apr
@@ -239,7 +255,7 @@ namespace Apr
         const QString id = info.strPanelId;
         const QString kind = info.props.value(QStringLiteral("kind")).toString();
 
-        // 左侧绘图工具栏：profile 用 kind 显式指定，旧面板 id 继续按历史语义映射。
+        // 左侧绘图工具栏：2D 专属，由 ui.json 的 workbenches 过滤。
         if (kind == QLatin1String("drawTools") || id == QLatin1String("draw")
             || id == QLatin1String("drawTools") || id == QLatin1String("leftToolbar")
             || id == QLatin1String("left.toolbar") || id == QLatin1String("tools"))
@@ -309,6 +325,7 @@ namespace Apr
         {
             auto* tree = new SceneTreePanel(parent);
             tree->setObjectName(QStringLiteral("panel:") + id);
+            tree->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
             if (info.host)
             {
                 tree->setContextMenuHandler([host = info.host, tree](const QPoint& globalPos) {
@@ -373,6 +390,41 @@ namespace Apr
         return placeholder;
     }
 
+    QWidget* PanelFactory::createTopToolBar(const AA::PanelCreateRequest& info)
+    {
+        auto* bar = new TopToolBar(info.parent);
+        bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
+
+        // 同一个工具栏控件承载两套命令：创建时都解析好，切模式只换展示，不重建控件。
+        const QStringList commands2D = topToolbarCommands(info.props);
+        const QStringList commands3D = topToolbarCommands3D(info.props, commands2D);
+        m_topToolBarActions2D = resolveTopToolBarActions(commands2D, info.host);
+        m_topToolBarActions3D = resolveTopToolBarActions(commands3D, info.host);
+        m_topToolBarPanel = bar;
+        rebuildTopToolBar();
+        return bar;
+    }
+
+    void PanelFactory::rebuildTopToolBar()
+    {
+        if (!m_topToolBarPanel)
+            return;
+
+        // 只摘掉工具栏展示，不销毁外壳命令动作池里的共享 QAction。
+        const QList<QAction*> installed = m_topToolBarPanel->actions();
+        for (QAction* action : installed)
+            m_topToolBarPanel->removeAction(action);
+
+        const QVector<QAction*>& actions = m_threeD ? m_topToolBarActions3D : m_topToolBarActions2D;
+        for (QAction* action : actions)
+        {
+            if (action)
+                m_topToolBarPanel->addAction(action);
+            else
+                m_topToolBarPanel->addSeparator();
+        }
+    }
+
     void PanelFactory::setSelectionServices(ISelectionServices* services)
     {
         m_selectionServices = services;
@@ -395,13 +447,16 @@ namespace Apr
     void PanelFactory::setThreeD(bool is3D)
     {
         m_threeD = is3D;
+        rebuildTopToolBar();
         if (PropertiesPanelWidget* panel = m_propertiesPanel.data())
         {
             panel->setWorkbenchMode(is3D ? PropertiesPanelWidget::WorkbenchMode::ThreeD
                                          : PropertiesPanelWidget::WorkbenchMode::TwoD);
         }
+        // 2D 专属面板（drawTools/layers）由 ui.json 的 workbenches 过滤，不再在此硬编码隐藏。
         // 视口切换后原选中集属于另一个场景：立即按当前数据源重建，避免显示过期 2D 内容。
-        refreshPropertiesPanel();
+        // 强制重建：3D 当前选中为空时 id 列表与旧缓存都为空，不强制会被去重逻辑跳过。
+        refreshPropertiesPanel(true);
         if (m_sceneTreePanel && m_selectionServices)
         {
             const QStringList ids = m_selectionServices->selectedEntityIds();
@@ -409,7 +464,7 @@ namespace Apr
         }
     }
 
-    void PanelFactory::refreshPropertiesPanel()
+    void PanelFactory::refreshPropertiesPanel(bool force)
     {
         PropertiesPanelWidget* panel = m_propertiesPanel.data();
         if (!panel || !m_propertyServices)
@@ -417,6 +472,9 @@ namespace Apr
 
         // 每次选择变化都重建编辑会话：会话只持有图元 id，撤销后不会留下悬空指针。
         const QStringList ids = m_selectionServices ? m_selectionServices->selectedEntityIds() : QStringList{};
+        if (!force && ids == m_lastPropertyIds)
+            return;
+        m_lastPropertyIds = ids;
         panel->setEditTarget(m_propertyServices->createEditTarget(ids));
         panel->setPropertyModel(m_propertyServices->buildPropertyModel(ids));
     }

@@ -2,9 +2,16 @@
 
 #include <memory>
 
+#include <QPoint>
+
 // 需要完整类型（unique_ptr 成员）
 #include "Composition/ApplicationCompositionRoot.h"
 #include "ports/CompositionRootAdapter.h"
+
+namespace AA
+{
+    class IShellRuntime;
+}
 
 namespace Apr
 {
@@ -52,4 +59,6 @@ namespace Apr
                                OperationCommandSink& sink,
                                DrawToolSwitchRegistry& toolSwitchRegistry,
                                ApplicationCompositionRoot* existing = nullptr);
+
+    void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos);
 }  // namespace Apr

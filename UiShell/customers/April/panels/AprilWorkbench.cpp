@@ -46,8 +46,7 @@ namespace Apr
     void AprilWorkbench::setActiveToolCallback(ICadViewport::ActiveToolCallback callback)
     {
         m_activeToolCallback = std::move(callback);
-        if (m_cadViewport)
-            m_cadViewport->setActiveToolCallback(m_activeToolCallback);
+        attachViewportCallbacks();
     }
 
     void AprilWorkbench::setSelectionCountSink(SelectionCountSink sink)
@@ -64,15 +63,20 @@ namespace Apr
 
     void AprilWorkbench::attachViewportCallbacks()
     {
-        if (m_cadViewport)
-        {
+        if (!m_cadViewport)
+            return;
+
+        // 只向支持该能力的视口注册，避免 3D 的空实现掩盖“已回写”的假象。
+        if (m_positionSink)
             m_cadViewport->setPositionCallback(m_positionSink);
+        if (m_activeToolCallback && m_cadViewport->supportsActiveTool())
             m_cadViewport->setActiveToolCallback(m_activeToolCallback);
+        if (m_selectionCountSink)
             m_cadViewport->setSelectionCountCallback(m_selectionCountSink);
+        if (m_selectionChangedSink)
             m_cadViewport->setSelectionChangedCallback(m_selectionChangedSink);
-        }
     }
-    ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport; }
+    ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport.get(); }
 
     // ---------------- 2D 视口：Apr::IViewportFactory + Apr::ICadViewport port ----------------
     QWidget* AprilWorkbench::createCenterView2D(QWidget* parent)
