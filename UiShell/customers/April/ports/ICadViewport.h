@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 
 #include <QString>
 #include <QWidget>
@@ -37,20 +38,28 @@ namespace Apr
         using SelectionChangedCallback = std::function<void()>;
         virtual void setSelectionChangedCallback(SelectionChangedCallback) {}
 
+        // 能力查询：调用方据此决定是否下发绘图/测量/活动工具意图，
+        // 避免把“无操作”误当成成功。
+        virtual bool supportsDrawing() const = 0;
+        virtual bool supportsMeasure() const = 0;
+        virtual bool supportsActiveTool() const = 0;
+
         // UI 意图 -> 算法层（不暴露 SceneManager/SceneDocument2D）
         virtual void resetView() = 0;
         virtual void zoomToSelection() = 0;
-        virtual void setDrawingEnabled(bool enabled) = 0;
-        virtual void setMeasureMode(bool enabled) = 0;
+        // 返回 false 表示当前视口不支持该意图（例如 3D 没有绘图/测量会话）。
+        virtual bool setDrawingEnabled(bool enabled) = 0;
+        virtual bool setMeasureMode(bool enabled) = 0;
         virtual bool setActiveTool(const QString& toolName) = 0;
     };
 
     // 视口工厂：UI 不知道 RenderViewport2D/Viewport3D。
+    // 返回的 port 所有权交给调用方（AprilWorkbench），由它在视口重建时销毁旧实例。
     class IViewportFactory
     {
     public:
         virtual ~IViewportFactory() = default;
-        virtual ICadViewport* create2D(QWidget* parent) = 0;   // RenderViewport2DAdapter
-        virtual ICadViewport* create3D(QWidget* parent) = 0;   // Viewport3DAdapter
+        virtual std::unique_ptr<ICadViewport> create2D(QWidget* parent) = 0;   // RenderViewport2DAdapter
+        virtual std::unique_ptr<ICadViewport> create3D(QWidget* parent) = 0;   // Viewport3DAdapter
     };
 }  // namespace Apr

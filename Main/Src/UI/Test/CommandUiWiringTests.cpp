@@ -100,8 +100,11 @@ namespace
 
         void resetView() override {}
         void zoomToSelection() override {}
-        void setDrawingEnabled(bool) override {}
-        void setMeasureMode(bool) override {}
+        bool supportsDrawing() const override { return true; }
+        bool supportsMeasure() const override { return true; }
+        bool supportsActiveTool() const override { return true; }
+        bool setDrawingEnabled(bool) override { return true; }
+        bool setMeasureMode(bool) override { return true; }
 
         bool setActiveTool(const QString& toolName) override
         {
@@ -125,18 +128,19 @@ namespace
     class FakeViewportFactory final : public Apr::IViewportFactory
     {
     public:
-        Apr::ICadViewport* create2D(QWidget* parent) override
+        std::unique_ptr<Apr::ICadViewport> create2D(QWidget* parent) override
         {
-            m_viewport = std::make_unique<RecordingCadViewport>(parent);
-            return m_viewport.get();
+            auto viewport = std::make_unique<RecordingCadViewport>(parent);
+            m_viewport = viewport.get();
+            return viewport;
         }
 
-        Apr::ICadViewport* create3D(QWidget*) override { return nullptr; }
+        std::unique_ptr<Apr::ICadViewport> create3D(QWidget*) override { return nullptr; }
 
-        RecordingCadViewport* viewport() const { return m_viewport.get(); }
+        RecordingCadViewport* viewport() const { return m_viewport; }
 
     private:
-        std::unique_ptr<RecordingCadViewport> m_viewport;
+        RecordingCadViewport* m_viewport = nullptr;
     };
 }  // namespace
 

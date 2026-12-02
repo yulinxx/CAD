@@ -4,6 +4,7 @@
 #include <QPoint>
 
 #include <functional>
+#include <memory>
 
 #include "ICadViewport.h"
 
@@ -28,10 +29,13 @@ namespace Apr
         void setPositionCallback(PositionCallback callback) override;
         void setActiveToolCallback(ActiveToolCallback callback) override;
         void setSelectionCountCallback(SelectionCountCallback callback) override;
+        bool supportsDrawing() const override { return true; }
+        bool supportsMeasure() const override { return true; }
+        bool supportsActiveTool() const override { return true; }
         void resetView() override;
         void zoomToSelection() override;
-        void setDrawingEnabled(bool enabled) override;
-        void setMeasureMode(bool enabled) override;
+        bool setDrawingEnabled(bool enabled) override;
+        bool setMeasureMode(bool enabled) override;
         bool setActiveTool(const QString& toolName) override;
 
         // 算法层注入（adapter 内部转发到 RenderViewport2D；UI/UiShell 不接触 raw）。
@@ -53,6 +57,9 @@ namespace Apr
 
     private:
         RenderViewport2D* m_vp = nullptr;
+        // 视口控件随中央视图重建被 Qt 销毁；适配器可能还活着（workbench 持有到下次创建），
+        // 必须在销毁信号里把 m_vp 置空，避免后续 cadViewport()->setActiveTool() 解引用悬空指针。
+        std::unique_ptr<QObject> m_lifetimeGuard;
         ::ViewportActionHub* m_actionHub = nullptr;
         // M6 生产路径接管工具提交的图元：RenderViewport2D 只发信号，
         // 由 adapter 接到文档的 SceneEditService（旧 Workbench2D 里做过这件事）。

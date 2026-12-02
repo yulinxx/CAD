@@ -28,6 +28,7 @@ public:
     explicit RenderWidgetBridge3D(RenderWidget3D* widget) : m_widget(widget) {}
 
     void detach() { m_widget = nullptr; }
+    RenderWidget3D* widget() const { return m_widget; }
 
     // ---- IViewportCamera3D ----
     Camera3D& camera() override { return m_widget ? m_widget->camera() : m_dummyCamera; }
@@ -141,6 +142,8 @@ namespace Apr
             if (m_renderBridge)
                 m_renderBridge->detach();
             unbindSceneEditService();
+            m_positionConnection = QMetaObject::Connection();
+            m_selectionCountConnection = QMetaObject::Connection();
             m_vp = nullptr;
         });
 #if BUILD_UI3D
@@ -160,6 +163,16 @@ namespace Apr
     {
         if (m_sceneChangedConnection)
             QObject::disconnect(m_sceneChangedConnection);
+        if (m_positionConnection)
+            QObject::disconnect(m_positionConnection);
+        if (m_selectionCountConnection)
+            QObject::disconnect(m_selectionCountConnection);
+        m_positionCallback = nullptr;
+        m_selectionCountCallback = nullptr;
+        m_selectionChangedCallback = nullptr;
+        // Viewport3D 的选择回调是 std::function，捕获了 this；适配器先销毁时必须清空。
+        if (m_vp)
+            m_vp->setSelectionCallback({});
         unbindSceneEditService();
     }
 
@@ -193,6 +206,7 @@ namespace Apr
         {
             // 重复注入是幂等的；顺手重装 gizmo 回调，覆盖工具重建后的状态。
             m_sceneEditService->installGizmoUndoHandler();
+            attachRenderCallbacks();
             return;
         }
 
@@ -223,6 +237,7 @@ namespace Apr
                         m_contextMenuHandler(globalPos);
                 });
         }
+        attachRenderCallbacks();
 #else
         (void)service;
 #endif
@@ -261,12 +276,77 @@ namespace Apr
     void Viewport3DAdapter::unbindSceneEditService()
     {
 #if BUILD_UI3D
+        if (m_positionConnection)
+            QObject::disconnect(m_positionConnection);
+        if (m_selectionCountConnection)
+            QObject::disconnect(m_selectionCountConnection);
+        m_positionConnection = QMetaObject::Connection();
+        m_selectionCountConnection = QMetaObject::Connection();
         if (m_sceneEditService && m_renderBridge)
             m_sceneEditService->bindRenderWidget(nullptr);
         if (m_operationBus3D)
             m_operationBus3D->context().renderWidget = nullptr;
 #endif
         m_renderBridge.reset();
+    }
+
+    void Viewport3DAdapter::setPositionCallback(PositionCallback callback)
+    {
+        m_positionCallback = std::move(callback);
+        if (m_positionConnection)
+            QObject::disconnect(m_positionConnection);
+        m_positionConnection = QMetaObject::Connection();
+        attachRenderCallbacks();
+    }
+
+    void Viewport3DAdapter::setSelectionCountCallback(SelectionCountCallback callback)
+    {
+        m_selectionCountCallback = std::move(callback);
+        if (m_selectionCountConnection)
+            QObject::disconnect(m_selectionCountConnection);
+        m_selectionCountConnection = QMetaObject::Connection();
+        attachRenderCallbacks();
+        // 与 2D 契约一致：注册时立即补一次当前值，避免晚建面板显示为空。
+        if (m_selectionCountCallback)
+            m_selectionCountCallback(currentSelectionCount());
+    }
+
+    int Viewport3DAdapter::currentSelectionCount() const
+    {
+#if BUILD_UI3D
+        if (m_renderBridge)
+            return static_cast<int>(m_renderBridge->selectionManager().selectionCount());
+#endif
+        return 0;
+    }
+
+    void Viewport3DAdapter::attachRenderCallbacks()
+    {
+#if BUILD_UI3D
+        RenderWidget3D* widget = m_renderBridge ? m_renderBridge->widget() : nullptr;
+        if (!widget)
+            return;
+
+        if (m_positionCallback && !m_positionConnection)
+        {
+            m_positionConnection = QObject::connect(
+                widget, &RenderWidget3D::sigCursorWorldPosition, m_lifetimeGuard.get(),
+                [this](float x, float y, float /*z*/, bool valid) {
+                    if (valid && m_positionCallback)
+                        m_positionCallback(x, y);
+                });
+        }
+
+        if (m_selectionCountCallback && !m_selectionCountConnection)
+        {
+            m_selectionCountConnection = QObject::connect(
+                widget, &RenderWidget3D::sigSelectionChanged, m_lifetimeGuard.get(),
+                [this](const Eg::AprMeshEntity** /*entities*/, int count) {
+                    if (m_selectionCountCallback)
+                        m_selectionCountCallback(count);
+                });
+        }
+#endif
     }
 
     void Viewport3DAdapter::setSelectionChangedCallback(SelectionChangedCallback callback)
@@ -299,9 +379,9 @@ namespace Apr
 #endif
     }
 
-    // 3D 无直接“绘制/测量”；保留 port，不转发未知命令。
-    void Viewport3DAdapter::setDrawingEnabled(bool /*enabled*/) {}
-    void Viewport3DAdapter::setMeasureMode(bool /*enabled*/) {}
+    // 3D 无绘图/测量会话与活动工具：显式返回 unsupported，不再用空实现掩盖缺失。
+    bool Viewport3DAdapter::setDrawingEnabled(bool /*enabled*/) { return false; }
+    bool Viewport3DAdapter::setMeasureMode(bool /*enabled*/) { return false; }
     bool Viewport3DAdapter::setActiveTool(const QString& /*toolName*/) { return false; }
 
     Viewport3D* Viewport3DAdapter::raw() const { return m_vp; }

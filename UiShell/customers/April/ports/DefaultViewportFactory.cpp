@@ -5,9 +5,9 @@
 
 namespace Apr
 {
-    ICadViewport* DefaultViewportFactory::create2D(QWidget* parent)
+    std::unique_ptr<ICadViewport> DefaultViewportFactory::create2D(QWidget* parent)
     {
-        auto* adapter = new RenderViewport2DAdapter(parent);
+        auto adapter = std::make_unique<RenderViewport2DAdapter>(parent);
         // 低耦合转发：AprilCore 服务 -> RenderViewport2D；不暴露 raw 给 UiShell。
         adapter->setSceneDocument2D(m_sceneDocument2D);
         adapter->setOperationBus(m_operationBus);
@@ -22,9 +22,9 @@ namespace Apr
         return adapter;
     }
 
-    ICadViewport* DefaultViewportFactory::create3D(QWidget* parent)
+    std::unique_ptr<ICadViewport> DefaultViewportFactory::create3D(QWidget* parent)
     {
-        auto* adapter = new Viewport3DAdapter(parent);
+        auto adapter = std::make_unique<Viewport3DAdapter>(parent);
         // 和 2D 一样在工厂里完成注入：没有文档/相机时 3D 只会是空视口。
         adapter->setSceneDocument3D(m_services3D.sceneDocument());
         adapter->setCameraController3D(m_services3D.cameraController());

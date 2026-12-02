@@ -28,8 +28,8 @@ namespace Apr
     class DefaultViewportFactory final : public IViewportFactory
     {
     public:
-        ICadViewport* create2D(QWidget* parent) override;
-        ICadViewport* create3D(QWidget* parent) override;
+        std::unique_ptr<ICadViewport> create2D(QWidget* parent) override;
+        std::unique_ptr<ICadViewport> create3D(QWidget* parent) override;
 
         // 低耦合：服务来自 AprilCore；create2D 时转发给 RenderViewport2D（不暴露 raw 给 UiShell）。
         void setSceneDocument2D(::SceneDocument2D* document) { m_sceneDocument2D = document; }

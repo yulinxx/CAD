@@ -29,9 +29,17 @@ namespace Apr
         QWidget* widget() override;
         void resetView() override;        // Viewport3D::resetCamera
         void zoomToSelection() override;  // Viewport3D::fitAll
-        void setDrawingEnabled(bool enabled) override;
-        void setMeasureMode(bool enabled) override;
+        // 3D 没有绘图/测量会话与活动工具：能力查询返回 false，意图下发返回 false。
+        bool supportsDrawing() const override { return false; }
+        bool supportsMeasure() const override { return false; }
+        bool supportsActiveTool() const override { return false; }
+        bool setDrawingEnabled(bool enabled) override;
+        bool setMeasureMode(bool enabled) override;
         bool setActiveTool(const QString& toolName) override;
+
+        // 坐标/选中数量：3D 渲染控件有对应信号，能转发就转发。
+        void setPositionCallback(PositionCallback callback) override;
+        void setSelectionCountCallback(SelectionCountCallback callback) override;
         void setSelectionChangedCallback(SelectionChangedCallback callback) override;
 
         // 工厂在创建后注入；必须在 setRenderer 之后调用，渲染控件才存在。
@@ -53,6 +61,9 @@ namespace Apr
 
     private:
         void unbindSceneEditService();
+        // 渲染控件在编辑服务绑定后才存在；位置/选中数量回调要在每次绑定后重挂。
+        void attachRenderCallbacks();
+        int currentSelectionCount() const;
 
         Viewport3D* m_vp = nullptr;
         SceneDocument3D* m_sceneDocument = nullptr;
@@ -64,6 +75,10 @@ namespace Apr
         std::unique_ptr<RenderWidgetBridge3D> m_renderBridge;
         // 视口销毁信号需要上下文对象：适配器本身不是 QObject。
         std::unique_ptr<QObject> m_lifetimeGuard;
+        PositionCallback m_positionCallback;
+        SelectionCountCallback m_selectionCountCallback;
+        QMetaObject::Connection m_positionConnection;
+        QMetaObject::Connection m_selectionCountConnection;
         SelectionChangedCallback m_selectionChangedCallback;
         std::function<void(const QPoint&)> m_contextMenuHandler;
         QMetaObject::Connection m_contextMenuConnection;

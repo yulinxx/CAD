@@ -366,6 +366,23 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
     target_link_libraries(${_tstInteraction} PRIVATE AprilUi UI2D)
 endif()
 
+# 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
+if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME ViewportContract
+        SOURCES unit/Customers/tstViewportContract.cpp
+        LIBS ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstViewportContract ViewportContract)
+    target_include_directories(${_tstViewportContract} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+    if(BUILD_UI3D)
+        target_compile_definitions(${_tstViewportContract} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstViewportContract} PRIVATE UI3D)
+    endif()
+endif()
+
 # ------------------------------------------------------------
 # 源码级检查（分层依赖、导出面）：实现集中在 cmake/UiChecks.cmake。
 # ------------------------------------------------------------
