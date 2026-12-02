@@ -32,6 +32,8 @@ namespace Apr
         // 属性面板的 gizmo/变换撤销才会落到同一条 SceneEditService3D 上。
         adapter->setSceneEditService3D(m_services3D.sceneEditService());
         adapter->setOperationBus3D(m_services3D.operationBus());
+        if (m_contextMenuHandler3D)
+            adapter->setContextMenuHandler(m_contextMenuHandler3D);
         return adapter;
     }
 }  // namespace Apr

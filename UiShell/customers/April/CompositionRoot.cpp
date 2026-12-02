@@ -17,6 +17,16 @@
 #include "UI/Command/CommandUiSnapshotBase.h"
 #include "UI2D/Operation/CommandCatalog.h"
 
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "Engine3D/Selection/SelectionManager3D.h"
+#include "UI3D/Edit/UndoRedoManager3D.h"
+#include "UI3D/Operation/CommandActionHub3D.h"
+#include "UI3D/Operation/CommandCatalog3D.h"
+#include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Render3D/IViewport3DFacade.h"
+#endif
+
 // ---- UiShell ----
 #include "UiShell/Assembly/HostWindow.h"
 #include "UiShell/Assembly/IShellRuntime.h"
@@ -86,17 +96,78 @@ namespace Apr
             return snapshot;
         }
 
-        void installCommandStateResolver(ApplicationCompositionRoot& root, AprilWorkbench& workbench, Commands& commands)
+        void installCommandStateResolver(ApplicationCompositionRoot& root, AprilWorkbench& workbench, CompositionRootAdapter& adapter, Commands& commands)
         {
-            commands.setStateResolver([&root, &workbench](const QString& commandId, AA::CommandStatus& status) {
+            commands.setStateResolver([&root, &workbench, &adapter](const QString& commandId, AA::CommandStatus& status) {
                 // 只细化“已注册”命令的启用态；未注册仍保持禁用。
                 if (!status.bEnabled)
                     return;
-                // 3D 工作台下 2D 快照规则不适用；3D 状态由后续 3D resolver 接管。
-                if (workbench.kind() == Apr::ViewportKind::ThreeD)
-                    return;
 
-                // 查 2D 命令规则。找不到则保留默认 enabled。
+                const bool is3D = (workbench.kind() == Apr::ViewportKind::ThreeD);
+
+#if BUILD_UI3D
+                if (is3D)
+                {
+                    const OperationId3D op3d = CommandCatalog3D::operationForCommandId(commandId);
+                    if (op3d == OperationId3D::None)
+                        return;
+                    const CommandEntry3D* entry = CommandCatalog3D::findByOperation(op3d);
+                    if (!entry)
+                        return;
+
+                    CommandUiSnapshot3D snapshot;
+                    auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory());
+                    if (dvf)
+                    {
+                        const auto& s3d = dvf->services3D();
+                        if (auto* scene3d = s3d.sceneManager())
+                        {
+                            auto& sel = scene3d->selectionManager();
+                            snapshot.selectionCount = static_cast<int>(sel.getSelectedEntities().size());
+                            snapshot.hasSelection = snapshot.selectionCount > 0;
+                            snapshot.anyEditable = snapshot.hasSelection;
+                        }
+                        if (auto* undo = s3d.undoRedoManager())
+                        {
+                            snapshot.canUndo = undo->canUndo();
+                            snapshot.canRedo = undo->canRedo();
+                        }
+
+                        if (auto* bus3d = s3d.operationBus())
+                        {
+                            if (auto* display = dynamic_cast<UI3D::IViewportDisplay3D*>(bus3d->context().renderWidget))
+                            {
+                                snapshot.wireframe = display->isWireframeMode();
+                                snapshot.grid = display->isShowGrid();
+                                snapshot.bbox = display->isShowBBox();
+                                snapshot.floor = display->isShowFloor();
+                            }
+                        }
+                    }
+
+                    if (entry->enableRule != Cmd::Always)
+                        status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
+
+                    if (entry->checkable)
+                    {
+                        switch (op3d)
+                        {
+                        case OperationId3D::View_Wireframe: status.bChecked = snapshot.wireframe; break;
+                        case OperationId3D::View_Grid: status.bChecked = snapshot.grid; break;
+                        case OperationId3D::View_BBox: status.bChecked = snapshot.bbox; break;
+                        case OperationId3D::View_Floor: status.bChecked = snapshot.floor; break;
+                        default:
+                            break;
+                        }
+                    }
+                    return;
+                }
+#else
+                if (is3D)
+                    return;
+#endif
+
+                // 2D 命令规则
                 const UI::MenuActionId menuId = CommandCatalog::menuIdForCommandId(commandId);
                 const CommandEntry2D* entry = (menuId != static_cast<UI::MenuActionId>(0))
                     ? CommandCatalog::findByMenuId(menuId)
@@ -109,11 +180,13 @@ namespace Apr
                 }
                 if (!entry)
                     return;
-                if (entry->enableRule == Cmd::Always)
-                    return;
 
                 const CommandUiSnapshotBase snapshot = capture2DSnapshot(root);
-                status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
+                if (entry->enableRule != Cmd::Always)
+                    status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
+
+                // 2D checkable 命令：尽量与既有动作状态一致，不在此猜测 toggle 语义。
+                // bChecked 由 CommandActions 保留当前动作状态；如需覆盖，可在此扩展。
             });
         }
     }  // namespace
@@ -166,7 +239,7 @@ namespace Apr
         toolSwitchRegistry.setWorkbench(&workbench);
         toolSwitchRegistry.registerAll();
         attachCommandSink(commands, &sink);
-        installCommandStateResolver(root, workbench, commands);
+        installCommandStateResolver(root, workbench, adapter, commands);
 
         return viewportWired;
     }

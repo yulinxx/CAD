@@ -154,6 +154,11 @@ namespace AA
                         return;
                     Apr::showRuntimeContextMenu(parts->runtime, "canvas.2d", globalPos);
                 });
+                dvf->setContextMenuHandler3D([parts, alive](const QPoint& globalPos) {
+                    if (!*alive)
+                        return;
+                    Apr::showRuntimeContextMenu(parts->runtime, "canvas.3d", globalPos);
+                });
             }
 
             // 视口形态变化：属性面板/场景树随 2D/3D 切换数据源。

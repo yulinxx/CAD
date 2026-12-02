@@ -2,7 +2,11 @@
 
 #include "ICadViewport.h"
 
+#include <functional>
 #include <memory>
+
+#include <QMetaObject>
+#include <QPoint>
 
 class QObject;
 class Viewport3D;              // AprilUi；只在 .cpp 里 include
@@ -37,6 +41,7 @@ namespace Apr
         // 同时安装变换 undo 回调；视口销毁前会自动解绑，避免服务持有悬空指针。
         void setSceneEditService3D(SceneEditService3D* service);
         void setOperationBus3D(OperationBus3D* bus);
+        void setContextMenuHandler(std::function<void(const QPoint&)> handler);
 
         // 诊断用：3D 编辑服务是否已绑定到当前渲染控件。
         bool hasBoundRenderWidget() const { return m_renderBridge != nullptr; }
@@ -57,5 +62,7 @@ namespace Apr
         // 视口销毁信号需要上下文对象：适配器本身不是 QObject。
         std::unique_ptr<QObject> m_lifetimeGuard;
         SelectionChangedCallback m_selectionChangedCallback;
+        std::function<void(const QPoint&)> m_contextMenuHandler;
+        QMetaObject::Connection m_contextMenuConnection;
     };
 }  // namespace Apr
