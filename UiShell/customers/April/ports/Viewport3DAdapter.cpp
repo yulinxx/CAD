@@ -13,6 +13,7 @@
 #include "Engine3D/Selection/SelectionManager3D.h"
 #include "UI/Render/RenderWidget3DAdapter.h"   // RenderWidget3DAdapter : IRenderer3D
 #include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Operation/OperationBus3D.h"
 #include "UI3D/Render3D/RenderWidget3D.h"
 
 // SceneEditService3D 在视口切换时会先清理旧视口上的回调。RenderWidget3D 随
@@ -186,8 +187,22 @@ namespace Apr
         service->bindRenderWidget(m_renderBridge.get());
         // bind 只保存回调上下文；gizmo 拖动结束的撤销命令由这里显式安装。
         service->installGizmoUndoHandler();
+
+        if (m_operationBus3D)
+            m_operationBus3D->context().renderWidget = m_renderBridge.get();
 #else
         (void)service;
+#endif
+    }
+
+    void Viewport3DAdapter::setOperationBus3D(OperationBus3D* bus)
+    {
+#if BUILD_UI3D
+        m_operationBus3D = bus;
+        if (m_operationBus3D)
+            m_operationBus3D->context().renderWidget = m_renderBridge ? m_renderBridge.get() : nullptr;
+#else
+        (void)bus;
 #endif
     }
 
@@ -196,6 +211,8 @@ namespace Apr
 #if BUILD_UI3D
         if (m_sceneEditService && m_renderBridge)
             m_sceneEditService->bindRenderWidget(nullptr);
+        if (m_operationBus3D)
+            m_operationBus3D->context().renderWidget = nullptr;
 #endif
         m_renderBridge.reset();
     }

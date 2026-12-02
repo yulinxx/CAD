@@ -82,6 +82,8 @@ namespace AA
         QString commandId;  // Command 节点：执行的命令 id
         QString iconKey;    // 可选图标 key
         int order = 100;
+        // 可选：指定该菜单节点在哪些工作台可见（"2D","3D"）。为空表示全部可见。
+        QStringList workbenches;
 
         // Command 节点属性
         bool checkable = false;

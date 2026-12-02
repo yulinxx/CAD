@@ -27,6 +27,7 @@ namespace Apr
 
         // ---------------- 视口形态 ----------------
         void setViewportKind(ViewportKind kind);
+        ViewportKind kind() const { return m_kind; }
 
         // ---------------- 低耦合 port ----------------
         // UI 只走 Apr::IViewportFactory + Apr::ICadViewport；不持有/不暴露 RenderViewport2D/Viewport3D/SceneDocument2D/OperationBus 给 UiShell。

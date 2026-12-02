@@ -43,6 +43,9 @@ namespace Apr
             dvf->setViewportActionHub(root.viewportActionHub());
             // 3D 文档/相机绑定组合根持有的 SceneManager3D；切到 3D 时才有场景可渲染。
             dvf->setSceneManager3D(root.sceneManager3D());
+#if BUILD_UI3D
+            sink.setBus3D(dvf->services3D().operationBus());
+#endif
         }
         workbench.setViewportFactory(adapter.viewportFactory()); // Apr::IViewportFactory -> Apr::DefaultViewportFactory
         const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus() || adapter.hasUiServices();
@@ -50,6 +53,7 @@ namespace Apr
         // M6：命令不再经 WorkbenchWindow/UiWorkbench。客户侧 OperationCommandSink
         // 直接把 2D 命令交给 OperationBus，把 theme/language/help 交回 UiShell。
         sink.setBus(root.operationBus());
+        sink.setImportService(root.importService());
         sink.setWorkbenchSwitch([&workbench](const QString& commandId) {
             // Customer only records the desired kind. OperationCommandSink owns the
             // command-level handoff and asks the shell to remount the center widget.

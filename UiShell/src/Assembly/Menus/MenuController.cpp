@@ -44,6 +44,18 @@ namespace AA
         return menuBar;
     }
 
+    bool MenuController::isVisibleInActiveWorkbench(const MenuNodeInfo& info) const
+    {
+        if (info.workbenches.isEmpty() || m_activeWorkbenchId.isEmpty())
+            return true;
+        for (const QString& wb : info.workbenches)
+        {
+            if (wb.compare(m_activeWorkbenchId, Qt::CaseInsensitive) == 0)
+                return true;
+        }
+        return false;
+    }
+
     QMenuBar* MenuController::buildMenuBar(const QList<MenuNodeInfo>& menus, QWidget* parent, bool nativeMenuBar) const
     {
         auto* menuBar = new QMenuBar(parent);
@@ -52,20 +64,27 @@ namespace AA
 
         for (const MenuNodeInfo& menuInfo : menus)
         {
-            if (menuInfo.type == MenuNodeType::Submenu)
+            if (menuInfo.type != MenuNodeType::Submenu || !isVisibleInActiveWorkbench(menuInfo))
+                continue;
+
+            const QString title = !menuInfo.strTitle.isEmpty()
+                ? menuInfo.strTitle
+                : (menuInfo.strTitleKey.isEmpty() ? menuInfo.strId : menuInfo.strTitleKey);
+            QMenu* menu = menuBar->addMenu(title);
+            menu->setObjectName(QStringLiteral("msui.menu.") + menuInfo.strId);
+
+            // 顶层菜单图标
+            if (!menuInfo.strIconKey.isEmpty())
+                menu->menuAction()->setIcon(AA::themedIcon(menuInfo.strIconKey));
+
+            for (const MenuNodeInfo& child : menuInfo.children)
+                appendNode(menu, child);
+
+            // 工作台过滤后可能变成空菜单：不向用户展示空壳。
+            if (menu->isEmpty())
             {
-                const QString title = !menuInfo.strTitle.isEmpty()
-                    ? menuInfo.strTitle
-                    : (menuInfo.strTitleKey.isEmpty() ? menuInfo.strId : menuInfo.strTitleKey);
-                QMenu* menu = menuBar->addMenu(title);
-                menu->setObjectName(QStringLiteral("msui.menu.") + menuInfo.strId);
-
-                // 顶层菜单图标
-                if (!menuInfo.strIconKey.isEmpty())
-                    menu->menuAction()->setIcon(AA::themedIcon(menuInfo.strIconKey));
-
-                for (const MenuNodeInfo& child : menuInfo.children)
-                    appendNode(menu, child);
+                menuBar->removeAction(menu->menuAction());
+                delete menu;
             }
         }
 
@@ -74,6 +93,9 @@ namespace AA
 
     void MenuController::appendNode(QMenu* parentMenu, const MenuNodeInfo& info) const
     {
+        if (!isVisibleInActiveWorkbench(info))
+            return;
+
         switch (info.type)
         {
         case MenuNodeType::Separator:
@@ -115,6 +137,12 @@ namespace AA
 
             for (const MenuNodeInfo& child : info.children)
                 appendNode(sub, child);
+
+            if (sub->isEmpty())
+            {
+                parentMenu->removeAction(sub->menuAction());
+                delete sub;
+            }
         }
         break;
         }

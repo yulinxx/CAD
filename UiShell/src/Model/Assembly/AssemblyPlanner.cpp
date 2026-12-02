@@ -237,6 +237,7 @@ namespace AA
                 buildNode = [&](const MenuNodeSpec& spec, const QString& contextMenuId) -> std::optional<MenuNodeInfo> {
                     MenuNodeInfo nodeInfo;
                     nodeInfo.type = static_cast<MenuNodeType>(static_cast<int>(spec.type));
+                    nodeInfo.workbenches = spec.workbenches;
 
                     if (spec.type == MenuNodeType::Command)
                     {

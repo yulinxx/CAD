@@ -1084,7 +1084,9 @@ ImportResult ImportService::phaseBuildDocument(const ImportContext& context,
         if (options.importAsNewDocument)
         {
             APR_DEBUG("[ImportService] Clearing 3D scene before import");
-            m_sceneManager3D->clearScene();
+            // 文档级替换：推进场景文档纪元，3D 撤销管理器下次激活/查询时
+            // 会丢弃上一个文档遗留的命令（命令只持有旧文档的实体 id/指针）。
+            m_sceneManager3D->resetDocumentScene();
             documentCleared = true;
         }
 

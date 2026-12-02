@@ -484,6 +484,20 @@ namespace AA
                 // strIconKey 对所有节点类型通用：Command 可由 catalog 兜底，Submenu/Builtin 直接使用。
                 node.iconKey = obj.value(QStringLiteral("iconKey")).toString();
 
+                const QJsonValue workbenchesValue = obj.value(QStringLiteral("workbenches"));
+                if (workbenchesValue.isArray())
+                {
+                    for (const QJsonValue& wb : workbenchesValue.toArray())
+                    {
+                        if (wb.isString())
+                        {
+                            const QString wbId = wb.toString().trimmed();
+                            if (!wbId.isEmpty())
+                                node.workbenches.append(wbId);
+                        }
+                    }
+                }
+
                 const QString typeStr = obj.value(QStringLiteral("type")).toString().trimmed();
                 if (typeStr == QLatin1String("separator"))
                 {

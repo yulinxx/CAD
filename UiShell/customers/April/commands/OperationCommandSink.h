@@ -6,7 +6,9 @@
 
 #include <functional>
 
+class ImportService;
 class OperationBus;
+class OperationBus3D;
 
 namespace AA
 {
@@ -33,6 +35,9 @@ namespace Apr
         using WorkbenchSwitch = std::function<void(const QString&)>;
 
         void setBus(OperationBus* bus) { m_bus = bus; }
+        void setBus3D(OperationBus3D* bus) { m_bus3D = bus; }
+        void setThreeD(bool is3D);
+        void setImportService(ImportService* service) { m_importService = service; }
         // 由 CustomerModule 经 IRuntimeBinding 回绑，替代进程级全局运行时查找。
         void setShellRuntime(AA::IShellRuntime* runtime) { m_shellRuntime = runtime; }
         void setWorkbenchSwitch(WorkbenchSwitch fn) { m_workbenchSwitch = std::move(fn); }
@@ -41,7 +46,10 @@ namespace Apr
         bool isRegistered(const QString& commandId) const override;
 
     private:
+        ImportService* m_importService = nullptr;
         OperationBus* m_bus = nullptr;
+        OperationBus3D* m_bus3D = nullptr;
+        bool m_threeD = false;
         AA::IShellRuntime* m_shellRuntime = nullptr;
         WorkbenchSwitch m_workbenchSwitch;
     };

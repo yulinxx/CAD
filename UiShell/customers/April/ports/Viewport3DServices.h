@@ -14,6 +14,7 @@ class SelectionService3D;
 class SceneMonitor3D;
 class UndoRedoManager3D;
 class DocumentManager3D;
+class OperationBus3D;
 
 namespace Apr
 {
@@ -40,6 +41,7 @@ namespace Apr
         SceneEditService3D* sceneEditService() const { return m_sceneEditService.get(); }
         SelectionService3D* selectionService() const { return m_selectionService.get(); }
         SceneMonitor3D* sceneMonitor() const { return m_sceneMonitor.get(); }
+        OperationBus3D* operationBus() const { return m_operationBus.get(); }
 
     private:
         Eg::SceneManager3D* m_sceneManager = nullptr;
@@ -51,5 +53,6 @@ namespace Apr
         std::unique_ptr<SceneEditService3D> m_sceneEditService;
         std::unique_ptr<SelectionService3D> m_selectionService;
         std::unique_ptr<SceneMonitor3D> m_sceneMonitor;
+        std::unique_ptr<OperationBus3D> m_operationBus;
     };
 }  // namespace Apr
