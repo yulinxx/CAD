@@ -21,6 +21,7 @@ namespace Apr
         void setDrawingEnabled(bool enabled) override;
         void setMeasureMode(bool enabled) override;
         bool setActiveTool(const QString& toolName) override;
+        void setSelectionChangedCallback(SelectionChangedCallback callback) override;
 
         // 工厂在创建后注入；必须在 setRenderer 之后调用，渲染控件才存在。
         void setSceneDocument3D(SceneDocument3D* document);
@@ -32,5 +33,6 @@ namespace Apr
         Viewport3D* m_vp = nullptr;
         SceneDocument3D* m_sceneDocument = nullptr;
         CameraController3D* m_cameraController = nullptr;
+        SelectionChangedCallback m_selectionChangedCallback;
     };
 }  // namespace Apr

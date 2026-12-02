@@ -39,6 +39,10 @@ namespace Apr
         // 3D：文档/相机随工厂存活；创建视口时注入，避免切换 3D 得到空视口。
         void setSceneManager3D(::Eg::SceneManager3D* sceneManager) { m_services3D.setSceneManager(sceneManager); }
 
+        // 3D 编辑/选择服务：组合根适配层按当前视口取用，不向 UiShell 暴露。
+        Viewport3DServices& services3D() { return m_services3D; }
+        const Viewport3DServices& services3D() const { return m_services3D; }
+
     private:
         ::SceneDocument2D* m_sceneDocument2D = nullptr;
         ::OperationBus* m_operationBus = nullptr;

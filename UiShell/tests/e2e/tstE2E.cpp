@@ -2292,6 +2292,29 @@ void E2ETest::e2e25SwitchTo3D()
 {
 #if BUILD_UI3D
     QVERIFY(m_workbench != nullptr);
+
+    // 先在 2D 选中一条线，让共享属性面板/场景树装载 2D 数据。
+    const QString lineId = addLine(QPointF(0, 0), QPointF(100, 0));
+    QVERIFY(!lineId.isEmpty());
+    m_selection->select(lineId.toUtf8().constData());
+    m_runtime->activatePanel(QStringLiteral("scene"));
+    m_runtime->activatePanel(QStringLiteral("inspector"));
+    QVERIFY(QTest::qWaitFor([this]() {
+        return m_window->findChild<QWidget*>(QStringLiteral("panel:scene")) != nullptr
+            && m_window->findChild<QWidget*>(QStringLiteral("panel:inspector")) != nullptr;
+    }, kWaitMs));
+
+    auto* scenePanel = m_window->findChild<QWidget*>(QStringLiteral("panel:scene"));
+    auto* propsPanel = m_window->findChild<QWidget*>(QStringLiteral("panel:inspector"));
+    QVERIFY(scenePanel != nullptr);
+    QVERIFY(propsPanel != nullptr);
+    auto* sceneView = scenePanel->findChild<QTreeView*>();
+    auto* propsTree = propsPanel->findChild<QTreeWidget*>();
+    QVERIFY(sceneView != nullptr);
+    QVERIFY(propsTree != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
+
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
     m_runtime->refreshCenterView();
 
@@ -2303,9 +2326,18 @@ void E2ETest::e2e25SwitchTo3D()
     QVERIFY2(viewport3D->renderer() != nullptr, "3D renderer must be created");
     QTRY_VERIFY_WITH_TIMEOUT(viewport3D->isRendererReady(), kWaitMs);
 
+    // 切到 3D 后，共享面板必须改用 3D 数据源：2D 选中内容不得残留，
+    // 场景树切到 3D 模型（当前 3D 场景为空）。
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 0, kWaitMs);
+
     // 切回 2D，避免 e2e14 及清理阶段拿到悬空的旧视口。
     m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
     m_runtime->refreshCenterView();
+
+    // 切回 2D 后恢复 2D 数据源。
+    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
     m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");

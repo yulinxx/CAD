@@ -2,7 +2,7 @@
 
 > **状态唯一事实源：`UiShell/MIGRATION.md`（本文只做摘要，不再维护另一套状态）。**
 > M0–M6 已完成；M3 启动崩溃已修；2D 交互/菜单/快捷键已由 `UiE2E` 真实 GUI 回归覆盖，
-> 3D 视口已接 `SceneDocument3D` / `CameraController3D`（3D 属性编辑仍待补）。
+> 3D 视口已接 `SceneDocument3D` / `CameraController3D`，属性面板/场景树随视口切换 2D/3D 数据源。
 > M5 数据化（brand/关于框/六套主题/默认语言/外置资源）已完成；M6 把 `April` 生产入口切到
 > UiShell `AppBootstrap`，旧 UI 实现移到测试专用目录 `Main/Src/UI/Test/LegacyUI/`。
 > Step 0 基线（2026-11-28）：`UI_CUSTOMER=April` 下 configure / build / `UiTst|UiLayerCheck` 全绿，
@@ -12,6 +12,8 @@
 > 修复 `ruler.svg` 缺失；见 `UiShell/MIGRATION.md` §0.5.1 / §6.1。**
 > **2026-12-01 收尾：3D 入口接通文档/相机、About 改用 `ui.json` 的 `brand` 段、
 > `UiE2E` 增至 25 个场景；见 `UiShell/MIGRATION.md` §6.2。**
+> **2026-12-02：3D 属性面板/场景树改接 `SceneEditService3D` / `SelectionService3D` /
+> `SceneTreeBuilder3D`，切换视口不再残留 2D 数据；见 `UiShell/MIGRATION.md` §6.3。**
 > 全量 `ctest`：M6 时 4881/4891 通过；10 个失败位于未触碰的 SY/Raster/CAM/Hardware 路径，
 > 与用户 WIP 子模块一致，需单独复位验证（本轮未重跑全量 ctest）。
 > 命令、产物与启动崩溃根因见 `UiShell/MIGRATION.md` §0.5。
@@ -125,7 +127,8 @@ AprilCore ──x──> UiShell                                 // 算法不依
 - 新增 `AA::IRuntimeBinding` + `CustomerModule::runtimeBinding`：AppBootstrap 创建运行时后显式回绑，
   `OperationCommandSink` 不再查全局运行时；`ActiveRuntime.h` 已删除；公开布局变化使 `kUiApiVersion` 升至 4。
 - 属性面板经客户层 `Apr::IPropertyPanelServices` 注入算法产物（`PropertyModel` + 编辑目标），
-  场景树只上报选中 id；面板不再自建数据。3D 视口已接文档/相机，但属性面板仍只接 2D 会话，3D 编辑服务待注入。
+  场景树只上报选中 id；面板不再自建数据。2D/3D 由 `CompositionRootAdapter::setThreeD` 切换：
+  3D 走 `EntityPropertyEditSession3D` + `SelectionService3D`，场景树走 `SceneTreeBuilder3D`。
 - 左侧工具栏 Pan/Select 高亮改由共享 QAction 勾选态驱动，不再在控件上复制本地状态。
 - 清理 `AprilWorkbench` 中无调用方的 getter 与 `ShellServices` 镜像，中央视图只保留 ports 接线；
   删除重复的 `Apr::CadServices` 接口、`AA::ActiveRuntime` 全局与已无调用方的 `UiLayoutService`。

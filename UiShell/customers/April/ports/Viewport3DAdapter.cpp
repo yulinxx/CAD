@@ -3,6 +3,8 @@
 #include <QString>
 #include <QWidget>
 
+#include <utility>
+
 // ---- AprilUi 3D 视口：只在 adapter 内部 include ----
 #include "UI/Render/UiViewport3D.h"   // Viewport3D
 
@@ -20,6 +22,12 @@ namespace Apr
         // setRenderer 内部会用 Viewport3D 自身完成 initialize；
         // 不能再传 nullptr，否则适配器会丢掉父控件。
         m_vp->setRenderer(std::make_unique<RenderWidget3DAdapter>());
+        // 渲染控件的选择回调只给主选中 id；这里只把它当“变了”的触发信号，
+        // 真正的选择集由 SelectionService3D 从场景读取。
+        m_vp->setSelectionCallback([this](const QString&) {
+            if (m_selectionChangedCallback)
+                m_selectionChangedCallback();
+        });
 #endif
     }
 
@@ -46,6 +54,11 @@ namespace Apr
         if (m_vp && m_cameraController)
             m_vp->setCameraController(m_cameraController);
 #endif
+    }
+
+    void Viewport3DAdapter::setSelectionChangedCallback(SelectionChangedCallback callback)
+    {
+        m_selectionChangedCallback = std::move(callback);
     }
 
     // 3D 无直接“绘制/测量”；保留 port，不转发未知命令。

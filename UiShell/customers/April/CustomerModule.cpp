@@ -5,6 +5,8 @@
 
 #include <QFile>
 
+#include <memory>
+
 // April 只注册共享默认关于框工厂；非本客户的对话框仅存在于测试夹具。
 #include "UiDialogs/AboutDialogs.h"
 
@@ -48,6 +50,15 @@ namespace Apr
             Apr::SceneTreeBinding sceneTree;
             AA::about::AboutDialogFactory aboutDialog;
 
+            // 视口/视口工厂可能在客户模块销毁后仍存活（adapter 由 Qt 父控件兜底）。
+            // 回调先检查这个令牌，避免访问已销毁的 ModuleParts。
+            std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+
+            ~ModuleParts() override
+            {
+                *alive = false;
+            }
+
             void destroy() override
             {
                 delete this;  // 在客户库内释放，不跨 CRT
@@ -58,7 +69,7 @@ namespace Apr
             {
                 commandSink.setShellRuntime(runtime);
                 if (runtime)
-                    sceneTree.attach(wiring.root, runtime);
+                    sceneTree.attach(wiring.root, wiring.adapter.get(), runtime);
                 else
                     sceneTree.detach();
             }
@@ -122,6 +133,28 @@ namespace AA
             parts->panels.setPropertyServices(parts->wiring.adapter->propertyPanelServices());
             parts->panels.setLayerServices(parts->wiring.adapter->layerPanelServices());
             parts->panels.setSelectionServices(parts->wiring.adapter->selectionServices());
+
+            // 视口形态变化：属性面板/场景树随 2D/3D 切换数据源。
+            // 回调在注册时立即同步一次当前形态。
+            auto alive = parts->alive;
+            parts->centerView.setViewportKindCallback(
+                [parts, alive](Apr::ViewportKind kind) {
+                    if (!*alive)
+                        return;
+                    const bool is3D = kind == Apr::ViewportKind::ThreeD;
+                    if (parts->wiring.adapter)
+                        parts->wiring.adapter->setThreeD(is3D);
+                    parts->panels.setThreeD(is3D);
+                    parts->sceneTree.setThreeD(is3D);
+                });
+
+            // 3D 选择由渲染控件上报；适配层再扇出给面板订阅者。
+            parts->centerView.setSelectionChangedSink([parts, alive]() {
+                if (!*alive)
+                    return;
+                if (parts->wiring.adapter)
+                    parts->wiring.adapter->notifySelectionChanged();
+            });
         }
         // M3：centerView 是 Apr::CenterView（: Apr::AprilWorkbench），
         // createCenterView 返回现有 RenderViewport2D / Viewport3D；

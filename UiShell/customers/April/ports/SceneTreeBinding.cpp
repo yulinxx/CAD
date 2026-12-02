@@ -1,5 +1,7 @@
 #include "SceneTreeBinding.h"
 
+#include "CompositionRootAdapter.h"
+
 #include "UiShell/Assembly/IRegionContainer.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 
@@ -11,7 +13,15 @@
 #include "Engine/Scene/SceneChangeSet.h"
 #include "UI/Documents/SceneTreeBuilder2D.h"
 #include "UI/Documents/SceneTreeModel2D.h"
+#include "UI/Documents/SceneTreeModel3D.h"
 #include "UI/Widgets/UiSceneTreePanel.h"
+
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "UI/Documents/SceneTreeBuilder3D.h"
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Service/SceneMonitor3D.h"
+#endif
 
 #include <QTimer>
 #include <QVector>
@@ -52,7 +62,9 @@ namespace Apr
         detach();
     }
 
-    void SceneTreeBinding::attach(ApplicationCompositionRoot* root, AA::IShellRuntime* runtime)
+    void SceneTreeBinding::attach(ApplicationCompositionRoot* root,
+                                  CompositionRootAdapter* adapter,
+                                  AA::IShellRuntime* runtime)
     {
         detach();
         if (!root || !runtime || !root->isBuilt())
@@ -64,9 +76,13 @@ namespace Apr
             return;
 
         m_root = root;
+        m_adapter = adapter;
         m_scene = scene;
         m_layers = root->layerManager();
         m_cursor = scene->currentRevision();
+#if BUILD_UI3D
+        m_scene3D = adapter ? adapter->sceneManager3D() : nullptr;
+#endif
 
         m_refreshTimer = new QTimer(this);
         m_refreshTimer->setSingleShot(true);
@@ -89,6 +105,8 @@ namespace Apr
             m_scene->removeObserver(m_observer.get());
         m_observer.reset();
 
+        detach3DMonitor();
+
         if (m_refreshTimer)
         {
             m_refreshTimer->stop();
@@ -98,12 +116,15 @@ namespace Apr
 
         m_panel.clear();
         m_root = nullptr;
+        m_adapter = nullptr;
         m_scene = nullptr;
+        m_scene3D = nullptr;
         m_layers = nullptr;
         m_cursor = 0;
         m_entityCount = 0;
         m_structureRevision = 0;
         m_topologyRevision = 0;
+        // m_threeD 保留：视口形态由 workbench 持有，重新 attach 后继续沿用。
     }
 
     SceneTreePanel* SceneTreeBinding::findPanel(AA::IShellRuntime* runtime) const
@@ -139,6 +160,23 @@ namespace Apr
         // 行 id 也可能是群组：群组的眼睛=整组成员，逐一按图元设置不可撤销且会漏隐藏成员。
         connect(panel, &SceneTreePanel::visibilityToggled, this,
             [this](const QString& id, bool visible) {
+                if (m_threeD)
+                {
+#if BUILD_UI3D
+                    if (!m_adapter)
+                        return;
+                    SceneEditService3D* edit = m_adapter->sceneEditService3D();
+                    if (!edit)
+                        return;
+                    bool ok = false;
+                    const qlonglong value = id.toLongLong(&ok);
+                    if (!ok)
+                        return;
+                    edit->setEntitiesVisible({ static_cast<Eg::EntityId>(value) }, visible);
+#endif
+                    return;
+                }
+
                 if (!m_root || !m_scene)
                     return;
                 bool ok = false;
@@ -166,9 +204,73 @@ namespace Apr
                     edit->setEntitiesVisible(targets, visible);
             });
 
-        // The panel starts with no model; install the 2D model before any
-        // appendTopLevelRows() call, otherwise pure-add updates are dropped.
-        refresh();
+        if (m_threeD)
+        {
+            attach3DMonitor();
+            refresh3D();
+        }
+        else
+        {
+            // The panel starts with no model; install the 2D model before any
+            // appendTopLevelRows() call, otherwise pure-add updates are dropped.
+            refresh();
+        }
+    }
+
+    void SceneTreeBinding::setThreeD(bool is3D)
+    {
+        if (m_threeD == is3D)
+        {
+            if (is3D && m_panel)
+            {
+                attach3DMonitor();
+                refresh3D();
+            }
+            return;
+        }
+
+        m_threeD = is3D;
+        if (!m_panel)
+            return;
+
+        if (is3D)
+        {
+            attach3DMonitor();
+            refresh3D();
+        }
+        else
+        {
+            detach3DMonitor();
+            refresh();
+        }
+    }
+
+    void SceneTreeBinding::attach3DMonitor()
+    {
+#if BUILD_UI3D
+        if (!m_adapter)
+            return;
+        SceneMonitor3D* monitor = m_adapter->sceneMonitor3D();
+        if (!monitor)
+            return;
+        if (m_monitor3D == monitor && m_monitor3DConnection)
+            return;
+
+        detach3DMonitor();
+        m_monitor3D = monitor;
+        m_monitor3DConnection = connect(
+            m_monitor3D, &SceneMonitor3D::sceneChanged, this, &SceneTreeBinding::scheduleRefresh);
+#endif
+    }
+
+    void SceneTreeBinding::detach3DMonitor()
+    {
+        if (m_monitor3DConnection)
+        {
+            disconnect(m_monitor3DConnection);
+            m_monitor3DConnection = {};
+        }
+        m_monitor3D = nullptr;
     }
 
     void SceneTreeBinding::scheduleRefresh()
@@ -212,8 +314,33 @@ namespace Apr
         m_topologyRevision = scene->groupManager().topologyRevision();
     }
 
+    void SceneTreeBinding::refresh3D()
+    {
+        if (!m_panel)
+            return;
+
+#if BUILD_UI3D
+        Eg::SceneManager3D* scene = m_adapter ? m_adapter->sceneManager3D() : nullptr;
+        if (!scene)
+        {
+            m_panel->setMode3D(SceneTreeModel3D{});
+            return;
+        }
+        m_panel->setMode3D(SceneTreeBuilder3D::build(scene));
+#else
+        m_panel->setMode3D(SceneTreeModel3D{});
+#endif
+    }
+
     void SceneTreeBinding::applyIncremental()
     {
+        // 3D 场景变更先整树重建；3D 场景规模远小于 2D，暂不需要增量。
+        if (m_threeD)
+        {
+            refresh3D();
+            return;
+        }
+
         if (!m_panel || !m_scene || !m_root || !m_root->isBuilt())
             return;
 
