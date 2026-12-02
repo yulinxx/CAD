@@ -14,6 +14,7 @@
 #include <QtTest/QtTest>
 
 #include <QAction>
+#include <QToolBar>
 #include <QAbstractItemModel>
 #include <QApplication>
 #include <QDir>
@@ -2316,6 +2317,23 @@ void E2ETest::e2e25SwitchTo3D()
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
+    // 顶部工具栏按模式重建：2D 命令集 / 3D 命令集（旧 top.toolbar.3d）。
+    auto topToolBarActionIds = [this]() {
+        QStringList ids;
+        auto* bar = m_window->findChild<QToolBar*>(QStringLiteral("panel:editToolbar"));
+        if (!bar)
+            return ids;
+        const QList<QAction*> actions = bar->actions();
+        for (const QAction* action : actions)
+        {
+            if (action && !action->isSeparator())
+                ids.append(action->objectName());
+        }
+        return ids;
+    };
+    QVERIFY2(topToolBarActionIds().contains(QStringLiteral("msui.action.edit.mirror_horizontal")),
+        "2D top toolbar must show the 2D command set");
+
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
     m_runtime->refreshCenterView();
 
@@ -2333,6 +2351,17 @@ void E2ETest::e2e25SwitchTo3D()
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 0, kWaitMs);
 
+    // 3D 顶部工具栏必须切到 3D 命令集（对齐旧 top.toolbar.3d），不能继续挂 2D 编辑命令。
+    const QStringList topBar3D = topToolBarActionIds();
+    QVERIFY2(topBar3D.contains(QStringLiteral("msui.action.edit.select_all")),
+        "3D top toolbar must contain edit.select_all");
+    QVERIFY2(topBar3D.contains(QStringLiteral("msui.action.edit.clear_selection")),
+        "3D top toolbar must contain edit.clear_selection");
+    QVERIFY2(topBar3D.contains(QStringLiteral("msui.action.edit.delete")),
+        "3D top toolbar must contain edit.delete");
+    QVERIFY2(!topBar3D.contains(QStringLiteral("msui.action.edit.mirror_horizontal")),
+        "3D top toolbar must not keep 2D-only commands");
+
     QPointer<Viewport3D> firstViewport3D(viewport3D);
 
     // 切回 2D，避免 e2e14 及清理阶段拿到悬空的旧视口。
@@ -2345,6 +2374,13 @@ void E2ETest::e2e25SwitchTo3D()
     // 切回 2D 后恢复 2D 数据源。
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
+
+    // 切回 2D：顶部工具栏必须恢复 2D 命令集。
+    const QStringList topBar2D = topToolBarActionIds();
+    QVERIFY2(topBar2D.contains(QStringLiteral("msui.action.edit.mirror_horizontal")),
+        "2D top toolbar must come back after leaving 3D");
+    QVERIFY2(!topBar2D.contains(QStringLiteral("msui.action.edit.clear_selection")),
+        "2D top toolbar must not keep 3D-only commands");
 
     // 再切一次 3D：旧渲染控件已销毁，若服务没有解绑，这次绑定会解引用悬空指针。
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);

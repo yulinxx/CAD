@@ -129,6 +129,11 @@
           "edit.delete",
           "separator",
           "edit.group"
+        ],
+        "commands3D": [
+          "edit.select_all",
+          "edit.clear_selection",
+          "edit.delete"
         ]
       }
     },
