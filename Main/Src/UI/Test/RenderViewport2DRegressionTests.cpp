@@ -33,7 +33,7 @@
 #include "UI/Render/ViewportInputRouter.h"
 #include "RenderWidget.h"
 #include "UI/Documents/SceneDocument2D.h"
-#include "UI/Widgets/ViewportSelector.h"
+#include "UI/Render/ViewportSelector.h"
 #include "UI/Services/ISelectionService.h"
 #include "UI2D/DrawTools/BaseTool.h"
 #include "UI2D/DrawTools/SelectTool.h"
