@@ -138,9 +138,47 @@
           "edit.group"
         ],
         "commands3D": [
+          "file.import_model",
+          "file.export_obj",
+          "file.export_stl",
+          "separator",
+          "edit.undo",
+          "edit.redo",
+          "separator",
           "edit.select_all",
           "edit.clear_selection",
-          "edit.delete"
+          "edit.invert_selection",
+          "edit.delete",
+          "separator",
+          "edit.transform_translate",
+          "edit.transform_rotate",
+          "edit.transform_scale",
+          "edit.mirror",
+          "separator",
+          "model.make_box",
+          "model.make_sphere",
+          "model.make_cylinder",
+          "model.boolean_fuse",
+          "model.boolean_cut",
+          "separator",
+          "view.front",
+          "view.back",
+          "view.left",
+          "view.right",
+          "view.top",
+          "view.bottom",
+          "view.isometric",
+          "separator",
+          "view.zoom_in",
+          "view.zoom_out",
+          "view.fit_all",
+          "view.reset",
+          "separator",
+          "view.wireframe",
+          "view.grid",
+          "view.bbox",
+          "view.floor",
+          "view.toolpath_xray"
         ]
       }
     },
@@ -766,6 +804,8 @@
               "commandId": "edit.transform_translate",
               "titleKey": "Move",
               "iconKey": ":/ui/common/Icons/Actions/move.svg",
+              "checkable": true,
+              "groupKey": "transform.mode",
               "workbenches": [
                 "3D"
               ]
@@ -776,6 +816,8 @@
               "commandId": "edit.transform_rotate",
               "titleKey": "Rotate",
               "iconKey": ":/ui/common/Icons/Actions/rotate.svg",
+              "checkable": true,
+              "groupKey": "transform.mode",
               "workbenches": [
                 "3D"
               ]
@@ -786,6 +828,8 @@
               "commandId": "edit.transform_scale",
               "titleKey": "Scale",
               "iconKey": ":/ui/common/Icons/View3D/scale.svg",
+              "checkable": true,
+              "groupKey": "transform.mode",
               "workbenches": [
                 "3D"
               ]
@@ -1232,6 +1276,7 @@
               "commandId": "view.wireframe",
               "titleKey": "Wireframe",
               "iconKey": ":/ui/common/Icons/View3D/wireframe.svg",
+              "checkable": true,
               "workbenches": [
                 "3D"
               ]
@@ -1242,6 +1287,7 @@
               "commandId": "view.grid",
               "titleKey": "Show Grid",
               "iconKey": ":/ui/common/Icons/View3D/grid.svg",
+              "checkable": true,
               "workbenches": [
                 "3D"
               ]
@@ -1252,6 +1298,7 @@
               "commandId": "view.bbox",
               "titleKey": "Show Bounding Box",
               "iconKey": ":/ui/common/Icons/View3D/bbox.svg",
+              "checkable": true,
               "workbenches": [
                 "3D"
               ]
@@ -1262,6 +1309,7 @@
               "commandId": "view.floor",
               "titleKey": "Show Floor",
               "iconKey": ":/ui/common/Icons/View3D/floor.svg",
+              "checkable": true,
               "workbenches": [
                 "3D"
               ]
@@ -1271,6 +1319,7 @@
               "type": "command",
               "commandId": "view.toolpath_xray",
               "titleKey": "Toolpath X-Ray",
+              "checkable": true,
               "workbenches": [
                 "3D"
               ]
@@ -2396,6 +2445,60 @@
         },
         {
           "type": "command",
+          "commandId": "edit.select_all",
+          "titleKey": "Select All",
+          "iconKey": ":/ui/common/Icons/Actions/select_all.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.clear_selection",
+          "titleKey": "Clear Selection",
+          "iconKey": ":/ui/common/Icons/Actions/clear.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.invert_selection",
+          "titleKey": "Invert Selection",
+          "iconKey": ":/ui/common/Icons/Actions/invert.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.transform_translate",
+          "titleKey": "Move",
+          "iconKey": ":/ui/common/Icons/Actions/move.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.transform_rotate",
+          "titleKey": "Rotate",
+          "iconKey": ":/ui/common/Icons/Actions/rotate.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.transform_scale",
+          "titleKey": "Scale",
+          "iconKey": ":/ui/common/Icons/View3D/scale.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_in",
+          "titleKey": "Zoom In",
+          "iconKey": ":/ui/common/Icons/View/zoom_in.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_out",
+          "titleKey": "Zoom Out",
+          "iconKey": ":/ui/common/Icons/View/zoom_out.svg"
+        },
+        {
+          "type": "command",
           "commandId": "view.fit_all",
           "titleKey": "Fit All",
           "iconKey": ":/ui/common/Icons/View3D/fit.svg"
@@ -2405,6 +2508,33 @@
           "commandId": "view.reset",
           "titleKey": "Reset View",
           "iconKey": ":/ui/common/Icons/View3D/reset.svg"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.wireframe",
+          "titleKey": "Wireframe",
+          "iconKey": ":/ui/common/Icons/View3D/wireframe.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.grid",
+          "titleKey": "Show Grid",
+          "iconKey": ":/ui/common/Icons/View3D/grid.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.bbox",
+          "titleKey": "Show Bounding Box",
+          "iconKey": ":/ui/common/Icons/View3D/bbox.svg"
+        },
+        {
+          "type": "command",
+          "commandId": "view.floor",
+          "titleKey": "Show Floor",
+          "iconKey": ":/ui/common/Icons/View3D/floor.svg"
         },
         {
           "type": "separator"

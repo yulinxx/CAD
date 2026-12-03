@@ -324,6 +324,7 @@ private slots:
     void e2e23SelectionSyncInspectorAndTree();
     void e2e24DrawingToolChain();
     void e2e25SwitchTo3D();
+    void e2e26ThreeDToolbarAndContextMenu();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
@@ -2404,6 +2405,132 @@ void E2ETest::e2e25SwitchTo3D()
     QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
+    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
+    m_viewport = m_adapter->raw();
+    QVERIFY(m_viewport != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->renderWidget() != nullptr
+            && m_viewport->renderWidget()->isInitialized(),
+        kWaitMs);
+#else
+    QSKIP("BUILD_UI3D is off; 3D viewport is intentionally a placeholder");
+#endif
+}
+
+void E2ETest::e2e26ThreeDToolbarAndContextMenu()
+{
+#if BUILD_UI3D
+    QVERIFY(m_workbench != nullptr);
+
+    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
+    m_runtime->refreshCenterView();
+
+    auto* adapter3D = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
+    Viewport3D* viewport3D = adapter3D->raw();
+    QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
+    QTRY_VERIFY_WITH_TIMEOUT(viewport3D->isRendererReady(), kWaitMs);
+
+    auto topToolBarActionIds = [this]() {
+        QStringList ids;
+        auto* bar = m_window->findChild<QToolBar*>(QStringLiteral("panel:editToolbar"));
+        if (!bar)
+            return ids;
+        for (const QAction* action : bar->actions())
+        {
+            if (action && !action->isSeparator())
+                ids.append(action->objectName());
+        }
+        return ids;
+    };
+
+    // 3D 工具条必须覆盖变换模式、视图预设和显示勾选，而不是固定三条。
+    const QStringList topBar3D = topToolBarActionIds();
+    for (const char* commandId : { "msui.action.edit.transform_translate",
+             "msui.action.edit.transform_rotate",
+             "msui.action.edit.transform_scale",
+             "msui.action.edit.mirror",
+             "msui.action.view.isometric",
+             "msui.action.view.fit_all",
+             "msui.action.view.reset",
+             "msui.action.view.wireframe",
+             "msui.action.view.grid",
+             "msui.action.view.bbox",
+             "msui.action.view.floor",
+             "msui.action.view.toolpath_xray" })
+    {
+        QVERIFY2(topBar3D.contains(QString::fromLatin1(commandId)),
+            qPrintable(QStringLiteral("3D top toolbar missing %1").arg(QString::fromLatin1(commandId))));
+    }
+    QVERIFY2(!topBar3D.contains(QStringLiteral("msui.action.edit.mirror_horizontal")),
+        "3D top toolbar must not keep 2D-only commands");
+
+    // 显示勾选命令必须由共享 QAction 承载 checkable 态。
+    for (const char* commandId : { "view.wireframe", "view.grid", "view.bbox", "view.floor" })
+    {
+        QAction* action = m_runtime->commandAction(QString::fromLatin1(commandId));
+        QVERIFY2(action != nullptr, qPrintable(QStringLiteral("missing action for %1").arg(QString::fromLatin1(commandId))));
+        QVERIFY2(action->isCheckable(), qPrintable(QStringLiteral("action must be checkable: %1").arg(QString::fromLatin1(commandId))));
+    }
+
+    // 右键 canvas.3d 补齐与 2D 对等的编辑/选择/视图项。
+    {
+        std::unique_ptr<QMenu> menu(m_runtime->createContextMenu(QStringLiteral("canvas.3d"), nullptr));
+        QVERIFY2(menu != nullptr, "canvas.3d context menu must exist");
+        QStringList ids;
+        for (const QAction* action : menu->actions())
+        {
+            if (action && !action->isSeparator())
+                ids.append(action->objectName());
+        }
+        for (const char* commandId : { "msui.action.edit.delete",
+                 "msui.action.edit.select_all",
+                 "msui.action.edit.clear_selection",
+                 "msui.action.edit.invert_selection",
+                 "msui.action.edit.transform_translate",
+                 "msui.action.view.zoom_in",
+                 "msui.action.view.fit_all",
+                 "msui.action.view.reset",
+                 "msui.action.view.wireframe",
+                 "msui.action.view.grid",
+                 "msui.action.view.toolpath_xray" })
+        {
+            QVERIFY2(ids.contains(QString::fromLatin1(commandId)),
+                qPrintable(QStringLiteral("canvas.3d missing %1").arg(QString::fromLatin1(commandId))));
+        }
+        QVERIFY2(!ids.contains(QStringLiteral("msui.action.edit.copy")),
+            "canvas.3d must not expose 2D-only copy");
+        QVERIFY2(!ids.contains(QStringLiteral("msui.action.view.layer_manager")),
+            "canvas.3d must not expose 2D layer manager");
+    }
+
+    // 工具栏重建后，共享 QAction 的勾选态必须保持（wireframe/grid/bbox/floor 同一口径）。
+    QAction* grid = m_runtime->commandAction(QStringLiteral("view.grid"));
+    QVERIFY(grid != nullptr);
+    const bool gridBefore = grid->isChecked();
+    grid->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(grid->isChecked(), !gridBefore, kWaitMs);
+
+    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
+    m_runtime->refreshCenterView();
+    QTRY_VERIFY_WITH_TIMEOUT(dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport()) != nullptr, kWaitMs);
+
+    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
+    m_runtime->refreshCenterView();
+    auto* adapter3DAgain = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(adapter3DAgain != nullptr, "second 3D switch must mount a Viewport3DAdapter");
+    Viewport3D* secondViewport3D = adapter3DAgain->raw();
+    QVERIFY2(secondViewport3D != nullptr, "second 3D adapter must own a Viewport3D");
+    QTRY_VERIFY_WITH_TIMEOUT(secondViewport3D->isRendererReady(), kWaitMs);
+
+    QCOMPARE(grid->isChecked(), !gridBefore);   // 重建后保留用户勾选态
+    QVERIFY2(topToolBarActionIds().contains(QStringLiteral("msui.action.view.grid")),
+        "rebuilt 3D toolbar must keep view.grid");
+
+    grid->trigger();   // 恢复默认，避免影响后续用例
+
+    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
+    m_runtime->refreshCenterView();
     m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();

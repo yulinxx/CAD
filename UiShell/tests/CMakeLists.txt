@@ -202,6 +202,18 @@ target_include_directories(${_tstAprilMenuCatalog} PRIVATE
 target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
     APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
 
+# April 3D 顶部工具栏 profile 契约（S4）：命令全部可在 CommandCatalog3D 解析、
+# 覆盖 Toolbar 表面、不含 2D-only、分隔符不悬空、勾选命令声明 checkable。
+if(BUILD_UI3D AND TARGET UI3D AND TARGET UI2D)
+    msUiAddTest(NAME 3DToolbarProfile
+        SOURCES unit/Customers/tst3DToolbarProfile.cpp
+        LIBS UI3D UI2D
+        LABELS unit)
+    msUiTestTargetName(_tst3DToolbarProfile 3DToolbarProfile)
+    target_compile_definitions(${_tst3DToolbarProfile} PRIVATE
+        APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
+endif()
+
 set(_UI_TyvokStudio_dir "${UI_SHELL_SOURCE_DIR}/tests/fixtures/customers/TyvokStudio")
 msUiAddTest(NAME TyvokStudioAboutDialog
     SOURCES unit/Customers/tstTyvokStudioAboutDialog.cpp
