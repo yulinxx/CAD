@@ -779,16 +779,6 @@ if(_main_tests AND GTest_FOUND)
         # （否则 gtest 发现阶段会真正启动 GUI 应用并卡死，导致构建超时失败）。
         list(FILTER MAIN_TEST_DEP_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
 
-        # M6：旧 UI 生产源码整体移到测试专用目录，覆盖由 MainTests 继续承担。
-        # 这些文件不进入 AprilUi / April，只作为测试依赖源码参与编译。
-        file(GLOB_RECURSE LEGACY_UI_TEST_SOURCES CONFIGURE_DEPENDS
-            "${SRC_ROOT}/UI/Test/LegacyUI/*.cpp"
-        )
-        if(NOT BUILD_UI3D)
-            list(FILTER LEGACY_UI_TEST_SOURCES EXCLUDE REGEX ".*Workbench3D\\.cpp$")
-        endif()
-        list(APPEND MAIN_TEST_DEP_SOURCES ${LEGACY_UI_TEST_SOURCES})
-
     # P2 测试扩展: 添加 protobuf 生成的源文件以支持 AprEntitySerializer 测试
     # 生成目录由 FileIO target 通过 INTERFACE_APR_PROTO_GEN_DIR 属性暴露，位于构建树中
     get_target_property(_proto_gen_dir FileIO INTERFACE_APR_PROTO_GEN_DIR)
@@ -809,9 +799,6 @@ if(_main_tests AND GTest_FOUND)
         ${MAIN_TEST_SOURCES}
         ${MAIN_TEST_DEP_SOURCES}
         ${PROTO_GEN_SRC}
-        ${SRC_ROOT}/UI/Test/LegacyUI/UI/ClientConfig/ExampleCustomPanel.h
-        ${SRC_ROOT}/UI/Test/LegacyUI/UI/ClientConfig/configs.qrc
-        ${SRC_ROOT}/UI/Test/LegacyUI/UI/ClientConfig/branding/branding.qrc
     )
 
     target_compile_features(MainTests PRIVATE cxx_std_17)
@@ -824,11 +811,6 @@ if(_main_tests AND GTest_FOUND)
     target_include_directories(MainTests
         PRIVATE
             ${SHARED_PROJECT_INCLUDE_DIRS}
-            "${SRC_ROOT}/UI/Test/LegacyUI"
-            "${SRC_ROOT}/UI/Test/LegacyUI/UI"
-            "${SRC_ROOT}/UI/Test/LegacyUI/UI/ClientConfig"
-            "${SRC_ROOT}/UI/Test/LegacyUI/UI/Workbench"
-            "${SRC_ROOT}/UI/Test/LegacyUI/UI/Services"
             "${SRC_ROOT}/Persistence"
             "${SRC_ROOT}/Persistence/Repositories"
             "${SRC_ROOT}/Import"
@@ -878,7 +860,7 @@ target_link_libraries(MainTests
             ${QT_LIBRARIES}
             Qt6::Test
             GTest::gtest
-            GTest::gtest_main
+            GTest::gtest
             GTest::gmock
     )
 
