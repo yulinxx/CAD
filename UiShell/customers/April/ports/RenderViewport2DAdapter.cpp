@@ -1,4 +1,5 @@
 #include "RenderViewport2DAdapter.h"
+#include "DrawnEntity2DResultApplier.h"
 
 #include <utility>
 
@@ -139,8 +140,17 @@ namespace Apr
         {
             m_entitySubmitConnection = QObject::connect(
                 m_vp, &RenderViewport2D::entitySubmitRequested, m_vp, [edit](Eg::AprEntity* entity) {
-                    if (entity)
-                        edit->addEntityFromPointer(entity, "Draw");
+                    if (!entity)
+                        return;
+                    // 收口：视口只发“提交图元”意图，经 IResultApplier 落库，不直接改源。
+                    Apr::DrawnEntity2DResultApplier applier(edit);
+                    Apr::AprEntitySubmission submission;
+                    submission.state = AA::AlgorithmState::Succeeded;
+                    submission.entity = entity;
+                    AA::ApplyContext ctx;
+                    ctx.workbenchId = QStringLiteral("2D");
+                    ctx.sourceCommandId = QStringLiteral("Draw");
+                    applier.apply(submission, ctx);
                 });
         }
     }

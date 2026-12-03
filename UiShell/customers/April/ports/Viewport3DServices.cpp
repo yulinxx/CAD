@@ -13,6 +13,7 @@
 #include "UI3D/Service/SceneDocument3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
 #include "UI3D/Service/SelectionService3D.h"
+#include "DeleteSelected3DResultApplier.h"
 #endif
 
 namespace Apr
@@ -121,14 +122,14 @@ namespace Apr
                 return ok3D();
             });
             reg(OperationId3D::Edit_Delete, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                if (ctx.sceneEdit)
-                {
-                    ctx.sceneEdit->deleteSelected();
-                }
-                else if (ctx.sceneManager)
-                {
-                    ctx.sceneManager->deleteSelected();
-                }
+                // 收口：UI/操作层只发“删除选中”意图，经 IResultApplier 落库，不直接删源。
+                Apr::DeleteSelected3DResultApplier applier(ctx.sceneEdit, ctx.sceneManager);
+                AA::AlgorithmResult result;
+                result.state = AA::AlgorithmState::Succeeded;
+                AA::ApplyContext applyCtx;
+                applyCtx.workbenchId = QStringLiteral("3D");
+                applyCtx.sourceCommandId = QStringLiteral("edit.delete");
+                applier.apply(result, applyCtx);
                 if (ctx.renderWidget) ctx.renderWidget->requestSceneUpdate();
                 return ok3D();
             });
