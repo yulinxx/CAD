@@ -11,7 +11,7 @@
  *
  * 开启时需要同时恢复以下五处（都引用本开关，不要另设判断）：
  * 1. customers/April/CustomerModule::bindEmergencyStop —— 创建浮层并接线只读态；
- * 2. EmergencyStopOverlay::syncVisibility —— 按状态驱动显示/隐藏；
+ * 2. Apr::EmergencyStopOverlay::syncVisibility (UiShell 原生) —— 按状态驱动显示/隐藏；
  * 3. MenuDispatcher::dispatch —— 只读白名单拦截（日志保留，开启后需复测）；
  * 4. LaserOperationRegistry —— 「开始加工」的 !isReadOnly() 校验；
  * 5. EmergencyStopController —— 闭锁的加载与持久化。
