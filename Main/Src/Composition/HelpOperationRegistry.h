@@ -5,7 +5,6 @@
 class OperationBus;
 class QWidget;
 class HelpDialogService;
-class WorkbenchWindow;
 
 /**
  * @class HelpOperationRegistry

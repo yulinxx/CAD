@@ -22,6 +22,7 @@
 #include "ports/DefaultViewportFactory.h"
 #include "ports/ICadViewport.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
+#include "ports/EmergencyStopShellBinding.h"  // 急停浮层 → UiShell 宿主窗口
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 
@@ -59,6 +60,9 @@ namespace Apr
             Apr::SceneTreeBinding sceneTree;
             AA::about::AboutDialogFactory aboutDialog;
 
+            // 急停浮层挂在 UiShell 宿主窗口上，不依赖旧 WorkbenchWindow。
+            std::unique_ptr<EmergencyStopShellBinding> emergencyStop;
+
             // 视口/视口工厂可能在客户模块销毁后仍存活（adapter 由 Qt 父控件兜底）。
             // 回调先检查这个令牌，避免访问已销毁的 ModuleParts。
             std::shared_ptr<bool> alive = std::make_shared<bool>(true);
@@ -82,13 +86,30 @@ namespace Apr
                 if (shellRuntime)
                 {
                     sceneTree.attach(wiring.root, wiring.adapter.get(), shellRuntime);
+                    bindEmergencyStop(shellRuntime);
                     // 通过视口形态回调统一同步工作台 id/面板/场景树；回调会设置 runtime workbench id。
                     centerView.setViewportKind(centerView.kind());
                 }
                 else
                 {
                     sceneTree.detach();
+                    if (emergencyStop)
+                        emergencyStop->detach();
                 }
+            }
+
+        private:
+            // 急停：控制器与 2D 操作总线来自组合根，浮层挂到 UiShell 宿主窗口。
+            // 只做 UI 承载与接线，状态机语义仍由 EmergencyStopController 持有。
+            void bindEmergencyStop(AA::IShellRuntime* shellRuntime)
+            {
+                if (!emergencyStop)
+                    emergencyStop = std::make_unique<EmergencyStopShellBinding>();
+
+                EmergencyStopController* safety = wiring.root
+                    ? wiring.root->emergencyStopController() : nullptr;
+                OperationBus* bus = wiring.root ? wiring.root->operationBus() : nullptr;
+                emergencyStop->attach(shellRuntime, safety, bus);
             }
         };
     }  // namespace

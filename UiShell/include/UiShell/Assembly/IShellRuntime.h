@@ -63,6 +63,20 @@ namespace AA
             return nullptr;
         }
 
+        // 浮层挂载点：返回宿主顶层窗口。浮层（急停等）应跟随该窗口
+        // move/resize/z-order；默认返回空，兼容不提供浮层的宿主实现。
+        virtual QWidget* overlayHost() const
+        {
+            return nullptr;
+        }
+
+        // 安全只读态：只禁用可编辑的界面承载（中央区/菜单/工具栏/停靠面板），
+        // 不影响浮层本身。默认空实现，兼容非 CAD 宿主。
+        virtual void setSafetyReadOnly(bool readOnly)
+        {
+            Q_UNUSED(readOnly);
+        }
+
     protected:
         // 只能 destroy释放，禁止跨模块 delete
         ~IShellRuntime() override = default;

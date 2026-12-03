@@ -2,10 +2,13 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDockWidget>
 #include <QFileInfo>
 #include <QIcon>
 #include <QMenu>
+#include <QMenuBar>
 #include <QStringList>
+#include <QToolBar>
 #include <QWidget>
 
 #include <optional>
@@ -124,6 +127,33 @@ namespace AA
     QWidget* ShellRuntime::shell() const
     {
         return m_shellView->shell();
+    }
+
+    QWidget* ShellRuntime::overlayHost() const
+    {
+        return m_window.data();
+    }
+
+    void ShellRuntime::setSafetyReadOnly(bool readOnly)
+    {
+        QMainWindow* window = m_window.data();
+        if (!window)
+            return;
+
+        // 只禁用可编辑承载；紧急停止浮层是独立置顶窗口，不受这里影响。
+        if (QWidget* central = window->centralWidget())
+            central->setEnabled(!readOnly);
+        if (QMenuBar* bar = window->menuBar())
+            bar->setEnabled(!readOnly);
+        for (QToolBar* toolBar : window->findChildren<QToolBar*>())
+            toolBar->setEnabled(!readOnly);
+        for (QDockWidget* dock : window->findChildren<QDockWidget*>())
+            dock->setEnabled(!readOnly);
+
+        showMessage(readOnly
+                ? QCoreApplication::translate("ShellRuntime",
+                      "Emergency stop active. Complete reset before editing or processing.")
+                : QString());
     }
 
     QWidget* ShellRuntime::takeShell()

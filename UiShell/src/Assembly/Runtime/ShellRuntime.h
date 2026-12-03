@@ -42,6 +42,10 @@ namespace AA
 
         QWidget* shell() const override;
 
+        // 急停等浮层的挂载点：宿主顶层窗口。
+        QWidget* overlayHost() const override;
+        void setSafetyReadOnly(bool readOnly) override;
+
         // 将 shell 的所有权交给调用方
         QWidget* takeShell() override;
 

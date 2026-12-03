@@ -413,6 +413,19 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
     endif()
 endif()
 
+# 急停浮层迁移到 UiShell 宿主窗口（S6）：2D/3D 切换、resize、z-order、只读态与 latch 复位。
+if(TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME EmergencyStopShell
+        SOURCES unit/Customers/tstEmergencyStopShell.cpp
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstEmergencyStopShell EmergencyStopShell)
+    target_include_directories(${_tstEmergencyStopShell} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+endif()
+
 # ------------------------------------------------------------
 # 源码级检查（分层依赖、导出面）：实现集中在 cmake/UiChecks.cmake。
 # ------------------------------------------------------------
