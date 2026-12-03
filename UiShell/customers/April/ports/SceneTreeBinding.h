@@ -7,7 +7,6 @@
 
 class QTimer;
 class QWidget;
-class SceneTreePanel;
 class ApplicationCompositionRoot;
 
 namespace AA
@@ -24,6 +23,8 @@ class LayerManager;
 
 namespace Apr
 {
+class SceneTreePanel;
+
     class CompositionRootAdapter;
     class SceneTreeDataSource;
 

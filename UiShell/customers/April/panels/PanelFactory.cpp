@@ -18,7 +18,7 @@
 
 // ---- AprilUi / UI2D 旧界面部件（Main/Src/UI/Widgets + UI/2D）----
 #include "UI/Command/CommandSurfaceFlags.h"      // Cmd::hasSurface
-#include "UI/Widgets/UiSceneTreePanel.h"         // SceneTreePanel
+#include "SceneTreePanel.h"         // SceneTreePanel
 #include "PropertiesPanelWidget.h"        // PropertiesPanelWidget
 #include "DrawToolBarWidget.h"              // UiShell 原生绘图工具栏
 #include "UI2D/Operation/CommandCatalog.h"       // LeftToolbar / TopToolbar 命令表面
@@ -323,7 +323,7 @@ namespace Apr
         // 控件不再自己 new QAction，也不直接连业务信号；旧框架的自建菜单仅在无 host 时保留。
         if (id == QLatin1String("scene") || id == QLatin1String("sceneTree") || id == QLatin1String("sceneTreePanel"))
         {
-            auto* tree = new SceneTreePanel(parent);
+            auto* tree = new Apr::SceneTreePanel(parent);
             tree->setObjectName(QStringLiteral("panel:") + id);
             tree->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
             if (info.host)
@@ -335,7 +335,7 @@ namespace Apr
 
             // 场景树只把点选结果写回选择集；属性面板由统一选择通知刷新，
             // 与视口点选、图层条程序化选择共用同一条链路。
-            QObject::connect(tree, &SceneTreePanel::selectionChanged, tree,
+            QObject::connect(tree, &Apr::SceneTreePanel::selectionChanged, tree,
                 [this](const QStringList& ids) {
                     if (m_selectionServices)
                         m_selectionServices->setSelectedEntityIds(ids);

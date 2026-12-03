@@ -30,3 +30,11 @@ endif()
 if(TARGET AprilCore)
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE AprilCore)
 endif()
+
+# UiShell 原生场景树复用 Main 的 SceneTreeModel2D/3D + LanguageManager；
+# 不再复用 Main/Src/UI/Widgets 的旧 SceneTreePanel 实现。
+target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+    "${CMAKE_SOURCE_DIR}/Main/Src"
+    "${CMAKE_SOURCE_DIR}/Main/Src/UI"
+    "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents"
+    "${CMAKE_SOURCE_DIR}/Main/Src/UI/Widgets")

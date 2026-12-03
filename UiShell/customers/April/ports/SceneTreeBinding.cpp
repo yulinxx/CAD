@@ -11,7 +11,7 @@
 #include "Engine2D/Core/GroupManager.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "UI/Documents/SceneTreeModel3D.h"
-#include "UI/Widgets/UiSceneTreePanel.h"
+#include "panels/SceneTreePanel.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"

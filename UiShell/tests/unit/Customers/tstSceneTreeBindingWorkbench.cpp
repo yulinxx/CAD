@@ -26,7 +26,7 @@
 #include "Engine3D/AprEntity/AprMeshEntity.h"
 #include "Engine3D/Edit/SceneWriteGateway3D.h"
 #include "Engine3D/SceneManager3D.h"
-#include "UI/Widgets/UiSceneTreePanel.h"
+#include "panels/SceneTreePanel.h"
 #include "UI3D/Service/SceneMonitor3D.h"
 
 #include "ports/SceneTreeBinding.h"
@@ -39,7 +39,7 @@ namespace
     public:
         QWidget* create(const AA::PanelCreateRequest& info) override
         {
-            auto* panel = new SceneTreePanel();
+            auto* panel = new Apr::SceneTreePanel();
             panel->setObjectName(info.strPanelId);
             return panel;
         }
@@ -67,7 +67,7 @@ namespace
         AA::test::FakeWidgetFactoryRegistry registry;
         AA::test::FakeCenterViewProvider center;
         AA::ApiPtr<AA::IShellRuntime> runtime;
-        SceneTreePanel* panel = nullptr;
+        Apr::SceneTreePanel* panel = nullptr;
 
         Fixture()
         {
@@ -80,7 +80,7 @@ namespace
                 ? runtime->regionContainerForPanel(QStringLiteral("scene"))
                 : nullptr;
             if (container)
-                panel = qobject_cast<SceneTreePanel*>(container->panelWidget(QStringLiteral("scene")));
+                panel = qobject_cast<Apr::SceneTreePanel*>(container->panelWidget(QStringLiteral("scene")));
         }
 
         QAbstractItemModel* model() const
@@ -121,9 +121,9 @@ namespace
         void subscribe() override { ++m_state.subscribes; }
         void unsubscribe() override { ++m_state.unsubscribes; }
 
-        void refresh(SceneTreePanel&) override { ++m_state.refreshes; }
+        void refresh(Apr::SceneTreePanel&) override { ++m_state.refreshes; }
 
-        bool applyIncremental(SceneTreePanel&) override
+        bool applyIncremental(Apr::SceneTreePanel&) override
         {
             ++m_state.incrementalRefreshes;
             return true;
@@ -164,7 +164,7 @@ void SceneTreeBindingWorkbenchTest::threeDOnlyAttachRefreshesWithoutTwoD()
     // 没有 ApplicationCompositionRoot / 2D 文档：只注入 3D 数据源也必须可用。
     binding.attach(nullptr, Apr::makeSceneTreeDataSource3D(&scene, &monitor), fixture.runtime.get());
 
-    QTRY_VERIFY(fixture.panel->mode() == SceneTreePanel::Mode::Mode3D);
+    QTRY_VERIFY(fixture.panel->mode() == Apr::SceneTreePanel::Mode::Mode3D);
     QAbstractItemModel* model = fixture.model();
     QVERIFY(model);
     QTRY_COMPARE(model->rowCount(), 1);
@@ -237,7 +237,7 @@ void SceneTreeBindingWorkbenchTest::survivesThreeDMonitorDestruction()
     binding.setThreeD(true);
     binding.attach(nullptr, Apr::makeSceneTreeDataSource3D(&scene, monitor.get()), fixture.runtime.get());
 
-    QTRY_VERIFY(fixture.panel->mode() == SceneTreePanel::Mode::Mode3D);
+    QTRY_VERIFY(fixture.panel->mode() == Apr::SceneTreePanel::Mode::Mode3D);
     QAbstractItemModel* model = fixture.model();
     QVERIFY(model);
     QTRY_COMPARE(model->rowCount(), 1);
@@ -251,7 +251,7 @@ void SceneTreeBindingWorkbenchTest::survivesThreeDMonitorDestruction()
     // 没有 2D 数据源时切回 2D 也不得崩溃；切回 3D 后树仍可刷新。
     binding.setThreeD(false);
     binding.setThreeD(true);
-    QTRY_VERIFY(fixture.panel->mode() == SceneTreePanel::Mode::Mode3D);
+    QTRY_VERIFY(fixture.panel->mode() == Apr::SceneTreePanel::Mode::Mode3D);
     QTRY_COMPARE(model->rowCount(), 1);
 
     binding.detach();

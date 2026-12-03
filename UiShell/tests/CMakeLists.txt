@@ -494,8 +494,7 @@ add_custom_target(ui-shell-test-summary
 # ------------------------------------------------------------
 msUiAddTest(NAME SceneTreePanel
     SOURCES unit/SceneTree/tstSceneTreePanel.cpp
-            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiSceneTreePanel.cpp"
-            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiSceneTreePanel.h"
+            "${UI_SHELL_SOURCE_DIR}/customers/April/panels/SceneTreePanel.cpp"
     LIBS UICommon
     LABELS unit
     GUI)

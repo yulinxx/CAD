@@ -8,7 +8,7 @@
 #include "UI/Documents/SceneTreeBuilder2D.h"
 #include "UI/Documents/SceneTreeModel2D.h"
 #include "UI/Documents/SceneTreeModel3D.h"
-#include "UI/Widgets/UiSceneTreePanel.h"
+#include "panels/SceneTreePanel.h"
 
 #if BUILD_UI3D
 #include "UI/Documents/SceneTreeBuilder3D.h"

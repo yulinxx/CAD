@@ -13,10 +13,10 @@
 #include "ports/ISelectionServices.h"         // Apr::ISelectionServices（统一选择通知）
 
 class QAction;
-class SceneTreePanel;
 
 namespace Apr
 {
+    class SceneTreePanel;
     // M2/M3：April 客户的中央视图。
     // 继承 M3 的 AprilWorkbench：把现有 CAD 工作台/视口框架移植到 UiShell。
     // createCenterView 返回现有 RenderViewport2D / Viewport3D 宿主。

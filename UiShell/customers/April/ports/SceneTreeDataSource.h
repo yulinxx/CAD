@@ -3,7 +3,6 @@
 #include <functional>
 #include <memory>
 
-class SceneTreePanel;
 namespace Eg
 {
     class SceneManager;
@@ -14,6 +13,8 @@ class SceneMonitor3D;
 
 namespace Apr
 {
+class SceneTreePanel;
+
     // 场景树按工作台的数据适配层。
     // 只负责把引擎场景转成面板可消费的模型；不持有面板、命令、撤销栈。
     //   2D：SceneTreeBuilder2D，支持增量追加；
