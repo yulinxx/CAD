@@ -14,6 +14,7 @@
 #include <QApplication>
 #include <QDockWidget>
 #include <QMainWindow>
+#include <QMenuBar>
 #include <QPushButton>
 #include <QToolBar>
 #include <QWidget>
@@ -79,6 +80,7 @@ private slots:
     void overlayFollowsResizeAndStaysOnTop();
     void latchedRestartIsResettableFromShellOverlay();
     void overlayAttachesWhenWindowComesOnline();
+    void readOnlyDoesNotCreateEmptyWindowMenuBar();
 };
 
 void EmergencyStopShellTest::switchWorkbenchesKeepsOverlayAndReadOnly()
@@ -222,6 +224,24 @@ void EmergencyStopShellTest::overlayAttachesWhenWindowComesOnline()
     QVERIFY(!window->centralWidget()->isEnabled());
 
     binding.detach();
+}
+
+// QMainWindow::menuBar() 会惰性创建一条空菜单栏；macOS 上这条空菜单栏会顶掉
+// shell 建好的原生菜单栏，导致业务菜单全部消失。只读态切换必须只操作已存在的
+// 菜单栏，不能顺手创建一条新的。
+void EmergencyStopShellTest::readOnlyDoesNotCreateEmptyWindowMenuBar()
+{
+    ShellFixture fixture;
+    QVERIFY(fixture.runtime);
+    QCOMPARE(fixture.window->findChildren<QMenuBar*>().size(), 0);
+
+    fixture.runtime->setSafetyReadOnly(true);
+    QCOMPARE(fixture.window->findChildren<QMenuBar*>().size(), 0);
+    QVERIFY(!fixture.window->centralWidget()->isEnabled());
+
+    fixture.runtime->setSafetyReadOnly(false);
+    QCOMPARE(fixture.window->findChildren<QMenuBar*>().size(), 0);
+    QVERIFY(fixture.window->centralWidget()->isEnabled());
 }
 
 QTEST_MAIN(EmergencyStopShellTest)

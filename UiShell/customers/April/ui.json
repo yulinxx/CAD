@@ -237,6 +237,7 @@
           "id": "file.new",
           "type": "command",
           "commandId": "file.new",
+          "shortcut": "Ctrl+N",
           "titleKey": "New",
           "iconKey": ":/ui/common/Icons/File/new.svg",
           "workbenches": [
@@ -257,6 +258,7 @@
           "id": "file.open",
           "type": "command",
           "commandId": "file.open",
+          "shortcut": "Ctrl+O",
           "titleKey": "Open...",
           "iconKey": ":/ui/common/Icons/File/open.svg",
           "workbenches": [
@@ -268,6 +270,7 @@
           "id": "file.save",
           "type": "command",
           "commandId": "file.save",
+          "shortcut": "Ctrl+S",
           "titleKey": "Save",
           "iconKey": ":/ui/common/Icons/File/save.svg",
           "workbenches": [
@@ -279,6 +282,7 @@
           "id": "file.save_as",
           "type": "command",
           "commandId": "file.save_as",
+          "shortcut": "Ctrl+Shift+S",
           "titleKey": "Save As...",
           "iconKey": ":/ui/common/Icons/File/save_as.svg",
           "workbenches": [
@@ -561,6 +565,7 @@
           "id": "edit.undo",
           "type": "command",
           "commandId": "edit.undo",
+          "shortcut": "Ctrl+Z",
           "titleKey": "Undo",
           "iconKey": ":/ui/common/Icons/Actions/undo.svg",
           "workbenches": [
@@ -572,6 +577,7 @@
           "id": "edit.redo",
           "type": "command",
           "commandId": "edit.redo",
+          "shortcut": "Ctrl+Shift+Z",
           "titleKey": "Redo",
           "iconKey": ":/ui/common/Icons/Actions/redo.svg",
           "workbenches": [
@@ -586,6 +592,7 @@
           "id": "edit.select_all",
           "type": "command",
           "commandId": "edit.select_all",
+          "shortcut": "Ctrl+A",
           "titleKey": "Select All",
           "iconKey": ":/ui/common/Icons/Actions/select_all.svg",
           "workbenches": [
@@ -597,6 +604,7 @@
           "id": "edit.invert_selection",
           "type": "command",
           "commandId": "edit.invert_selection",
+          "shortcut": "Ctrl+Shift+I",
           "titleKey": "Invert Selection",
           "iconKey": ":/ui/common/Icons/Actions/invert.svg",
           "workbenches": [
@@ -645,6 +653,7 @@
           "id": "edit.cut",
           "type": "command",
           "commandId": "edit.cut",
+          "shortcut": "Ctrl+X",
           "titleKey": "Cut",
           "iconKey": ":/ui/common/Icons/Actions/cut.svg",
           "workbenches": [
@@ -655,6 +664,7 @@
           "id": "edit.copy",
           "type": "command",
           "commandId": "edit.copy",
+          "shortcut": "Ctrl+C",
           "titleKey": "Copy",
           "iconKey": ":/ui/common/Icons/Actions/copy.svg",
           "workbenches": [
@@ -665,6 +675,7 @@
           "id": "edit.paste",
           "type": "command",
           "commandId": "edit.paste",
+          "shortcut": "Ctrl+V",
           "titleKey": "Paste",
           "iconKey": ":/ui/common/Icons/Actions/paste.svg",
           "workbenches": [
@@ -702,6 +713,7 @@
           "id": "edit.duplicate",
           "type": "command",
           "commandId": "edit.duplicate",
+          "shortcut": "Ctrl+D",
           "titleKey": "Duplicate",
           "iconKey": ":/ui/common/Icons/Actions/copy.svg"
         },
@@ -973,6 +985,7 @@
               "id": "view.zoom_in",
               "type": "command",
               "commandId": "view.zoom_in",
+              "shortcut": "Ctrl+=",
               "titleKey": "Zoom In",
               "iconKey": ":/ui/common/Icons/View/zoom_in.svg",
               "workbenches": [
@@ -984,6 +997,7 @@
               "id": "view.zoom_out",
               "type": "command",
               "commandId": "view.zoom_out",
+              "shortcut": "Ctrl+-",
               "titleKey": "Zoom Out",
               "iconKey": ":/ui/common/Icons/View/zoom_out.svg",
               "workbenches": [
@@ -1015,6 +1029,7 @@
               "id": "view.reset",
               "type": "command",
               "commandId": "view.reset",
+              "shortcut": "Ctrl+0",
               "titleKey": "Reset View",
               "iconKey": ":/ui/common/Icons/View3D/reset.svg",
               "workbenches": [
@@ -1333,6 +1348,7 @@
           "id": "view.switch_to_2d",
           "type": "command",
           "commandId": "view.switch_to_2d",
+          "shortcut": "Ctrl+Shift+2",
           "titleKey": "Switch to 2D",
           "iconKey": ":/ui/common/Icons/View3D/switch_to_2d.svg",
           "workbenches": [
@@ -1343,6 +1359,7 @@
           "id": "view.switch_to_3d",
           "type": "command",
           "commandId": "view.switch_to_3d",
+          "shortcut": "Ctrl+Shift+3",
           "titleKey": "Switch to 3D",
           "iconKey": ":/ui/common/Icons/View/switch_to_3d.svg",
           "workbenches": [
@@ -2289,6 +2306,7 @@
           "id": "help.about",
           "type": "command",
           "commandId": "help.about",
+          "shortcut": "F1",
           "titleKey": "About",
           "iconKey": ":/ui/common/Icons/Help/about.svg",
           "workbenches": [

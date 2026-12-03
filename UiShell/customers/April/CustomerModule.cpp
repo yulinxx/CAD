@@ -1,5 +1,6 @@
 #include "UiShell/Contract/CustomerModule.h"
 
+#include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Contract/BuildFingerprint.h"
 #include "UiShell/Contract/IRuntimeBinding.h"
 
@@ -23,6 +24,7 @@
 #include "ports/ICadViewport.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
 #include "ports/EmergencyStopShellBinding.h"  // 急停浮层 → UiShell 宿主窗口
+#include "ports/CommandStateBridge.h"       // 编辑状态 → 菜单/工具栏命令启用态
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 
@@ -63,6 +65,9 @@ namespace Apr
             // 急停浮层挂在 UiShell 宿主窗口上，不依赖旧 WorkbenchWindow。
             std::unique_ptr<EmergencyStopShellBinding> emergencyStop;
 
+            // 2D/3D 编辑状态 → 命令启用态（撤销/重做、删除、成组等）。
+            std::unique_ptr<CommandStateBridge> commandStateBridge;
+
             // 视口/视口工厂可能在客户模块销毁后仍存活（adapter 由 Qt 父控件兜底）。
             // 回调先检查这个令牌，避免访问已销毁的 ModuleParts。
             std::shared_ptr<bool> alive = std::make_shared<bool>(true);
@@ -85,6 +90,27 @@ namespace Apr
                 commandSink.setShellRuntime(shellRuntime);
                 if (shellRuntime)
                 {
+                    if (!commandStateBridge)
+                        commandStateBridge = std::make_unique<CommandStateBridge>();
+                    CommandStateSources sources;
+                    if (wiring.root)
+                    {
+                        sources.bus2D = wiring.root->operationBus();
+                        sources.layerBridge = wiring.root->layerManagerBridge();
+                        sources.scene2D = wiring.root->sceneManager();
+                    }
+                    if (wiring.adapter)
+                    {
+                        sources.selection = wiring.adapter->selectionServices();
+#if BUILD_UI3D
+                        if (auto* dvf = dynamic_cast<DefaultViewportFactory*>(wiring.adapter->viewportFactory()))
+                        {
+                            sources.bus3D = dvf->services3D().operationBus();
+                            sources.monitor3D = dvf->services3D().sceneMonitor();
+                        }
+#endif
+                    }
+                    commandStateBridge->attach([shellRuntime]() { shellRuntime->refreshCommands(); }, sources);
                     sceneTree.attach(wiring.root, wiring.adapter.get(), shellRuntime);
                     bindEmergencyStop(shellRuntime);
                     // 通过视口形态回调统一同步工作台 id/面板/场景树；回调会设置 runtime workbench id。
@@ -92,6 +118,8 @@ namespace Apr
                 }
                 else
                 {
+                    if (commandStateBridge)
+                        commandStateBridge->detach();
                     sceneTree.detach();
                     if (emergencyStop)
                         emergencyStop->detach();

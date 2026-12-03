@@ -66,7 +66,7 @@ void AprilMenuCatalogTest::registersNestedMenuCommandsWithMetadata()
         "version": 2,
         "menus": [
             { "type": "submenu", "id": "file", "children": [
-                { "type": "command", "commandId": "file.new", "titleKey": "New", "iconKey": ":/new.svg" },
+                { "type": "command", "commandId": "file.new", "titleKey": "New", "iconKey": ":/new.svg", "shortcut": "Ctrl+N" },
                 { "type": "separator" },
                 { "type": "submenu", "id": "recent", "children": [
                     { "type": "command", "commandId": "file.open_recent", "titleKey": "Recent" }
@@ -82,6 +82,7 @@ void AprilMenuCatalogTest::registersNestedMenuCommandsWithMetadata()
     QVERIFY(first != nullptr);
     QCOMPARE(first->strTitleKey, QStringLiteral("New"));
     QCOMPARE(first->strIconKey, QStringLiteral(":/new.svg"));
+    QCOMPARE(first->strShortcut, QStringLiteral("Ctrl+N"));
 
     QVERIFY(commands.find(QStringLiteral("file.open_recent")) != nullptr);
     QVERIFY(commands.find(QStringLiteral("file")) == nullptr);      // 菜单 id 不是命令

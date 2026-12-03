@@ -2,8 +2,10 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QGuiApplication>
 #include <QIcon>
 #include <QKeySequence>
+#include <QPalette>
 #include <QWidget>
 
 #include <utility>
@@ -117,16 +119,26 @@ namespace AA
 
     void CommandActions::refresh()
     {
+        // 图标只随调色板文字色变化；状态刷新不重做 SVG 栅格化。
+        const QColor iconColor = QGuiApplication::palette().color(QPalette::Text);
+        const bool refreshIcons = !m_lastIconColor.isValid() || iconColor != m_lastIconColor;
+
         for (auto it = m_actions.constBegin(); it != m_actions.constEnd(); ++it)
         {
             if (QAction* action = it.value().data())
             {
                 applyText(action, it.key());
                 applyState(action, it.key());
-                // 图标按当前调色板着色：换肤后要重新着色，否则深色主题仍留浅色图标。
-                applyIcon(action, it.key());
+                if (refreshIcons)
+                {
+                    // 图标按当前调色板着色：换肤后要重新着色，否则深色主题仍留浅色图标。
+                    applyIcon(action, it.key());
+                }
             }
         }
+
+        if (refreshIcons)
+            m_lastIconColor = iconColor;
     }
 
     void CommandActions::applyIcon(QAction* action, const QString& commandId) const

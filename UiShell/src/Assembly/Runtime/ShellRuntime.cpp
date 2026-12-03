@@ -143,7 +143,10 @@ namespace AA
         // 只禁用可编辑承载；紧急停止浮层是独立置顶窗口，不受这里影响。
         if (QWidget* central = window->centralWidget())
             central->setEnabled(!readOnly);
-        if (QMenuBar* bar = window->menuBar())
+        // 不能用 window->menuBar()：QMainWindow 会惰性创建一条空菜单栏。
+        // macOS 上这条空菜单栏会顶掉 shell 在布局里建好的原生菜单栏，
+        // 表现为启动后系统菜单只剩「Apple / 应用名」，所有业务菜单消失。
+        for (QMenuBar* bar : window->findChildren<QMenuBar*>())
             bar->setEnabled(!readOnly);
         for (QToolBar* toolBar : window->findChildren<QToolBar*>())
             toolBar->setEnabled(!readOnly);

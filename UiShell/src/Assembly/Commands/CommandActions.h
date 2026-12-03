@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QHash>
 #include <QList>
 #include <QMetaObject>
@@ -59,5 +60,9 @@ namespace AA
 
         // 没有 ICommandState 提供勾选值时，由这里记住勾选态：shell 重建后新动作沿用。
         QHash<QString, bool> m_checked;
+
+        // 图标按调色板文字色着色，重着色很贵（每个图标都要栅格化 SVG）。
+        // 编辑状态刷新会高频调用 refresh()，只有文字色真正变化时才重做图标。
+        QColor m_lastIconColor;
     };
 }  // namespace AA

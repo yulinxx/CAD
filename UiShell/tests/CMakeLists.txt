@@ -426,6 +426,23 @@ if(TARGET AprilUi AND TARGET UI2D)
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
+# 编辑状态 → 命令启用态：撤销/重做、选择、图层、操作完成都要刷新共享命令动作。
+if(TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME CommandStateBridge
+        SOURCES unit/Customers/tstCommandStateBridge.cpp
+        LIBS ${UI_CUSTOMER_TARGET} UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstCommandStateBridge CommandStateBridge)
+    target_include_directories(${_tstCommandStateBridge} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+    if(BUILD_UI3D)
+        target_compile_definitions(${_tstCommandStateBridge} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstCommandStateBridge} PRIVATE UI3D Engine3D)
+    endif()
+endif()
+
 # ------------------------------------------------------------
 # 源码级检查（分层依赖、导出面）：实现集中在 cmake/UiChecks.cmake。
 # ------------------------------------------------------------
