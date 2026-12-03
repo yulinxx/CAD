@@ -383,6 +383,24 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
     endif()
 endif()
 
+# 场景树按工作台解耦（S3）：无 2D 文档也可 attach、2D/3D 切换不重复订阅、
+# 3D 监视器销毁后树仍安全存活。
+if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME SceneTreeBindingWorkbench
+        SOURCES unit/Customers/tstSceneTreeBindingWorkbench.cpp
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstSceneTreeBindingWorkbench SceneTreeBindingWorkbench)
+    target_include_directories(${_tstSceneTreeBindingWorkbench} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+    if(BUILD_UI3D)
+        target_compile_definitions(${_tstSceneTreeBindingWorkbench} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstSceneTreeBindingWorkbench} PRIVATE UI3D Engine3D)
+    endif()
+endif()
+
 # ------------------------------------------------------------
 # 源码级检查（分层依赖、导出面）：实现集中在 cmake/UiChecks.cmake。
 # ------------------------------------------------------------
