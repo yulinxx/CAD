@@ -46,7 +46,9 @@ namespace AA
         QString errorMessage;
     };
 
-    class UI_SHELL_API IResultApplier
+    // 纯虚接口：不标 UI_SHELL_API。类级导出会让 MSVC 把内联默认析构
+    // 当成 dllimport 符号，而它并不会出现在 UiShell 导出表里。
+    class IResultApplier
     {
     public:
         virtual ~IResultApplier() = default;
