@@ -426,6 +426,19 @@ if(TARGET AprilUi AND TARGET UI2D)
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
+# 左侧绘图工具栏迁为 UiShell 原生控件：按钮重建、Select/Pan 高亮、回调。
+if(TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME DrawToolBarWidget
+        SOURCES unit/Customers/tstDrawToolBarWidget.cpp
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstDrawToolBarWidget DrawToolBarWidget)
+    target_include_directories(${_tstDrawToolBarWidget} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+endif()
+
 # 编辑状态 → 命令启用态：撤销/重做、选择、图层、操作完成都要刷新共享命令动作。
 if(TARGET AprilUi AND TARGET UI2D)
     msUiAddTest(NAME CommandStateBridge

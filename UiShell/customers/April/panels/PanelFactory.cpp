@@ -20,7 +20,7 @@
 #include "UI/Command/CommandSurfaceFlags.h"      // Cmd::hasSurface
 #include "UI/Widgets/UiSceneTreePanel.h"         // SceneTreePanel
 #include "UI/Widgets/UiPropertiesPanel.h"        // PropertiesPanelWidget
-#include "UI/Widgets/DrawToolBarWidget.h"        // DrawToolBarWidget
+#include "DrawToolBarWidget.h"              // UiShell 原生绘图工具栏
 #include "UI2D/Operation/CommandCatalog.h"       // LeftToolbar / TopToolbar 命令表面
 #include "UI2D/StatusBar/StatusBar.h"            // StatusBar
 #include "UI2D/ToolBar/RightToolBar.h"           // 右侧图层色块条
@@ -104,7 +104,7 @@ namespace
 
     QWidget* createDrawToolBar(const AA::PanelCreateRequest& info, Apr::AprilWorkbench* workbench)
     {
-        auto* bar = new DrawToolBarWidget(info.parent);
+        auto* bar = new Apr::DrawToolBarWidget(info.parent);
         bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
         // LeftDock 垂直堆叠里所有面板 stretch=1；工具条应按内容高度收缩，把空间留给场景树。
         bar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
@@ -206,7 +206,7 @@ namespace
         // 用 activeToolChanged 回写工具栏，避免按钮高亮停在旧工具上。
         if (workbench)
         {
-            QPointer<DrawToolBarWidget> weakBar = bar;
+            QPointer<Apr::DrawToolBarWidget> weakBar = bar;
             workbench->setActiveToolCallback(
                 [weakBar, actions, panAction, selectAction](const QString& toolName) {
                     if (!weakBar)
