@@ -27,7 +27,7 @@
 
 #include "UI/Safety/EmergencyStopController.h"
 #include "UI/Safety/EmergencyStopFeature.h"
-#include "UI/Widgets/EmergencyStopOverlay.h"
+#include "ports/EmergencyStopOverlay.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/EmergencyStopShellBinding.h"
 
@@ -95,7 +95,7 @@ void EmergencyStopShellTest::switchWorkbenchesKeepsOverlayAndReadOnly()
 
     int emergencyRequests = 0;
     int startRequests = 0;
-    EmergencyStopOverlay overlay(&controller,
+    Apr::EmergencyStopOverlay overlay(&controller,
         [&emergencyRequests]() { ++emergencyRequests; },
         [&startRequests]() { ++startRequests; });
     overlay.attachToWindow(fixture.runtime->overlayHost());
@@ -139,7 +139,7 @@ void EmergencyStopShellTest::overlayFollowsResizeAndStaysOnTop()
     EmergencyStopController controller([]() { return false; }, [](bool) {});
     bindReadOnly(fixture.runtime.get(), controller);
 
-    EmergencyStopOverlay overlay(&controller, []() {}, []() {});
+    Apr::EmergencyStopOverlay overlay(&controller, []() {}, []() {});
     overlay.attachToWindow(fixture.runtime->overlayHost());
 
     controller.triggerEmergencyStop();
@@ -177,7 +177,7 @@ void EmergencyStopShellTest::latchedRestartIsResettableFromShellOverlay()
     bindReadOnly(fixture.runtime.get(), controller);
     QVERIFY(!fixture.window->centralWidget()->isEnabled());
 
-    EmergencyStopOverlay overlay(&controller, []() {}, []() {});
+    Apr::EmergencyStopOverlay overlay(&controller, []() {}, []() {});
     overlay.attachToWindow(fixture.runtime->overlayHost());
 
     QTRY_VERIFY(overlay.isVisible());

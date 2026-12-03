@@ -5,7 +5,7 @@
 #include "Log/AprLogger.h"
 #include "UI/Safety/EmergencyStopController.h"
 #include "UI/Safety/EmergencyStopFeature.h"
-#include "UI/Widgets/EmergencyStopOverlay.h"
+#include "EmergencyStopOverlay.h"
 #include "UI2D/Operation/OperationBus.h"
 
 #include <QTimer>

@@ -6,7 +6,6 @@
 #include <memory>
 
 class EmergencyStopController;
-class EmergencyStopOverlay;
 class OperationBus;
 
 namespace AA
@@ -16,6 +15,8 @@ namespace AA
 
 namespace Apr
 {
+    class EmergencyStopOverlay;
+
     // 急停浮层 → UiShell 宿主窗口的窄接线。
     // CustomerModule 只持有本适配器，不直接依赖 UiShell Assembly 头；
     // 状态机语义、只读判定仍由 EmergencyStopController 持有。
