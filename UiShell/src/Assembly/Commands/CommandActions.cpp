@@ -147,7 +147,11 @@ namespace AA
         if (!view || view->strIconKey.isEmpty())
             return;
 
-        action->setIcon(AA::themedIcon(view->strIconKey));
+        // 群组切换：选中已成组图元时切换为“解组”图标，与标题联动。
+        QString iconKey = view->strIconKey;
+        if (commandId == QLatin1String("edit.group") && action->isChecked())
+            iconKey = QStringLiteral(":/ui/common/Icons/Actions/ungroup.svg");
+        action->setIcon(AA::themedIcon(iconKey));
     }
 
     void CommandActions::applyText(QAction* action, const QString& commandId) const
@@ -200,6 +204,19 @@ namespace AA
         {
             action->setChecked(status.bChecked);
             m_checked.insert(commandId, status.bChecked);
+        }
+
+        // 群组切换联动：选中已成组图元时，标题与图标都切到“取消群组 / Ungroup”。
+        if (commandId == QLatin1String("edit.group") && action->isCheckable())
+        {
+            const bool on = action->isChecked();
+            const QString title = translate(on ? QStringLiteral("Ungroup") : QStringLiteral("Group"));
+            action->setText(title);
+            QString toolTip = title;
+            if (!action->shortcut().isEmpty())
+                toolTip += QStringLiteral(" (%1)").arg(action->shortcut().toString(QKeySequence::NativeText));
+            action->setToolTip(toolTip);
+            applyIcon(action, commandId);
         }
     }
 }  // namespace AA

@@ -44,6 +44,21 @@ namespace Apr
 
     namespace
     {
+        // 选中的是已成组图元（或群组成员）→ 群组按钮切到“取消群组”。
+        bool selectionHasGroup(ApplicationCompositionRoot& root)
+        {
+            SceneEditService* edit = root.sceneEditService();
+            Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
+            if (!scene)
+                return false;
+            bool on = false;
+            scene->forEachSelected([&](Eg::AprEntity* e) {
+                if (e && e->group())
+                    on = true;
+            });
+            return on;
+        }
+
         CommandUiSnapshotBase capture2DSnapshot(ApplicationCompositionRoot& root)
         {
             CommandUiSnapshotBase snapshot;
@@ -193,8 +208,11 @@ namespace Apr
                 if (entry->enableRule != Cmd::Always)
                     status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
 
-                // 2D checkable 命令：尽量与既有动作状态一致，不在此猜测 toggle 语义。
-                // bChecked 由 CommandActions 保留当前动作状态；如需覆盖，可在此扩展。
+                // 群组切换：bChecked = 选中项包含群组 → 工具栏/菜单显示“取消群组”。
+                if (commandId == QLatin1String("edit.group") && entry->checkable)
+                    status.bChecked = selectionHasGroup(root);
+
+                // 其余 2D checkable 命令：保留既有动作状态，不在此猜测 toggle 语义。
             });
         }
     }  // namespace

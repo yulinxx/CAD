@@ -949,6 +949,7 @@
           "commandId": "edit.group",
           "titleKey": "Group",
           "iconKey": ":/ui/common/Icons/Actions/group.svg",
+          "checkable": true,
           "workbenches": [
             "2D"
           ]
