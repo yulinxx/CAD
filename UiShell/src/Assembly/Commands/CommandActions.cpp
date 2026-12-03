@@ -147,10 +147,10 @@ namespace AA
         if (!view || view->strIconKey.isEmpty())
             return;
 
-        // 群组切换：选中已成组图元时切换为“解组”图标，与标题联动。
+        // 开关类命令 checked 态换图标：用 profile 提供的 checkedIconKey，无则回退默认图标；不写死任何命令 id。
         QString iconKey = view->strIconKey;
-        if (commandId == QLatin1String("edit.group") && action->isChecked())
-            iconKey = QStringLiteral(":/ui/common/Icons/Actions/ungroup.svg");
+        if (view->bCheckable && action->isChecked() && !view->strCheckedIconKey.isEmpty())
+            iconKey = view->strCheckedIconKey;
         action->setIcon(AA::themedIcon(iconKey));
     }
 
@@ -206,13 +206,18 @@ namespace AA
             m_checked.insert(commandId, status.bChecked);
         }
 
-        // 群组切换联动：选中已成组图元时，标题与图标都切到“取消群组 / Ungroup”。
-        if (commandId == QLatin1String("edit.group") && action->isCheckable())
+        // 开关类命令 checked 态联动：标题（checkedTitleKey）与图标（checkedIconKey）一起切换，不写死任何命令 id。
+        if (action->isCheckable())
         {
-            const bool on = action->isChecked();
-            const QString title = translate(on ? QStringLiteral("Ungroup") : QStringLiteral("Group"));
+            const CommandView* view = viewOf(commandId);
+            const QString titleKey = (action->isChecked() && view && !view->strCheckedTitleKey.isEmpty())
+                ? view->strCheckedTitleKey
+                : (view ? view->strTitleKey : QString());
+            const QString title = translate(titleKey);
             action->setText(title);
-            QString toolTip = title;
+            QString toolTip = translate(view ? view->strToolTipKey : QString());
+            if (toolTip.isEmpty())
+                toolTip = title;
             if (!action->shortcut().isEmpty())
                 toolTip += QStringLiteral(" (%1)").arg(action->shortcut().toString(QKeySequence::NativeText));
             action->setToolTip(toolTip);

@@ -95,6 +95,8 @@ namespace Apr
                 // profile 是快捷键的唯一事实源：与标题/图标一样来自 ui.json。
                 view.strShortcut = obj.value(QStringLiteral("shortcut")).toString();
                 view.bCheckable = obj.value(QStringLiteral("checkable")).toBool(false);
+                view.strCheckedTitleKey = obj.value(QStringLiteral("checkedTitleKey")).toString();
+                view.strCheckedIconKey = obj.value(QStringLiteral("checkedIconKey")).toString();
                 m_commands.append(view);
             }
 

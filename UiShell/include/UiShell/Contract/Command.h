@@ -17,6 +17,9 @@ namespace AA
         QString strToolTipKey;      // 提示文字 key
         QString strShortcut;        // 快捷键
         bool bCheckable = false;    // 开关类命令
+        // 开关类命令的 checked 态文案/图标：为空时退回 strTitleKey / strIconKey（与 legacy CommandEntry2D 对齐，不写死命令 id）
+        QString strCheckedTitleKey; // checked 时标题 key
+        QString strCheckedIconKey;  // checked 时图标 key
         QStringList listRequiredFeatures;  // 所需功能开关
     };
 

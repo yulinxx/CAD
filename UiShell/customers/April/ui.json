@@ -950,6 +950,8 @@
           "titleKey": "Group",
           "iconKey": ":/ui/common/Icons/Actions/group.svg",
           "checkable": true,
+          "checkedTitleKey": "Ungroup",
+          "checkedIconKey": ":/ui/common/Icons/Actions/ungroup.svg",
           "workbenches": [
             "2D"
           ]
