@@ -113,6 +113,7 @@ option(BUILD_PYTHON     "PythonHost 集成"             OFF)
 # 工具 & 开关
 option(BUILD_KEYGEN_TOOL   "离线授权工具"             OFF)
 option(BUILD_PERF_BENCHMARK "性能基准测试"             ON)
+option(BUILD_RENDERX_EXAMPLES "Renderx 数据驱动示例"   OFF)
 option(BUILD_RENDER_BENCHMARK "渲染帧路径基准"         ON)
 option(APR_ENABLE_LICENSE  "启用许可证校验"           ON)
 option(BUILD_TESTS         "构建单元测试"              ON)
