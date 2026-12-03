@@ -44,21 +44,6 @@ namespace Apr
 
     namespace
     {
-        // 选中的是已成组图元（或群组成员）→ 群组按钮切到“取消群组”。
-        bool selectionHasGroup(ApplicationCompositionRoot& root)
-        {
-            SceneEditService* edit = root.sceneEditService();
-            Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
-            if (!scene)
-                return false;
-            bool on = false;
-            scene->forEachSelected([&](Eg::AprEntity* e) {
-                if (e && e->group())
-                    on = true;
-            });
-            return on;
-        }
-
         CommandUiSnapshotBase capture2DSnapshot(ApplicationCompositionRoot& root)
         {
             CommandUiSnapshotBase snapshot;
@@ -87,6 +72,9 @@ namespace Apr
                 snapshot.selectionCount++;
                 snapshot.hasSelection = true;
 
+                if (e->group())
+                    snapshot.groupToggleOn = true;   // 选中已成组图元 → 群组按钮 checked
+
                 const int layerId = layers->getEntityLayer(e);
                 bool layerLocked = false;
                 auto it = lockedLayerCache.find(layerId);
@@ -108,7 +96,10 @@ namespace Apr
                 if (!e->visible())
                     snapshot.anyHidden = true;
             });
-            return snapshot;
+                        // 群组可用：有选中且未锁定/未隐藏。
+            snapshot.groupToggleEnabled = snapshot.hasSelection
+                && !(snapshot.anyLockedLayer || snapshot.anyLockedEntity || snapshot.anyHidden);
+return snapshot;
         }
 
         void installCommandStateResolver(ApplicationCompositionRoot& root, AprilWorkbench& workbench, CompositionRootAdapter& adapter, Commands& commands)
@@ -208,9 +199,9 @@ namespace Apr
                 if (entry->enableRule != Cmd::Always)
                     status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
 
-                // 群组切换：bChecked = 选中项包含群组 → 工具栏/菜单显示“取消群组”。
-                if (commandId == QLatin1String("edit.group") && entry->checkable)
-                    status.bChecked = selectionHasGroup(root);
+                // 群组切换：bChecked = 选中项包含群组（统一快照 groupToggleOn）→ 工具栏/菜单显示“取消群组”。
+                if (entry->menuId == UI::MenuActionId::Edit_Group && entry->checkable)
+                    status.bChecked = snapshot.groupToggleOn;
 
                 // 其余 2D checkable 命令：保留既有动作状态，不在此猜测 toggle 语义。
             });
