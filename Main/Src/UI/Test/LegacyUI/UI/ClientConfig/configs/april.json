@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "clientId": "april",
+    "clientName": "April Standard",
+    "version": "2.0",
+    "inherits": "base"
+  },
+  "toolbars": [],
+  "docks": [
+    { "id": "SceneDock", "title": "Scene", "position": "left", "widgetType": "SceneTreePanel", "visible": true },
+    { "id": "DeviceDock", "title": "Device", "position": "right", "widgetType": "DevicePanel", "visible": true }
+  ],
+  "shortcuts": [
+  ]
+}
