@@ -504,13 +504,12 @@ set_target_properties(${_tstSceneTreePanel} PROPERTIES AUTOMOC ON)
 target_include_directories(${_tstSceneTreePanel} PRIVATE
     "${UI_SHELL_SOURCE_DIR}/../Main/Src"
     "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Documents"
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets")
+    "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
 
 # 属性面板：侧栏宿主复用 UICommon 的统一属性清单。
 msUiAddTest(NAME PropertiesPanel
     SOURCES unit/Properties/tstPropertiesPanel.cpp
-            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiPropertiesPanel.cpp"
-            "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets/UiPropertiesPanel.h"
+            "${UI_SHELL_SOURCE_DIR}/customers/April/panels/PropertiesPanelWidget.cpp"
     LIBS UICommon
     LABELS unit
     GUI)
@@ -518,7 +517,7 @@ msUiTestTargetName(_tstPropertiesPanel PropertiesPanel)
 set_target_properties(${_tstPropertiesPanel} PROPERTIES AUTOMOC ON)
 target_include_directories(${_tstPropertiesPanel} PRIVATE
     "${UI_SHELL_SOURCE_DIR}/../Main/Src"
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Widgets")
+    "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
 
 # 双击属性对话框：单栏清单 + 就地编辑；不再保留批量 Apply。
 msUiAddTest(NAME PropertiesDialog

@@ -19,7 +19,7 @@
 // ---- AprilUi / UI2D 旧界面部件（Main/Src/UI/Widgets + UI/2D）----
 #include "UI/Command/CommandSurfaceFlags.h"      // Cmd::hasSurface
 #include "UI/Widgets/UiSceneTreePanel.h"         // SceneTreePanel
-#include "UI/Widgets/UiPropertiesPanel.h"        // PropertiesPanelWidget
+#include "PropertiesPanelWidget.h"        // PropertiesPanelWidget
 #include "DrawToolBarWidget.h"              // UiShell 原生绘图工具栏
 #include "UI2D/Operation/CommandCatalog.h"       // LeftToolbar / TopToolbar 命令表面
 #include "UI2D/StatusBar/StatusBar.h"            // StatusBar

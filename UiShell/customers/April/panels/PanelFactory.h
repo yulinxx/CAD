@@ -7,7 +7,7 @@
 #include "AprilWorkbench.h"
 
 #include "UiShell/Contract/WidgetFactory.h"   // AA::IWidgetFactory / AA::PanelCreateRequest
-#include "UI/Widgets/UiPropertiesPanel.h"     // PropertiesPanelWidget（面板只消费数据模型）
+#include "PropertiesPanelWidget.h"           // UiShell 原生属性面板（面板只消费数据模型）
 #include "ports/IPropertyPanelServices.h"     // Apr::IPropertyPanelServices（窄接口）
 #include "ports/ILayerPanelServices.h"        // Apr::ILayerPanelServices（图层色块面板窄接口）
 #include "ports/ISelectionServices.h"         // Apr::ISelectionServices（统一选择通知）

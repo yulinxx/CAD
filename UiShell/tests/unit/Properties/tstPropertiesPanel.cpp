@@ -23,7 +23,7 @@
 
 #include "UI/Dlg/IPropertyEditTarget.h"
 #include "UI/Widgets/PropertyInspectorWidget.h"
-#include "UiPropertiesPanel.h"
+#include "PropertiesPanelWidget.h"
 
 namespace
 {
@@ -339,7 +339,7 @@ void TestPropertiesPanel::lockedDisablesInlineEdit()
 
 void TestPropertiesPanel::panelHostUsesSharedInspector()
 {
-    PropertiesPanelWidget panel;
+    Apr::PropertiesPanelWidget panel;
     panel.resize(340, 560);
     panel.show();
 
@@ -359,7 +359,7 @@ void TestPropertiesPanel::panelHostUsesSharedInspector()
 
 void TestPropertiesPanel::panelEmptyState()
 {
-    PropertiesPanelWidget panel;
+    Apr::PropertiesPanelWidget panel;
     panel.resize(340, 560);
     panel.show();
 
