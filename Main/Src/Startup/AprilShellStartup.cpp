@@ -195,15 +195,19 @@ int aprilShellPostAppInit(int argc, char** argv)
 
     AppInitializer::initialize();
 
+#ifdef BUILD_CRASHHANDLER
     if (qEnvironmentVariableIntValue("APR_DISABLE_CRASH_HANDLER") != 0)
     {
-        APR_DEBUG("[AprilShellStartup] CrashHandler disabled");
+        APR_DEBUG("[AprilShellStartup] CrashHandler disabled via env");
     }
     else if (!CrashHandlerBootstrap::initialize(MainApp::appName(),
                  QString::fromStdString(MainApp::appVersion()).toStdString()))
     {
         APR_WARN("[AprilShellStartup] CrashHandler initialization failed, continuing without crash capture");
     }
+#else
+    APR_DEBUG("[AprilShellStartup] CrashHandler not compiled in (BUILD_CRASHHANDLER=OFF)");
+#endif
 
     // runGate 挪到 main.cpp 的 QTimer::singleShot 里执行——对话框必须在
     // 主事件循环已启动、NSApp finishLaunching 之后才真正可见。
@@ -225,6 +229,8 @@ void aprilShellAfterBootstrap()
 
 void aprilShellShutdown()
 {
+#ifdef BUILD_CRASHHANDLER
     CrashHandlerBootstrap::shutdown();
+#endif
     AppInitializer::shutdown();
 }

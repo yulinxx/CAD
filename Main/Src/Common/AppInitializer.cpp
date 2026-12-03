@@ -66,7 +66,9 @@ void AppInitializer::initialize()
         MainApp::appVersion().c_str());
     APR_INFO("==============================================================\n\n");
 
+#ifdef BUILD_CRASHHANDLER
     CrashHandlerBootstrap::logPendingDumps();
+#endif
 
     auto* languageManager = LanguageManager::instance();
     const QString translationsDir = QCoreApplication::applicationDirPath() + QStringLiteral("/translations");

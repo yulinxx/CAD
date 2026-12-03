@@ -89,6 +89,12 @@ if(NOT BUILD_CAM OR NOT BUILD_HARDWARE)
     list(FILTER MAIN_APP_SOURCES EXCLUDE REGEX ".*/Src/CAM/CamPlanEmitter\\.cpp")
 endif()
 
+if(NOT BUILD_CRASHHANDLER)
+    # 崩溃捕获启动文件：无条件 include CrashHandler 头，OFF 时必须排除
+    # （同时 CrashHandler 目标也不会创建，链接器会报 undefined）
+    list(FILTER MAIN_APP_SOURCES EXCLUDE REGEX ".*/Src/Common/CrashHandlerBootstrap\\.cpp")
+endif()
+
 # macOS 平台专用 Objective-C++ 文件：.mm 已被上面的 glob 自动收集。
 # 但需要排除非 macOS 平台的 .mm 文件
 if(NOT APPLE)
@@ -277,12 +283,6 @@ target_include_directories(${APP_NAME}
     PRIVATE
         ${SHARED_PROJECT_INCLUDE_DIRS}
 )
-if(BUILD_CRASHHANDLER)
-    target_include_directories(${APP_NAME} PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/../CrashHandler"
-    )
-endif()
-
 # UI3D 条件分支：构建目录列表后再统一应用
 set(_app_project_include_dirs)
 if(BUILD_UI3D)
@@ -295,12 +295,6 @@ else()
     # 桩文件位于 Main/Src/Stubs/ — 仅前向声明，无 Engine3D/Qt 依赖。
     list(APPEND _app_project_include_dirs "${CMAKE_CURRENT_SOURCE_DIR}/Src/Stubs")
 endif()
-if(BUILD_CRASHHANDLER)
-    list(APPEND _app_project_include_dirs
-        "${CMAKE_CURRENT_SOURCE_DIR}/../CrashHandler"
-    )
-endif()
-
 # ============================================================================
 # 应用目标公共编译配置
 #
@@ -316,12 +310,6 @@ function(april_apply_app_target_settings target)
             ${SHARED_PROJECT_INCLUDE_DIRS}
             ${_app_project_include_dirs}
     )
-    if(BUILD_CRASHHANDLER)
-        target_include_directories(${target} PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/../CrashHandler"
-        )
-    endif()
-
     target_link_libraries(${target}
         PRIVATE
             Utility
@@ -329,6 +317,7 @@ function(april_apply_app_target_settings target)
     )
     if(BUILD_CRASHHANDLER)
         target_link_libraries(${target} PRIVATE CrashHandler)
+        target_compile_definitions(${target} PRIVATE BUILD_CRASHHANDLER=1)
     endif()
 
     target_link_libraries(${target}
@@ -848,13 +837,6 @@ if(_main_tests AND GTest_FOUND)
             # AprEntitySerializer / 旧档案迁移回归测试需要 AprDocument.pb.h（构建期生成）
             "${_proto_gen_dir}"
     )
-if(BUILD_CRASHHANDLER)
-    target_include_directories(MainTests
-        PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/../CrashHandler"
-    )
-endif()
-
 # MainTests 专用补充目录（始终包含 UI3D）
 set(_test_project_include_dirs
     "${CMAKE_CURRENT_SOURCE_DIR}/../UI/3D/Include"
@@ -862,11 +844,6 @@ set(_test_project_include_dirs
     "${PROJECT_ROOT}/UiShell/include"
     "${PROJECT_ROOT}/UiShell/customers/April"
 )
-if(BUILD_CRASHHANDLER)
-    list(APPEND _test_project_include_dirs
-        "${CMAKE_CURRENT_SOURCE_DIR}/../CrashHandler"
-    )
-endif()
 
 target_include_directories(MainTests PRIVATE ${_test_project_include_dirs})
 

@@ -11,8 +11,11 @@ set(APR_CONFIG_INCLUDED TRUE)
 #  [1] 路径配置
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 set(QT_VERSION_MAJOR    6                       CACHE STRING "Qt 主版本" FORCE)
-set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 安装路径" FORCE)
-set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
+# set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 安装路径" FORCE)
+# set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
+
+set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 安装路径" FORCE)
+set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
 
 if(VCPKG_DIR STREQUAL "" OR NOT EXISTS "${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake")
     message(FATAL_ERROR
@@ -107,7 +110,9 @@ option(BUILD_GEOMODELCORE "OpenCASCADE 几何建模"      OFF)
 # 这里集中定义下限，由 CMake/VcpkgPreflight.cmake（全局）与
 # GeoModelCore/CMakeLists.txt（模块本地）双重门禁在 configure 阶段明确提示。
 set(APR_OCCT_MIN_VERSION "8.0.0")
-option(BUILD_CRASHHANDLER "崩溃捕获"                  OFF)
+# 崩溃捕获：默认 ON，因为 Main/Src/Common/CrashHandlerBootstrap.cpp 无条件 include 了 CrashHandler 头。
+# 关闭时需确保同时过滤掉该源文件（见 Main/CMakeLists.txt），否则编不过。
+option(BUILD_CRASHHANDLER "崩溃捕获"                  ON)
 option(BUILD_PYTHON     "PythonHost 集成"             OFF)
 
 # 工具 & 开关
