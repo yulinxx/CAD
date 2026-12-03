@@ -1,6 +1,5 @@
 #include "UiShell/Contract/CustomerModule.h"
 
-#include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Contract/BuildFingerprint.h"
 #include "UiShell/Contract/IRuntimeBinding.h"
 
@@ -25,6 +24,7 @@
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
 #include "ports/EmergencyStopShellBinding.h"  // 急停浮层 → UiShell 宿主窗口
 #include "ports/CommandStateBridge.h"       // 编辑状态 → 菜单/工具栏命令启用态
+#include "ports/CommandStateBridgeRuntime.h"  // 外壳运行时 → 命令态刷新回调（层隔离胶水）
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 
@@ -110,7 +110,7 @@ namespace Apr
                         }
 #endif
                     }
-                    commandStateBridge->attach([shellRuntime]() { shellRuntime->refreshCommands(); }, sources);
+                    commandStateBridge->attach(makeRefreshCommandsCallback(shellRuntime), sources);
                     sceneTree.attach(wiring.root, wiring.adapter.get(), shellRuntime);
                     bindEmergencyStop(shellRuntime);
                     // 通过视口形态回调统一同步工作台 id/面板/场景树；回调会设置 runtime workbench id。
