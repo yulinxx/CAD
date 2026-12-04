@@ -16,7 +16,6 @@
 
 class ImportDispatcher;
 class SceneDocument2D;
-class PropertiesPanelWidget;
 class SceneEditService;
 class SceneEditService3D;
 class LayerManager;
