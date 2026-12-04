@@ -439,6 +439,23 @@ if(TARGET AprilUi AND TARGET UI2D)
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
+# 4e：算法结果落库的原子事务/回滚（2D 多图元一条撤销、3D 删除整批校验）。
+if(TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME ResultApplierTransaction
+        SOURCES unit/Customers/tstResultApplierTransaction.cpp
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstResultApplierTransaction ResultApplierTransaction)
+    target_include_directories(${_tstResultApplierTransaction} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+    if(BUILD_UI3D)
+        target_compile_definitions(${_tstResultApplierTransaction} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstResultApplierTransaction} PRIVATE UI3D Engine3D)
+    endif()
+endif()
+
 # 左侧绘图工具栏迁为 UiShell 原生控件：按钮重建、Select/Pan 高亮、回调。
 if(TARGET AprilUi AND TARGET UI2D)
     msUiAddTest(NAME DrawToolBarWidget

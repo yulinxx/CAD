@@ -11,8 +11,12 @@
 //   * cancel 安全/重复安全；取消后不再发进度，最终发一次 Cancelled。
 //   * submit→纯计算→onFinished→（本实现）IResultApplier::apply(result, context)。
 //
-// 仍未在 4a 完成（4b）：完整异步线程、原子事务/回滚、expectedRevision 真校验、
-//   2D 纯值几何、3D 撤销/选择收口、与 UI::IAlgorithmTaskHandler 合并。
+// 仍未完成（4f/4g）：
+//   * 完整异步线程与真正的取消/线程池；
+//   * 2D 纯值几何与 applier 自建实体；
+//   * 与 UI::IAlgorithmTaskHandler 合并。
+// 落库原子性已在 4e 收口：2D 适配器用 DocumentTransaction 暂存后整体提交，
+// 3D 删除先整批校验再执行；失败不落库，成功只压一条撤销记录。
 
 #include <QHash>
 #include <QPointer>

@@ -142,7 +142,7 @@ namespace Apr
             });
             reg(OperationId3D::Edit_Delete, [](OperationContext3D& ctx, const OperationRequest3D&) {
                 // 4a 闭环：UI 发意图 → IAlgorithmService::submit → 纯计算 → IResultApplier::apply，不直接删源。
-                Apr::DeleteSelected3DResultApplier applier(ctx.sceneEdit, ctx.sceneManager);
+                Apr::DeleteSelected3DResultApplier applier(ctx.sceneEdit);
                 Apr::ApplyingAlgorithmService service(&applier);
                 service.registerAlgorithm(QStringLiteral("edit.delete"),
                     [](const AA::AlgorithmRequest&) {

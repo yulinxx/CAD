@@ -14,14 +14,12 @@ namespace Apr
     class DeleteSelected3DResultApplier : public AA::IResultApplier
     {
     public:
-        DeleteSelected3DResultApplier(SceneEditService3D* sceneEdit, Eg::SceneManager3D* sceneManager)
-            : m_sceneEdit(sceneEdit), m_sceneManager(sceneManager) {}
+        explicit DeleteSelected3DResultApplier(SceneEditService3D* sceneEdit) : m_sceneEdit(sceneEdit) {}
 
         AA::ApplyOutcome apply(const AA::AlgorithmResult& result, const AA::ApplyContext& context) override;
         void discard(const AA::AlgorithmResult& result) override;
 
     private:
         SceneEditService3D* m_sceneEdit = nullptr;
-        Eg::SceneManager3D* m_sceneManager = nullptr;
     };
 }  // namespace Apr

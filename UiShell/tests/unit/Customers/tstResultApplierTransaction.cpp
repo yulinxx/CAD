@@ -1,0 +1,293 @@
+/**
+ * @file tstResultApplierTransaction.cpp
+ * @brief 算法结果落库的原子事务/回滚回归（4e）。
+ *
+ * 覆盖：
+ *  - 2D：单图元/多图元提交都只压一条撤销记录；
+ *  - 2D：批次中任一空图元 → 整批拒绝，场景与撤销栈零残留；
+ *  - 2D：提交图元与场景撞号时重新分配 ID，不把整批提交判失败；
+ *  - 3D：删除选中成功时一条撤销、可整体撤销/重做；
+ *  - 3D：空选择/锁定选择整批拒绝，场景与撤销栈不变；
+ *  - 3D：无可用撤销时 undo 返回 Rejected，不假装成功。
+ */
+
+#include <QtTest/QtTest>
+
+#include <memory>
+#include <vector>
+
+#include "Engine2D/AprEntity/AprLine.h"
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Edit/UndoRedoManager.h"
+
+#include "Engine3D/AprEntity/AprMeshEntity.h"
+#include "Engine3D/Edit/SceneWriteGateway3D.h"
+#include "Engine3D/SceneManager3D.h"
+#include "Engine3D/Selection/SelectionManager3D.h"
+
+#ifdef BUILD_UI3D
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Edit/UndoRedoManager3D.h"
+#endif
+
+#include "UiShell/Contract/IResultApplier.h"
+#include "ports/DeleteSelected3DResultApplier.h"
+#include "ports/DrawnEntity2DResultApplier.h"
+#include "ports/SceneCommand3DResultApplier.h"
+
+namespace
+{
+    std::unique_ptr<Eg::AprLine> makeLine(double x0, double y0, double x1, double y1)
+    {
+        auto line = std::make_unique<Eg::AprLine>();
+        line->setPointVector({ Ut::Vec2d(x0, y0), Ut::Vec2d(x1, y1) });
+        return line;
+    }
+
+    AA::ApplyContext context(const char* commandId)
+    {
+        AA::ApplyContext ctx;
+        ctx.workbenchId = QStringLiteral("2D");
+        ctx.sourceCommandId = QString::fromUtf8(commandId);
+        return ctx;
+    }
+
+#ifdef BUILD_UI3D
+    Eg::AprMeshEntity* addMesh(Eg::SceneManager3D& scene, const char* name, bool locked = false)
+    {
+        auto mesh = std::make_unique<Eg::AprMeshEntity>(name);
+        mesh->vertices = {
+            { 0.f, 0.f, 0.f }, { 1.f, 0.f, 0.f }, { 0.f, 1.f, 0.f }
+        };
+        mesh->normals = mesh->vertices;
+        mesh->setLocked(locked);
+        Eg::AprMeshEntity* raw = mesh.get();
+        Eg::SceneWriteGateway3D::addEntity(scene, std::move(mesh));
+        return raw;
+    }
+#endif
+}  // namespace
+
+class ResultApplierTransactionTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void singleEntityIsOneUndoStep();
+    void multipleEntitiesAreOneUndoStep();
+    void nullEntityRejectsWholeBatch();
+    void occupiedIdIsRemappedNotRejected();
+
+#ifdef BUILD_UI3D
+    void deleteSelectedIsOneUndoStep();
+    void deleteWithoutSelectionIsRejected();
+    void deleteLockedSelectionIsRejected();
+    void undoCommandRejectsWhenNothingToUndo();
+    void selectAllAndClearAreApplied();
+#endif
+};
+
+void ResultApplierTransactionTest::singleEntityIsOneUndoStep()
+{
+    Eg::SceneManager scene;
+    UndoRedoManager undo(&scene);
+    SceneEditService edit(&scene, &undo);
+    Apr::DrawnEntity2DResultApplier applier(&edit);
+
+    auto line = makeLine(0.0, 0.0, 10.0, 0.0);
+    Apr::AprEntitySubmission submission;
+    submission.state = AA::AlgorithmState::Succeeded;
+    submission.entity = line.get();
+
+    const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.line"));
+    QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.getAllEntities().size(), size_t(1));
+    QCOMPARE(undo.undoCount(), size_t(1));
+
+    undo.undo();
+    QCOMPARE(scene.getAllEntities().size(), size_t(0));
+    undo.redo();
+    QCOMPARE(scene.getAllEntities().size(), size_t(1));
+}
+
+void ResultApplierTransactionTest::multipleEntitiesAreOneUndoStep()
+{
+    Eg::SceneManager scene;
+    UndoRedoManager undo(&scene);
+    SceneEditService edit(&scene, &undo);
+    Apr::DrawnEntity2DResultApplier applier(&edit);
+
+    auto first = makeLine(0.0, 0.0, 10.0, 0.0);
+    auto second = makeLine(0.0, 5.0, 10.0, 5.0);
+
+    Apr::AprEntitySubmission submission;
+    submission.state = AA::AlgorithmState::Succeeded;
+    submission.entities = { first.get(), second.get() };
+
+    const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.batch"));
+    QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.getAllEntities().size(), size_t(2));
+    QCOMPARE(undo.undoCount(), size_t(1));          // 一次提交 = 一条撤销
+
+    undo.undo();
+    QCOMPARE(scene.getAllEntities().size(), size_t(0));       // 整体撤销
+    undo.redo();
+    QCOMPARE(scene.getAllEntities().size(), size_t(2));       // 整体重做
+}
+
+void ResultApplierTransactionTest::nullEntityRejectsWholeBatch()
+{
+    Eg::SceneManager scene;
+    UndoRedoManager undo(&scene);
+    SceneEditService edit(&scene, &undo);
+    Apr::DrawnEntity2DResultApplier applier(&edit);
+
+    auto line = makeLine(0.0, 0.0, 10.0, 0.0);
+    Apr::AprEntitySubmission submission;
+    submission.state = AA::AlgorithmState::Succeeded;
+    submission.entities = { line.get(), nullptr };
+
+    const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.batch"));
+    QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
+    QCOMPARE(outcome.errorCode, QStringLiteral("null_entity"));
+    QCOMPARE(scene.getAllEntities().size(), size_t(0));       // 整批不落地
+    QCOMPARE(undo.undoCount(), size_t(0));          // 撤销栈零残留
+    QCOMPARE(undo.redoCount(), size_t(0));
+}
+
+void ResultApplierTransactionTest::occupiedIdIsRemappedNotRejected()
+{
+    Eg::SceneManager scene;
+    UndoRedoManager undo(&scene);
+    SceneEditService edit(&scene, &undo);
+
+    auto seed = makeLine(0.0, 0.0, 1.0, 0.0);
+    edit.addEntityFromPointer(seed.get(), "seed");
+    QCOMPARE(scene.getAllEntities().size(), size_t(1));
+    const Eg::EntityId occupiedId = scene.getAllEntities().front()->id;
+
+    // 提交一个带相同 ID 的临时图元：应换号保对象，而不是整批失败。
+    auto duplicate = makeLine(0.0, 2.0, 1.0, 2.0);
+    duplicate->id = occupiedId;
+
+    Apr::DrawnEntity2DResultApplier applier(&edit);
+    Apr::AprEntitySubmission submission;
+    submission.state = AA::AlgorithmState::Succeeded;
+    submission.entity = duplicate.get();
+
+    const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.duplicate"));
+    QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.getAllEntities().size(), size_t(2));
+}
+
+#ifdef BUILD_UI3D
+void ResultApplierTransactionTest::deleteSelectedIsOneUndoStep()
+{
+    Eg::SceneManager3D scene;
+    UndoRedoManager3D undo;
+    SceneEditService3D edit(&scene, &undo, nullptr);
+    Apr::DeleteSelected3DResultApplier applier(&edit);
+
+    Eg::AprMeshEntity* mesh = addMesh(scene, "A");
+    const Eg::EntityId id = mesh->id;
+    scene.selectionManager().select(mesh);
+    QCOMPARE(scene.selectionManager().selectionCount(), size_t(1));
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+    AA::ApplyContext ctx;
+    ctx.workbenchId = QStringLiteral("3D");
+    ctx.sourceCommandId = QStringLiteral("edit.delete");
+
+    const AA::ApplyOutcome outcome = applier.apply(result, ctx);
+    QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.findMeshById(id), nullptr);
+    QCOMPARE(scene.selectionManager().selectionCount(), size_t(0));
+    QCOMPARE(undo.undoCount(), size_t(1));          // 一条撤销记录
+
+    undo.undo();
+    QVERIFY(scene.findMeshById(id) != nullptr);     // 整体撤销
+    undo.redo();
+    QCOMPARE(scene.findMeshById(id), nullptr);      // 整体重做
+}
+
+void ResultApplierTransactionTest::deleteWithoutSelectionIsRejected()
+{
+    Eg::SceneManager3D scene;
+    UndoRedoManager3D undo;
+    SceneEditService3D edit(&scene, &undo, nullptr);
+    Apr::DeleteSelected3DResultApplier applier(&edit);
+
+    addMesh(scene, "A");
+    const size_t before = scene.getEntityCount();
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+    const AA::ApplyOutcome outcome = applier.apply(result, {});
+
+    QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
+    QCOMPARE(outcome.errorCode, QStringLiteral("no_selection"));
+    QCOMPARE(scene.getEntityCount(), before);
+    QCOMPARE(undo.undoCount(), size_t(0));
+}
+
+void ResultApplierTransactionTest::deleteLockedSelectionIsRejected()
+{
+    Eg::SceneManager3D scene;
+    UndoRedoManager3D undo;
+    SceneEditService3D edit(&scene, &undo, nullptr);
+    Apr::DeleteSelected3DResultApplier applier(&edit);
+
+    Eg::AprMeshEntity* locked = addMesh(scene, "Locked", /*locked=*/true);
+    const Eg::EntityId id = locked->id;
+    scene.selectionManager().select(locked);
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+    const AA::ApplyOutcome outcome = applier.apply(result, {});
+
+    QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
+    QCOMPARE(outcome.errorCode, QStringLiteral("locked"));
+    QVERIFY(scene.findMeshById(id) != nullptr);     // 未删任何图元
+    QCOMPARE(undo.undoCount(), size_t(0));          // 未压撤销
+    QCOMPARE(scene.selectionManager().selectionCount(), size_t(1));
+}
+
+void ResultApplierTransactionTest::undoCommandRejectsWhenNothingToUndo()
+{
+    UndoRedoManager3D undo;
+    Apr::SceneCommand3DResultApplier applier(
+        Apr::SceneCommand3D::Undo, &undo, nullptr);
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+    const AA::ApplyOutcome outcome = applier.apply(result, {});
+
+    QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
+    QCOMPARE(outcome.errorCode, QStringLiteral("nothing_to_undo"));
+}
+
+void ResultApplierTransactionTest::selectAllAndClearAreApplied()
+{
+    Eg::SceneManager3D scene;
+    Eg::AprMeshEntity* a = addMesh(scene, "A");
+    Eg::AprMeshEntity* b = addMesh(scene, "B");
+    Q_UNUSED(a)
+    Q_UNUSED(b)
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+
+    Apr::SceneCommand3DResultApplier selectAll(Apr::SceneCommand3D::SelectAll, nullptr, &scene);
+    QCOMPARE(selectAll.apply(result, {}).status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.selectionManager().selectionCount(), size_t(2));
+
+    Apr::SceneCommand3DResultApplier clear(Apr::SceneCommand3D::ClearSelection, nullptr, &scene);
+    QCOMPARE(clear.apply(result, {}).status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.selectionManager().selectionCount(), size_t(0));
+}
+#endif
+
+QTEST_MAIN(ResultApplierTransactionTest)
+#include "tstResultApplierTransaction.moc"
