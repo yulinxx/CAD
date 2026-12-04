@@ -426,6 +426,19 @@ if(TARGET AprilUi AND TARGET UI2D)
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
+# 4a：IAlgorithmService 最小实现 + submit→纯计算→IResultApplier::apply 闭环。
+if(TARGET AprilUi AND TARGET UI2D)
+    msUiAddTest(NAME ApplyingAlgorithmService
+        SOURCES unit/Customers/tstApplyingAlgorithmService.cpp
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstApplyingAlgorithmService ApplyingAlgorithmService)
+    target_include_directories(${_tstApplyingAlgorithmService} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/April"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+endif()
+
 # 左侧绘图工具栏迁为 UiShell 原生控件：按钮重建、Select/Pan 高亮、回调。
 if(TARGET AprilUi AND TARGET UI2D)
     msUiAddTest(NAME DrawToolBarWidget

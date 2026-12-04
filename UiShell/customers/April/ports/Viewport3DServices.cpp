@@ -7,13 +7,18 @@
 #include "UI3D/Manager/DocumentManager3D.h"
 #include "UI3D/Operation/IOperation3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Operation/CommandRegistry3D.h"
 #include "UI3D/Render3D/Camera3D.h"
 #include "UI3D/Render3D/IViewport3DFacade.h"
 #include "UI3D/Service/CameraController3D.h"
 #include "UI3D/Service/SceneDocument3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
 #include "UI3D/Service/SelectionService3D.h"
+#ifdef ENABLE_GEOMODELCORE
+    #include "UI3D/Service/BRepModelService3D.h"
+#endif
 #include "DeleteSelected3DResultApplier.h"
+#include "ApplyingAlgorithmService.h"
 #endif
 
 namespace Apr
@@ -122,14 +127,22 @@ namespace Apr
                 return ok3D();
             });
             reg(OperationId3D::Edit_Delete, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                // 收口：UI/操作层只发“删除选中”意图，经 IResultApplier 落库，不直接删源。
+                // 4a 闭环：UI 发意图 → IAlgorithmService::submit → 纯计算 → IResultApplier::apply，不直接删源。
                 Apr::DeleteSelected3DResultApplier applier(ctx.sceneEdit, ctx.sceneManager);
-                AA::AlgorithmResult result;
-                result.state = AA::AlgorithmState::Succeeded;
+                Apr::ApplyingAlgorithmService service(&applier);
+                service.registerAlgorithm(QStringLiteral("edit.delete"),
+                    [](const AA::AlgorithmRequest&) {
+                        AA::AlgorithmResult r; r.state = AA::AlgorithmState::Succeeded; return r;   // 纯计算：删除意图本身
+                    });
                 AA::ApplyContext applyCtx;
                 applyCtx.workbenchId = QStringLiteral("3D");
                 applyCtx.sourceCommandId = QStringLiteral("edit.delete");
-                applier.apply(result, applyCtx);
+                service.setApplyContext(applyCtx);
+                AA::AlgorithmRequest request;
+                request.taskId = QStringLiteral("edit.delete.") + QString::number(reinterpret_cast<quintptr>(&ctx));
+                request.algorithmId = QStringLiteral("edit.delete");
+                request.workbenchId = QStringLiteral("3D");
+                service.submit(request, {}, {});
                 if (ctx.renderWidget) ctx.renderWidget->requestSceneUpdate();
                 return ok3D();
             });
@@ -148,13 +161,15 @@ namespace Apr
     {
         m_sceneManager = sceneManager;
 
-        // 按依赖逆序释放：monitor → 选择 → 编辑 → 文档管理 → 撤销 → 文档/相机。
-        // SceneEditService3D 析构时会从撤销管理器注销，因此必须先于管理器销毁。
+        // 按依赖逆序释放：monitor → 选择 → 编辑 → 文档管理 → 撤销 → B-Rep → 文档/相机。
+        // SceneEditService3D 析构时会从撤销管理器注销，因此必须先于管理器销毁；
+        // 撤销命令与编辑服务都借用 B-Rep 服务，故它最后释放。
         m_sceneMonitor.reset();
         m_selectionService.reset();
         m_sceneEditService.reset();
         m_documentManager.reset();
         m_undoRedoManager.reset();
+        m_brepService.reset();
         m_document.reset();
         m_camera.reset();
         m_operationBus.reset();
@@ -169,6 +184,12 @@ namespace Apr
         m_documentManager = std::make_unique<DocumentManager3D>();
         m_sceneEditService = std::make_unique<SceneEditService3D>(
             m_sceneManager, m_undoRedoManager.get(), m_documentManager.get());
+#ifdef ENABLE_GEOMODELCORE
+        // Shell 的 3D 建模操作依赖 BRepModelService3D；bind 同时把服务接到撤销栈，
+        // 保证布尔/分割撤销时 B-Rep 能随网格一起恢复。
+        m_brepService = std::make_unique<BRepModelService3D>();
+        m_sceneEditService->bindBRepService(m_brepService.get());
+#endif
         m_selectionService = std::make_unique<SelectionService3D>(m_sceneManager);
 
         // 场景变更监视器供场景树重建使用；SceneManager3D 的变更回调是单槽，
@@ -186,8 +207,15 @@ namespace Apr
         ctx.documentManager = m_documentManager.get();
         ctx.undoManager = m_undoRedoManager.get();
         ctx.sceneEdit = m_sceneEditService.get();
+#ifdef ENABLE_GEOMODELCORE
+        ctx.brepService = m_brepService.get();
+#endif
         m_operationBus->setContext(ctx);
         registerBasic3DOps(*m_operationBus);
+#ifdef ENABLE_GEOMODELCORE
+        // 补齐建模/反选操作：这些命令出现在 3D 工具栏，但不属于基础操作集。
+        CommandRegistry3D::registerShellOperations(m_operationBus.get());
+#endif
 #endif
     }
 }  // namespace Apr
