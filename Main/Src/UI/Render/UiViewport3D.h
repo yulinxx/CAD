@@ -16,6 +16,9 @@ class QWheelEvent;
 class IRenderer3D;
 class SceneDocument3D;
 
+class SceneDocument3D;
+namespace Eg { class SceneManager3D; }
+
 class Viewport3D final : public QWidget
 {
     Q_OBJECT
@@ -47,7 +50,13 @@ public:
 
     // 获取当前渲染器（供外部访问内部适配器使用）
     IRenderer3D* renderer() const;
+
+    /// 当前场景文档（setSceneDocument 注入）
+    SceneDocument3D* sceneDocument() const { return m_sceneDocument; }
     bool isRendererReady() const;
+
+    /// 当前 3D 场景（供测试/外部只读访问；可为空）
+    Eg::SceneManager3D* sceneManager() const;
 
 protected:
     void mousePressEvent(QMouseEvent* event) override;
@@ -60,4 +69,5 @@ protected:
 private:
     std::function<bool(QEvent* event)> m_inputHandler;
     std::unique_ptr<IRenderer3D> m_renderer;
+    SceneDocument3D* m_sceneDocument = nullptr;
 };

@@ -86,6 +86,7 @@
 
 #if BUILD_UI3D
 #include "UI/Render/UiViewport3D.h"
+#include "Engine3D/SceneManager3D.h"
 #endif
 
 using namespace AA;
@@ -325,6 +326,7 @@ private slots:
     void e2e24DrawingToolChain();
     void e2e25SwitchTo3D();
     void e2e26ThreeDToolbarAndContextMenu();
+    void e2e27Shell3DModelingCommands();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
@@ -2528,6 +2530,77 @@ void E2ETest::e2e26ThreeDToolbarAndContextMenu()
         "rebuilt 3D toolbar must keep view.grid");
 
     grid->trigger();   // 恢复默认，避免影响后续用例
+
+    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
+    m_runtime->refreshCenterView();
+    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
+    m_viewport = m_adapter->raw();
+    QVERIFY(m_viewport != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewport->renderWidget() != nullptr
+            && m_viewport->renderWidget()->isInitialized(),
+        kWaitMs);
+#else
+    QSKIP("BUILD_UI3D is off; 3D viewport is intentionally a placeholder");
+#endif
+}
+
+// E2E-27：Shell 的 3D 工作台必须真正接通建模/反选/撤销，而不只是把按钮亮着。
+void E2ETest::e2e27Shell3DModelingCommands()
+{
+#if BUILD_UI3D
+    QVERIFY(m_workbench != nullptr);
+
+    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
+    m_runtime->refreshCenterView();
+    auto* adapter3D = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
+    Viewport3D* viewport3D = adapter3D->raw();
+    QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
+    QTRY_VERIFY_WITH_TIMEOUT(viewport3D->isRendererReady(), kWaitMs);
+
+    auto* scene = viewport3D->sceneManager();
+    QVERIFY2(scene != nullptr, "3D viewport must bind a SceneManager3D");
+    const size_t countBefore = scene->getEntityCount();
+
+    QAction* makeBox = m_runtime->commandAction(QStringLiteral("model.make_box"));
+    QVERIFY2(makeBox != nullptr, "model.make_box action not found");
+    QVERIFY2(makeBox->isEnabled(), "model.make_box must be enabled on registered 3D bus");
+    makeBox->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(scene->getEntityCount() == countBefore + 1, kWaitMs);
+    const size_t countAfterMake = scene->getEntityCount();
+
+    Eg::AprMeshEntity* entity = nullptr;
+    scene->forEachEntity([](Eg::AprMeshEntity* e, void* ctx) {
+        auto* out = static_cast<Eg::AprMeshEntity**>(ctx);
+        if (!*out)
+            *out = e;
+    }, &entity);
+    QVERIFY2(entity != nullptr, "make_box must add a mesh entity to the 3D scene");
+
+    scene->selectEntity(entity);
+    QCOMPARE(scene->getSelectedEntityCount(), size_t{1});
+
+    QAction* invert = m_runtime->commandAction(QStringLiteral("edit.invert_selection"));
+    QVERIFY2(invert != nullptr, "edit.invert_selection action not found");
+    QVERIFY2(invert->isEnabled(), "edit.invert_selection must be enabled on registered 3D bus");
+    invert->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(scene->getSelectedEntityCount() == size_t{0}, kWaitMs);
+    invert->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(scene->getSelectedEntityCount() == size_t{1}, kWaitMs);
+
+    // 反选不应进撤销栈；undo 只回退刚才的建模操作。
+    QAction* undo = m_runtime->commandAction(QStringLiteral("edit.undo"));
+    QVERIFY2(undo != nullptr, "edit.undo action not found");
+    QVERIFY2(undo->isEnabled(), "edit.undo must be enabled after model.make_box");
+    undo->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(scene->getEntityCount() == countBefore, kWaitMs);
+
+    QJsonObject trace;
+    trace.insert(QStringLiteral("entitiesCreated"), static_cast<int>(countAfterMake - countBefore));
+    trace.insert(QStringLiteral("invertSelectionWorked"), true);
+    trace.insert(QStringLiteral("undoRestoredEntityCount"), true);
+    recordCase(QStringLiteral("E2E-27"), trace);
 
     m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
     m_runtime->refreshCenterView();

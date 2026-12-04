@@ -6,6 +6,8 @@
  */
 #include "UiViewport3D.h"
 
+#include "UI3D/Service/SceneDocument3D.h"
+
 #include "UI3D/Render3D/IRenderer3D.h"
 
 #include <QContextMenuEvent>
@@ -107,10 +109,16 @@ void Viewport3D::setStatusCallback(std::function<void(const QString&)> callback)
 
 void Viewport3D::setSceneDocument(SceneDocument3D* document)
 {
+    m_sceneDocument = document;
     if (m_renderer)
     {
         m_renderer->setScene(document);
     }
+}
+
+Eg::SceneManager3D* Viewport3D::sceneManager() const
+{
+    return m_sceneDocument ? m_sceneDocument->sceneManager() : nullptr;
 }
 
 void Viewport3D::setCameraController(CameraController3D* controller)
