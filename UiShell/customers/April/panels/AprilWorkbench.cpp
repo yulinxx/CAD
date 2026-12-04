@@ -43,6 +43,12 @@ namespace Apr
         attachViewportCallbacks();
     }
 
+    void AprilWorkbench::setPosition3DSink(Position3DSink sink)
+    {
+        m_position3DSink = std::move(sink);
+        attachViewportCallbacks();
+    }
+
     void AprilWorkbench::setActiveToolCallback(ICadViewport::ActiveToolCallback callback)
     {
         m_activeToolCallback = std::move(callback);
@@ -69,6 +75,9 @@ namespace Apr
         // 只向支持该能力的视口注册，避免 3D 的空实现掩盖“已回写”的假象。
         if (m_positionSink)
             m_cadViewport->setPositionCallback(m_positionSink);
+        // 三维 sink 只在视口自己声明支持时下发（2D 视口保持默认空实现）
+        if (m_position3DSink)
+            m_cadViewport->setPosition3DCallback(m_position3DSink);
         if (m_activeToolCallback && m_cadViewport->supportsActiveTool())
             m_cadViewport->setActiveToolCallback(m_activeToolCallback);
         if (m_selectionCountSink)

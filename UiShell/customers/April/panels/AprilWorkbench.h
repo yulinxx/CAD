@@ -39,6 +39,11 @@ namespace Apr
         using PositionSink = std::function<void(double, double)>;
         void setPositionSink(PositionSink sink);
 
+        // 三维坐标下沉点：3D 视口报的是世界点（Y 轴向上），2D 视口不实现。
+        // 与二维 sink 分开：状态栏对两者的显示维度与文案不同，混用一个就得分叉。
+        using Position3DSink = ICadViewport::Position3DCallback;
+        void setPosition3DSink(Position3DSink sink);
+
         // 活动工具回写：面板先注册回调，workbench 负责装到当前/后续视口。
         void setActiveToolCallback(ICadViewport::ActiveToolCallback callback);
 
@@ -66,6 +71,7 @@ namespace Apr
         ViewportKind m_kind = ViewportKind::TwoD;
         IViewportFactory* m_viewportFactory = nullptr;
         PositionSink m_positionSink;
+        Position3DSink m_position3DSink;
         ICadViewport::ActiveToolCallback m_activeToolCallback;
         SelectionCountSink m_selectionCountSink;
         SelectionChangedSink m_selectionChangedSink;

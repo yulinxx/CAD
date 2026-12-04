@@ -375,6 +375,13 @@ namespace Apr
                     if (StatusBar* statusBar = weakBar.data())
                         statusBar->setPositionValues(x, y, QStringLiteral("mm"), true);
                 });
+                // 3D 工作台共用同一个状态栏实例：切到 3D 后视口报的是三维世界点，
+                // 走 3D 通道才能显示成 (x, y, z)；只接二维 sink 会把 z 丢掉，
+                // 位置栏退回「(x, y) mm」这种在三维里没有意义的读数。
+                m_workbench->setPosition3DSink([weakBar](double x, double y, double z, bool valid) {
+                    if (StatusBar* statusBar = weakBar.data())
+                        statusBar->setPositionValues3D(x, y, z, valid);
+                });
                 // 选中数量来自视口选择变化；与坐标 sink 一样由 workbench 负责装到当前/后续视口。
                 m_workbench->setSelectionCountSink([weakBar](int count) {
                     if (StatusBar* statusBar = weakBar.data())

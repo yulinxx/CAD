@@ -251,6 +251,12 @@ flowchart TD
 
 > 状态栏是「反馈面」不是「入口」：订阅状态中心，不推导业务。2D / 3D 各自拥有独立状态栏类，切换时由 Workbench 负责创建/销毁。
 
+> **现状更正（2026-12）**：UiShell / April 客户路径下 2D 与 3D **共用同一个 `StatusBar` 实例**
+> （`ui.json` 的 `status` 面板对两个 workbench 都可见），不再各建一个类。坐标因此分成两条
+> 并列回调：2D 走 `PositionCallback(x, y)`，3D 走 `Position3DCallback(x, y, z, valid)`，
+> 由 `Viewport3DAdapter` 二选一转发。取值规则与完整数据链见
+> 《状态栏架构定义.md》§11.7。下面的流程图描述的是旧 Workbench2D/3D 路径，仅供理解历史分层。
+
 ### 4.1 状态栏挂载 / 卸载流程
 
 ```mermaid

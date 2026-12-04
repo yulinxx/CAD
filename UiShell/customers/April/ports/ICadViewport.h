@@ -23,6 +23,14 @@ namespace Apr
         // 鼠标世界坐标回调：默认空实现，只有支持坐标反馈的视口才 override。
         virtual void setPositionCallback(PositionCallback) {}
 
+        // 三维光标坐标回调（世界点，Y 轴向上）。2D 视口没有第三个坐标，默认不实现。
+        //
+        // 与上面的二维回调并列而不是复用它：状态栏对「平面坐标 + 单位后缀」和
+        // 「三维世界点」的文案、维度、有效语义都不同，塞进一个回调只会让
+        // 接收方靠猜维度。valid=false 表示光标没有落在任何实体上（例如指向天空）。
+        using Position3DCallback = std::function<void(double, double, double, bool)>;
+        virtual void setPosition3DCallback(Position3DCallback) {}
+
         // 活动工具回写：旧 Workbench2D 靠 RenderViewport2D::activeToolChanged 同步
         // 工具栏勾选态；M6 生产路径改由 workbench 经本回调桥接（例如 Esc 退回 SelectTool）。
         using ActiveToolCallback = std::function<void(const QString&)>;

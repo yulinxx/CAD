@@ -39,6 +39,8 @@ namespace Apr
 
         // 坐标/选中数量：3D 渲染控件有对应信号，能转发就转发。
         void setPositionCallback(PositionCallback callback) override;
+        // 三维光标坐标：注册后二维回调自动让位（见 .cpp 的接线注释）。
+        void setPosition3DCallback(Position3DCallback callback) override;
         void setSelectionCountCallback(SelectionCountCallback callback) override;
         void setSelectionChangedCallback(SelectionChangedCallback callback) override;
 
@@ -76,6 +78,7 @@ namespace Apr
         // 视口销毁信号需要上下文对象：适配器本身不是 QObject。
         std::unique_ptr<QObject> m_lifetimeGuard;
         PositionCallback m_positionCallback;
+        Position3DCallback m_position3DCallback;
         SelectionCountCallback m_selectionCountCallback;
         QMetaObject::Connection m_positionConnection;
         QMetaObject::Connection m_selectionCountConnection;
