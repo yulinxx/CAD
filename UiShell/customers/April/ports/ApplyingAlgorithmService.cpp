@@ -175,6 +175,14 @@ namespace Apr
         // submit→纯计算→apply（4a 闭环）。落库在 UI 主线程。
         if (m_applier && result.state == AA::AlgorithmState::Succeeded)
         {
+            // 同 taskId 重复 apply：不重复应用/入撤销栈。约定 Rejected（可选幂等由 applier 实现）。
+            if (m_appliedTaskIds.contains(taskId))
+            {
+                m_applier->discard(result);   // 不触碰文档
+                finish(result);
+                return;
+            }
+
             AA::ApplyContext context = m_applyContext;
             if (context.sourceCommandId.isEmpty())
                 context.sourceCommandId = pending->request.algorithmId;
@@ -182,10 +190,14 @@ namespace Apr
                 context.documentId = pending->request.documentId;
             if (context.workbenchId.isEmpty())
                 context.workbenchId = pending->request.workbenchId;
-            // expectedRevision：4a 透传；真校验/原子/回滚/去重交由 applier（4b）。
+            // expectedRevision：透传；applier 负责真校验（不匹配→Stale，不强行应用）。
             context.expectedRevision = pending->request.documentRevision;
             const AA::ApplyOutcome outcome = m_applier->apply(result, context);   // apply 必须在 UI/主线程
-            (void)outcome;   // applier 负责 Stale/Rejected；4b 不在此吞掉
+            // 不吞 outcome：Stale/Rejected/Failed 不算 applied，不记 appliedTaskIds；失败 discard。
+            if (outcome.status == AA::ApplyStatus::Applied)
+                m_appliedTaskIds.insert(taskId);
+            else
+                m_applier->discard(result);   // 不修改文档（applier 已原子/回滚）
         }
         else if (m_applier && result.state != AA::AlgorithmState::Succeeded)
         {

@@ -69,6 +69,7 @@ namespace Apr
         QHash<QString, Compute> m_algorithms;
         QHash<QString, std::shared_ptr<Pending>> m_pending;   // 按 taskId；已完成/取消移除
         QSet<QString> m_activeTaskIds;                         // 同一时刻不得重复
+        QSet<QString> m_appliedTaskIds;                        // 已成功 apply 的 taskId；重复→Rejected，不重复入撤销栈
         AA::ApplyContext m_applyContext;
     };
 }  // namespace Apr
