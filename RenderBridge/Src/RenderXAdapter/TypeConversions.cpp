@@ -248,6 +248,11 @@ namespace RenderBridge
             out.minBrightness = lighting.minBrightness;
             out.exposure = lighting.exposure;
             out.shininess = lighting.shininess;
+            // 视角补光：强度与开关是两个字段（强度是连续量，关灯后调滑块不该
+            // 顺带把灯点亮）。开关折进 lightingFlags 的 bit0，其余位必须写 0，
+            // 着色器按位判断。
+            out.viewLightIntensity = lighting.viewLightIntensity;
+            out.lightingFlags = lighting.viewLightEnabled ? 1u : 0u;
             return out;
         }
 

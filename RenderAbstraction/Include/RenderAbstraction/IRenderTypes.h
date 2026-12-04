@@ -330,9 +330,15 @@ struct LightingDesc {
     float minBrightness = 0.1f;
     float exposure = 1.0f;
     float shininess = 32.0f;
+    /// 视角补光（headlight）：方向恒为「表面 → 相机」，只填暗部。
+    /// 三盏方向光都是世界空间固定方向，模型一转背光面就只剩环境光，
+    /// 深腔/侧壁几乎看不见；补光保证"正在看的那一面总有光"。
+    bool viewLightEnabled = false;
+    /// 视角补光强度。0 表示不贡献（与 viewLightEnabled 两个条件同时满足才生效）。
+    float viewLightIntensity = 0.0f;
 };
 
-static_assert(sizeof(LightingDesc) == 160, "LightingDesc ABI size changed");
+static_assert(sizeof(LightingDesc) == 168, "LightingDesc ABI size changed");
 
 // ==================== 帧统计 ====================
 
