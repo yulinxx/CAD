@@ -196,7 +196,7 @@
       "id": "layers",
       "factory": "april.panel",
       "area": "right.main",
-      "order": 5,
+      "order": 100,
       "preferredWidth": 40,
       "workbenches": [
         "2D"

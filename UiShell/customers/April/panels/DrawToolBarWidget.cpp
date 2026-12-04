@@ -13,6 +13,7 @@
 #include <QEvent>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QMenu>
 #include <QSize>
 #include <QTimer>
 
@@ -154,7 +155,8 @@ void Apr::DrawToolBarWidget::rebuildButtons()
 
     auto* box = new QVBoxLayout(this);
     box->setSpacing(4);
-    box->setContentsMargins(4, 4, 4, 4);
+    // 左侧工具栏顶部不留空隙，第一个按钮贴齐顶部
+    box->setContentsMargins(4, 0, 4, 4);
 
     for (QAction* action : m_toolActions)
     {
@@ -193,6 +195,24 @@ void Apr::DrawToolBarWidget::rebuildButtons()
                 m_panAction->setCheckable(true);
             }
             // Pan 图标和提示在 updateHighlight 中设置
+
+            // 复合按钮显示下拉提示箭头，并提供 Select / Pan 切换菜单；启动时即有箭头。
+            if (!m_selectModeMenu)
+            {
+                m_selectModeMenu = new QMenu(this);
+                QAction* selectMode = m_selectModeMenu->addAction(tr("Select"));
+                QAction* panMode = m_selectModeMenu->addAction(tr("Pan"));
+                connect(selectMode, &QAction::triggered, this, [this]() {
+                    if ((m_isPanModeCallback && m_isPanModeCallback()) && m_selectAction)
+                        m_selectAction->trigger();
+                });
+                connect(panMode, &QAction::triggered, this, [this]() {
+                    if (!(m_isPanModeCallback && m_isPanModeCallback()) && m_panModeToggleCallback)
+                        m_panModeToggleCallback();
+                });
+            }
+            m_selectButton->setMenu(m_selectModeMenu);
+            m_selectButton->setPopupMode(QToolButton::MenuButtonPopup);
 
             // 初始状态更新
             updateHighlight();

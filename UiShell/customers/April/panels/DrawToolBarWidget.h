@@ -9,6 +9,7 @@
 #include <functional>
 
 class QToolButton;
+class QMenu;
 
 /**
  * @brief 左侧绘图工具面板（纯展示层）
@@ -74,5 +75,7 @@ private:
     QPointer<QAction> m_selectAction;
     // 合成本控件自持（parent=this），不随 rebuildButtons 重建，只建一次
     QAction* m_panAction = nullptr;
+    // 复合 Select/Pan 按钮的下拉菜单（只建一次）
+    QPointer<QMenu> m_selectModeMenu;
 };
 }  // namespace Apr
