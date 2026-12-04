@@ -168,6 +168,7 @@ namespace Apr
         if (m_selectionCountConnection)
             QObject::disconnect(m_selectionCountConnection);
         m_positionCallback = nullptr;
+        m_position3DCallback = nullptr;
         m_selectionCountCallback = nullptr;
         m_selectionChangedCallback = nullptr;
         // Viewport3D 的选择回调是 std::function，捕获了 this；适配器先销毁时必须清空。
@@ -282,10 +283,16 @@ namespace Apr
             QObject::disconnect(m_selectionCountConnection);
         m_positionConnection = QMetaObject::Connection();
         m_selectionCountConnection = QMetaObject::Connection();
+        // 顺序 + 生命周期：
+        //   1) 先解除对 renderWidget 的外部引用（scene edit + operation bus）；
+        //   2) 再清空 raw m_operationBus3D，避免 m_operationBus3D 已被 Viewport3DServices 析构后访问；
+        //   3) 最后 m_renderBridge.reset()。
+        // 不在析构期依赖 m_operationBus3D 仍存活；m UI/OperationBus3D 不动。
         if (m_sceneEditService && m_renderBridge)
             m_sceneEditService->bindRenderWidget(nullptr);
         if (m_operationBus3D)
             m_operationBus3D->context().renderWidget = nullptr;
+        m_operationBus3D = nullptr;
 #endif
         m_renderBridge.reset();
     }
@@ -293,6 +300,16 @@ namespace Apr
     void Viewport3DAdapter::setPositionCallback(PositionCallback callback)
     {
         m_positionCallback = std::move(callback);
+        if (m_positionConnection)
+            QObject::disconnect(m_positionConnection);
+        m_positionConnection = QMetaObject::Connection();
+        attachRenderCallbacks();
+    }
+
+    void Viewport3DAdapter::setPosition3DCallback(Position3DCallback callback)
+    {
+        m_position3DCallback = std::move(callback);
+        // 与二维回调同一条信号：换回调必须重连，否则 lambda 里读到的是旧函数对象。
         if (m_positionConnection)
             QObject::disconnect(m_positionConnection);
         m_positionConnection = QMetaObject::Connection();
@@ -327,11 +344,19 @@ namespace Apr
         if (!widget)
             return;
 
-        if (m_positionCallback && !m_positionConnection)
+        // 坐标回写：3D 有三维坐标就优先走三维通道，二维回调只在没人注册三维时
+        // 兜底（老调用方仍按「(x, y) mm」显示）。两者同时接会让状态栏每帧被
+        // 写两次、维度和文案互相打架，所以这里必须二选一。
+        if ((m_positionCallback || m_position3DCallback) && !m_positionConnection)
         {
             m_positionConnection = QObject::connect(
                 widget, &RenderWidget3D::sigCursorWorldPosition, m_lifetimeGuard.get(),
-                [this](float x, float y, float /*z*/, bool valid) {
+                [this](float x, float y, float z, bool valid) {
+                    if (m_position3DCallback)
+                    {
+                        m_position3DCallback(x, y, z, valid);
+                        return;
+                    }
                     if (valid && m_positionCallback)
                         m_positionCallback(x, y);
                 });
