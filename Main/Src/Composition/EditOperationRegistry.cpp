@@ -428,7 +428,7 @@ void EditOperationRegistry::registerClipboardOps()
             if (e)
                 sources.push_back(e);
         }
-        clipboard->copy(sources);
+        clipboard->copy(sources.data(), sources.size());
     });
 
     Ops::declare(reg, OperationId::Edit_Cut, [editService, clipboard] {
@@ -444,7 +444,7 @@ void EditOperationRegistry::registerClipboardOps()
         sources.reserve(selected.size());
         for (Eg::AprEntity* e : selected)
             sources.push_back(e);
-        clipboard->copy(sources);
+        clipboard->copy(sources.data(), sources.size());
         editService->deleteSelected("Cut");
     });
 
