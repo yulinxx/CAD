@@ -1,5 +1,10 @@
 #include "Viewport3DServices.h"
 
+#include <QObject>
+#include <QPointer>
+
+#include <memory>
+
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
 #include "UI3D/Edit/SceneEditService3D.h"
@@ -141,23 +146,36 @@ namespace Apr
                 return ok3D();
             });
             reg(OperationId3D::Edit_Delete, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                // 4a 闭环：UI 发意图 → IAlgorithmService::submit → 纯计算 → IResultApplier::apply，不直接删源。
-                Apr::DeleteSelected3DResultApplier applier(ctx.sceneEdit);
-                Apr::ApplyingAlgorithmService service(&applier);
-                service.registerAlgorithm(QStringLiteral("edit.delete"),
+                // 4f 闭环：UI 发意图 → IAlgorithmService::submit → 线程池纯计算 →
+                // Qt::QueuedConnection → IResultApplier::apply，不直接删源。
+                // 本操作此前把 service/applier 放栈上；异步后必须 shared_ptr 让其活到 onFinished。
+                auto applier = std::make_shared<Apr::DeleteSelected3DResultApplier>(ctx.sceneEdit);
+                auto service = std::make_shared<Apr::ApplyingAlgorithmService>(applier.get());
+                service->registerAlgorithm(QStringLiteral("edit.delete"),
                     [](const AA::AlgorithmRequest&) {
                         AA::AlgorithmResult r; r.state = AA::AlgorithmState::Succeeded; return r;   // 纯计算：删除意图本身
                     });
                 AA::ApplyContext applyCtx;
                 applyCtx.workbenchId = QStringLiteral("3D");
                 applyCtx.sourceCommandId = QStringLiteral("edit.delete");
-                service.setApplyContext(applyCtx);
+                service->setApplyContext(applyCtx);
+
+                QPointer<QObject> renderGuard;
+                if (auto* renderObject = dynamic_cast<QObject*>(ctx.renderWidget))
+                    renderGuard = QPointer<QObject>(renderObject);
+                service->setCallbackGuard(renderGuard.data());
+
                 AA::AlgorithmRequest request;
                 request.taskId = QStringLiteral("edit.delete.") + QString::number(reinterpret_cast<quintptr>(&ctx));
                 request.algorithmId = QStringLiteral("edit.delete");
                 request.workbenchId = QStringLiteral("3D");
-                service.submit(request, {}, {});
-                if (ctx.renderWidget) ctx.renderWidget->requestSceneUpdate();
+                service->submit(request, {}, [service, applier, renderGuard](AA::AlgorithmResult) {
+                    // shared_ptr 捕获让 service/applier 活到 onFinished；渲染视口已销毁则不请求刷新。
+                    if (!renderGuard)
+                        return;
+                    if (auto* renderWidget = dynamic_cast<UI3D::IViewportScene3D*>(renderGuard.data()))
+                        renderWidget->requestSceneUpdate();
+                });
                 return ok3D();
             });
         }

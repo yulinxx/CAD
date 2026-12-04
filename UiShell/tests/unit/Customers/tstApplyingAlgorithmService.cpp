@@ -34,6 +34,23 @@ namespace
         quint64 rev = 0;
         quint64 currentRevision(const QString&) const override { return rev; }
     };
+
+    AA::AlgorithmRequest makeRequest(const QString& taskId, const QString& algorithmId = QStringLiteral("x"))
+    {
+        AA::AlgorithmRequest req;
+        req.taskId = taskId;
+        req.algorithmId = algorithmId;
+        req.workbenchId = QStringLiteral("3D");
+        return req;
+    }
+
+    AA::AlgorithmResult succeed(const AA::AlgorithmRequest& req)
+    {
+        AA::AlgorithmResult r;
+        r.taskId = req.taskId;
+        r.state = AA::AlgorithmState::Succeeded;
+        return r;
+    }
 }
 
 class ApplyingAlgorithmServiceTest : public QObject
@@ -44,8 +61,10 @@ private slots:
     void submitToApplyClosedLoop();
     void rejectsUnknownAlgorithm();
     void rejectsEmptyTaskId();
-    void rejectsDuplicateTaskId();
+    void rejectsDuplicateTaskIdWhileActive();
+    void duplicateApplyAfterAppliedIsNotReapplied();
     void cancelIsSafe();
+    void cancelBeforeComputeProducesCancelledNoProgress();
     void applyFailureNotSwallowedAndDiscard();
     void duplicateApplyRejectedNotReapplied();
     void staleRevisionNotApplied();
@@ -82,13 +101,12 @@ void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
         [&progressCalls](const AA::AlgorithmProgress&) { ++progressCalls; },
         [&finishedCalls, &got](AA::AlgorithmResult r) { ++finishedCalls; got = std::move(r); });
 
-    QCOMPARE(finishedCalls, 1);                 // 恰好一次
+    QTRY_COMPARE(finishedCalls, 1);                 // 恰好一次
+    QTRY_COMPARE(applier.applyCalls, 1);            // submit→纯计算→apply 闭环
     QCOMPARE(progressCalls, 1);
     QCOMPARE(got.state, AA::AlgorithmState::Succeeded);
     QCOMPARE(got.taskId, QStringLiteral("t1"));
     QCOMPARE(got.payload.value(QStringLiteral("echo")).toString(), QStringLiteral("t1"));
-
-    QCOMPARE(applier.applyCalls, 1);            // submit→纯计算→apply 闭环
     QCOMPARE(applier.last.state, AA::AlgorithmState::Succeeded);
     QCOMPARE(applier.lastCtx.sourceCommandId, QStringLiteral("test.pure"));
     QCOMPARE(applier.lastCtx.expectedRevision, quint64(42));
@@ -101,10 +119,10 @@ void ApplyingAlgorithmServiceTest::rejectsUnknownAlgorithm()
 {
     RecordingApplier applier;
     Apr::ApplyingAlgorithmService service(&applier);
-    AA::AlgorithmRequest req; req.taskId = QStringLiteral("t"); req.algorithmId = QStringLiteral("nope");
     int calls = 0; AA::AlgorithmResult got;
-    service.submit(req, {}, [&](AA::AlgorithmResult r){ ++calls; got = std::move(r); });
-    QCOMPARE(calls, 1);
+    service.submit(makeRequest(QStringLiteral("t"), QStringLiteral("nope")), {},
+        [&](AA::AlgorithmResult r){ ++calls; got = std::move(r); });
+    QTRY_COMPARE(calls, 1);
     QCOMPARE(got.state, AA::AlgorithmState::Failed);
     QCOMPARE(applier.applyCalls, 0);            // 不落库
 }
@@ -113,28 +131,50 @@ void ApplyingAlgorithmServiceTest::rejectsEmptyTaskId()
 {
     RecordingApplier applier;
     Apr::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
-    AA::AlgorithmRequest req; req.algorithmId = QStringLiteral("x");   // taskId 空
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
     int calls = 0;
-    service.submit(req, {}, [&](AA::AlgorithmResult){ ++calls; });
-    QCOMPARE(calls, 1);
+    service.submit(makeRequest(QString(), QStringLiteral("x")), {}, [&](AA::AlgorithmResult){ ++calls; });
+    QTRY_COMPARE(calls, 1);
     QCOMPARE(applier.applyCalls, 0);
 }
 
-void ApplyingAlgorithmServiceTest::rejectsDuplicateTaskId()
+void ApplyingAlgorithmServiceTest::rejectsDuplicateTaskIdWhileActive()
 {
-    // 同一 taskId 同一时刻不重复：用一个同步重入场景验证防重集合存在（最小实现 synchronous）。
     RecordingApplier applier;
     Apr::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
-    AA::AlgorithmRequest req; req.taskId = QStringLiteral("dup"); req.algorithmId = QStringLiteral("x");
+
+    // 第一个任务已 active；第二个同 taskId 立即拒绝。
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+
+    int first = 0, second = 0;
+    auto task = service.submit(makeRequest(QStringLiteral("dup"), QStringLiteral("x")), {}, [&](AA::AlgorithmResult){ ++first; });
+    // 同 taskId 在 active 时再提交：应被拒绝；不影响第一个任务。
+    service.submit(makeRequest(QStringLiteral("dup"), QStringLiteral("x")), {}, [&](AA::AlgorithmResult r){
+        ++second;
+        QCOMPARE(r.errorCode, QStringLiteral("duplicate_task_id"));
+    });
+
+    QTRY_COMPARE(first, 1);
+    QTRY_COMPARE(second, 1);
+    QCOMPARE(applier.applyCalls, 1);   // 只有第一个落库
+    QVERIFY(task);
+}
+
+void ApplyingAlgorithmServiceTest::duplicateApplyAfterAppliedIsNotReapplied()
+{
+    RecordingApplier applier;
+    Apr::ApplyingAlgorithmService service(&applier);
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("dup"), QStringLiteral("x"));
+
     int calls = 0;
     service.submit(req, {}, [&](AA::AlgorithmResult){ ++calls; });
-    QCOMPARE(calls, 1);
+    QTRY_COMPARE(calls, 1);
     QCOMPARE(applier.applyCalls, 1);
-    // 完成后同 taskId 可再次提交（m_active 已移除）；重复 apply 由 applier 去重。
+
     service.submit(req, {}, [&](AA::AlgorithmResult){ ++calls; });
-    QCOMPARE(calls, 2);
+    QTRY_COMPARE(calls, 2);
+    QCOMPARE(applier.applyCalls, 1);              // 没有第二次 apply
 }
 
 void ApplyingAlgorithmServiceTest::applyFailureNotSwallowedAndDiscard()
@@ -142,14 +182,15 @@ void ApplyingAlgorithmServiceTest::applyFailureNotSwallowedAndDiscard()
     RecordingApplier applier;
     applier.forced = AA::ApplyStatus::Stale;     // applier 返回 Stale
     Apr::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
-    AA::AlgorithmRequest req; req.taskId = QStringLiteral("s"); req.algorithmId = QStringLiteral("x");
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("s"), QStringLiteral("x"));
+
     service.submit(req, {}, {});
-    QCOMPARE(applier.applyCalls, 1);
+    QTRY_COMPARE(applier.applyCalls, 1);
     QCOMPARE(applier.discardCalls, 1);           // 失败 discard，不算 applied
     // 失败不记 appliedTaskIds：同 taskId 可再试（applier 决定是否 Stale）
     service.submit(req, {}, {});
-    QCOMPARE(applier.applyCalls, 2);
+    QTRY_COMPARE(applier.applyCalls, 2);
 }
 
 void ApplyingAlgorithmServiceTest::staleRevisionNotApplied()
@@ -158,44 +199,74 @@ void ApplyingAlgorithmServiceTest::staleRevisionNotApplied()
     StubRevisionSource rev;
     Apr::ApplyingAlgorithmService service(&applier);
     service.setDocumentRevisionSource(&rev);
-    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
 
-    AA::AlgorithmRequest req; req.taskId = QStringLiteral("s"); req.algorithmId = QStringLiteral("x"); req.documentRevision = 5;
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("s"), QStringLiteral("x"));
+    req.documentRevision = 5;
+
     rev.rev = 5;                                   // 匹配
     service.submit(req, {}, {});
-    QCOMPARE(applier.applyCalls, 1);
+    QTRY_COMPARE(applier.applyCalls, 1);
 
     rev.rev = 6;                                   // 文档已变 → Stale，不应用
     service.submit(req, {}, {});                   // 同 taskId 但上次 Stale 未 applied，可再试
-    QCOMPARE(applier.applyCalls, 1);               // 没有第二次 apply
+    QTRY_COMPARE(applier.applyCalls, 1);           // 没有第二次 apply
+    QTRY_COMPARE(applier.discardCalls, 1);         // Stale discard 不触碰文档
 }
 
 void ApplyingAlgorithmServiceTest::duplicateApplyRejectedNotReapplied()
 {
     RecordingApplier applier;                     // Applied
     Apr::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
-    AA::AlgorithmRequest req; req.taskId = QStringLiteral("dup"); req.algorithmId = QStringLiteral("x");
-    service.submit(req, {}, {});
-    QCOMPARE(applier.applyCalls, 1);
-    // 同 taskId 已成功 applied：不再 apply，不重复入撤销；discard 不触碰文档。
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("dup"), QStringLiteral("x"));
+
     int calls = 0;
     service.submit(req, {}, [&](AA::AlgorithmResult){ ++calls; });
+    QTRY_COMPARE(calls, 1);
+    QCOMPARE(applier.applyCalls, 1);
+
+    service.submit(req, {}, [&](AA::AlgorithmResult){ ++calls; });
+    QTRY_COMPARE(calls, 2);
     QCOMPARE(applier.applyCalls, 1);              // 没有第二次 apply
-    QCOMPARE(calls, 1);                           // onFinished 仍恰好一次
 }
 
 void ApplyingAlgorithmServiceTest::cancelIsSafe()
 {
     RecordingApplier applier;
     Apr::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
-    AA::AlgorithmRequest req; req.taskId = QStringLiteral("c"); req.algorithmId = QStringLiteral("x");
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("c"), QStringLiteral("x"));
     auto task = service.submit(req, {}, {});
     QVERIFY(task);
     task->cancel();      // 不等待；重复安全
     task->cancel();
     QVERIFY(true);
+}
+
+void ApplyingAlgorithmServiceTest::cancelBeforeComputeProducesCancelledNoProgress()
+{
+    RecordingApplier applier;
+    Apr::ApplyingAlgorithmService service(&applier);
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("c"), QStringLiteral("x"));
+
+    int progress = 0, finished = 0;
+    AA::AlgorithmResult got;
+    auto task = service.submit(req,
+        [&](const AA::AlgorithmProgress&) { ++progress; },
+        [&](AA::AlgorithmResult r) { ++finished; got = std::move(r); });
+
+    QVERIFY(task);
+    task->cancel();      // 取消后不再发进度
+    task->cancel();
+
+    QTRY_COMPARE(finished, 1);                    // 最终发一次 Cancelled；onFinished 恰好一次
+    QCOMPARE(got.state, AA::AlgorithmState::Cancelled);
+    QCOMPARE(got.taskId, QStringLiteral("c"));
+    QCOMPARE(progress, 0);                        // 取消后不再发进度
+    QCOMPARE(applier.applyCalls, 0);              // 取消后不落库
+    QCOMPARE(applier.discardCalls, 0);           // 取消不触碰文档
 }
 
 QTEST_MAIN(ApplyingAlgorithmServiceTest)
