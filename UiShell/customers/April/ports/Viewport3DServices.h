@@ -14,6 +14,7 @@ class SelectionService3D;
 class SceneMonitor3D;
 class UndoRedoManager3D;
 class DocumentManager3D;
+class BRepModelService3D;
 class OperationBus3D;
 
 namespace Apr
@@ -42,6 +43,7 @@ namespace Apr
         SelectionService3D* selectionService() const { return m_selectionService.get(); }
         SceneMonitor3D* sceneMonitor() const { return m_sceneMonitor.get(); }
         UndoRedoManager3D* undoRedoManager() const { return m_undoRedoManager.get(); }
+        BRepModelService3D* brepModelService() const { return m_brepService.get(); }
         OperationBus3D* operationBus() const { return m_operationBus.get(); }
 
     private:
@@ -49,6 +51,9 @@ namespace Apr
         // shared_ptr：允许在只前向声明的头文件里安全析构（删除器在 .cpp 内实例化）。
         std::shared_ptr<SceneDocument3D> m_document;
         std::shared_ptr<CameraController3D> m_camera;
+        // 撤销命令与 SceneEditService3D 都借用 B-Rep 服务；声明在它们之前，
+        // 确保析构时先释放借用方，再释放服务本身。
+        std::unique_ptr<BRepModelService3D> m_brepService;
         std::unique_ptr<UndoRedoManager3D> m_undoRedoManager;
         std::unique_ptr<DocumentManager3D> m_documentManager;
         std::unique_ptr<SceneEditService3D> m_sceneEditService;

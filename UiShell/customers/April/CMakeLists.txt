@@ -19,6 +19,11 @@ if(BUILD_UI3D)
     if(TARGET UI3D)
         target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UI3D)
     endif()
+    # 客户层现在持有 BRepModelService3D，其公开头包含 GeoModelCore 类型；
+    # UI3D 对该依赖是 PRIVATE，不会传播包含路径，这里显式补齐。
+    if(BUILD_GEOMODELCORE AND TARGET GeoModelCore)
+        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE GeoModelCore)
+    endif()
 endif()
 
 # M6：客户命令出口通过 UiShell 发布的宿主主窗口/活动运行时访问外壳能力。

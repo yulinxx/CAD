@@ -23,6 +23,42 @@
 
 namespace
 {
+    struct ImportSpec
+    {
+        const char* command;
+        const char* title;
+        const char* filter;
+    };
+
+    const ImportSpec* findImportSpec(const QString& commandId)
+    {
+        static const ImportSpec specs[] = {
+            { "file.import_all", "Import", "All Supported (*.*)" },
+            { "file.import_model", "Import 3D Model", "3D Models (*.obj *.stl *.step *.stp *.iges *.igs)" },
+            { "file.import_dxf", "Import DXF", "DXF (*.dxf)" },
+            { "file.import_plt", "Import PLT", "PLT (*.plt *.hpgl)" },
+            { "file.import_svg", "Import SVG", "SVG (*.svg)" },
+            { "file.import_pdf", "Import PDF", "PDF (*.pdf)" },
+            { "file.import_ai", "Import AI", "AI (*.ai)" },
+            { "file.import_ug", "Import UG", "UG (*.prt)" },
+            { "file.import_image", "Import Image", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)" },
+            { "file.import_step", "Import STEP", "STEP (*.step *.stp)" },
+            { "file.import_obj", "Import OBJ", "OBJ (*.obj)" },
+            { "file.import_stl", "Import STL", "STL (*.stl)" },
+        };
+        for (const ImportSpec& s : specs)
+        {
+            if (commandId == QLatin1String(s.command))
+                return &s;
+        }
+        return nullptr;
+    }
+
+    bool isImportCommand(const QString& commandId)
+    {
+        return findImportSpec(commandId) != nullptr;
+    }
+
     bool isShellCommand(const QString& commandId)
     {
         return commandId.startsWith(QLatin1String("theme."))
@@ -53,36 +89,7 @@ namespace
         if (!importService)
             return false;
 
-        struct ImportSpec
-        {
-            const char* command;
-            const char* title;
-            const char* filter;
-        };
-        static const ImportSpec specs[] = {
-            { "file.import_all", "Import", "All Supported (*.*)" },
-            { "file.import_model", "Import 3D Model", "3D Models (*.obj *.stl *.step *.stp *.iges *.igs)" },
-            { "file.import_dxf", "Import DXF", "DXF (*.dxf)" },
-            { "file.import_plt", "Import PLT", "PLT (*.plt *.hpgl)" },
-            { "file.import_svg", "Import SVG", "SVG (*.svg)" },
-            { "file.import_pdf", "Import PDF", "PDF (*.pdf)" },
-            { "file.import_ai", "Import AI", "AI (*.ai)" },
-            { "file.import_ug", "Import UG", "UG (*.prt)" },
-            { "file.import_image", "Import Image", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)" },
-            { "file.import_step", "Import STEP", "STEP (*.step *.stp)" },
-            { "file.import_obj", "Import OBJ", "OBJ (*.obj)" },
-            { "file.import_stl", "Import STL", "STL (*.stl)" },
-        };
-
-        const ImportSpec* spec = nullptr;
-        for (const ImportSpec& s : specs)
-        {
-            if (commandId == QLatin1String(s.command))
-            {
-                spec = &s;
-                break;
-            }
-        }
+        const ImportSpec* spec = findImportSpec(commandId);
         if (!spec)
             return false;
 
@@ -103,6 +110,11 @@ namespace
 
 namespace Apr
 {
+    bool OperationCommandSink::isShellHandledCommand(const QString& commandId)
+    {
+        return isShellCommand(commandId) || isImportCommand(commandId);
+    }
+
     void OperationCommandSink::setThreeD(bool is3D)
     {
         m_threeD = is3D;

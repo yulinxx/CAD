@@ -87,6 +87,11 @@
             "pendingLevelAfterCancel": 0,
             "selectionAfterCancel": 0,
             "stayedInDrawingTool": true
+        },
+        "E2E-27": {
+            "entitiesCreated": 1,
+            "invertSelectionWorked": true,
+            "undoRestoredEntityCount": true
         }
     },
     "schemaVersion": 1

@@ -45,6 +45,10 @@ namespace Apr
         void dispatch(const QString& commandId, const QVariantMap& params = {}) override;
         bool isRegistered(const QString& commandId) const override;
 
+        // 命令状态解析器与分派口共用这一份判定：这些命令由 Shell 自己处理，
+        // 不需要（也不会）注册到 3D OperationBus，不能因 hasOperation 为假而置灰。
+        static bool isShellHandledCommand(const QString& commandId);
+
     private:
         ImportService* m_importService = nullptr;
         OperationBus* m_bus = nullptr;

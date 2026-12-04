@@ -129,8 +129,19 @@ return snapshot;
                     if (!entry)
                         return;
 
-                    CommandUiSnapshot3D snapshot;
                     auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory());
+                    auto* bus3d = dvf ? dvf->services3D().operationBus() : nullptr;
+                    // 3D 目录里有 id 不代表 bus 上真的注册了 handler。Shell 自处理命令
+                    // 的判定与分派口共用一份实现；bus 还没建立时也置灰，避免点出
+                    // “Command not available in 3D”。
+                    if (!OperationCommandSink::isShellHandledCommand(commandId)
+                        && (!bus3d || !bus3d->hasOperation(op3d)))
+                    {
+                        status.bEnabled = false;
+                        return;
+                    }
+
+                    CommandUiSnapshot3D snapshot;
                     if (dvf)
                     {
                         const auto& s3d = dvf->services3D();
@@ -147,7 +158,7 @@ return snapshot;
                             snapshot.canRedo = undo->canRedo();
                         }
 
-                        if (auto* bus3d = s3d.operationBus())
+                        if (bus3d)
                         {
                             if (auto* display = dynamic_cast<UI3D::IViewportDisplay3D*>(bus3d->context().renderWidget))
                             {
