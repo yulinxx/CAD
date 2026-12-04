@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ViewDisplayState3D.h"
+
 #include <memory>
 
 namespace Eg
@@ -46,6 +48,11 @@ namespace Apr
         BRepModelService3D* brepModelService() const { return m_brepService.get(); }
         OperationBus3D* operationBus() const { return m_operationBus.get(); }
 
+        // 跨视口存活的 3D 显示开关（wireframe/grid/bbox/floor）。
+        // 视口控件重建时由 Viewport3DAdapter 应用，避免勾选态回到默认值。
+        ViewDisplayState3D& displayState3D() { return m_displayState; }
+        const ViewDisplayState3D& displayState3D() const { return m_displayState; }
+
     private:
         Eg::SceneManager3D* m_sceneManager = nullptr;
         // shared_ptr：允许在只前向声明的头文件里安全析构（删除器在 .cpp 内实例化）。
@@ -60,5 +67,6 @@ namespace Apr
         std::unique_ptr<SelectionService3D> m_selectionService;
         std::unique_ptr<SceneMonitor3D> m_sceneMonitor;
         std::unique_ptr<OperationBus3D> m_operationBus;
+        ViewDisplayState3D m_displayState;
     };
 }  // namespace Apr

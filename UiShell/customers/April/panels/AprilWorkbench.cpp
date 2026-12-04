@@ -8,7 +8,18 @@
 namespace Apr
 {
     AprilWorkbench::AprilWorkbench() = default;
-    AprilWorkbench::~AprilWorkbench() = default;
+    AprilWorkbench::~AprilWorkbench()
+    {
+        // 中央视口控件由外壳区域容器托管，但客户模块/工作台可能先于外壳销毁。
+        // 若拖到 ShellView 析构才释放，SceneManager 等客户服务早已先一步销毁，
+        // RenderViewport2D/Viewport3D 的析构会解引用悬空服务。这里主动销毁，
+        // 让视口在服务仍存活时完成解绑；容器侧用 QPointer 记录，不会二次释放。
+        if (m_cadViewport)
+        {
+            if (QWidget* widget = m_cadViewport->widget())
+                delete widget;
+        }
+    }
 
     // ---------------- AA::ICenterViewProvider ----------------
     QWidget* AprilWorkbench::createCenterView(QWidget* parent)

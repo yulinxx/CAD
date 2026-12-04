@@ -235,7 +235,7 @@ namespace AA
             return;
 
         // delete 会自动把它从子区域布局中摘除；只删中央控件，面板不受影响。
-        delete m_centerWidget;
+        delete m_centerWidget.data();
         m_centerWidget = nullptr;
     }
 

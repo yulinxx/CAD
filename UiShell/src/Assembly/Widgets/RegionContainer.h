@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
@@ -106,6 +107,8 @@ namespace AA
         QList<PaneAreaEntry> m_paneAreas;
         QList<PanelEntry> m_panels;
         // 由 setCenterWidget 放入的控件；clearPaneAreas 会随子区域一起销毁它。
-        QWidget* m_centerWidget = nullptr;
+        // 客户模块销毁时可能先主动释放中央视口（见 AprilWorkbench 析构），
+        // QPointer 会随之自动清空，避免后续 clearCenterWidget 二次释放。
+        QPointer<QWidget> m_centerWidget;
     };
 }  // namespace AA

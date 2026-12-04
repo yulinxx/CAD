@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QObject>
 #include <QString>
 
 class RenderViewport2D;
@@ -11,9 +12,11 @@ class RenderViewport2D;
  * 工作台切换时调用 clearViewport() 清空。菜单 Zoom 子菜单与右键菜单
  * 的 View_* 操作统一经 handle() 分发，避免各入口各自持有视口指针。
  */
-class ViewportActionHub
+class ViewportActionHub : public QObject
 {
 public:
+    using QObject::QObject;
+
     void setViewport(RenderViewport2D* viewport);
     void clearViewport();
 

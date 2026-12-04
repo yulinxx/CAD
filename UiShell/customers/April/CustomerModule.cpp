@@ -50,13 +50,15 @@ namespace Apr
         class ModuleParts final : public AA::IApiObject, public AA::IRuntimeBinding
         {
         public:
+            // 【声明顺序约束】组合根/adapter/viewportFactory 必须比视图与面板晚析构：
+            // 成员按声明逆序析构，所以 wiring 放在最前面。否则中心视口/属性面板销毁时
+            // 会解引用已经释放的 SceneManager/OperationBus/编辑服务。
+            // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
+            CompositionRootWiring wiring;
             CenterView centerView;
             PanelFactory panels;
             Commands commands;
             OperationCommandSink commandSink;
-            // 组合根 + adapter + viewportFactory 必须与 centerView 同寿命：
-            // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
-            CompositionRootWiring wiring;
             Apr::DrawToolSwitchRegistry toolSwitchRegistry;
             Apr::FileDropHandler fileDropHandler;
             Apr::SceneTreeBinding sceneTree;

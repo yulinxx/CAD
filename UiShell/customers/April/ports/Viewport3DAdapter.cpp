@@ -1,5 +1,7 @@
 #include "Viewport3DAdapter.h"
 
+#include "ViewDisplayState3D.h"
+
 #include <QString>
 #include <QWidget>
 
@@ -25,9 +27,29 @@ class RenderWidgetBridge3D final : public UI3D::IViewportScene3D,
                                    public UI3D::IViewportTransform3D
 {
 public:
-    explicit RenderWidgetBridge3D(RenderWidget3D* widget) : m_widget(widget) {}
+    RenderWidgetBridge3D(RenderWidget3D* widget, Apr::ViewDisplayState3D* state)
+        : m_widget(widget), m_state(state)
+    {
+        // 新控件默认 grid/bbox/floor 全开；这里立刻应用跨视口保存的开关，
+        // 否则切换 2D→3D 后共享 QAction 会被默认值重新勾上。
+        applyDisplayState();
+    }
 
     void detach() { m_widget = nullptr; }
+    void setDisplayState(Apr::ViewDisplayState3D* state)
+    {
+        m_state = state;
+        applyDisplayState();
+    }
+    void applyDisplayState()
+    {
+        if (!m_widget || !m_state)
+            return;
+        m_widget->setWireframeMode(m_state->wireframe);
+        m_widget->setShowGrid(m_state->showGrid);
+        m_widget->setShowBBox(m_state->showBBox);
+        m_widget->setShowFloor(m_state->showFloor);
+    }
     RenderWidget3D* widget() const { return m_widget; }
 
     // ---- IViewportCamera3D ----
@@ -77,14 +99,42 @@ public:
     }
 
     // ---- IViewportDisplay3D ----
-    void setWireframeMode(bool enabled) override { if (m_widget) m_widget->setWireframeMode(enabled); }
-    bool isWireframeMode() const override { return m_widget ? m_widget->isWireframeMode() : false; }
-    void setShowGrid(bool visible) override { if (m_widget) m_widget->setShowGrid(visible); }
-    bool isShowGrid() const override { return m_widget ? m_widget->isShowGrid() : true; }
-    void setShowBBox(bool visible) override { if (m_widget) m_widget->setShowBBox(visible); }
-    bool isShowBBox() const override { return m_widget ? m_widget->isShowBBox() : true; }
-    void setShowFloor(bool visible) override { if (m_widget) m_widget->setShowFloor(visible); }
-    bool isShowFloor() const override { return m_widget ? m_widget->isShowFloor() : true; }
+    void setWireframeMode(bool enabled) override
+    {
+        if (m_state) m_state->wireframe = enabled;
+        if (m_widget) m_widget->setWireframeMode(enabled);
+    }
+    bool isWireframeMode() const override
+    {
+        return m_state ? m_state->wireframe : (m_widget ? m_widget->isWireframeMode() : false);
+    }
+    void setShowGrid(bool visible) override
+    {
+        if (m_state) m_state->showGrid = visible;
+        if (m_widget) m_widget->setShowGrid(visible);
+    }
+    bool isShowGrid() const override
+    {
+        return m_state ? m_state->showGrid : (m_widget ? m_widget->isShowGrid() : true);
+    }
+    void setShowBBox(bool visible) override
+    {
+        if (m_state) m_state->showBBox = visible;
+        if (m_widget) m_widget->setShowBBox(visible);
+    }
+    bool isShowBBox() const override
+    {
+        return m_state ? m_state->showBBox : (m_widget ? m_widget->isShowBBox() : true);
+    }
+    void setShowFloor(bool visible) override
+    {
+        if (m_state) m_state->showFloor = visible;
+        if (m_widget) m_widget->setShowFloor(visible);
+    }
+    bool isShowFloor() const override
+    {
+        return m_state ? m_state->showFloor : (m_widget ? m_widget->isShowFloor() : true);
+    }
     void setViewPreset(Camera3D::ViewPreset preset) override { if (m_widget) m_widget->setViewPreset(preset); }
     void applyRenderSettings(const UI3D::RenderSettings3D& settings) override { if (m_widget) m_widget->applyRenderSettings(settings); }
     UI3D::RenderSettings3D renderSettings() const override { return m_widget ? m_widget->renderSettings() : UI3D::RenderSettings3D{}; }
@@ -115,6 +165,7 @@ public:
 
 private:
     RenderWidget3D* m_widget = nullptr;
+    Apr::ViewDisplayState3D* m_state = nullptr;
     // 视口销毁后仍可能被服务读取；用空对象兜底，保证引用返回值合法。
     Camera3D m_dummyCamera;
     Eg::SelectionManager3D m_dummySelection;
@@ -124,6 +175,7 @@ class RenderWidgetBridge3D
 {
 public:
     void detach() {}
+    void setDisplayState(Apr::ViewDisplayState3D*) {}
 };
 #endif
 
@@ -200,6 +252,16 @@ namespace Apr
 #endif
     }
 
+    void Viewport3DAdapter::setDisplayState3D(ViewDisplayState3D* state)
+    {
+        m_displayState = state;
+#if BUILD_UI3D
+        // 渲染桥可能已存在（重复注入/重绑），立即把持久状态应用到当前控件。
+        if (m_renderBridge)
+            m_renderBridge->setDisplayState(m_displayState);
+#endif
+    }
+
     void Viewport3DAdapter::setSceneEditService3D(SceneEditService3D* service)
     {
 #if BUILD_UI3D
@@ -221,7 +283,7 @@ namespace Apr
         if (!widget)
             return;
 
-        m_renderBridge = std::make_unique<RenderWidgetBridge3D>(widget);
+        m_renderBridge = std::make_unique<RenderWidgetBridge3D>(widget, m_displayState);
         service->bindRenderWidget(m_renderBridge.get());
         // bind 只保存回调上下文；gizmo 拖动结束的撤销命令由这里显式安装。
         service->installGizmoUndoHandler();

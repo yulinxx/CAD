@@ -61,6 +61,8 @@ namespace Apr
         // 必须在销毁信号里把 m_vp 置空，避免后续 cadViewport()->setActiveTool() 解引用悬空指针。
         std::unique_ptr<QObject> m_lifetimeGuard;
         ::ViewportActionHub* m_actionHub = nullptr;
+        // 中枢可能先于适配器销毁（组合根先于工作台析构）；监听 destroyed 清空裸指针。
+        QMetaObject::Connection m_actionHubGuard;
         // M6 生产路径接管工具提交的图元：RenderViewport2D 只发信号，
         // 由 adapter 接到文档的 SceneEditService（旧 Workbench2D 里做过这件事）。
         QMetaObject::Connection m_entitySubmitConnection;

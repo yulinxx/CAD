@@ -19,6 +19,8 @@ class RenderWidgetBridge3D;    // 视口销毁后仍可安全调用的转发桥�
 
 namespace Apr
 {
+    struct ViewDisplayState3D;
+
     // 把 AprilUi::Viewport3D 藏在 port 后面；UI 不 include 它。
     class Viewport3DAdapter final : public ICadViewport
     {
@@ -47,6 +49,8 @@ namespace Apr
         // 工厂在创建后注入；必须在 setRenderer 之后调用，渲染控件才存在。
         void setSceneDocument3D(SceneDocument3D* document);
         void setCameraController3D(CameraController3D* controller);
+        // 跨视口存活的显示开关；须在 setSceneEditService3D（创建渲染桥）之前注入。
+        void setDisplayState3D(ViewDisplayState3D* state);
 
         // gizmo/变换绑定：把渲染控件接到 3D 场景编辑服务上。
         // 同时安装变换 undo 回调；视口销毁前会自动解绑，避免服务持有悬空指针。
@@ -70,6 +74,7 @@ namespace Apr
         Viewport3D* m_vp = nullptr;
         SceneDocument3D* m_sceneDocument = nullptr;
         CameraController3D* m_cameraController = nullptr;
+        ViewDisplayState3D* m_displayState = nullptr;
         SceneEditService3D* m_sceneEditService = nullptr;
         OperationBus3D* m_operationBus3D = nullptr;
         // 服务只持有桥，不直接持有 RenderWidget3D：视口销毁后桥转为空实现，

@@ -192,9 +192,22 @@ namespace Apr
 
     void RenderViewport2DAdapter::bindViewportActionHub(::ViewportActionHub* hub)
     {
+        if (m_actionHubGuard)
+            QObject::disconnect(m_actionHubGuard);
+        m_actionHubGuard = QMetaObject::Connection();
+
         m_actionHub = hub;
-        if (m_actionHub)
-            m_actionHub->setViewport(m_vp);
+        if (!m_actionHub)
+            return;
+
+        m_actionHub->setViewport(m_vp);
+        // 中枢归组合根所有，可能先于工作台/适配器析构。直接比较裸指针会在
+        // 这种情况下读已释放对象；改为监听 destroyed 把指针清空。
+        m_actionHubGuard = QObject::connect(
+            m_actionHub, &QObject::destroyed, m_lifetimeGuard.get(), [this]() {
+                m_actionHub = nullptr;
+                m_actionHubGuard = QMetaObject::Connection();
+            });
     }
 
     void RenderViewport2DAdapter::setContextMenuHandler(std::function<void(const QPoint&)> handler)
