@@ -23,6 +23,7 @@
 
 #include "UiShell/Contract/AlgorithmTypes.h"
 #include "UiShell/Contract/IResultApplier.h"
+#include "UiShell/Contract/IDocumentRevisionSource.h"
 #include "IAlgorithmService.h"   // customer 层 AA::IAlgorithmService
 
 class QTimer;
@@ -46,6 +47,9 @@ namespace Apr
 
         // 落库上下文来源。
         void setApplyContext(AA::ApplyContext context) { m_applyContext = std::move(context); }
+
+        // 文档修订号来源（应用层）。设置后 expectedRevision 与当前 revision 比对，不匹配→Stale 且不应用。
+        void setDocumentRevisionSource(AA::IDocumentRevisionSource* source) { m_revisionSource = source; }
 
         std::shared_ptr<AA::IAlgorithmTask> submit(
             const AA::AlgorithmRequest& request,
@@ -71,5 +75,6 @@ namespace Apr
         QSet<QString> m_activeTaskIds;                         // 同一时刻不得重复
         QSet<QString> m_appliedTaskIds;                        // 已成功 apply 的 taskId；重复→Rejected，不重复入撤销栈
         AA::ApplyContext m_applyContext;
+        AA::IDocumentRevisionSource* m_revisionSource = nullptr;
     };
 }  // namespace Apr

@@ -190,14 +190,38 @@ namespace Apr
                 context.documentId = pending->request.documentId;
             if (context.workbenchId.isEmpty())
                 context.workbenchId = pending->request.workbenchId;
-            // expectedRevision：透传；applier 负责真校验（不匹配→Stale，不强行应用）。
+            // expectedRevision：透传；并做真 Stale 校验（不匹配→Stale，不应用）。
             context.expectedRevision = pending->request.documentRevision;
-            const AA::ApplyOutcome outcome = m_applier->apply(result, context);   // apply 必须在 UI/主线程
+
+            AA::ApplyOutcome outcome;
+            if (m_revisionSource)
+            {
+                const quint64 current = m_revisionSource->currentRevision(context.documentId);
+                const bool revisionKnown = current != ~quint64(0);
+                // 文档不存在 或 文档已变 → Stale；不调用 applier.apply、不改文档。
+                if (!revisionKnown || current != context.expectedRevision)
+                {
+                    outcome.status = AA::ApplyStatus::Stale;
+                    outcome.errorCode = QStringLiteral("stale");
+                    outcome.errorMessage = QStringLiteral("document revision changed");
+                    // 不调用 applier.apply、不改文档；下面统一 discard 一次。
+                }
+                else
+                {
+                    outcome = m_applier->apply(result, context);   // apply 必须在 UI/主线程
+                }
+            }
+            else
+            {
+                // 无 revision 来源：透传，applier 可自行校验（向后兼容 4a/4b/4c）。
+                outcome = m_applier->apply(result, context);
+            }
+
             // 不吞 outcome：Stale/Rejected/Failed 不算 applied，不记 appliedTaskIds；失败 discard。
             if (outcome.status == AA::ApplyStatus::Applied)
                 m_appliedTaskIds.insert(taskId);
             else
-                m_applier->discard(result);   // 不修改文档（applier 已原子/回滚）
+                m_applier->discard(result);   // Stale/Rejected/Failed：不修改文档；不重复触碰
         }
         else if (m_applier && result.state != AA::AlgorithmState::Succeeded)
         {

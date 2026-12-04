@@ -3,6 +3,7 @@
 #include <QJsonObject>
 
 #include "UiShell/Contract/IResultApplier.h"
+#include "UiShell/Contract/IDocumentRevisionSource.h"
 #include "ports/ApplyingAlgorithmService.h"
 
 namespace
@@ -27,6 +28,12 @@ namespace
 
         void discard(const AA::AlgorithmResult&) override { ++discardCalls; }
     };
+
+    struct StubRevisionSource : AA::IDocumentRevisionSource
+    {
+        quint64 rev = 0;
+        quint64 currentRevision(const QString&) const override { return rev; }
+    };
 }
 
 class ApplyingAlgorithmServiceTest : public QObject
@@ -41,6 +48,7 @@ private slots:
     void cancelIsSafe();
     void applyFailureNotSwallowedAndDiscard();
     void duplicateApplyRejectedNotReapplied();
+    void staleRevisionNotApplied();
 };
 
 void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
@@ -142,6 +150,24 @@ void ApplyingAlgorithmServiceTest::applyFailureNotSwallowedAndDiscard()
     // 失败不记 appliedTaskIds：同 taskId 可再试（applier 决定是否 Stale）
     service.submit(req, {}, {});
     QCOMPARE(applier.applyCalls, 2);
+}
+
+void ApplyingAlgorithmServiceTest::staleRevisionNotApplied()
+{
+    RecordingApplier applier;
+    StubRevisionSource rev;
+    Apr::ApplyingAlgorithmService service(&applier);
+    service.setDocumentRevisionSource(&rev);
+    service.registerAlgorithm(QStringLiteral("x"), [](const AA::AlgorithmRequest&){ AA::AlgorithmResult r; r.state=AA::AlgorithmState::Succeeded; return r; });
+
+    AA::AlgorithmRequest req; req.taskId = QStringLiteral("s"); req.algorithmId = QStringLiteral("x"); req.documentRevision = 5;
+    rev.rev = 5;                                   // 匹配
+    service.submit(req, {}, {});
+    QCOMPARE(applier.applyCalls, 1);
+
+    rev.rev = 6;                                   // 文档已变 → Stale，不应用
+    service.submit(req, {}, {});                   // 同 taskId 但上次 Stale 未 applied，可再试
+    QCOMPARE(applier.applyCalls, 1);               // 没有第二次 apply
 }
 
 void ApplyingAlgorithmServiceTest::duplicateApplyRejectedNotReapplied()
