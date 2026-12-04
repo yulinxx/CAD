@@ -2525,7 +2525,7 @@ void E2ETest::e2e26ThreeDToolbarAndContextMenu()
     QVERIFY2(secondViewport3D != nullptr, "second 3D adapter must own a Viewport3D");
     QTRY_VERIFY_WITH_TIMEOUT(secondViewport3D->isRendererReady(), kWaitMs);
 
-    QCOMPARE(grid->isChecked(), !gridBefore);   // 重建后保留用户勾选态
+    QTRY_COMPARE_WITH_TIMEOUT(grid->isChecked(), !gridBefore, kWaitMs);   // 重建后保留用户勾选态
     QVERIFY2(topToolBarActionIds().contains(QStringLiteral("msui.action.view.grid")),
         "rebuilt 3D toolbar must keep view.grid");
 

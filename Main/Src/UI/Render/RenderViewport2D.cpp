@@ -6,6 +6,8 @@
  */
 #include "RenderViewport2D.h"
 
+#include <QPointer>
+
 #include <chrono>
 
 #include "RenderWidget.h"
@@ -111,6 +113,12 @@ RenderViewport2D::RenderViewport2D(QWidget* parent)
 RenderViewport2D::~RenderViewport2D()
 {
     *m_alive = false;
+
+    // 生命周期：先断开输入路由对工具管理器的裸指针，避免析构期/释放期回调触达。
+    if (m_inputRouter)
+    {
+        m_inputRouter->setToolManager(nullptr);
+    }
 
     if (m_refreshCoordinator)
     {
