@@ -19,6 +19,7 @@
 #endif
 #include "DeleteSelected3DResultApplier.h"
 #include "ApplyingAlgorithmService.h"
+#include "SceneCommand3DResultApplier.h"
 #endif
 
 namespace Apr
@@ -109,20 +110,33 @@ namespace Apr
             });
 
             reg(OperationId3D::Edit_Undo, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                if (ctx.undoManager) ctx.undoManager->undo();
+                // 4b：UI 发意图，经 IResultApplier 执行撤销，不直连 undoManager。
+                Apr::SceneCommand3DResultApplier applier(Apr::SceneCommand3D::Undo, ctx.undoManager, ctx.sceneManager);
+                AA::AlgorithmResult r; r.state = AA::AlgorithmState::Succeeded;
+                AA::ApplyContext c; c.workbenchId = QStringLiteral("3D"); c.sourceCommandId = QStringLiteral("edit.undo");
+                applier.apply(r, c);
                 return ok3D();
             });
             reg(OperationId3D::Edit_Redo, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                if (ctx.undoManager) ctx.undoManager->redo();
+                Apr::SceneCommand3DResultApplier applier(Apr::SceneCommand3D::Redo, ctx.undoManager, ctx.sceneManager);
+                AA::AlgorithmResult r; r.state = AA::AlgorithmState::Succeeded;
+                AA::ApplyContext c; c.workbenchId = QStringLiteral("3D"); c.sourceCommandId = QStringLiteral("edit.redo");
+                applier.apply(r, c);
                 return ok3D();
             });
             reg(OperationId3D::Edit_SelectAll, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                if (ctx.sceneManager) ctx.sceneManager->selectAll();
+                Apr::SceneCommand3DResultApplier applier(Apr::SceneCommand3D::SelectAll, ctx.undoManager, ctx.sceneManager);
+                AA::AlgorithmResult r; r.state = AA::AlgorithmState::Succeeded;
+                AA::ApplyContext c; c.workbenchId = QStringLiteral("3D"); c.sourceCommandId = QStringLiteral("edit.select_all");
+                applier.apply(r, c);
                 if (ctx.renderWidget) ctx.renderWidget->requestSceneUpdate();
                 return ok3D();
             });
             reg(OperationId3D::Edit_ClearSelection, [](OperationContext3D& ctx, const OperationRequest3D&) {
-                if (ctx.sceneManager) ctx.sceneManager->clearSelection();
+                Apr::SceneCommand3DResultApplier applier(Apr::SceneCommand3D::ClearSelection, ctx.undoManager, ctx.sceneManager);
+                AA::AlgorithmResult r; r.state = AA::AlgorithmState::Succeeded;
+                AA::ApplyContext c; c.workbenchId = QStringLiteral("3D"); c.sourceCommandId = QStringLiteral("edit.clear_selection");
+                applier.apply(r, c);
                 if (ctx.renderWidget) ctx.renderWidget->requestSceneUpdate();
                 return ok3D();
             });

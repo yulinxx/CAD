@@ -184,7 +184,12 @@ namespace Apr
                 context.workbenchId = pending->request.workbenchId;
             // expectedRevision：4a 透传；真校验/原子/回滚/去重交由 applier（4b）。
             context.expectedRevision = pending->request.documentRevision;
-            (void)m_applier->apply(result, context);   // apply 必须在 UI/主线程
+            const AA::ApplyOutcome outcome = m_applier->apply(result, context);   // apply 必须在 UI/主线程
+            (void)outcome;   // applier 负责 Stale/Rejected；4b 不在此吞掉
+        }
+        else if (m_applier && result.state != AA::AlgorithmState::Succeeded)
+        {
+            m_applier->discard(result);   // 失败/取消：清理临时产物，不修改文档
         }
 
         finish(result);
