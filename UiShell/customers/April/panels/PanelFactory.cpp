@@ -165,26 +165,32 @@ namespace
             return panAction && panAction->isChecked();
         });
         bar->setPanModeToggleCallback([bar, host = info.host, panAction, selectAction, clearToolChecks]() {
+            // 选择/移动状态只由本复合按钮改变：这里走视口的 view.pan 切换平移态，
+            // 平移态与具体绘图工具正交，不影响、也不被其他工具栏按钮改变。
             const bool enterPan = !(panAction && panAction->isChecked());
+            if (host)
+                host->invoke(QStringLiteral("view.pan"));  // 视口切换平移并广播 panModeChanged
+            // panAction 勾选态由视口 panModeChanged 同步；此处按目标态兜底，保证即时一致。
             if (panAction)
                 panAction->setChecked(enterPan);
             if (selectAction)
                 selectAction->setChecked(!enterPan);
             if (enterPan)
                 clearToolChecks();
-            bar->setCurrentToolName(enterPan ? QStringLiteral("PanTool") : QStringLiteral("SelectTool"));
-            if (host)
-                host->invoke(enterPan ? QStringLiteral("view.pan") : QStringLiteral("tool.select"));
+            // 平移态与活动工具正交：不改 m_currentToolName（活动工具保持 SelectTool/其他工具），
+            // 复合按钮高亮由 widget 依据 Pan 态统一计算。
+            bar->updateHighlight();
             return true;
         });
 
         for (QAction* action : actions)
         {
             QObject::connect(action, &QAction::triggered, bar, [bar, action, panAction, selectAction]() {
-                if (panAction)
-                    panAction->setChecked(false);
-                if (selectAction)
-                    selectAction->setChecked(action == selectAction.data());
+                // 选择/移动状态要保持不变：点击其他工具栏按钮不改变平移/选择态，
+                // 也不清除复合按钮的勾选；仅同步当前工具名。
+                Q_UNUSED(panAction);
+                if (selectAction && action != selectAction.data())
+                    selectAction->setChecked(false);
                 bar->setCurrentToolName(action->property(kToolNameProperty).toString());
             });
         }
@@ -198,7 +204,8 @@ namespace
                     if (selectAction)
                         selectAction->setChecked(false);
                     clearToolChecks();
-                    bar->setCurrentToolName(QStringLiteral("PanTool"));
+                    // 平移态与活动工具正交，不改活动工具名。
+                    bar->updateHighlight();
                 });
         }
 
@@ -211,11 +218,12 @@ namespace
                 [weakBar, actions, panAction, selectAction](const QString& toolName) {
                     if (!weakBar)
                         return;
-                    const bool isPan = (toolName == QStringLiteral("PanTool"));
-                    if (panAction)
-                        panAction->setChecked(isPan);
+                    // 选择/移动状态与具体工具正交：切换工具不改变平移态（panAction 不动），
+                    // 平移态由视口 panModeChanged 单独同步。
+                    Q_UNUSED(panAction);
                     if (selectAction)
                         selectAction->setChecked(toolName == QStringLiteral("SelectTool"));
+                    const bool isPan = (toolName == QStringLiteral("PanTool"));
                     bool matched = false;
                     for (QAction* action : actions)
                     {
@@ -237,6 +245,15 @@ namespace
                         }
                     }
                     weakBar->setCurrentToolName(toolName);
+                });
+
+            // 平移态变化同步复合按钮：panAction 勾选态 + 图标/高亮；与工具切换独立。
+            workbench->setPanModeChangedCallback(
+                [weakBar, panAction](bool enabled) {
+                    if (panAction)
+                        panAction->setChecked(enabled);
+                    if (weakBar)
+                        weakBar->updateHighlight();
                 });
         }
 
@@ -358,6 +375,10 @@ namespace Apr
             props->setWorkbenchMode(m_threeD ? PropertiesPanelWidget::WorkbenchMode::ThreeD
                                              : PropertiesPanelWidget::WorkbenchMode::TwoD);
             m_propertiesPanel = props;
+            // 编辑成功后模型可能包含派生字段（长度/包围盒等），立即按场景重建一次；
+            // PropertyInspectorWidget 内部会延迟到当前编辑器信号返回后再重建。
+            QObject::connect(props, &PropertiesPanelWidget::sigPropertyEdited, props,
+                [this]() { refreshPropertiesPanel(true); });
             // 面板可能晚于场景树创建：用当前选择集补齐，避免空面板一直停留。
             refreshPropertiesPanel();
             return props;

@@ -43,7 +43,8 @@ void Apr::PropertiesPanelWidget::changeEvent(QEvent* event)
 QSize Apr::PropertiesPanelWidget::sizeHint() const
 {
     QSize hint = QWidget::sizeHint();
-    hint.setWidth(260);
+    // 常显编辑器需要比旧树形清单更宽的行内空间；给字段名和数值都留出余量。
+    hint.setWidth(300);
     return hint;
 }
 
@@ -140,7 +141,8 @@ PropertyModel Apr::PropertiesPanelWidget::withObjectRow(const PropertyModel& mod
     }
 
     PropertyItem row;
-    row.category = tr("General");
+    // 分组键必须与各 Provider 生成的字面量一致，否则翻译后会多出一个分组。
+    row.category = QStringLiteral("General");
     row.name = tr("Object");
     row.value = out.typeName;
     row.editType = PropertyEditType::ReadOnly;

@@ -4,26 +4,26 @@
  *
  * 覆盖：
  *   - 单栏清单，不再存在批量 Apply 编辑区
- *   - 行内编辑即时提交到 IPropertyEditTarget
+ *   - 常显编辑器：Enter 提交到 IPropertyEditTarget
  *   - Esc 取消不提交
  */
 #include <QtTest/QtTest>
 
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QTreeWidget>
-#include <QTreeWidgetItem>
 
 #include <memory>
 
 #include "UI/Dlg/EntityPropertiesDialogBase.h"
 #include "UI/Dlg/IPropertyEditTarget.h"
 #include "UI/Dlg/IPropertyProvider.h"
+#include "UI/Widgets/PropertyInspectorWidget.h"
 
 namespace
 {
-    PropertyItem makeItem(const QString& category, const QString& name, const QString& value, bool editable,
-        PropertyEditType type)
+    PropertyItem makeItem(
+        const QString& category, const QString& name, const QString& value, bool editable, PropertyEditType type)
     {
         PropertyItem item;
         item.category = category;
@@ -34,43 +34,9 @@ namespace
         return item;
     }
 
-    QTreeWidgetItem* findItem(QTreeWidgetItem* parent, const QString& name)
+    QLineEdit* lineEditor(PropertyInspectorWidget* inspector, const QString& name)
     {
-        for (int i = 0; i < parent->childCount(); ++i)
-        {
-            QTreeWidgetItem* child = parent->child(i);
-            if (child->text(0) == name)
-            {
-                return child;
-            }
-            if (QTreeWidgetItem* nested = findItem(child, name))
-            {
-                return nested;
-            }
-        }
-        return nullptr;
-    }
-
-    QTreeWidgetItem* findItem(QTreeWidget* tree, const QString& name)
-    {
-        for (int i = 0; i < tree->topLevelItemCount(); ++i)
-        {
-            QTreeWidgetItem* top = tree->topLevelItem(i);
-            if (top->text(0) == name)
-            {
-                return top;
-            }
-            if (QTreeWidgetItem* nested = findItem(top, name))
-            {
-                return nested;
-            }
-        }
-        return nullptr;
-    }
-
-    QLineEdit* inlineEditor(QTreeWidget* tree)
-    {
-        return tree->findChild<QLineEdit*>();
+        return inspector ? qobject_cast<QLineEdit*>(inspector->editorFor(name)) : nullptr;
     }
 
     class FakeEditTarget final : public IPropertyEditTarget
@@ -111,11 +77,20 @@ namespace
 
         QList<PropertyItem> collectProperties() const override
         {
-            return { makeItem(QStringLiteral("General"), QStringLiteral("Name"), QStringLiteral("Line 27"), true,
+            return { makeItem(QStringLiteral("General"),
+                         QStringLiteral("Name"),
+                         QStringLiteral("Line 27"),
+                         true,
                          PropertyEditType::Text),
-                makeItem(QStringLiteral("General"), QStringLiteral("Type"), QStringLiteral("Line"), false,
+                makeItem(QStringLiteral("General"),
+                    QStringLiteral("Type"),
+                    QStringLiteral("Line"),
+                    false,
                     PropertyEditType::ReadOnly),
-                makeItem(QStringLiteral("Layer"), QStringLiteral("Layer Name"), QStringLiteral("Layer 0"), false,
+                makeItem(QStringLiteral("Layer"),
+                    QStringLiteral("Layer Name"),
+                    QStringLiteral("Layer 0"),
+                    false,
                     PropertyEditType::ReadOnly) };
         }
     };
@@ -139,9 +114,9 @@ void TestPropertiesDialog::hasNoBatchApply()
     dialog.show();
     QCoreApplication::processEvents();
 
-    auto* tree = dialog.findChild<QTreeWidget*>();
-    QVERIFY(tree);
-    QVERIFY(findItem(tree, QStringLiteral("Name")));
+    auto* inspector = dialog.findChild<PropertyInspectorWidget*>();
+    QVERIFY(inspector);
+    QVERIFY(lineEditor(inspector, QStringLiteral("Name")));
 
     bool hasApply = false;
     bool hasClose = false;
@@ -169,15 +144,10 @@ void TestPropertiesDialog::inlineEditCommits()
     dialog.show();
     QCoreApplication::processEvents();
 
-    auto* tree = dialog.findChild<QTreeWidget*>();
-    QVERIFY(tree);
-    QTreeWidgetItem* nameItem = findItem(tree, QStringLiteral("Name"));
-    QVERIFY(nameItem);
-
-    tree->setCurrentItem(nameItem, 1);
-    tree->editItem(nameItem, 1);
-    QLineEdit* editor = nullptr;
-    QTRY_VERIFY((editor = inlineEditor(tree)) != nullptr);
+    auto* inspector = dialog.findChild<PropertyInspectorWidget*>();
+    QVERIFY(inspector);
+    auto* editor = lineEditor(inspector, QStringLiteral("Name"));
+    QVERIFY(editor);
     editor->selectAll();
     QTest::keyClicks(editor, QStringLiteral("DialogEdit"));
     QTest::keyClick(editor, Qt::Key_Return);
@@ -195,21 +165,16 @@ void TestPropertiesDialog::escapeCancels()
     dialog.show();
     QCoreApplication::processEvents();
 
-    auto* tree = dialog.findChild<QTreeWidget*>();
-    QVERIFY(tree);
-    QTreeWidgetItem* nameItem = findItem(tree, QStringLiteral("Name"));
-    QVERIFY(nameItem);
-
-    tree->setCurrentItem(nameItem, 1);
-    tree->editItem(nameItem, 1);
-    QLineEdit* editor = nullptr;
-    QTRY_VERIFY((editor = inlineEditor(tree)) != nullptr);
+    auto* inspector = dialog.findChild<PropertyInspectorWidget*>();
+    QVERIFY(inspector);
+    auto* editor = lineEditor(inspector, QStringLiteral("Name"));
+    QVERIFY(editor);
     editor->selectAll();
     QTest::keyClicks(editor, QStringLiteral("ShouldNotApply"));
     QTest::keyClick(editor, Qt::Key_Escape);
 
-    QTRY_VERIFY(inlineEditor(tree) == nullptr);
     QCOMPARE(target->editCount, 0);
+    QCOMPARE(editor->text(), QStringLiteral("Line 27"));
 }
 
 QTEST_MAIN(TestPropertiesDialog)

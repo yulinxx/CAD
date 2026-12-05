@@ -102,6 +102,13 @@ if(NOT APPLE)
 endif()
 
 # .mm 文件包含 Obj-C 头文件，不能与 C++ 文件混在同一个 Unity batch 中
+
+# 新增属性测试独立编译，避免改变 unity 分批边界影响其它测试文件
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/Src/UI/Test/EntityPolygonPropertyTests.cpp"
+    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON
+)
+
 if(APPLE)
     set(_mm_files "")
     foreach(_f ${MAIN_APP_SOURCES})
