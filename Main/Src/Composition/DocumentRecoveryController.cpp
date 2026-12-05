@@ -19,7 +19,8 @@ namespace
 {
     constexpr const char* kEnabledKey = "dataSafety/autoSaveEnabled";
     constexpr const char* kIntervalKey = "dataSafety/autoSaveIntervalSeconds";
-    constexpr int kDefaultIntervalSeconds = 60;
+    // 默认 5 分钟（300 秒）；与 SettingsKeys::Common::AUTO_SAVE_INTERVAL_SECONDS_DEFAULT 保持一致
+    constexpr int kDefaultIntervalSeconds = 5 * 60;
     // 轻量轮询：真正的触发节奏由 AutoSaveScheduler 控制，这里只负责喂时钟
     constexpr int kPollIntervalMilliseconds = 5000;
 
