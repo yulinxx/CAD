@@ -40,6 +40,14 @@ namespace AA
         QString stage;                  // 可翻译阶段 key
     };
 
+    // 2D 纯值几何：不带任何场景/图元裸指针，applier 根据 kind + fields 自建 Eg::AprEntity。
+    // kind 对齐 Eg::EType 名称（point/line/polygon/arc/circle）；fields 只存标量/数组。
+    struct UI_SHELL_API Entity2DValue
+    {
+        QString kind;                  // "point" / "line" / "polygon" / "arc" / "circle"
+        QJsonObject fields;            // id/name/basePoint/vertices/radius/angles/bClosed/bCCW/layerId...
+    };
+
     struct AlgorithmResult
     {
         virtual ~AlgorithmResult() = default;   // 允许具体算法/落库适配器携带额外值（基类 payload 仍可序列化）

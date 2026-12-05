@@ -7,9 +7,11 @@
 
 #include <vector>
 
+#include <QByteArray>
+
 #include "UiShell/Contract/IResultApplier.h"
 
-namespace Eg { class AprEntity; }
+namespace Eg { struct AprEntity; }
 class SceneEditService;
 
 namespace Apr
@@ -17,12 +19,15 @@ namespace Apr
     // 具体算法结果：携带已生成图元。基类 payload 仍保持可序列化；
     // 本子类用于尚未把绘制输出改成纯值几何的过渡阶段（见说明）。
     //
-    // entity 与 entities 都是“借用的临时图元”，落库时统一 clone；
-    // entities 让一次算法结果可以携带一批图元，由同一个事务整体提交。
+    // 4g-1：2D 纯值几何。不再传 Eg::AprEntity 裸指针；applier 自建图元后再事务落库。
+    // entity 与 entities 都是值；entities 让一次算法结果携带一批，由同一个事务整体提交。
     struct AprEntitySubmission : AA::AlgorithmResult
     {
-        Eg::AprEntity* entity = nullptr;              // 兼容单图元；不转移所有权
-        std::vector<Eg::AprEntity*> entities;         // 一批图元；不转移所有权
+        AA::Entity2DValue entity;                     // 单图元纯值
+        std::vector<AA::Entity2DValue> entities;      // 一批纯值图元
+
+        // 辅助把已有 Eg::AprEntity 转成纯值（调用方仍自持原对象；返回值不含指针）。
+        static AA::Entity2DValue fromEntity(const Eg::AprEntity& entity);
     };
 
     // 2D 落库适配器：把提交意图暂存到 Eg::DocumentTransaction，

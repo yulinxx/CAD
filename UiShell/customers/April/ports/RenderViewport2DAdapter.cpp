@@ -146,7 +146,7 @@ namespace Apr
                     Apr::DrawnEntity2DResultApplier applier(edit);
                     Apr::AprEntitySubmission submission;
                     submission.state = AA::AlgorithmState::Succeeded;
-                    submission.entity = entity;
+                    submission.entity = Apr::AprEntitySubmission::fromEntity(*entity);
                     AA::ApplyContext ctx;
                     ctx.workbenchId = QStringLiteral("2D");
                     ctx.sourceCommandId = QStringLiteral("Draw");

@@ -98,7 +98,7 @@ void ResultApplierTransactionTest::singleEntityIsOneUndoStep()
     auto line = makeLine(0.0, 0.0, 10.0, 0.0);
     Apr::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entity = line.get();
+    submission.entity = Apr::AprEntitySubmission::fromEntity(*line);
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.line"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
@@ -123,7 +123,7 @@ void ResultApplierTransactionTest::multipleEntitiesAreOneUndoStep()
 
     Apr::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entities = { first.get(), second.get() };
+    submission.entities = { Apr::AprEntitySubmission::fromEntity(*first), Apr::AprEntitySubmission::fromEntity(*second) };
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.batch"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
@@ -146,7 +146,7 @@ void ResultApplierTransactionTest::nullEntityRejectsWholeBatch()
     auto line = makeLine(0.0, 0.0, 10.0, 0.0);
     Apr::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entities = { line.get(), nullptr };
+    submission.entities = { Apr::AprEntitySubmission::fromEntity(*line), AA::Entity2DValue{} };
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.batch"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
@@ -174,7 +174,7 @@ void ResultApplierTransactionTest::occupiedIdIsRemappedNotRejected()
     Apr::DrawnEntity2DResultApplier applier(&edit);
     Apr::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entity = duplicate.get();
+    submission.entity = Apr::AprEntitySubmission::fromEntity(*duplicate);
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.duplicate"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
