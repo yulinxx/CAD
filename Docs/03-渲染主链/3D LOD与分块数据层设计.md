@@ -39,7 +39,7 @@ flowchart LR
 关键事实：
 
 * **权威几何只有一份**：`Eg::AprMeshEntity::vertices / normals`（[AprMeshEntity.h](../../Engine/3D/Include/Engine3D/AprEntity/AprMeshEntity.h)）。
-  网格来自 `GmcMesh::tessellate()`（OCCT `BRepMesh_IncrementalMesh`，[GmcMesh.cpp](../../GeoModelCore/GeoModelCore/Source/GmcMesh.cpp)），
+  网格来自 `GmcMesh::tessellate()`（OCCT `BRepMesh_IncrementalMesh`，[GmcMesh.cpp](../../GeoModelCore/GeoModelCore/Src/GmcMesh.cpp)），
   默认 `linearDeflection = 0.1`、`angularDeflection = 0.5 rad`、绝对偏差（[GmcTypes.h](../../GeoModelCore/GeoModelCore/Include/GeoModelCore/GmcTypes.h)）。
   STL/OBJ 导入则直接是既有网格，没有 B-Rep 可重新离散。
 * **CPU 与 GPU 各存一份同精度顶点**：`Ut::Vec3f` 位置 + 法线 = 24 B/顶点（CPU），
