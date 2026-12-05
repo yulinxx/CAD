@@ -21,6 +21,7 @@
 
     #include "Engine/AprEntity/AprEntity.h"
     #include "Engine2D/Algorithm/FillColor/ContainmentResolver.h"
+    #include "Engine2D/AprEntity/AprImage.h"
     #include "Engine2D/Cam/ContourContainment.h"
     #include "Engine2D/Cam/GeometryExtractor.h"
     #include "Engine2D/Cam/KerfCompensator.h"
@@ -29,6 +30,8 @@
     #include "Engine2D/Geo/GeometryContext.h"
 
     #include "Engine/Process/ProcessModel.h"
+
+    #include "CAM/RasterScanlineBridge.h"
 
     #include "Log/AprLogger.h"
 
@@ -714,6 +717,53 @@ namespace
      * 提取器对「这类图元暂时无法加工」会给出明确的 kind 与原因，
      * 这里把它转成编译结果里的诊断信息，而不是静默跳过。
      */
+    /// 位图扫描线：AprImage + Raster 扫描线库 → MotionPlan。
+    /// 不把位图当轮廓；像素/极性/行距/过扫都在 RasterScanlineBridge 内处理。
+    constexpr double kRasterOverscanMm = 0.5;
+
+    bool emitRaster(const Eg::AprImage& image,
+        const LayerProcessParams& params,
+        const FrameTransform& frame,
+        Hw::MotionPlanBuilder& out,
+        QString& defect)
+    {
+        CamBridge::RasterScanlineRequest request;
+        request.lineSpacingMm = params.fillIntervalMm > 0.0 ? params.fillIntervalMm : 0.1;
+        request.overscanMm = kRasterOverscanMm;
+        request.angleDeg = params.fillAngleDeg;
+        request.bidirectional = true;
+        request.passes = 1;   // 整图分遍由 emitEntity 外层 for(pass) 负责
+        request.powerPercent = params.powerPercent;
+        request.speedMmPerSec = params.speedMmPerSec;
+
+        std::vector<CamBridge::RasterRun> runs;
+        std::string error;
+        if (!CamBridge::buildRasterRuns(image, request, runs, error) || runs.empty())
+        {
+            defect = QString::fromStdString(error.empty() ? std::string("raster scanline job produced no segments") : error);
+            return false;
+        }
+
+        for (const CamBridge::RasterRun& run : runs)
+        {
+            Hw::LaserParams laser;
+            laser.powerPercent = run.powerPercent;
+            laser.frequencyHz = params.frequencyHz;
+            laser.pulseWidthUs = params.pulseWidthUs;
+            laser.waveformIndex = params.waveformIndex;
+            out.emitSetLaserParams(laser);
+            out.emitSetFeedRate(run.speedMmPerSec > 0.0 ? run.speedMmPerSec : params.speedMmPerSec);
+
+            // 换扫描带或过扫时关光 RapidTo；offscan 以 LineTo(laserOn=false) 出现在计划里。
+            const Ut::Vec2d start = frame.point(run.start);
+            const Ut::Vec2d end = frame.point(run.end);
+            out.emitRapidTo(start.x(), start.y());
+            out.emitLineTo(end.x(), end.y(), run.laserOn);
+        }
+
+        return true;
+    }
+
     bool emitEntity(const Eg::AprEntity* entity,
         const Eg::Cam::ExtractOptions& options,
         const std::vector<Eg::Cam::Contour>* preparedContours,
@@ -813,8 +863,32 @@ namespace
             // 群组本身没有几何，成员是场景里的独立图元，各自被提取。
             return false;
 
-        case Eg::Cam::GeometryKind::Fillable:
         case Eg::Cam::GeometryKind::Raster:
+        {
+            if (entity->eType != Eg::EType::IMAGE)
+            {
+                ++result.unmachinableEntityCount;
+                if (result.unmachinableDetails.size() < kMaxUnmachinableDetails)
+                    result.unmachinableDetails.append(QStringLiteral("1 x %1 (raster entity is not AprImage)")
+                                                         .arg(QString::fromUtf8(Eg::Cam::geometryKindName(extracted.kind))));
+                return false;
+            }
+
+            QString defect;
+            const bool ok = emitRaster(static_cast<const Eg::AprImage&>(*entity), params, frame, out, defect);
+            if (!ok)
+            {
+                ++result.unmachinableEntityCount;
+                if (result.unmachinableDetails.size() < kMaxUnmachinableDetails)
+                    result.unmachinableDetails.append(QStringLiteral("1 x %1 (%2)")
+                                                         .arg(QString::fromUtf8(Eg::Cam::geometryKindName(extracted.kind)))
+                                                         .arg(defect.isEmpty() ? QString::fromUtf8(extracted.reason ? extracted.reason : "") : defect));
+                return false;
+            }
+            return true;
+        }
+
+        case Eg::Cam::GeometryKind::Fillable:
         case Eg::Cam::GeometryKind::Unsupported:
         default:
         {

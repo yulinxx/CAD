@@ -36,6 +36,8 @@
 #include "FileIO/AprDocument.h"
 #include "FileIO/Writers/NativeWriter.h"
 
+#include "Composition/ImportExportServiceSetup.h"
+
 namespace
 {
     /// 临时文件路径：测试结束后由调用方删除
@@ -63,7 +65,7 @@ namespace
 
 TEST(SyLayerProcessRoundTrip, TwoLayersSurviveSaveAndReopen)
 {
-    const auto path = makeTempFile("two_layers.sy");
+    const auto path = makeTempFile("two_layers.apr");
     std::filesystem::remove(path);
 
     Eg::SceneManager scene;
@@ -127,7 +129,7 @@ TEST(SyLayerProcessRoundTrip, TwoLayersSurviveSaveAndReopen)
     ExportService exportService;
     exportService.setDispatcher(&exportDispatcher);
     exportService.setSceneManager(&scene);
-    exportService.setNativeMachiningSnapshotProvider([]() -> NativeDocumentSnapshot { return {}; });
+    exportService.setNativeMachiningSnapshotProvider([&]() { return aprSetupCaptureMachiningSnapshot(&layers); });
 
     const ExportResult writeResult = exportService.exportFile(QString::fromStdString(path.string()));
     ASSERT_TRUE(writeResult.success) << writeResult.message.toStdString();

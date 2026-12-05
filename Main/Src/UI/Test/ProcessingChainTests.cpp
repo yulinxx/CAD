@@ -1150,7 +1150,7 @@ namespace
     {
         startSimulatedDevice();
         addLine(m_scene, 0.0, 0.0, 20.0, 0.0);
-        addCircle(m_scene, 30.0, 0.0, 5.0);
+        addCircle(m_scene, 30.0, 5.0, 5.0);
 
         ToolpathJobSpec spec;
         spec.jobId = QStringLiteral("scene-job");
