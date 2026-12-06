@@ -85,12 +85,15 @@ namespace AA
     };
 
     // 能显示提示消息的控件（通常是状态栏面板）实现它，面板或命令调用 IShellHost::showMessage() 时由 Shell 推送。
-    class IStatusMessageView
+    // 与标题栏 ITitleBarView 对称命名为 IStatusBarView；IStatusMessageView 作为兼容别名保留。
+    class IStatusBarView
     {
     public:
-        virtual ~IStatusMessageView() = default;
+        virtual ~IStatusBarView() = default;
 
     public:
         virtual void showStatusMessage(const QString& text) = 0;
     };
+
+    using IStatusMessageView = IStatusBarView;
 }  // namespace AA

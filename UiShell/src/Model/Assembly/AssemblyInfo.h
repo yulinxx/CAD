@@ -7,6 +7,7 @@
 #include <QStringList>
 
 #include "Model/Spec/RegionType.h"
+#include "Model/Spec/WindowCapabilities.h"
 #include "Model/Profile/ProfileModel.h"
 
 namespace AA
@@ -111,12 +112,21 @@ namespace AA
         int nMinWidth = 800;
         int nMinHeight = 600;
 
-        // 是否使用 Windows 原生标题栏
+        // 是否使用系统原生标题栏（已结合平台能力 + profile 覆盖 + 硬约束解析）。
         bool bNativeTitleBar = false;
+        // 标题栏模式（与 bNativeTitleBar 同源，提供类型化访问）。
+        TitleBarMode titleBarMode = TitleBarMode::Native;
 
         // 菜单栏是否交给系统原生菜单栏（macOS 上位于屏幕顶部）。
         // false：菜单栏是窗口内控件，菜单项图标可见、可用 QSS 皮肤。
+        // R2：bNativeTitleBar=true 时本项被强制为 true。
         bool bNativeMenuBar = false;
+        // 菜单栏模式（已结合 R2/R3 约束解析；嵌入还需运行期 ITitleBarMenuHost）。
+        MenuBarMode menuBarMode = MenuBarMode::InWindow;
+
+        // 状态栏模式（与标题栏对称）：Native=Qt 默认 QStatusBar；Custom=自定义 StatusBar 区域。
+        bool bNativeStatusBar = false;
+        StatusBarMode statusBarMode = StatusBarMode::Custom;
 
         QStringList strListWarnings;
 
@@ -149,10 +159,12 @@ namespace AA
                 }
             }
 
-            key += QStringLiteral("TB/%1|NAT/%2|NMB/%3;")
+            key += QStringLiteral("TB/%1|NAT/%2|NMB/%3|MBM/%4|SBM/%5;")
                 .arg(titleBar.bPresent ? 1 : 0)
                 .arg(bNativeTitleBar ? 1 : 0)
-                .arg(bNativeMenuBar ? 1 : 0);
+                .arg(bNativeMenuBar ? 1 : 0)
+                .arg(static_cast<int>(menuBarMode))
+                .arg(static_cast<int>(statusBarMode));
             return key;
         }
     };

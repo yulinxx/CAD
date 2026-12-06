@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "Platform/WindowFrame.h"
+#include "Platform/WindowCapabilities.h"
 #include "Model/Assembly/AssemblyPlanner.h"
 #include "Model/Profile/ProfileParser.h"
 
@@ -105,7 +106,8 @@ namespace AA
             flags = shellServices.featureFlags->snapshot();
 
         m_assemblyInfo = planAssembly(
-            *m_profileModel, flags, shellServices.cmdCatalog, shellServices.text);
+            *m_profileModel, flags, shellServices.cmdCatalog, shellServices.text,
+            createWindowCapabilities());
         m_featureRev = revision;
         composeDiagnostics();
         return true;

@@ -54,7 +54,8 @@ namespace AA
             AssemblyInfo build(const ProfileModel& model,
                 const FeatureFlagSet& flags,
                 const ICommandCatalog* catalog,
-                const ITextProvider* text) const
+                const ITextProvider* text,
+                const WindowCapabilities& caps) const
             {
                 AssemblyInfo info;
 
@@ -66,31 +67,33 @@ namespace AA
                 QHash<QString, QString> paneAreaRegion;
                 QSet<QString> hiddenRegions;
 
+                // 标题栏/菜单栏/状态栏"窗口 chrome"决策收敛为一个纯函数（resolveWindowChrome），
+                // 下游 ShellView 只执行、不再各自拼条件。
                 bool bTitleBarRegion = false;
+                bool bStatusBarRegion = false;
+                bool bMenuBarRegion = false;
                 for (const RegionSpec& region : model.regions)
                 {
-                    if (region.defaultVisible && region.type == RegionType::TitleBar)
-                    {
+                    if (!region.defaultVisible)
+                        continue;
+                    if (region.type == RegionType::TitleBar)
                         bTitleBarRegion = true;
-                        break;
-                    }
+                    else if (region.type == RegionType::StatusBar)
+                        bStatusBarRegion = true;
+                    else if (region.type == RegionType::MenuBar)
+                        bMenuBarRegion = true;
                 }
                 bTitleBarRegion = bTitleBarRegion && model.titleBar.bEnabled;
 
-                // 标题栏模式由平台编译期固定：Windows 为自绘标题栏，
-                // macOS/Linux 为原生标题栏。不从配置文件读取，也不作运行时推导。
-#if defined(Q_OS_WIN)
-                info.bNativeTitleBar = false;
-#else
-                info.bNativeTitleBar = true;
-#endif
-                // 无 TitleBar 区域时强制原生标题栏（无可绘制的自绘控件）。
-                info.bNativeTitleBar = info.bNativeTitleBar || !bTitleBarRegion;
-
-                // 菜单栏形态：默认窗口内菜单栏（菜单项图标可见、可用 QSS 皮肤）；
-                // profile 显式写 bNativeMenuBar=true 时交给系统原生菜单栏
-                // （macOS 上位于屏幕顶部，但原生菜单不画 QAction 图标）。
-                info.bNativeMenuBar = model.window.nativeMenuBar.value_or(false);
+                const WindowChrome chrome = resolveWindowChrome(
+                    model.window, caps, bTitleBarRegion, bStatusBarRegion,
+                    bMenuBarRegion);
+                info.bNativeTitleBar = chrome.titleBar == TitleBarMode::Native;
+                info.titleBarMode = chrome.titleBar;
+                info.bNativeMenuBar = chrome.menuBar == MenuBarMode::Native;
+                info.menuBarMode = chrome.menuBar;
+                info.bNativeStatusBar = chrome.statusBar == StatusBarMode::Native;
+                info.statusBarMode = chrome.statusBar;
 
                 // 先建 area → region 的反向索引：面板只声明子区域 id，
                 // 需要靠它判断面板所属区域是否存在、是否可见。
@@ -111,6 +114,10 @@ namespace AA
 
                     // 原生标题栏模式下不生成自绘标题栏区域；菜单栏因此保持独立一行。
                     if (region.type == RegionType::TitleBar && info.bNativeTitleBar)
+                        continue;
+
+                    // 原生状态栏模式下不生成自定义状态栏区域（用 Qt QStatusBar）；与标题栏对称。
+                    if (region.type == RegionType::StatusBar && info.bNativeStatusBar)
                         continue;
 
                     RegionInfo regionInfo;
@@ -352,8 +359,9 @@ namespace AA
     AssemblyInfo planAssembly(const ProfileModel& model,
         const FeatureFlagSet& flags,
         const ICommandCatalog* catalog,
-        const ITextProvider* text)
+        const ITextProvider* text,
+        const WindowCapabilities& caps)
     {
-        return AssemblyPlanner().build(model, flags, catalog, text);
+        return AssemblyPlanner().build(model, flags, catalog, text, caps);
     }
 }  // namespace AA

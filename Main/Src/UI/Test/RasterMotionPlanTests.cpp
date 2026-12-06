@@ -17,15 +17,16 @@
 #include <cstdint>
 #include <vector>
 
-#include "Hardware/MotionPlanCompiler.h"
-#include "Hardware/ToolpathJobSpec.h"
-#include "Hardware/Device/MotionPlan.h"
-
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Core/SceneWriteGateway.h"
 #include "Engine2D/AprEntity/AprImage.h"
 
 #ifdef ENABLE_HARDWARE
+
+// 硬件相关头仅在 ENABLE_HARDWARE 时可用（BUILD_HARDWARE=OFF 时 Hardware 不参与构建）。
+#include "Hardware/MotionPlanCompiler.h"
+#include "Hardware/ToolpathJobSpec.h"
+#include "Hardware/Device/MotionPlan.h"
 
 namespace
 {

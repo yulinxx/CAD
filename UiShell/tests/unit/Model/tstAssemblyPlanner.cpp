@@ -324,7 +324,14 @@ void AssemblyPlannerTest::titleBarPlanPlatformDefault()
     const auto model = parse(json);
     QVERIFY(model.has_value());
 
-    const AssemblyInfo info = planAssembly(*model, FeatureFlagSet());
+    // 标题栏模式不再由 model 层自查平台：由平台层 createWindowCapabilities() 注入。
+    WindowCapabilities caps;
+#if defined(Q_OS_WIN)
+    caps.bCustomTitleBarSupported = true;   // Windows 支持自绘
+#else
+    caps.bCustomTitleBarSupported = false;  // macOS/Linux 当前强制原生
+#endif
+    const AssemblyInfo info = planAssembly(*model, FeatureFlagSet(), nullptr, nullptr, caps);
 
 #if defined(Q_OS_WIN)
     // Windows 自绘标题栏 + TitleBar 区域 → 生成自绘控件。
@@ -355,7 +362,11 @@ void AssemblyPlannerTest::titleBarPlanFiltersButtonsAndClamps()
     const auto model = parse(json);
     QVERIFY(model.has_value());
 
-    const AssemblyInfo info = planAssembly(*model, FeatureFlagSet());
+    WindowCapabilities caps;
+#if defined(Q_OS_WIN)
+    caps.bCustomTitleBarSupported = true;
+#endif
+    const AssemblyInfo info = planAssembly(*model, FeatureFlagSet(), nullptr, nullptr, caps);
 
 #if defined(Q_OS_WIN)
     // bogus 被丢弃并产生 warning，重复的 close 只保留首次出现的位置。
@@ -425,41 +436,50 @@ void AssemblyPlannerTest::titleBarRegionIgnoredOnNonWindows()
     QVERIFY(findRegion(info, QStringLiteral("menubar")) != nullptr);
 }
 
-// 菜单栏形态由 profile 的 window.nativeMenuBar 决定：省略 → 窗口内菜单栏（false）。
+// 菜单栏形态（R2/R3）：原生标题栏 -> 强制原生菜单栏；自绘标题栏 -> 窗口内/嵌入，不是原生菜单。
 void AssemblyPlannerTest::nativeMenuBarFollowsProfile()
 {
+    // 自绘标题栏（Windows 能力 + TitleBar 区域），菜单栏独立：用于单独测试 menuBarInTitleBar。
     const QByteArray base = R"json({
       "version": 2,
       "profileId": "menu-bar",
-      "regions": [ { "id": "menubar", "type": "MenuBar" } ]
+      "titleBar": { "title": "T" },
+      "window": { "menuBarInTitleBar": false },
+      "regions": [ { "id": "titlebar", "type": "TitleBar", "order": 1 },
+                   { "id": "menubar", "type": "MenuBar", "order": 5 } ]
     })json";
+
+    WindowCapabilities caps;
+    caps.bCustomTitleBarSupported = true;
 
     const auto model = parse(base);
     QVERIFY(model.has_value());
-    QVERIFY(!model->window.nativeMenuBar.has_value());
 
-    // 省略：默认窗口内菜单栏（菜单项图标可见）。
-    AssemblyInfo info = planAssembly(*model, FeatureFlagSet());
+    // 自绘标题栏 + menuBarInTitleBar=false -> 窗口内独立一行，非原生菜单。
+    AssemblyInfo info = planAssembly(*model, FeatureFlagSet(), nullptr, nullptr, caps);
+    QVERIFY(!info.bNativeTitleBar);
     QVERIFY(!info.bNativeMenuBar);
+    QCOMPARE(static_cast<int>(info.menuBarMode), static_cast<int>(MenuBarMode::InWindow));
 
-    // 显式 true：交给系统原生菜单栏（macOS 屏幕顶部，无图标）。
+    // R3：自绘标题栏 + menuBarInTitleBar=true -> 嵌入标题栏，非原生菜单。
     QByteArray json = base;
-    json.replace("\"profileId\": \"menu-bar\"", "\"profileId\": \"menu-bar\", \"window\": { \"nativeMenuBar\": true }");
+    json.replace("\"menuBarInTitleBar\": false", "\"menuBarInTitleBar\": true");
+    const auto embedModel = parse(json);
+    QVERIFY(embedModel.has_value());
+    info = planAssembly(*embedModel, FeatureFlagSet(), nullptr, nullptr, caps);
+    QVERIFY(!info.bNativeMenuBar);
+    QCOMPARE(static_cast<int>(info.menuBarMode), static_cast<int>(MenuBarMode::EmbeddedInTitleBar));
+
+    // R2：原生标题栏 -> 菜单栏强制原生（即使 profile 说 menuBarInTitleBar）。
+    json = base;
+    json.replace("\"menuBarInTitleBar\": false", "\"nativeTitleBar\": true");
     const auto nativeModel = parse(json);
     QVERIFY(nativeModel.has_value());
-    QVERIFY(nativeModel->window.nativeMenuBar.value_or(false));
-    info = planAssembly(*nativeModel, FeatureFlagSet());
+    info = planAssembly(*nativeModel, FeatureFlagSet(), nullptr, nullptr, caps);
+    QVERIFY(info.bNativeTitleBar);
     QVERIFY(info.bNativeMenuBar);
-
-    // 显式 false：仍为窗口内菜单栏。
-    json.replace("\"nativeMenuBar\": true", "\"nativeMenuBar\": false");
-    const auto inWindowModel = parse(json);
-    QVERIFY(inWindowModel.has_value());
-    QVERIFY(!inWindowModel->window.nativeMenuBar.value_or(true));
-    info = planAssembly(*inWindowModel, FeatureFlagSet());
-    QVERIFY(!info.bNativeMenuBar);
+    QCOMPARE(static_cast<int>(info.menuBarMode), static_cast<int>(MenuBarMode::Native));
 }
-
 // structureKey 反映平台固定的标题栏模式，不反映 profile 里没有的 nativeTitleBar 配置。
 void AssemblyPlannerTest::structureKeyReflectsPlatformTitleBarMode()
 {

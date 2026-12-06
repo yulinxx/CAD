@@ -7,6 +7,7 @@
 #include "UiShell/Export.h"
 #include "UiShell/Contract/DialogRegistry.h"
 #include "UiShell/Contract/IApiObject.h"
+#include "UiShell/Contract/StatusBarFactory.h"
 #include "UiShell/Contract/WidgetFactory.h"
 
 namespace AA
@@ -63,6 +64,7 @@ namespace AA
 
         ICenterViewProvider* centerView = nullptr;
         ITitleBarFactory* titleBar = nullptr;
+        IStatusBarFactory* statusBar = nullptr;
         const ICommandCatalog* cmdCatalog = nullptr;
         ICommandInvoker* cmdInvoker = nullptr;
 
