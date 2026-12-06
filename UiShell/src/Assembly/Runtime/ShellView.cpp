@@ -7,6 +7,7 @@
 #include <QIcon>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QStatusBar>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -17,6 +18,7 @@
 #include "Assembly/Widgets/RegionContainer.h"
 
 #include "UiShell/Contract/IShellHost.h"
+#include "UiShell/Contract/StatusBarFactory.h"
 #include "Platform/WindowFrame.h"
 #include "UiShell/Titlebar/ITitleBarMenuHost.h"
 #include "UiShell/Titlebar/ITitleBarView.h"
@@ -83,8 +85,10 @@ namespace AA
             return false;
 
         const QSize minimumSize(m_assemblyInfo.nMinWidth, m_assemblyInfo.nMinHeight);
-        if (m_assemblyInfo.bNativeTitleBar)
+        if (m_assemblyInfo.titleBarMode == TitleBarMode::Native)
         {
+            // 原生标题栏模式：不创建 IWindowFrame、不去系统边框、不装事件过滤，
+            // 拖动/最大化/关闭/贴边/缩放全部交给系统（QMainWindow/QWindow）。
             window->setMinimumSize(minimumSize);
         }
         else
@@ -122,11 +126,7 @@ namespace AA
                     });
             }
         }
-        else
-        {
-            // 原生标题栏模式
-            bindTitleBarToWindow();
-        }
+        // 原生标题栏模式：无自绘标题栏，不绑定 TitleBarHostAdapter，不装窗口事件过滤。
 
         // 窗口与任务栏图标直接取 profile 显式指定的 titleBar.icon，不做扩展名探测；
         const QString strIconPath = m_assemblyInfo.titleBar.strIcon.trimmed();
@@ -249,6 +249,9 @@ namespace AA
         // 否则开关变化触发的 rebuild 会留下指向已删除标题栏的适配器。
         bindTitleBarToWindow();
 
+        // 状态栏对称缓存：区域/面板就绪后重建，showMessage 不再全树扫描。
+        rebuildStatusBarCache();
+
         // 新控件创建完毕后再推上下文：此时属性/语言均已确定，
         // 需要皮肤或语言的控件（QML 等）拿到的是最终值。
         notifyHostContext();
@@ -330,6 +333,11 @@ namespace AA
         if (region.type == RegionType::TitleBar)
             createTitleBarInto(container);
 
+        // 状态栏对称：传入 IStatusBarFactory 时用其产出 RegionType::StatusBar 中央控件，
+        // 与通用 IWidgetFactory 面板路径并存；原生状态栏模式下不会进到这里。
+        if (region.type == RegionType::StatusBar && m_shellServices.statusBarFactory)
+            createStatusBarInto(container, region);
+
         if (region.type == RegionType::MenuBar)
         {
             if (QMenuBar* menuBar = createMenuBar(container))
@@ -406,13 +414,20 @@ namespace AA
         // 控件所有权归父控件（host），视图生命周期不长于其 widget()，
         // 因此这里不调用 destroy()。
         m_titleBarView = view;
-        m_titleBarMenuHost = dynamic_cast<ITitleBarMenuHost*>(m_titleBarWidget.data());
+        // 菜单宿主能力从"视图"探测，而非反推控件：view->widget() 可与 view 是不同对象。
+        m_titleBarMenuHost = dynamic_cast<ITitleBarMenuHost*>(m_titleBarView);
+        if (!m_titleBarMenuHost && m_titleBarWidget)
+            m_titleBarMenuHost = dynamic_cast<ITitleBarMenuHost*>(m_titleBarWidget.data());
         host->setCenterWidget(m_titleBarWidget.data());
     }
 
     void ShellView::bindTitleBarToWindow()
     {
         if (!m_window)
+            return;
+
+        // 原生标题栏模式：不绑定宿主适配器、不装事件过滤（交给系统）。
+        if (m_assemblyInfo.titleBarMode == TitleBarMode::Native)
             return;
 
         // attach / rebuild / refreshShell 唯一的绑定入口：
@@ -431,6 +446,9 @@ namespace AA
         {
             if (host->type() == RegionType::TitleBar)
             {
+                // 原生标题栏模式：不会生成自绘标题栏区域；仅自绘模式重建。
+                if (m_assemblyInfo.titleBarMode != TitleBarMode::Custom)
+                    continue;
                 // 先解绑再销毁控件：适配器不能保留指向已删除视图的指针。
                 m_titleBarHostAdapter->bind(nullptr, nullptr, nullptr);
                 m_titleBarWidget = nullptr;
@@ -450,6 +468,7 @@ namespace AA
         // 新标题栏替换了旧控件：先按当前模式合并菜单，再统一重绑适配器。
         syncMenuPlacement();
         bindTitleBarToWindow();
+        rebuildStatusBarCache();
 
         // 命令动作没有重建（工具栏与面板按钮还在用它们）：按新语言 / 新开关原地刷新文字与状态。
         m_cmdActions.refresh();
@@ -511,9 +530,13 @@ namespace AA
 
     bool ShellView::embedsMenuInTitleBar() const
     {
-        // 菜单内嵌是可选的标题栏特性：实现 ITitleBarMenuHost 才参与，
-        // 与「框架自带 / 客户工厂」无关，装配层不需要记两种分支
-        if (!m_titleBarMenuHost || m_assemblyInfo.bNativeTitleBar || m_assemblyInfo.menus.isEmpty())
+        // 模型层已把 R2/R3 约束解析成 MenuBarMode::EmbeddedInTitleBar；
+        // 运行期仍需"标题栏实现 ITitleBarMenuHost"且菜单栏区域确实存在。
+        if (m_assemblyInfo.menuBarMode != MenuBarMode::EmbeddedInTitleBar)
+            return false;
+        if (!m_titleBarMenuHost || m_assemblyInfo.titleBarMode != TitleBarMode::Custom)
+            return false;
+        if (m_assemblyInfo.menus.isEmpty())
             return false;
 
         // 只有真正生成了菜单栏区域才谈得上「内嵌」，否则保持不变。
@@ -555,6 +578,23 @@ namespace AA
         menuHost->hide();
     }
 
+    void ShellView::createStatusBarInto(RegionContainer* host, const RegionInfo& region)
+    {
+        if (!host || !m_shellServices.statusBarFactory)
+            return;
+
+        StatusBarSpec spec;
+        spec.bEnabled = true;
+        spec.nHeight = region.paneAreas.isEmpty() ? 28 : region.paneAreas.first().nHeight;
+        if (spec.nHeight <= 0)
+            spec.nHeight = 28;
+
+        QWidget* widget = m_shellServices.statusBarFactory->createStatusBar(spec, host);
+        if (!widget)
+            return;
+        host->setCenterWidget(widget);
+    }
+
     QMenuBar* ShellView::createMenuBar(QWidget* parent)
     {
         // 菜单构建与信号绑定全部交给 MenuController：
@@ -564,17 +604,36 @@ namespace AA
 
     void ShellView::showMessage(const QString& text)
     {
-        if (!m_shell)
+        // 状态栏对称：native -> Qt QStatusBar；custom -> 缓存的 IStatusBarView。
+        if (m_assemblyInfo.statusBarMode == StatusBarMode::Native)
+        {
+            if (m_window)
+                m_window->statusBar()->showMessage(text);
+            return;
+        }
+
+        for (IStatusBarView* view : m_statusBarViews)
+        {
+            if (view)
+                view->showStatusMessage(text);
+        }
+    }
+
+    void ShellView::rebuildStatusBarCache()
+    {
+        m_statusBarViews.clear();
+        if (!m_shell || m_assemblyInfo.statusBarMode != StatusBarMode::Custom)
             return;
 
-        if (auto* view = dynamic_cast<IStatusMessageView*>(m_shell.data()))
-            view->showStatusMessage(text);
+        // shell 自身 + 所有子控件，一次性收集；不再每条消息全树 dynamic_cast。
+        if (auto* view = dynamic_cast<IStatusBarView*>(m_shell.data()))
+            m_statusBarViews.append(view);
 
         const QList<QWidget*> widgets = m_shell->findChildren<QWidget*>();
         for (QWidget* widget : widgets)
         {
-            if (auto* view = dynamic_cast<IStatusMessageView*>(widget))
-                view->showStatusMessage(text);
+            if (auto* view = dynamic_cast<IStatusBarView*>(widget))
+                m_statusBarViews.append(view);
         }
     }
 

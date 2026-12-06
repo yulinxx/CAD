@@ -84,7 +84,9 @@ namespace AA
         // 先推上下文，再调用所有 IRetranslatable::retranslate。
         void retranslate();
 
-        // 把提示消息推给 shell 内所有 IStatusMessageView 控件（通常是状态栏面板）。
+        // 把提示消息推给状态栏：
+        //   StatusBarMode::Native -> Qt QStatusBar::showMessage；
+        //   Custom                -> shell 内缓存的 IStatusBarView（原 IStatusMessageView）。
         void showMessage(const QString& text);
 
     private:
@@ -92,9 +94,13 @@ namespace AA
         // 面板工厂：注册表优先（客户可以替换 shell 自带的），找不到时用 shell 自带的通用面板（msui.toolbar）。
         IWidgetFactory* findFactory(const QString& factoryId);
         void createTitleBarInto(RegionContainer* host);
+        // 状态栏对称：IStatusBarFactory 产出 RegionType::StatusBar 中央控件。
+        void createStatusBarInto(RegionContainer* host, const RegionInfo& region);
         QMenuBar* createMenuBar(QWidget* parent);
         // 按 m_activeWorkbenchId 同步已挂载面板的可见性；不重建任何控件。
         void applyPanelVisibility();
+        // 重建状态栏缓存（在 shell 区域/面板就绪后调用）。
+        void rebuildStatusBarCache();
         // attach / rebuild / refresh 共用的唯一定点：把当前窗口、框架与标题栏绑在一起。
         void bindTitleBarToWindow();
         bool embedsMenuInTitleBar() const;
@@ -133,6 +139,10 @@ namespace AA
         ITitleBarView* m_titleBarView = nullptr;
         ITitleBarMenuHost* m_titleBarMenuHost = nullptr;
         QMainWindow* m_window = nullptr;
+
+        // 状态栏对称缓存：rebuild/refresh 时一次性收集实现 IStatusBarView 的控件，
+        // showMessage 不再每次 findChildren + dynamic_cast 全树扫描。
+        QList<IStatusBarView*> m_statusBarViews;
 
         std::unique_ptr<IWindowFrame> m_frame;
         std::unique_ptr<TitleBarHostAdapter> m_titleBarHostAdapter;

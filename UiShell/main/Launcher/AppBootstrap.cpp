@@ -116,6 +116,7 @@ int AppBootstrap::start(QMainWindow* window)
     // 组装 ShellServices
     AA::ShellServices services;
     services.titleBarFactory = module.titleBar;
+    services.statusBarFactory = module.statusBar;
     services.centerView = module.centerView;
     services.cmdCatalog = module.cmdCatalog;
     services.cmdInvoker = module.cmdInvoker;

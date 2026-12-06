@@ -8,6 +8,7 @@
 #include "UiShell/Contract/FeatureFlag.h"
 #include "UiShell/Contract/Command.h"
 #include "UiShell/Contract/ITextProvider.h"
+#include "UiShell/Contract/StatusBarFactory.h"
 #include "UiShell/Contract/WidgetFactory.h"
 
 namespace AA
@@ -28,6 +29,7 @@ namespace AA
     struct ShellServices
     {
         ITitleBarFactory* titleBarFactory = nullptr;
+        IStatusBarFactory* statusBarFactory = nullptr;
         ICenterViewProvider* centerView = nullptr;
 
         // 功能开关来源

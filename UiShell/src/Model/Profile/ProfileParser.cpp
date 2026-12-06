@@ -222,10 +222,25 @@ namespace AA
             model.window.minWidth = object.value(QStringLiteral("minWidth")).toInt(800);
             model.window.minHeight = object.value(QStringLiteral("minHeight")).toInt(600);
             // 标题栏形态由平台编译期固定（Windows 自绘、macOS/Linux 原生）；
-            // 菜单栏形态由 nativeMenuBar 控制（macOS 屏幕顶部 vs 窗口内）。
+            // 标题栏形态可覆盖平台默认：nativeTitleBar=true 原生 / false 自绘（平台支持且有 TitleBar 区域时）。
+            const QJsonValue nativeTitleBarVal = object.value(QStringLiteral("nativeTitleBar"));
+            if (nativeTitleBarVal.isBool())
+                model.window.nativeTitleBar = nativeTitleBarVal.toBool();
+
+            // 菜单栏原生性随标题栏原生性（R2）；保留 nativeMenuBar 字段兼容，不再独立影响结果。
             const QJsonValue nativeMenuBarVal = object.value(QStringLiteral("nativeMenuBar"));
             if (nativeMenuBarVal.isBool())
                 model.window.nativeMenuBar = nativeMenuBarVal.toBool();
+
+            // 自绘标题栏时菜单栏是否嵌入标题栏（menuBarInTitleBar=true/false；缺省嵌入）。
+            const QJsonValue menuBarInTitleBarVal = object.value(QStringLiteral("menuBarInTitleBar"));
+            if (menuBarInTitleBarVal.isBool())
+                model.window.menuBarInTitleBar = menuBarInTitleBarVal.toBool();
+
+            // 状态栏形态（与标题栏对称）：nativeStatusBar=true Qt 默认 / false 自定义（有 StatusBar 区域时）。
+            const QJsonValue nativeStatusBarVal = object.value(QStringLiteral("nativeStatusBar"));
+            if (nativeStatusBarVal.isBool())
+                model.window.nativeStatusBar = nativeStatusBarVal.toBool();
         }
 
         // ---- regions ----
