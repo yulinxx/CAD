@@ -47,6 +47,9 @@ namespace Apr
         // 活动工具回写：面板先注册回调，workbench 负责装到当前/后续视口。
         void setActiveToolCallback(ICadViewport::ActiveToolCallback callback);
 
+        // 平移（Pan）模式变化回写；工具栏选择/移动复合按钮据此同步。
+        void setPanModeChangedCallback(ICadViewport::PanModeChangedCallback callback);
+
         // 选中数量下沉点：状态栏注册 sink，workbench 把它装到当前/后续视口。
         using SelectionCountSink = ICadViewport::SelectionCountCallback;
         void setSelectionCountSink(SelectionCountSink sink);
@@ -73,6 +76,7 @@ namespace Apr
         PositionSink m_positionSink;
         Position3DSink m_position3DSink;
         ICadViewport::ActiveToolCallback m_activeToolCallback;
+        ICadViewport::PanModeChangedCallback m_panModeChangedCallback;
         SelectionCountSink m_selectionCountSink;
         SelectionChangedSink m_selectionChangedSink;
         ViewportKindCallback m_viewportKindCallback;

@@ -28,6 +28,7 @@ namespace Apr
         QWidget* widget() override;
         void setPositionCallback(PositionCallback callback) override;
         void setActiveToolCallback(ActiveToolCallback callback) override;
+        void setPanModeChangedCallback(PanModeChangedCallback callback) override;
         void setSelectionCountCallback(SelectionCountCallback callback) override;
         bool supportsDrawing() const override { return true; }
         bool supportsMeasure() const override { return true; }
@@ -68,6 +69,8 @@ namespace Apr
         QMetaObject::Connection m_entitySubmitConnection;
         ActiveToolCallback m_activeToolCallback;
         QMetaObject::Connection m_activeToolConnection;
+        PanModeChangedCallback m_panModeChangedCallback;
+        QMetaObject::Connection m_panModeChangedConnection;
         SelectionCountCallback m_selectionCountCallback;
         QMetaObject::Connection m_selectionCountConnection;
         ::QtLayerManagerBridge* m_layerBridge = nullptr;

@@ -78,6 +78,10 @@ public:
     // 缩放到选中图元回调
     void setZoomToSelectionCallback(std::function<void()> callback);
 
+    // 退出平移（Pan）模式回调：ESC 在平移态且无更高优先级的取消动作时触发，
+    // 由视口统一切回选择态并广播 panModeChanged(false)。
+    void setPanModeExitCallback(std::function<void()> callback);
+
     // ---- 事件过滤器（转发 RenderWidget 事件到视口） ----
 
     bool eventFilter(QObject* obj, QEvent* event) override;
@@ -203,6 +207,9 @@ public:
         m_panModeEnabled = enabled;
     }
 
+    /// 当前是否处于平移态且平移会拦截输入的条件：仅在选择工具下平移才吃掉绘制输入。
+    bool panInterceptsInput() const;
+
     /// 按物理像素程序化平移视图（文字拖选到视口外的自动平移走这条路）。
     /// 刻意不动 m_panning：那个标志表示「用户正在拖拽平移」，自动平移不是拖拽会话，
     /// 置上它会让随后的 MouseRelease 被当成平移收尾吃掉。
@@ -302,6 +309,8 @@ private:
     // 捕捉回调：分发到活动工具前对世界坐标应用吸附（图元/网格/起点）
     std::function<QPointF(const QPointF&)> m_snapPositionCallback;
     std::function<void()> m_zoomToSelectionCallback;
+    // ESC 退出平移态回调（视口接到后切回选择态并广播）
+    std::function<void()> m_panModeExitCallback;
 
     // 共享导航控制器：手势→相机的单一实现（本路由与独立预览窗口共用）
     ViewportNavigation2D m_navigation;

@@ -1710,6 +1710,47 @@ TEST(RenderViewport2DRegressionTest, Camera2D_ResetToDefaultSetsTableBounds)
     EXPECT_GT(camera.zoomX, 0.0f);
 }
 
+// 标尺作为 HUD 覆盖视口左/上边缘时，台面要在「扣除标尺的可视区」里居中：
+// 左右、上下留白必须相等且为正——修复「左边贴边、右边偏多」的启动视图。
+TEST(RenderViewport2DRegressionTest, Camera2D_ResetToDefaultWithRulerInsetsIsSymmetric)
+{
+    Camera2D camera;
+    constexpr float vpW = 1000.0f, vpH = 700.0f;
+    constexpr float insetLeft = 72.0f, insetTop = 72.0f;  // 36px 标尺 × dpr 2
+
+    camera.resetToDefaultWithInsets(vpW, vpH, insetLeft, insetTop);
+
+    // 世界 → 屏幕像素（NDC y 向上，屏幕 y 向下）
+    auto toScreenX = [&](float worldX) {
+        const float ndc = 2.0f * camera.zoomX / vpW * (worldX + camera.panOffset.x());
+        return (ndc + 1.0f) * 0.5f * vpW;
+    };
+    auto toScreenY = [&](float worldY) {
+        const float ndc = 2.0f * camera.zoomY / vpH * (worldY + camera.panOffset.y());
+        return (1.0f - ndc) * 0.5f * vpH;
+    };
+
+    // 台面世界范围 (0,0)-(1200,800)
+    const float leftGap = toScreenX(0.0f) - insetLeft;
+    const float rightGap = vpW - toScreenX(1200.0f);
+    const float topGap = toScreenY(800.0f) - insetTop;
+    const float bottomGap = vpH - toScreenY(0.0f);
+
+    EXPECT_NEAR(leftGap, rightGap, 0.5f);
+    EXPECT_NEAR(topGap, bottomGap, 0.5f);
+    // 四周都要有正空隙，台面不能贴可视区边
+    EXPECT_GT(leftGap, 1.0f);
+    EXPECT_GT(rightGap, 1.0f);
+    EXPECT_GT(topGap, 1.0f);
+    EXPECT_GT(bottomGap, 1.0f);
+
+    // 无 inset 时仍是纯居中（兼容既有调用）
+    Camera2D plain;
+    plain.resetToDefault(vpW, vpH);
+    EXPECT_NEAR(plain.panOffset.x(), -600.0f, 1e-4f);
+    EXPECT_NEAR(plain.panOffset.y(), -400.0f, 1e-4f);
+}
+
 TEST(RenderViewport2DRegressionTest, Camera2D_ResetToDefaultZeroViewport)
 {
     Camera2D camera;
@@ -2205,6 +2246,90 @@ TEST(RenderViewport2DRegressionTest, InputRouter_DoubleSpaceReleaseZoomsToSelect
     router.handleKeyRelease(&release2);
 
     EXPECT_EQ(zoomCalls, 1);
+}
+
+// 需求3：平移（Pan）态按 ESC 切回选择态。
+TEST(RenderViewport2DRegressionTest, EscInPanModeReturnsToSelect)
+{
+    RouterToolRig rig("SelectTool");
+    rig.router.setPanModeEnabled(true);
+    ASSERT_TRUE(rig.router.isPanModeEnabled());
+
+    int exitCalls = 0;
+    rig.router.setPanModeExitCallback([&exitCalls]() { ++exitCalls; });
+
+    EXPECT_TRUE(rig.router.handleEscapeRequest());
+    EXPECT_EQ(exitCalls, 1);
+}
+
+// 需求3：平移态 ESC 不再落入“清空选择”，且活动工具仍为选择工具。
+TEST(RenderViewport2DRegressionTest, EscInPanModeDoesNotClearSelectionLevel)
+{
+    RouterToolRig rig("SelectTool");
+    rig.router.setPanModeEnabled(true);
+    // 无 panModeExitCallback 时也应消费并清除平移。
+    EXPECT_TRUE(rig.router.handleEscapeRequest());
+    EXPECT_FALSE(rig.router.isPanModeEnabled());
+    // 退出平移后的下一次 ESC 不再被本层消费（交给上层清空选择）。
+    EXPECT_FALSE(rig.router.handleEscapeRequest());
+}
+
+// 需求5：其他工具（绘图等）激活时按 ESC，退回选择工具并保留原来的选择/移动状态。
+TEST(RenderViewport2DRegressionTest, EscOnOtherToolRestoresBaseMode)
+{
+    {
+        RouterToolRig rig("IdleProbeTool");
+        rig.router.setPanModeEnabled(false);
+        EXPECT_TRUE(rig.router.handleEscapeRequest());
+        EXPECT_FALSE(rig.router.isPanModeEnabled());  // 原来选择 -> 选择
+    }
+    {
+        RouterToolRig rig("IdleProbeTool");
+        rig.router.setPanModeEnabled(true);
+        EXPECT_TRUE(rig.router.handleEscapeRequest());
+        EXPECT_TRUE(rig.router.isPanModeEnabled());  // 原来平移 -> 平移（点击其他工具不清平移态）
+    }
+}
+
+// 需求3（按键路径）：平移态 + 选择工具下按 ESC，经 handleKeyPressDispatch 也要切回选择，
+// 不能被活动工具先消费 ESC 而跳过平移退出。
+TEST(RenderViewport2DRegressionTest, EscKeyInPanModeReturnsToSelectViaKeyDispatch)
+{
+    RouterToolRig rig("SelectTool");
+    rig.router.setPanModeEnabled(true);
+    ASSERT_TRUE(rig.router.isPanModeEnabled());
+
+    bool exited = false;
+    rig.router.setPanModeExitCallback([&exited, &rig]() { exited = true; rig.router.setPanModeEnabled(false); });
+
+    QKeyEvent event(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    rig.router.handleKeyPress(&event);
+    EXPECT_TRUE(event.isAccepted());
+    EXPECT_TRUE(exited);
+    EXPECT_FALSE(rig.router.isPanModeEnabled());
+    EXPECT_EQ(rig.tm.getActiveToolName(), QStringLiteral("SelectTool"));
+}
+
+// 需求4：点击其他工具不改变选择/移动记忆；绘图工具激活时挂起平移，切回选择恢复。
+TEST(RenderViewport2DRegressionTest, SwitchingToolKeepsPanMode)
+{
+    ViewportRig rig;
+    ASSERT_TRUE(rig.viewport.setActiveTool(QStringLiteral("SelectTool")));
+    rig.viewport.setPanModeEnabled(true);
+    ASSERT_TRUE(rig.viewport.isPanModeEnabled());
+    ASSERT_TRUE(rig.viewport.isRememberedPanMode());
+
+    ASSERT_TRUE(rig.viewport.setActiveTool(QStringLiteral("LineTool")));
+    // 绘图工具激活：选择/移动状态不变；图标仍是移动；但平移不拦截绘图输入、光标切回绘图光标。
+    EXPECT_TRUE(rig.viewport.isPanModeEnabled());            // 状态保持不变
+    EXPECT_TRUE(rig.viewport.isRememberedPanMode());
+    EXPECT_FALSE(rig.viewport.toolManager()->getActiveToolName() == QStringLiteral("SelectTool")
+                 && !rig.viewport.isPanModeEnabled());
+
+    ASSERT_TRUE(rig.viewport.setActiveTool(QStringLiteral("SelectTool")));
+    // 切回选择工具：仍保持原来的移动态。
+    EXPECT_TRUE(rig.viewport.isPanModeEnabled());
+    EXPECT_TRUE(rig.viewport.isRememberedPanMode());
 }
 
 TEST(RenderViewport2DRegressionTest, InputRouter_StepBackAndTextEditToolBranches)

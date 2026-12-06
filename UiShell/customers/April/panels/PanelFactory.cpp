@@ -102,38 +102,49 @@ namespace
         return actions;
     }
 
+    // 按 CommandCatalog 的 LeftToolbar 表面解析工具 QAction；顺带取出 Pan / Select 动作。
+    QVector<QAction*> resolveDrawToolActions(AA::IShellHost* host,
+                                             QPointer<QAction>& panAction,
+                                             QPointer<QAction>& selectAction)
+    {
+        QVector<QAction*> actions;
+        if (!host)
+            return actions;
+
+        panAction = host->commandAction(QStringLiteral("view.pan"));
+        selectAction = host->commandAction(QStringLiteral("tool.select"));
+
+        for (const CommandEntry2D& entry : CommandCatalog::commands())
+        {
+            if (!entry.shortcutId || !entry.toolName)
+                continue;
+            if (!Cmd::hasSurface(entry.surfaces, CommandSurface2DValues::LeftToolbar))
+                continue;
+
+            QAction* action = host->commandAction(QString::fromUtf8(entry.shortcutId));
+            if (!action)
+                continue;
+
+            // DrawToolBarWidget 靠 toolName 识别 Select/Pan，并同步活动工具高亮。
+            action->setProperty(kToolNameProperty, QString::fromUtf8(entry.toolName));
+            actions.append(action);
+        }
+        return actions;
+    }
+
     QWidget* createDrawToolBar(const AA::PanelCreateRequest& info, Apr::AprilWorkbench* workbench)
     {
         auto* bar = new Apr::DrawToolBarWidget(info.parent);
         bar->setObjectName(QStringLiteral("panel:") + info.strPanelId);
         // LeftDock 垂直堆叠里所有面板 stretch=1；工具条应按内容高度收缩，把空间留给场景树。
         bar->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+        // 左侧工具栏顶部对齐显示，多余空间留在底部。
+        bar->setMinimumHeight(0);
 
         // 高亮的唯一状态源是共享命令动作的勾选态：菜单 / 工具栏 / 右键 / 面板看到同一份。
-        QVector<QAction*> actions;
         QPointer<QAction> panAction;
         QPointer<QAction> selectAction;
-        if (info.host)
-        {
-            panAction = info.host->commandAction(QStringLiteral("view.pan"));
-            selectAction = info.host->commandAction(QStringLiteral("tool.select"));
-
-            for (const CommandEntry2D& entry : CommandCatalog::commands())
-            {
-                if (!entry.shortcutId || !entry.toolName)
-                    continue;
-                if (!Cmd::hasSurface(entry.surfaces, CommandSurface2DValues::LeftToolbar))
-                    continue;
-
-                QAction* action = info.host->commandAction(QString::fromUtf8(entry.shortcutId));
-                if (!action)
-                    continue;
-
-                // DrawToolBarWidget 靠 toolName 识别 Select/Pan，并同步活动工具高亮。
-                action->setProperty(kToolNameProperty, QString::fromUtf8(entry.toolName));
-                actions.append(action);
-            }
-        }
+        const QVector<QAction*> actions = resolveDrawToolActions(info.host, panAction, selectAction);
 
         // April profile 没有给工具命令标 checkable，按钮按下去只有瞬时 :pressed。
         // 这里按 LeftToolbar 表面补齐勾选态，并用互斥组保证同时只有一个工具高亮。
@@ -152,61 +163,29 @@ namespace
         if (panAction)
             panAction->setCheckable(true);
 
-        // Pan 不在工具互斥组里，切到 Pan 必须清掉工具勾选态，否则会双高亮。
-        auto clearToolChecks = [actions]() {
-            for (QAction* action : actions)
-            {
-                if (action)
-                    action->setChecked(false);
-            }
-        };
-
         bar->setIsPanModeCallback([panAction]() {
             return panAction && panAction->isChecked();
         });
-        bar->setPanModeToggleCallback([bar, host = info.host, panAction, selectAction, clearToolChecks]() {
-            // 选择/移动状态只由本复合按钮改变：这里走视口的 view.pan 切换平移态，
-            // 平移态与具体绘图工具正交，不影响、也不被其他工具栏按钮改变。
+        bar->setPanModeToggleCallback([bar, host = info.host, panAction]() {
+            // 选择/移动状态只由本复合按钮改变：这里走视口的 view.pan 切换平移态。
+            // 平移态与具体绘图工具正交，不改 selectAction / 其他工具勾选：
+            // selectAction 始终表达“活动工具是否为 SelectTool”，复合按钮高亮据此派生。
             const bool enterPan = !(panAction && panAction->isChecked());
             if (host)
                 host->invoke(QStringLiteral("view.pan"));  // 视口切换平移并广播 panModeChanged
             // panAction 勾选态由视口 panModeChanged 同步；此处按目标态兜底，保证即时一致。
             if (panAction)
                 panAction->setChecked(enterPan);
-            if (selectAction)
-                selectAction->setChecked(!enterPan);
-            if (enterPan)
-                clearToolChecks();
-            // 平移态与活动工具正交：不改 m_currentToolName（活动工具保持 SelectTool/其他工具），
-            // 复合按钮高亮由 widget 依据 Pan 态统一计算。
             bar->updateHighlight();
-            return true;
         });
 
-        for (QAction* action : actions)
-        {
-            QObject::connect(action, &QAction::triggered, bar, [bar, action, panAction, selectAction]() {
-                // 选择/移动状态要保持不变：点击其他工具栏按钮不改变平移/选择态，
-                // 也不清除复合按钮的勾选；仅同步当前工具名。
-                Q_UNUSED(panAction);
-                if (selectAction && action != selectAction.data())
-                    selectAction->setChecked(false);
-                bar->setCurrentToolName(action->property(kToolNameProperty).toString());
-            });
-        }
-
+        // 普通工具按钮的互斥勾选由 QActionGroup 维护；平移动作只刷新复合按钮图标，
+        // 不改工具勾选（平移态与活动工具正交）。
         if (panAction)
         {
-            QObject::connect(panAction.data(), &QAction::triggered, bar,
-                [bar, panAction, selectAction, clearToolChecks]() {
-                    if (panAction)
-                        panAction->setChecked(true);
-                    if (selectAction)
-                        selectAction->setChecked(false);
-                    clearToolChecks();
-                    // 平移态与活动工具正交，不改活动工具名。
-                    bar->updateHighlight();
-                });
+            QObject::connect(panAction.data(), &QAction::triggered, bar, [bar]() {
+                bar->updateHighlight();
+            });
         }
 
         // 视口侧的工具切换（Esc 退回 SelectTool、工具内部自动切换）不走 QAction::triggered，
@@ -215,28 +194,27 @@ namespace
         {
             QPointer<Apr::DrawToolBarWidget> weakBar = bar;
             workbench->setActiveToolCallback(
-                [weakBar, actions, panAction, selectAction](const QString& toolName) {
+                [weakBar, actions, selectAction](const QString& toolName) {
                     if (!weakBar)
                         return;
                     // 选择/移动状态与具体工具正交：切换工具不改变平移态（panAction 不动），
                     // 平移态由视口 panModeChanged 单独同步。
-                    Q_UNUSED(panAction);
+                    // selectAction 勾选态 = 活动工具是否为 SelectTool，是复合按钮高亮的唯一事实源。
                     if (selectAction)
                         selectAction->setChecked(toolName == QStringLiteral("SelectTool"));
-                    const bool isPan = (toolName == QStringLiteral("PanTool"));
                     bool matched = false;
                     for (QAction* action : actions)
                     {
                         if (!action)
                             continue;
-                        if (!isPan && action->property(kToolNameProperty).toString() == toolName)
+                        if (action->property(kToolNameProperty).toString() == toolName)
                         {
                             action->setChecked(true);
                             matched = true;
                             break;
                         }
                     }
-                    if (isPan || !matched)
+                    if (!matched)
                     {
                         for (QAction* action : actions)
                         {
@@ -244,7 +222,7 @@ namespace
                                 action->setChecked(false);
                         }
                     }
-                    weakBar->setCurrentToolName(toolName);
+                    weakBar->updateHighlight();
                 });
 
             // 平移态变化同步复合按钮：panAction 勾选态 + 图标/高亮；与工具切换独立。
@@ -257,7 +235,7 @@ namespace
                 });
         }
 
-        bar->setCurrentToolName(QStringLiteral("SelectTool"));
+        // selectAction 已在上面置为勾选，widget 构建复合按钮时直接以它为高亮事实源。
         bar->setToolActions(actions);
         return bar;
     }

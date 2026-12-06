@@ -234,7 +234,14 @@ public:
      */
     void applyLayerVisibilityChanged(int layerId, bool visible);
     void setPanModeEnabled(bool enabled);
+
+    /// 按“已记忆的选择/移动态 + 当前活动工具”重新计算输入路由的真实平移态并广播。
+    void applyPanToRouter();
     bool isPanModeEnabled() const;
+
+    /// 用户选择的基础态是否为移动（平移），与活动工具正交，不被其他工具改变。
+    bool isRememberedPanMode() const { return m_rememberedPanMode; }
+
     void setDrawingEnabled(bool enabled);
     void setMeasureMode(bool enabled);
 
@@ -375,4 +382,6 @@ private:
 
     // 捕捉命中时隐藏光标（避免挡住捕捉标记）；由 applySnap 更新
     mutable bool m_snapCursorHidden{ false };
+    // 用户选择的基础态：移动（平移）或选择；与活动工具正交，不被其他工具改变。
+    bool m_rememberedPanMode{ false };
 };

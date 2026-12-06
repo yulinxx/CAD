@@ -190,6 +190,10 @@ void RenderViewport2D::syncInputRouterCallbacks()
     m_inputRouter->setZoomToSelectionCallback([this]() {
         zoomToSelection();
     });
+    // ESC 在平移态退出平移：切回选择态并广播 panModeChanged(false)（选择/移动状态同步工具栏）。
+    m_inputRouter->setPanModeExitCallback([this]() {
+        setPanModeEnabled(false);
+    });
 }
 
 void RenderViewport2D::initRenderWidget()
@@ -299,8 +303,9 @@ void RenderViewport2D::syncCursorRole() const
         role = UI::CursorRole::Panning;
         panning = true;
     }
-    else if (m_inputRouter && m_inputRouter->isPanModeEnabled())
+    else if (m_inputRouter && m_inputRouter->panInterceptsInput())
     {
+        // 真正会被平移拦截时才显示手型；绘图工具激活时恢复绘图光标。
         role = UI::CursorRole::Pan;
         panning = true;
     }
@@ -560,18 +565,15 @@ bool RenderViewport2D::setActiveTool(const QString& toolName)
         return false;
     }
 
-    // 切换工具时关闭 Pan 模式（避免菜单 Pan 操作后点击其他工具仍是平移状态）
-    if (isPanModeEnabled())
-    {
-        setPanModeEnabled(false);
-    }
-
     bool ok = m_toolManager->setActiveTool(toolName);
     if (ok)
     {
         updateStatus(tr("2D tool: %1").arg(toolName));
         // 切换工具时重置捕捉光标隐藏状态，避免之前捕捉命中导致光标无法恢复
         m_snapCursorHidden = false;
+        // 选择/移动记忆与活动工具正交：绘图工具激活时挂起平移，
+        // 切回选择工具时恢复原来的选择/移动状态；光标随之切换。
+        applyPanToRouter();
         syncCursorRole();
         // 通知上层（如绘图工具栏）同步活动工具状态
         emit activeToolChanged(toolName);
@@ -619,9 +621,25 @@ bool RenderViewport2D::handleTextUndoRequest(bool redo)
 
 void RenderViewport2D::resetView()
 {
-    // 相机重置到默认台面范围，视口只负责传视口尺寸和提交矩阵
+    // 相机重置到默认台面范围，视口只负责传视口尺寸和提交矩阵。
+    // 标尺是覆盖在视口左/上的 HUD（RulerLayer 用物理像素绘制），台面必须
+    // 在扣除标尺后的可视区里居中，否则左侧留白被标尺吃掉、右侧偏多。
     QSizeF physSize = physicalViewportSize();
-    m_camera.resetToDefault(static_cast<float>(physSize.width()), static_cast<float>(physSize.height()));
+    float insetLeft = 0.0f;
+    float insetTop = 0.0f;
+    if (m_renderWidget && m_renderWidget->sceneEnvironment())
+    {
+        const auto& env = *m_renderWidget->sceneEnvironment();
+        const auto& ruler = env.settings();
+        // 与 physicalViewportSize() 同源取 dpr，保证 inset 与视口尺寸单位一致（物理像素）
+        const float dpr = static_cast<float>(m_renderWidget->devicePixelRatio());
+        if (ruler.leftRuler.visible)
+            insetLeft = static_cast<float>(ruler.leftRuler.thicknessPx) * dpr;
+        if (ruler.topRuler.visible)
+            insetTop = static_cast<float>(ruler.topRuler.thicknessPx) * dpr;
+    }
+    m_camera.resetToDefaultWithInsets(static_cast<float>(physSize.width()),
+        static_cast<float>(physSize.height()), insetLeft, insetTop);
     applyCameraToWidget();
     updateStatus(tr("2D view reset"));
 }
@@ -722,16 +740,36 @@ void RenderViewport2D::zoomOut()
 
 void RenderViewport2D::setPanModeEnabled(bool enabled)
 {
-    if (m_inputRouter)
-    {
-        m_inputRouter->setPanModeEnabled(enabled);
-    }
+    // 记录用户选择的基础态（选择 / 移动）；与活动工具正交，不被点击其他工具改变。
+    m_rememberedPanMode = enabled;
     // 切换模式时重置捕捉光标隐藏状态，避免之前捕捉命中导致光标无法恢复
     m_snapCursorHidden = false;
     updateStatus(enabled ? tr("2D pan mode") : tr("2D select mode"));
+    // 真正下发到输入路由的平移态由 applyPanToRouter 统一计算并广播。
+    applyPanToRouter();
     syncCursorRole();
-    // 发出 Pan 模式变化信号，供工具栏更新图标
-    emit panModeChanged(enabled);
+}
+
+void RenderViewport2D::applyPanToRouter()
+{
+    if (!m_inputRouter)
+    {
+        return;
+    }
+
+    // 选择/移动状态与活动工具正交：移动态记忆不被其他工具改变；
+    // 真正拦截输入由输入路由 panInterceptsInput()（仅选择工具下平移）决定。
+    const bool prev = m_inputRouter->isPanModeEnabled();
+    if (prev == m_rememberedPanMode)
+    {
+        // 状态未变也要按当前工具重算光标与交互（绘图工具激活时恢复绘图光标，不吃掉输入）。
+        syncCursorRole();
+        return;
+    }
+    m_inputRouter->setPanModeEnabled(m_rememberedPanMode);
+    // 发出 Pan 模式变化信号，供工具栏更新图标（选择/移动态）
+    emit panModeChanged(m_rememberedPanMode);
+    syncCursorRole();
 }
 
 bool RenderViewport2D::isPanModeEnabled() const

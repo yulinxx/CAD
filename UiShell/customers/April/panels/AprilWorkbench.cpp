@@ -66,6 +66,12 @@ namespace Apr
         attachViewportCallbacks();
     }
 
+    void AprilWorkbench::setPanModeChangedCallback(ICadViewport::PanModeChangedCallback callback)
+    {
+        m_panModeChangedCallback = std::move(callback);
+        attachViewportCallbacks();
+    }
+
     void AprilWorkbench::setSelectionCountSink(SelectionCountSink sink)
     {
         m_selectionCountSink = std::move(sink);
@@ -91,6 +97,8 @@ namespace Apr
             m_cadViewport->setPosition3DCallback(m_position3DSink);
         if (m_activeToolCallback && m_cadViewport->supportsActiveTool())
             m_cadViewport->setActiveToolCallback(m_activeToolCallback);
+        if (m_panModeChangedCallback)
+            m_cadViewport->setPanModeChangedCallback(m_panModeChangedCallback);
         if (m_selectionCountSink)
             m_cadViewport->setSelectionCountCallback(m_selectionCountSink);
         if (m_selectionChangedSink)

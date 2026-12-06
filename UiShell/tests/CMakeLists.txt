@@ -89,6 +89,22 @@ msUiTestTargetName(_tstProfileLoader ProfileLoader)
 # ProfileSchema.h 是 src/Model/ 下的内部头：测试显式加 src 包含路径。
 target_include_directories(${_tstProfileLoader} PRIVATE "${UI_SHELL_SOURCE_DIR}/src")
 
+# profile 模型跨字段一致性校验（id 唯一、子区域引用、必备字段等）
+msUiAddTest(NAME ProfileValidator
+    SOURCES unit/Model/tstProfileValidator.cpp
+    LIBS ${UI_SHELL_TARGET} ${UI_MODEL_TARGET}
+    LABELS unit)
+msUiTestTargetName(_tstProfileValidator ProfileValidator)
+target_include_directories(${_tstProfileValidator} PRIVATE "${UI_SHELL_SOURCE_DIR}/src")
+
+# 区域类型字符串解析 + 分组谓词（header-only）
+msUiAddTest(NAME RegionType
+    SOURCES unit/Model/tstRegionType.cpp
+    LIBS ${UI_SHELL_TARGET} ${UI_MODEL_TARGET}
+    LABELS unit)
+msUiTestTargetName(_tstRegionType RegionType)
+target_include_directories(${_tstRegionType} PRIVATE "${UI_SHELL_SOURCE_DIR}/src")
+
 # profile 加载期的命令登记钩子：外置 ui.json 的菜单命令也能进入客户目录。
 msUiAddTest(NAME ProfileCommands
     SOURCES unit/Model/tstProfileCommands.cpp
@@ -588,3 +604,12 @@ set_tests_properties(UiE2E PROPERTIES
     LABELS "e2e"
     TIMEOUT 300
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# CommandToolBarFactory：props 校验 + QToolBar 构建（GUI，offscreen）
+msUiAddTest(NAME CommandToolBar
+    SOURCES unit/Assembly/tstCommandToolBar.cpp
+    GUI
+    LIBS ${UI_SHELL_TARGET}
+    LABELS unit)
+msUiTestTargetName(_tstCommandToolBar CommandToolBar)
+target_include_directories(${_tstCommandToolBar} PRIVATE "${UI_SHELL_SOURCE_DIR}/src")

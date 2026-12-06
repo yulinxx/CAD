@@ -28,6 +28,7 @@ namespace Apr
                 m_actionHub->clearViewport();
             m_vp = nullptr;
             m_activeToolConnection = QMetaObject::Connection();
+            m_panModeChangedConnection = QMetaObject::Connection();
             m_selectionCountConnection = QMetaObject::Connection();
         });
     }
@@ -38,6 +39,7 @@ namespace Apr
         // 再撤销中枢登记，避免视口后续发信号命中悬空回调。
         QObject::disconnect(m_entitySubmitConnection);
         QObject::disconnect(m_activeToolConnection);
+        QObject::disconnect(m_panModeChangedConnection);
         QObject::disconnect(m_selectionCountConnection);
         QObject::disconnect(m_layerVisibilityConnection);
         QObject::disconnect(m_layerOrderConnection);
@@ -73,6 +75,26 @@ namespace Apr
                 [callback = std::move(callback)](const QString& toolName) {
                     if (callback)
                         callback(toolName);
+                });
+        }
+    }
+
+    void RenderViewport2DAdapter::setPanModeChangedCallback(PanModeChangedCallback callback)
+    {
+        m_panModeChangedCallback = std::move(callback);
+        if (m_panModeChangedConnection)
+            QObject::disconnect(m_panModeChangedConnection);
+        m_panModeChangedConnection = QMetaObject::Connection();
+
+        if (m_vp && m_panModeChangedCallback)
+        {
+            // 按值捕获回调，避免 adapter 先于视口销毁后 lambda 里出现悬空 this。
+            PanModeChangedCallback callback = m_panModeChangedCallback;
+            m_panModeChangedConnection = QObject::connect(
+                m_vp, &RenderViewport2D::panModeChanged, m_vp,
+                [callback = std::move(callback)](bool enabled) {
+                    if (callback)
+                        callback(enabled);
                 });
         }
     }

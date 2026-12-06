@@ -36,6 +36,11 @@ namespace Apr
         using ActiveToolCallback = std::function<void(const QString&)>;
         virtual void setActiveToolCallback(ActiveToolCallback) {}
 
+        // 平移（Pan）模式变化回写：选择/移动复合按钮据此同步勾选态与图标。
+        // 平移态与具体绘图工具正交，仅在平移开关变化时触发，不因切换其他工具而变化。
+        using PanModeChangedCallback = std::function<void(bool)>;
+        virtual void setPanModeChangedCallback(PanModeChangedCallback) {}
+
         // 选中数量回写：状态栏只关心数量，不接触 selection service。
         // 注册时立即回调一次当前值，避免面板晚建时显示为空。
         using SelectionCountCallback = std::function<void(int)>;

@@ -2,6 +2,7 @@
 
 #include <QBoxLayout>
 #include <QLayoutItem>
+#include <QSizePolicy>
 
 namespace AA
 {
@@ -119,8 +120,18 @@ namespace AA
         widget->setParent(area.widget);
         // 横向子区域里每个面板都给 1 份 stretch 会把工具栏和相邻面板推开；
         // 这些面板应按 profile 顺序紧贴排列，剩余空间留给区域末端或可调宽面板自身。
-        const int stretch = (area.layout->direction() == QBoxLayout::LeftToRight) ? 0 : 1;
-        area.layout->addWidget(widget, stretch);
+        const bool horizontal = (area.layout->direction() == QBoxLayout::LeftToRight);
+        const int stretch = horizontal ? 0 : 1;
+
+        // 横向区域里垂直不拉伸的面板（左侧工具栏、图层条、顶部工具条等）必须显式顶对齐：
+        // 水平 QBoxLayout 若不给 alignment，Qt 会在整行高度里把这类面板垂直居中，
+        // 导致第一个按钮上方出现大片空隙（600px 区域里 32px 高的工具栏会被推到 y=284）。
+        // 垂直 Expanding 面板保持无 alignment，否则会被压到 sizeHint 高度、不再填充区域
+        // （场景树正是靠它占满左停靠区剩余高度）。
+        const bool fillsVertically = widget->sizePolicy().verticalPolicy() & QSizePolicy::ExpandFlag;
+        const Qt::Alignment alignment =
+            (horizontal && !fillsVertically) ? Qt::AlignTop : Qt::Alignment();
+        area.layout->addWidget(widget, stretch, alignment);
         // 面板自身声明的期望尺寸：覆盖子区域默认布局，0 表示由子区域决定。
         if (info.nWidth > 0)
             widget->setFixedWidth(info.nWidth);

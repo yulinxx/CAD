@@ -161,6 +161,23 @@ void ViewportInputRouter::setZoomToSelectionCallback(std::function<void()> callb
     m_zoomToSelectionCallback = std::move(callback);
 }
 
+void ViewportInputRouter::setPanModeExitCallback(std::function<void()> callback)
+{
+    m_panModeExitCallback = std::move(callback);
+}
+
+bool ViewportInputRouter::panInterceptsInput() const
+{
+    if (!m_panModeEnabled)
+    {
+        return false;
+    }
+    // 仅在选择工具下平移才拦截输入；绘图工具激活时保留平移态但不阻断绘制，
+    // 平移态由绘图按钮/Esc 之外的途径改变，切回选择工具时仍维持原来的选择/移动状态。
+    const QString activeTool = m_toolManager ? m_toolManager->getActiveToolName() : QString();
+    return activeTool.isEmpty() || activeTool == QStringLiteral("SelectTool");
+}
+
 void ViewportInputRouter::setCameraChangedCallback(std::function<void()> callback)
 {
     m_navigation.setCameraChangedCallback(std::move(callback));
@@ -709,7 +726,9 @@ bool ViewportInputRouter::dispatchMousePressToInput(const QPointF& worldPos, QMo
         return dispatchRightButtonPressToInput(worldPos, event);
     }
 
-    if (event->button() != Qt::LeftButton || m_panModeEnabled)
+    // 平移态只在选择工具下拦截输入；panInterceptsInput() 已由 handlePanMousePress 先消费平移。
+    // 绘图工具激活时保留平移态但仍放行绘制输入，平移态在切回选择工具后仍然有效。
+    if (event->button() != Qt::LeftButton)
     {
         return false;
     }
@@ -808,7 +827,7 @@ bool ViewportInputRouter::dispatchMouseReleaseToInput(const QPointF& worldPos, Q
 bool ViewportInputRouter::handlePanMousePress(const QPoint& physWidgetPos, QMouseEvent* event)
 {
     const bool middle = event->button() == Qt::MiddleButton;
-    const bool panMode = event->button() == Qt::LeftButton && m_panModeEnabled;
+    const bool panMode = event->button() == Qt::LeftButton && panInterceptsInput();
     // 按住空格 + 左键/单指拖动 = 临时平移
     const bool spacePan = event->button() == Qt::LeftButton && m_spaceHeld;
     if (middle || panMode || spacePan)
@@ -875,6 +894,23 @@ bool ViewportInputRouter::handleToolKeyPress(QKeyEvent* event)
 
 bool ViewportInputRouter::handleKeyPressDispatch(QKeyEvent* event)
 {
+    // ESC 统一走 handleEscapeRequest，不让活动工具先把 ESC 吃掉。
+    // 否则 SelectTool 会先清选择并消费，平移态无法退出、绘图工具无法退回原始选择/移动状态。
+    if (event->key() == Qt::Key_Escape)
+    {
+        // 先做统一的 ESC 语义（取消当前绘制 → 退回选择工具 → 退出平移）。
+        if (handleEscapeKeyPress(event))
+        {
+            return true;
+        }
+        // 本层未消费时，再交给活动工具处理其余 ESC 行为（如清空选择）。
+        if (handleToolKeyPress(event))
+        {
+            return true;
+        }
+        return false;
+    }
+
     if (handleToolKeyPress(event))
     {
         return true;
@@ -938,7 +974,25 @@ bool ViewportInputRouter::handleEscapeRequest()
         return true;
     }
 
-    // 三级：已在选择工具 —— 本层不消费，交给上层清空选择。
+    // 三级：已在选择工具。
+    // 选择/移动复合状态：若当前处于平移态（Pan），ESC 切回选择态，
+    // 不再交给上层清空选择。平移态本身不改变已记忆的选择/移动状态来源，
+    // 仅由本层在 ESC 时退出平移。绘图工具激活时由二级先退回选择工具，
+    // 平移态随后单独 ESC 退出，与需求“平移按 ESC 切换至选择”一致。
+    if (m_panModeEnabled)
+    {
+        if (m_panModeExitCallback)
+        {
+            m_panModeExitCallback();
+        }
+        else
+        {
+            m_panModeEnabled = false;
+        }
+        return true;
+    }
+
+    // 已在选择工具且非平移态 —— 本层不消费，交给上层清空选择。
     return false;
 }
 
