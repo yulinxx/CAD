@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QActionGroup>
+#include <QMenu>
 #include <QToolButton>
 
 #include "panels/DrawToolBarWidget.h"
@@ -41,6 +42,7 @@ private slots:
     void modeToggleButtonOverlapsIconNotSideBySide();
     void defaultIsSelectClickTogglesPan();
     void clickWhenSelectActionUncheckedSelectsWithoutTogglingPan();
+    void menuPanFromOtherToolSelectsThenEnablesPan();
 };
 
 void DrawToolBarWidgetTest::buildsButtonsPerAction()
@@ -218,6 +220,37 @@ void DrawToolBarWidgetTest::clickWhenSelectActionUncheckedSelectsWithoutToggling
     QVERIFY(select->isChecked());
     QVERIFY(!line->isChecked());
     QVERIFY(main->isChecked());
+
+    delete select;
+    delete line;
+}
+
+// 复合按钮下拉菜单选 Pan：应先把活动工具切回 Select，再开启平移（否则平移不会真正生效）。
+void DrawToolBarWidgetTest::menuPanFromOtherToolSelectsThenEnablesPan()
+{
+    Apr::DrawToolBarWidget bar;
+    QAction* select = makeTool(QStringLiteral("Select"), QStringLiteral("SelectTool"));
+    QAction* line = makeTool(QStringLiteral("Line"), QStringLiteral("LineTool"));
+    QActionGroup group(nullptr);
+    group.setExclusive(true);
+    group.addAction(select);
+    group.addAction(line);
+    line->setChecked(true);
+
+    bool pan = false;
+    bar.setPanModeToggleCallback([&pan]() { pan = !pan; });
+    bar.setIsPanModeCallback([&pan]() { return pan; });
+    bar.setToolActions({ select, line });
+
+    QMenu* menu = bar.findChild<QMenu*>();
+    QVERIFY(menu != nullptr);
+    QCOMPARE(menu->actions().size(), 2);
+    menu->actions().at(1)->trigger();           // Pan
+
+    QVERIFY(select->isChecked());
+    QVERIFY(!line->isChecked());
+    QVERIFY(pan);
+    QVERIFY(compositeButton(bar)->isChecked());
 
     delete select;
     delete line;

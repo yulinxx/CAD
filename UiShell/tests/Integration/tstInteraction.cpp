@@ -7,6 +7,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QIcon>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -24,6 +25,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QWidget>
+#include <QtAlgorithms>
 
 #include <memory>
 
@@ -506,6 +508,7 @@ private slots:
     void allSixThemesApply();
 #if defined(UI_CUSTOMER_IS_APRIL)
     void aprilLayerPanelFactoryCreatesSwatchStrip();
+    void aprilDrawPanelSingleSourceOfSelectHighlight();
 #endif
 };
 
@@ -1768,6 +1771,97 @@ void InteractionTest::aprilLayerPanelFactoryCreatesSwatchStrip()
     auto* bar = qobject_cast<RightToolBar*>(panel.get());
     QVERIFY2(bar != nullptr, "layers panel must be a RightToolBar swatch strip");
     QCOMPARE(bar->objectName(), QStringLiteral("panel:layers"));
+}
+
+// 复合 Select/Pan 按钮的唯一状态源是 tool.select 的勾选态：
+// 平移开关只改 view.pan，不得取消 Select 勾选/高亮；从绘图工具点回按钮只恢复 Select。
+void InteractionTest::aprilDrawPanelSingleSourceOfSelectHighlight()
+{
+    // 按命令 id 惰性创建 QAction 的宿主；只记录 invoke，不执行真实命令。
+    class ActionHost final : public AA::IShellHost
+    {
+    public:
+        QHash<QString, QAction*> actions;
+        QStringList invoked;
+
+        ~ActionHost() override { qDeleteAll(actions); }
+
+        QAction* commandAction(const QString& commandId) override
+        {
+            if (QAction* existing = actions.value(commandId, nullptr))
+                return existing;
+            auto* action = new QAction(commandId, nullptr);
+            actions.insert(commandId, action);
+            return action;
+        }
+
+        void invoke(const QString& commandId) override { invoked.append(commandId); }
+        void invokeWithArgs(const QString&, const QJsonObject&) override {}
+        void refreshCommands() override {}
+        bool activatePanel(const QString&) override { return true; }
+        void showMessage(const QString&) override {}
+        DialogResult openDialog(const QString&, QWidget*, const QJsonObject&) override { return {}; }
+    };
+
+    Apr::PanelFactory factory;
+    ActionHost host;
+
+    AA::PanelCreateRequest request;
+    request.strPanelId = QStringLiteral("drawTools");
+    request.props = QJsonObject{ { QStringLiteral("kind"), QStringLiteral("drawTools") } };
+    request.host = &host;
+
+    // panel 必须先于 host 销毁：按钮只是 QAction 的展示壳。
+    std::unique_ptr<QWidget> panel(factory.create(request));
+    QVERIFY(panel != nullptr);
+
+    QAction* select = host.actions.value(QStringLiteral("tool.select"), nullptr);
+    QAction* pan = host.actions.value(QStringLiteral("view.pan"), nullptr);
+    QAction* line = host.actions.value(QStringLiteral("tool.line"), nullptr);
+    QVERIFY(select && pan && line);
+    QVERIFY(select->isChecked());
+    QVERIFY(!pan->isChecked());
+
+    QToolButton* composite = nullptr;
+    for (QToolButton* button : panel->findChildren<QToolButton*>())
+    {
+        if (button->findChild<QToolButton*>(QStringLiteral("selectPanModeToggle")))
+        {
+            composite = button;
+            break;
+        }
+    }
+    QVERIFY2(composite != nullptr, "draw panel must expose a composite Select/Pan button");
+    QVERIFY(composite->isChecked());
+
+    // 进入平移：只改 view.pan，selectAction 仍保持勾选（高亮不依赖当前工具名副本）。
+    composite->click();
+    QVERIFY(host.invoked.contains(QStringLiteral("view.pan")));
+    QVERIFY(pan->isChecked());
+    QVERIFY(select->isChecked());
+    QVERIFY(composite->isChecked());
+
+    // 切到画线工具：工具互斥组取消 Select 勾选，复合按钮自动失去高亮；平移记忆保留。
+    line->trigger();
+    QVERIFY(line->isChecked());
+    QVERIFY(!select->isChecked());
+    QVERIFY(pan->isChecked());
+    QVERIFY(!composite->isChecked());
+
+    // 从绘图工具点回复合按钮：只恢复 Select 并高亮，不切换平移态、不发命令。
+    const int invokedBefore = host.invoked.size();
+    composite->click();
+    QCOMPARE(host.invoked.size(), invokedBefore);
+    QVERIFY(select->isChecked());
+    QVERIFY(!line->isChecked());
+    QVERIFY(pan->isChecked());
+    QVERIFY(composite->isChecked());
+
+    // 再次点击才退出平移；Select 高亮保持不变。
+    composite->click();
+    QVERIFY(!pan->isChecked());
+    QVERIFY(select->isChecked());
+    QVERIFY(composite->isChecked());
 }
 #endif
 

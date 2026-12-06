@@ -258,7 +258,12 @@ void Apr::DrawToolBarWidget::buildModeMenu()
         updateHighlight();
     });
     connect(panMode, &QAction::triggered, this, [this]() {
-        // 移动态：若当前不在平移，进入平移。
+        // 移动态：先确保活动工具回到 SelectTool，再开启平移；
+        // 顺序不能反——setActiveTool 会按“选择/移动记忆”重算平移态，后开才会生效。
+        if (m_selectAction && !m_selectAction->isChecked())
+        {
+            m_selectAction->trigger();
+        }
         if (!(m_isPanModeCallback && m_isPanModeCallback()) && m_panModeToggleCallback)
         {
             m_panModeToggleCallback();

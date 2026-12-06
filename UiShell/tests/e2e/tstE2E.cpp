@@ -27,6 +27,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
@@ -38,8 +39,6 @@
 #include <QScreen>
 #include <QStringList>
 #include <QTreeView>
-#include <QTreeWidget>
-#include <QTreeWidgetItem>
 #include <QVector>
 #include <QWheelEvent>
 #include <QWindow>
@@ -61,6 +60,7 @@
 #include "UiDialogs/AboutDialogs.h"
 
 #include "UI/Documents/SceneDocument2D.h"
+#include "UI/Widgets/PropertyInspectorWidget.h"
 #include "UI/Render/Camera2D.h"
 #include "UI/Render/RenderViewport2D.h"
 #include "UI/Render/SceneRefreshCoordinator.h"
@@ -208,41 +208,6 @@ namespace
         }
 
         return {};
-    }
-
-    QTreeWidgetItem* findItemByName(QTreeWidgetItem* parent, const QString& name)
-    {
-        const int count = parent ? parent->childCount() : 0;
-        for (int i = 0; i < count; ++i)
-        {
-            QTreeWidgetItem* child = parent->child(i);
-            if (child->text(0) == name)
-            {
-                return child;
-            }
-            if (QTreeWidgetItem* nested = findItemByName(child, name))
-            {
-                return nested;
-            }
-        }
-        return nullptr;
-    }
-
-    QTreeWidgetItem* findItemByName(QTreeWidget* tree, const QString& name)
-    {
-        for (int i = 0; i < tree->topLevelItemCount(); ++i)
-        {
-            QTreeWidgetItem* item = tree->topLevelItem(i);
-            if (item->text(0) == name)
-            {
-                return item;
-            }
-            if (QTreeWidgetItem* nested = findItemByName(item, name))
-            {
-                return nested;
-            }
-        }
-        return nullptr;
     }
 
     bool menuContainsAction(const QMenu* menu, const QAction* action)
@@ -654,7 +619,9 @@ void E2ETest::e2e02CoordinateConversion()
                        .arg(maxError)
                        .arg(zoom)));
     QJsonObject trace;
-    trace.insert(QStringLiteral("roundTripMaxErrorPx"), pixelError);
+    // 屏幕坐标取整会随窗口布局/DPI 产生 ~0.1px 级抖动；基线只锁定
+    // “往返误差在容差内”这一稳定事实，不记录与具体分辨率绑定的精确值。
+    trace.insert(QStringLiteral("roundTripWithinTolerance"), pixelError < 2.0);
     trace.insert(QStringLiteral("statusTextNotEmpty"), !text1.isEmpty());
     trace.insert(QStringLiteral("statusHasUnit"), text1.contains(QStringLiteral("mm")));
     recordCase(QStringLiteral("E2E-02"), trace);
@@ -815,27 +782,22 @@ void E2ETest::e2e06PropertyPanelReadWrite()
     QVERIFY(rowRect.isValid());
     QTest::mouseClick(sceneView->viewport(), Qt::LeftButton, Qt::NoModifier, rowRect.center());
 
-    auto* propsTree = propsPanel->findChild<QTreeWidget*>();
-    QVERIFY(propsTree != nullptr);
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    // 属性面板已迁到 PropertyInspectorWidget：常显行内编辑器，不再是 QTreeWidget。
+    auto* inspector = propsPanel->findChild<PropertyInspectorWidget*>();
+    QVERIFY(inspector != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
 
-    QTreeWidgetItem* nameItem = findItemByName(propsTree, QStringLiteral("Name"));
-    QVERIFY(nameItem != nullptr);
-    const QString nameBefore = nameItem->text(1);
+    auto* nameEditor = qobject_cast<QLineEdit*>(inspector->editorFor(QStringLiteral("Name")));
+    QVERIFY(nameEditor != nullptr);
+    const QString nameBefore = nameEditor->text();
 
-    QTreeWidgetItem* objectItem = findItemByName(propsTree, QStringLiteral("Object"));
-    const QString typeName = objectItem ? objectItem->text(1) : QString();
+    const auto* objectLabel = qobject_cast<QLabel*>(inspector->editorFor(QStringLiteral("Object")));
+    const QString typeName = objectLabel ? objectLabel->text() : QString();
 
-    QVERIFY(nameItem->flags() & Qt::ItemIsEditable);
-    propsTree->setCurrentItem(nameItem, 1);
-    propsTree->editItem(nameItem, 1);
-
-    QLineEdit* editor = nullptr;
-    QTRY_VERIFY_WITH_TIMEOUT((editor = propsTree->findChild<QLineEdit*>()) != nullptr, 3000);
-    QVERIFY(editor != nullptr);
-    editor->selectAll();
-    QTest::keyClicks(editor, QStringLiteral("E2E_Line"));
-    QTest::keyClick(editor, Qt::Key_Return);
+    QVERIFY(!nameEditor->isReadOnly());
+    nameEditor->selectAll();
+    QTest::keyClicks(nameEditor, QStringLiteral("E2E_Line"));
+    QTest::keyClick(nameEditor, Qt::Key_Return);
 
     Eg::SceneManager* scene = m_document->editService()->sceneManager();
     QVERIFY(scene != nullptr);
@@ -849,7 +811,7 @@ void E2ETest::e2e06PropertyPanelReadWrite()
     // 程序化选择（图层条「选整层」）也必须刷新属性面板：
     // 属性面板订阅统一选择通知，而不是由某个入口手工补刷新。
     m_selection->clear();
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) == nullptr, kWaitMs);
 
     m_runtime->activatePanel(QStringLiteral("layers"));
     QVERIFY(QTest::qWaitFor([this]() {
@@ -874,27 +836,23 @@ void E2ETest::e2e06PropertyPanelReadWrite()
     QVERIFY2(swatch != nullptr, "current layer swatch not found");
     QTest::mouseClick(swatch, Qt::LeftButton);
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
 
     QJsonObject trace;
     trace.insert(QStringLiteral("typeName"), typeName);
-    trace.insert(QStringLiteral("nameItemFound"), nameItem != nullptr);
+    trace.insert(QStringLiteral("nameItemFound"), inspector->editorFor(QStringLiteral("Name")) != nullptr);
     trace.insert(QStringLiteral("nameBefore"), nameBefore);
     trace.insert(QStringLiteral("nameAfter"), QString::fromUtf8(entity->name()));
-    trace.insert(QStringLiteral("editorAppeared"), editor != nullptr);
+    trace.insert(QStringLiteral("editorAppeared"), nameEditor != nullptr);
     recordCase(QStringLiteral("E2E-06"), trace);
 
     // 就地编辑提交必须走现有撤销栈：Undo 后实体名恢复，程序化重选后面板展示回退值。
-    QTreeWidgetItem* undoItem = findItemByName(propsTree, QStringLiteral("Name"));
-    QVERIFY(undoItem != nullptr);
-    const QString undoBefore = undoItem->text(1);
+    auto* undoEditor = qobject_cast<QLineEdit*>(inspector->editorFor(QStringLiteral("Name")));
+    QVERIFY(undoEditor != nullptr);
+    const QString undoBefore = undoEditor->text();
     QVERIFY(!undoBefore.isEmpty());
     QVERIFY(undoBefore != QStringLiteral("E2E_Undo"));
 
-    propsTree->setCurrentItem(undoItem, 1);
-    propsTree->editItem(undoItem, 1);
-    QLineEdit* undoEditor = nullptr;
-    QTRY_VERIFY_WITH_TIMEOUT((undoEditor = propsTree->findChild<QLineEdit*>()) != nullptr, 3000);
     undoEditor->selectAll();
     QTest::keyClicks(undoEditor, QStringLiteral("E2E_Undo"));
     QTest::keyClick(undoEditor, Qt::Key_Return);
@@ -908,11 +866,15 @@ void E2ETest::e2e06PropertyPanelReadWrite()
     QTRY_COMPARE_WITH_TIMEOUT(QString::fromUtf8(entity->name()), undoBefore, kWaitMs);
 
     m_selection->clear();
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) == nullptr, kWaitMs);
     m_selection->select(id.toUtf8().constData());
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
-    QTRY_COMPARE_WITH_TIMEOUT(
-        findItemByName(propsTree, QStringLiteral("Name"))->text(1), undoBefore, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
+    // 每次轮询都重新取编辑器：模型重建会替换控件，不能缓存旧指针。
+    auto nameText = [inspector]() -> QString {
+        auto* edit = qobject_cast<QLineEdit*>(inspector->editorFor(QStringLiteral("Name")));
+        return edit ? edit->text() : QString();
+    };
+    QTRY_COMPARE_WITH_TIMEOUT(nameText(), undoBefore, kWaitMs);
 }
 
 // E2E-07：批量变更合并为一次全量提交；删除走一次增量；待办最终排空。
@@ -1953,9 +1915,9 @@ void E2ETest::e2e23SelectionSyncInspectorAndTree()
     QVERIFY(scenePanel != nullptr);
     QVERIFY(propsPanel != nullptr);
     auto* sceneView = scenePanel->findChild<QTreeView*>();
-    auto* propsTree = propsPanel->findChild<QTreeWidget*>();
+    auto* inspector = propsPanel->findChild<PropertyInspectorWidget*>();
     QVERIFY(sceneView != nullptr);
-    QVERIFY(propsTree != nullptr);
+    QVERIFY(inspector != nullptr);
     QTRY_VERIFY_WITH_TIMEOUT(sceneView->model() != nullptr && sceneView->model()->rowCount() == 1, kWaitMs);
 
     QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
@@ -1963,9 +1925,10 @@ void E2ETest::e2e23SelectionSyncInspectorAndTree()
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 1, kWaitMs);
 
     // 属性面板：选中后出现 Name 行，值为该图元名称。
-    QTreeWidgetItem* nameItem = nullptr;
-    QTRY_VERIFY_WITH_TIMEOUT((nameItem = findItemByName(propsTree, QStringLiteral("Name"))) != nullptr, kWaitMs);
-    QCOMPARE(nameItem->text(1), entityName(id));
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
+    auto* nameEditor = qobject_cast<QLineEdit*>(inspector->editorFor(QStringLiteral("Name")));
+    QVERIFY(nameEditor != nullptr);
+    QCOMPARE(nameEditor->text(), entityName(id));
 
     // 场景树：对应行被反选同步选中。
     QTRY_VERIFY_WITH_TIMEOUT(sceneView->selectionModel() != nullptr
@@ -1984,7 +1947,7 @@ void E2ETest::e2e23SelectionSyncInspectorAndTree()
     QTest::mouseClick(m_viewport->renderWidget(), Qt::LeftButton, Qt::NoModifier,
         toRenderWidgetPoint(screenPointForWorld(QPointF(80, 300))));
     QTRY_COMPARE_WITH_TIMEOUT(selectedIds().size(), 0, kWaitMs);
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) == nullptr, kWaitMs);
     QTRY_VERIFY_WITH_TIMEOUT(sceneView->selectionModel()->selectedIndexes().isEmpty(), kWaitMs);
 }
 
@@ -2314,10 +2277,10 @@ void E2ETest::e2e25SwitchTo3D()
     QVERIFY(scenePanel != nullptr);
     QVERIFY(propsPanel != nullptr);
     auto* sceneView = scenePanel->findChild<QTreeView*>();
-    auto* propsTree = propsPanel->findChild<QTreeWidget*>();
+    auto* inspector = propsPanel->findChild<PropertyInspectorWidget*>();
     QVERIFY(sceneView != nullptr);
-    QVERIFY(propsTree != nullptr);
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QVERIFY(inspector != nullptr);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
     // 顶部工具栏按模式重建：2D 命令集 / 3D 命令集（旧 top.toolbar.3d）。
@@ -2351,7 +2314,7 @@ void E2ETest::e2e25SwitchTo3D()
 
     // 切到 3D 后，共享面板必须改用 3D 数据源：2D 选中内容不得残留，
     // 场景树切到 3D 模型（当前 3D 场景为空）。
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) == nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) == nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 0, kWaitMs);
 
     // 3D 顶部工具栏必须切到 3D 命令集（对齐旧 top.toolbar.3d），不能继续挂 2D 编辑命令。
@@ -2380,7 +2343,7 @@ void E2ETest::e2e25SwitchTo3D()
     QTRY_VERIFY_WITH_TIMEOUT(firstViewport3D.isNull(), kWaitMs);
 
     // 切回 2D 后恢复 2D 数据源。
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
     QVERIFY2(!layersPanel->isHidden(), "2D layers strip must come back after leaving 3D");
 
@@ -2404,7 +2367,7 @@ void E2ETest::e2e25SwitchTo3D()
     // 最后切回 2D，供后续用例继续使用。
     m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
     m_runtime->refreshCenterView();
-    QTRY_VERIFY_WITH_TIMEOUT(findItemByName(propsTree, QStringLiteral("Name")) != nullptr, kWaitMs);
+    QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
     m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
