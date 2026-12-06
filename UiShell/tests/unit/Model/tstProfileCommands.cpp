@@ -6,8 +6,10 @@
 #include <QJsonObject>
 #include <QString>
 
-#include "Assembly/Runtime/ProfilePipeline.h"
+#include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Assembly/ShellServices.h"
+#include <QApplication>
+#include <UiShell/Contract/IApiObject.h>
 #include "UiShell/Contract/CommandTable.h"
 
 using namespace AA;
@@ -67,10 +69,10 @@ void ProfileCommandsTest::withoutRegistrarUnknownCommandIsFiltered()
     services.cmdCatalog = &catalog;
     services.cmdProfileRegistrar = nullptr;
 
-    ProfilePipeline pipeline;
-    QVERIFY(pipeline.loadFromJson(profileWithMenuCommand(QStringLiteral("site.custom.command")), services));
+    AA::ApiPtr<AA::IShellRuntime> runtime(AA::createShellRuntime(services));
+    QVERIFY(runtime->loadFromJson(profileWithMenuCommand(QStringLiteral("site.custom.command"))));
     QVERIFY(!catalog.find(QStringLiteral("site.custom.command")));
-    QVERIFY(hasWarningContaining(pipeline.diagnostics(), QStringLiteral("unknown command")));
+    QVERIFY(hasWarningContaining(runtime->diagnostics(), QStringLiteral("unknown command")));
 }
 
 void ProfileCommandsTest::registrarAddsCommandsBeforePlanning()
@@ -80,13 +82,13 @@ void ProfileCommandsTest::registrarAddsCommandsBeforePlanning()
     services.cmdCatalog = &catalog;
     services.cmdProfileRegistrar = &catalog;
 
-    ProfilePipeline pipeline;
-    QVERIFY(pipeline.loadFromJson(profileWithMenuCommand(QStringLiteral("site.custom.command")), services));
+    AA::ApiPtr<AA::IShellRuntime> runtime(AA::createShellRuntime(services));
+    QVERIFY(runtime->loadFromJson(profileWithMenuCommand(QStringLiteral("site.custom.command"))));
 
     const CommandView* view = catalog.find(QStringLiteral("site.custom.command"));
     QVERIFY2(view != nullptr, "external profile command must be registered");
     QCOMPARE(view->strTitleKey, QStringLiteral("Custom"));
-    QVERIFY(!hasWarningContaining(pipeline.diagnostics(), QStringLiteral("unknown command")));
+    QVERIFY(!hasWarningContaining(runtime->diagnostics(), QStringLiteral("unknown command")));
 }
 
 void ProfileCommandsTest::registrationIsIdempotent()
@@ -98,6 +100,12 @@ void ProfileCommandsTest::registrationIsIdempotent()
     QVERIFY(catalog.find(QStringLiteral("site.custom.command")) != nullptr);
 }
 
-QTEST_GUILESS_MAIN(ProfileCommandsTest)
+int main(int argc, char** argv)
+{
+    QApplication app(argc, argv);   // ShellRuntime 构建 QWidget shell，需要 QApplication
+    Q_UNUSED(app);
+    ProfileCommandsTest test;
+    return QTest::qExec(&test, argc, argv);
+}
 
 #include "tstProfileCommands.moc"
