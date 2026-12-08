@@ -10,21 +10,21 @@ set(APR_CONFIG_INCLUDED TRUE)
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 #  [1] 路径配置
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-set(QT_VERSION_MAJOR    6                       CACHE STRING "Qt 主版本" FORCE)
-# set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 安装路径" FORCE)
-# set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
+set(QT_VERSION_MAJOR    6                       CACHE STRING "Qt major version" FORCE)
+set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 installation directory" FORCE)
+set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
 
-set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 安装路径" FORCE)
-set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
+# set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 安装路径" FORCE)
+# set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
 
 if(VCPKG_DIR STREQUAL "" OR NOT EXISTS "${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake")
     message(FATAL_ERROR
-        "[Config] VCPKG_DIR not found: '${VCPKG_DIR}' — 请在 Config.cmake 修改")
+        "[Config] VCPKG_DIR not found: '${VCPKG_DIR}' — Please modify Config.cmake")
 endif()
 if(Qt_INSTALL_DIR STREQUAL "" OR NOT EXISTS "${Qt_INSTALL_DIR}/lib/cmake/Qt6/Qt6Config.cmake")
     if(NOT APR_ALLOW_MISSING_QT)
         message(FATAL_ERROR
-            "[Config] Qt_INSTALL_DIR not found: '${Qt_INSTALL_DIR}' — 请在 Config.cmake 修改")
+            "[Config] Qt_INSTALL_DIR not found: '${Qt_INSTALL_DIR}' — Please modify Config.cmake")
     endif()
 endif()
 
@@ -79,7 +79,7 @@ else()
     set(APR_DEFAULT_RENDER_BACKEND "OPENGL" CACHE STRING "Render backend: METAL|OPENGL" FORCE)
 endif()
 
-set(BUILD_UI_DIMENSION "BOTH" CACHE STRING "UI 维度: 2D|3D|BOTH" FORCE)
+set(BUILD_UI_DIMENSION "BOTH" CACHE STRING "UI dimensions: 2D|3D|BOTH" FORCE)
 set_property(CACHE BUILD_UI_DIMENSION PROPERTY STRINGS 2D 3D BOTH)
 if(BUILD_UI_DIMENSION STREQUAL "2D")
     set(BUILD_UI3D OFF  CACHE BOOL "Build UI3D" FORCE)
@@ -92,18 +92,18 @@ endif()
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 # 核心模块
-option(BUILD_RENDERX    "Renderx 渲染引擎"          ON)
-option(BUILD_UI2D       "UI2D 界面（必需）"          ON)
-option(BUILD_NESTING    "套料算法"                    ON)
+option(BUILD_RENDERX    "Renderx rendering engine"          ON)
+option(BUILD_UI2D       "UI2D interface (required)"          ON)
+option(BUILD_NESTING    "Nesting algorithm"                    ON)
 
 # 可选模块
-option(BUILD_VISION     "视觉模块"                    OFF)
-option(BUILD_CAM        "CAM 加工层"                  ON)
-option(BUILD_RASTER     "Raster 位图处理"             ON)
-option(BUILD_NETWORK    "网络模块"                    OFF)
-option(BUILD_HARDWARE   "硬件控制"                    OFF)
-option(BUILD_ENGRAVING  "3D 激光雕刻"                 OFF)
-option(BUILD_GEOMODELCORE "OpenCASCADE 几何建模"      OFF)
+option(BUILD_VISION     "Vision module"                    OFF)
+option(BUILD_CAM        "CAM processing layer"                  ON)
+option(BUILD_RASTER     "Raster bitmap processing"             ON)
+option(BUILD_NETWORK    "Network module"                    OFF)
+option(BUILD_HARDWARE   "Hardware control"                    OFF)
+option(BUILD_ENGRAVING  "3D laser engraving"                 OFF)
+option(BUILD_GEOMODELCORE "OpenCASCADE geometric modeling"      OFF)
 # OpenCASCADE 最低版本：GeoModelCore 源码已切到 OCCT 8.0+ API
 # （Standard_Failure::what() / 直用 NCollection_HSequence<TopoDS_Shape> /
 # ConnectEdgesToWires() 返回值重载等），低于此版本会在编译期给出晦涩错误。
@@ -112,16 +112,16 @@ option(BUILD_GEOMODELCORE "OpenCASCADE 几何建模"      OFF)
 set(APR_OCCT_MIN_VERSION "8.0.0")
 # 崩溃捕获：默认 ON，因为 Main/Src/Common/CrashHandlerBootstrap.cpp 无条件 include 了 CrashHandler 头。
 # 关闭时需确保同时过滤掉该源文件（见 Main/CMakeLists.txt），否则编不过。
-option(BUILD_CRASHHANDLER "崩溃捕获"                  ON)
-option(BUILD_PYTHON     "PythonHost 集成"             OFF)
+option(BUILD_CRASHHANDLER "Crash capture"                  ON)
+option(BUILD_PYTHON     "PythonHost integration"             OFF)
 
 # 工具 & 开关
-option(BUILD_KEYGEN_TOOL   "离线授权工具"             OFF)
-option(BUILD_PERF_BENCHMARK "性能基准测试"             ON)
-option(BUILD_RENDERX_EXAMPLES "Renderx 数据驱动示例"   OFF)
-option(BUILD_RENDER_BENCHMARK "渲染帧路径基准"         ON)
-option(APR_ENABLE_LICENSE  "启用许可证校验"           ON)
-option(BUILD_TESTS         "构建单元测试"              ON)
+option(BUILD_KEYGEN_TOOL   "Offline authorization tool"             OFF)
+option(BUILD_PERF_BENCHMARK "Performance benchmarks"             ON)
+option(BUILD_RENDERX_EXAMPLES "Renderx data-driven examples"   OFF)
+option(BUILD_RENDER_BENCHMARK "Render frame path benchmark"         ON)
+option(APR_ENABLE_LICENSE  "Enable license verification"           ON)
+option(BUILD_TESTS         "Build unit tests"              ON)
 
 # 子模块缺失保护：用户显式 ON 但目录不存在时明确报错
 foreach(_apr_pair
@@ -141,7 +141,7 @@ foreach(_apr_pair
     list(GET _apr_list 1 _apr_dir)
     if(BUILD_${_apr_name} AND NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/${_apr_dir}/CMakeLists.txt")
         message(FATAL_ERROR
-            "BUILD_${_apr_name}=ON 但子模块 ${_apr_dir}/ 未检出\n"
+            "BUILD_${_apr_name}=ON but submodule ${_apr_dir}/ is not checked out\n"
             "  git submodule update --init ${_apr_dir}")
     endif()
 endforeach()
@@ -150,7 +150,7 @@ endforeach()
 #  [5] 渲染后端校验
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 if(APR_DEFAULT_RENDER_BACKEND STREQUAL "METAL" AND NOT APPLE)
-    message(FATAL_ERROR "Metal 后端仅 macOS 支持")
+    message(FATAL_ERROR "Metal backend is only supported on macOS")
 endif()
 
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
