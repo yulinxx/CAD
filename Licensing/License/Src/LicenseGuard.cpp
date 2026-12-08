@@ -36,16 +36,6 @@ bool LicenseGuard::VerifyCrossSum()
     return s_state.crossSum == ComputeCrossSum();
 }
 
-// bool LicenseGuard::VerifyTimestamp()
-//{
-//     // 获取当前系统 Unix 时间戳（自 1970-01-01 以来的秒数）
-//     uint32_t now = static_cast<uint32_t>(time(nullptr));
-//     uint32_t diff = now - s_state.timestamp;
-//
-//     // 允许 ±1 秒误差 + 前向 10 年（防止 NTP 同步）
-//     return diff < 3650u * 86400u && s_state.timestamp <= now + 1;
-// }
-
 bool LicenseGuard::VerifyTimestamp()
 {
     // 1. 使用 64 位，彻底规避 2038/2106 问题
@@ -66,12 +56,7 @@ bool LicenseGuard::VerifyTimestamp()
     }
 
     // 5. 时间戳不能太旧（防止 freeze 旧时间）
-    if (diff > PAST_MAX_AGE)
-    {
-        return false;
-    }
-
-    return true;
+    return diff <= PAST_MAX_AGE;
 }
 
 // ---- 公有 API ----
@@ -110,76 +95,24 @@ bool LicenseGuard::Check(Flavor flavor)
     {
     case Flavor_Startup:
         // 启动时全量校验
-        if (!VerifyGroupA())
-        {
-            return false;
-        }
-        if (!VerifyGroupB())
-        {
-            return false;
-        }
-        if (!VerifyCrossSum())
-        {
-            return false;
-        }
-        if (!VerifyTimestamp())
-        {
-            return false;
-        }
-        return true;
+        return VerifyGroupA() && VerifyGroupB() && VerifyCrossSum() && VerifyTimestamp();
 
     case Flavor_Save:
         // 保存功能：检查 A 组 + 交叉和
-        if (!VerifyGroupA())
-        {
-            return false;
-        }
-        if (!VerifyCrossSum())
-        {
-            return false;
-        }
-        return true;
+        return VerifyGroupA() && VerifyCrossSum();
 
     case Flavor_Export:
         // 导出功能：检查 B 组 + 交叉和
-        if (!VerifyGroupB())
-        {
-            return false;
-        }
-        if (!VerifyCrossSum())
-        {
-            return false;
-        }
-        return true;
+        return VerifyGroupB() && VerifyCrossSum();
 
     case Flavor_Render:
         // 渲染功能：检查 A 组 + B 组 + 时间戳
-        if (!VerifyGroupA())
-        {
-            return false;
-        }
-        if (!VerifyGroupB())
-        {
-            return false;
-        }
-        if (!VerifyTimestamp())
-        {
-            return false;
-        }
-        return true;
+        return VerifyGroupA() && VerifyGroupB() && VerifyTimestamp();
 
     case Flavor_Generic:
     default:
         // 通用：至少检查 A 组和交叉和
-        if (!VerifyGroupA())
-        {
-            return false;
-        }
-        if (!VerifyCrossSum())
-        {
-            return false;
-        }
-        return true;
+        return VerifyGroupA() && VerifyCrossSum();
     }
 }
 

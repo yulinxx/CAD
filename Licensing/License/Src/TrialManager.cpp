@@ -306,12 +306,7 @@ bool TrialManager::validate() const
     }
 
     // 检查机器指纹匹配
-    if (!checkMachineMatch())
-    {
-        return false;
-    }
-
-    return true;
+    return checkMachineMatch();
 }
 
 bool TrialManager::checkMachineMatch() const

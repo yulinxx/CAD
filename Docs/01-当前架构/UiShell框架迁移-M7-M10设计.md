@@ -599,7 +599,7 @@ namespace Apr::Ports
 
 | # | 违规 | 位置 | 类别 | 归属阶段 | 收口方向 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | LegacyUI 仍被 `MainTests` 编译，测试专用 Workbench 未删除 | `Main/CMakeLists.txt` 的 `LegacyUI` 源文件/包含目录段；`Main/Src/UI/Test/LegacyUI/` | 旧框架 | S11 | 17 用例迁移后删目录与构建目标 |
+| 1 | LegacyUI 已从当前树移除；`MainTests` 编译当前生产源与现有测试，无 LegacyUI 源/include 段 | `Main/CMakeLists.txt`；当前无 `Main/Src/UI/Test/LegacyUI/` | 已清理，待 S11 终检 | S11 | 终检仓库内 `LegacyUI` 零命中 |
 | 2 | 旧 2D 工作台直接从场景树删除源图元 | `Main/Src/UI/Test/LegacyUI/UI/Workbench/Workbench2D.cpp` `deleteSceneTreeSelection`（约 L1954）→ `SceneEditService::deleteEntities` | UI 直接删源图元 | S8/S11 | 删除旧控件路径；新路径只发命令，经 `IResultApplier` |
 | 3 | 旧 3D 工作台直接从场景树删除源图元，服务缺失时还走 `deleteEntitiesDirect` | `Main/Src/UI/Test/LegacyUI/UI/Workbench/Workbench3D.cpp` `deleteSceneTreeSelection3D`（约 L1634） | UI 直接删源图元 | S8/S11 | 同上；禁止 `deleteEntitiesDirect` 回退 |
 | 4 | `SceneTreePanel` 自建右键菜单与 `deleteRequested`，自带删除入口 | `Main/Src/UI/Widgets/UiSceneTreePanel.cpp` 菜单构建约 L846–L886 | 旧控件/直连 | S8 | 替换控件；删除信号与内部菜单，只保留宿主菜单回调 |

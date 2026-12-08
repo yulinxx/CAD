@@ -260,12 +260,7 @@ bool DatabaseBootstrapper::createBusinessTables()
     }
 
     // 对话框状态表
-    if (!createDialogStateTable())
-    {
-        return false;
-    }
-
-    return true;
+    return createDialogStateTable();
 }
 
 bool DatabaseBootstrapper::createDocumentsTable()

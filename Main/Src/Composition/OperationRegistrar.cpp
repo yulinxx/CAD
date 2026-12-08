@@ -8,7 +8,6 @@
 #include "CoreOperationRegistry.h"
 #include "FileOperationRegistry.h"
 #include "LaserOperationRegistry.h"
-#include "PendingOperationRegistry.h"
 
 #include "../Hardware/DeviceHost.h"
 #include "../Hardware/ToolpathJobSpec.h"
@@ -132,8 +131,4 @@ void OperationRegistrar::registerAll()
 
     m_laserOperationRegistry = std::make_unique<LaserOperationRegistry>(laserConfig);
     m_laserOperationRegistry->registerAll();
-
-    // 占位操作（视图缩放等）由 PendingOperationRegistry 统一管理
-    PendingOperationRegistry pendingOps(m_root.operationBus());
-    pendingOps.registerAll();
 }

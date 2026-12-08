@@ -11,7 +11,6 @@
 #include "ViewOperationRegistry.h"
 #include "AlgorithmOperationRegistry.h"
 #include "HelpOperationRegistry.h"
-#include "PendingOperationRegistry.h"
 
 CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     SceneEditService* editService,
@@ -62,7 +61,4 @@ void CoreOperationRegistry::registerAll()
 
     HelpOperationRegistry helpRegistry(m_bus, m_parentWidget);
     helpRegistry.registerAll();
-
-    PendingOperationRegistry pendingRegistry(m_bus);
-    pendingRegistry.registerAll();
 }

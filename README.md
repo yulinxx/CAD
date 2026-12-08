@@ -127,7 +127,7 @@ April/
 
 > **UiShell（已接管生产入口）**：`UiShell/` 是按 SampleFrame 架构建立的新 UI 外壳，
 > 默认随根工程构建（`-DBUILD_UI_SHELL=OFF` 可关闭）。M0–M6 已完成，`April` 生产入口
-> 已切到 `UiShell/main` 的 `AppBootstrap`；旧 UI 实现保留在 `Main/Src/UI/Test/LegacyUI/` 供回归。
+> 已切到 `UiShell/main` 的 `AppBootstrap`；旧 UI 生产路径已移除，当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
 > 产物在 `build/bin_Qt6/shell/`，基线测试用 `ctest -R "UiTst|UiLayerCheck"`；
 > 真实 GUI 回归用 `ctest -R "^UiE2E$"`（需非 offscreen 显示环境）。
 > 迁移状态与剩余事项见 `UiShell/MIGRATION.md`。

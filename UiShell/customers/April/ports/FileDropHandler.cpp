@@ -107,19 +107,11 @@ namespace Apr
         {
         case QEvent::DragEnter:
         {
-            if (handleDragEnter(static_cast<QDragEnterEvent*>(event)))
-            {
-                return true;
-            }
-            return false;
+            return handleDragEnter(static_cast<QDragEnterEvent*>(event));
         }
         case QEvent::DragMove:
         {
-            if (handleDragMove(static_cast<QDragMoveEvent*>(event)))
-            {
-                return true;
-            }
-            return false;
+            return handleDragMove(static_cast<QDragMoveEvent*>(event));
         }
         case QEvent::DragLeave:
         {
@@ -128,11 +120,7 @@ namespace Apr
         }
         case QEvent::Drop:
         {
-            if (handleDrop(static_cast<QDropEvent*>(event)))
-            {
-                return true;
-            }
-            return false;
+            return handleDrop(static_cast<QDropEvent*>(event));
         }
         default:
             break;

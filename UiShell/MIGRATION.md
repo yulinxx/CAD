@@ -2,17 +2,21 @@
 
 > **状态唯一事实源：本文。** `Docs/01-当前架构/UiShell框架迁移.md` 只做摘要并回指本文。
 >
-> 当前状态（2026-12-01 更新）：M0–M6 已完成。M0–M4 的框架/脚手架（契约层、shell 运行时、
+> 当前状态（2026-12-08 更新）：M0–M6 已完成。M0–M4 的框架/脚手架（契约层、shell 运行时、
 > `UiDialogs`、客户库、ports & adapters、命令适配）已落地；M3 修掉了栈上 adapter 悬空导致的
 > 启动崩溃；M5 数据化已完成（profile 驱动品牌/关于框/六套主题/默认语言/外置资源）；
-> M6 已把 `April` 生产入口切到 UiShell `AppBootstrap`，旧 UI 实现移到测试专用目录。
+> M6 已把 `April` 生产入口切到 UiShell `AppBootstrap`，旧 UI 生产路径已移除；
+> 当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
 > 2026-12-01 在真实窗口环境（macOS / cocoa / Metal Apple M5）跑通完整 Step 0 baseline：
 > 全目标构建 + `UiTst|UiLayerCheck` **28/28** + `UiE2E` + 冒烟，详见 §0.5.1；
-> **M3 2D 交互语义与 M4 菜单点击/快捷键的真实 GUI 交互级验收仍待补**
-> （真实窗口已验证“能起来 + Metal 视口 + 事件循环”，未做人机交互点验，见 §0.5 与 §6）。
+> **M3/M4 自动化交互级验收已覆盖**：`UiE2E` 包含 2D 绘图、选择、变换、撤销，
+> 菜单 / 工具栏 / 面板按钮 / 快捷键统一命令路径。
 > 2026-12-01 收尾：3D 入口已接 `SceneDocument3D` / `CameraController3D`（`UiApril` 随
 > `BUILD_UI3D` 打开编译开关），About 品牌参数改由 `ui.json` 的 `brand` 段提供，
 > `UiE2E` 新增 3D 切换场景（共 25 个），详见 §6.2。
+> **2026-12-08 当前复验**：`UiTst|UiLayerCheck` **40/40** + `UiE2E` + `AprilShell` smoke；
+> 本次同时修复 `GroupModelTest.DocumentTransactionUndoDeleteRestoresGroupMembership`, `Engine2DTests`
+> **1535 passed + 1 skipped**。全量 `UiShell` 迁移范围仍是 M0–M6；M7–M10 为独立设计草案。
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
 > 目标是把现有 `Main` 的 UI 外壳改成 SampleFrame 的架构：`UiContract` 契约层 +
@@ -24,11 +28,11 @@
 
 1. 新外壳 `UiShell/` 先作为根工程子目录存在，旧 `April` 应用保持可运行；
 2. 每迁移一块，就在新外壳里替换掉一块旧实现；
-3. 全部功能对齐后，`April` 入口改为链接新外壳（M6 已完成）；旧 UI 生产副本移到
-   `Main/Src/UI/Test/LegacyUI/`，只由 `MainTests` 编译，视为生产侧删除。
+3. 全部功能对齐后，`April` 入口改为链接新外壳（M6 已完成）；旧 UI 生产副本已移除。
+   当前树未保留 `Main/Src/UI/Test/LegacyUI/`；`MainTests` 编译当前生产源与现有测试。
 
 回滚方式：`-DBUILD_UI_SHELL=OFF` 回到未启用新外壳的构建形态；M6 后的完整生产回退需要恢复
-   旧入口源文件（已删除）与旧 UI 生产路径（现位于测试专用目录）。
+   旧入口源文件与旧 UI 生产路径（均已删除，需从版本历史恢复）。
 
 ## 0.5 Step 0 基线（已验证，2026-11-27）
 
@@ -214,7 +218,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 
 **注**：M1 里 `AprilUi` 已链接；M2 只验证 `UiApril` 可链接 `AprilUi`，CAD 视口/命令/资源在 M3/M4/M5 接入。
 
-### M3：视口接入（脚手架已移植；启动崩溃已修，交互运行时仍未验收）
+### M3：视口接入（已完成；自动化交互级验收见 `UiE2E`）
 
 **做法**（`UiShell/customers/April`）：
 
@@ -252,12 +256,12 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
   不再有栈上悬空指针。
 - **资源注册**：`AprilUi` 的 `:/configs/...` 等在 `April` 可执行目标注册；`AprilShell` 的
   profile/translations/运行时资源由 M6 的 `AprilRuntimeDeploy ALL` 部署。
-- **验收（待真实窗口环境）**：2D 绘图、选择、变换、撤销重做在新外壳内可用；offscreen 无法创建 `MetalSurface`，不能作为此项验收环境。
+- **验收**：`UiE2E` 覆盖 2D 绘图、选择、变换、撤销重做；真实窗口下通过。offscreen 无法创建 `MetalSurface`，不能作为此项验收环境。
 - **`--profile`**：`StartupSession` 现支持 `--profile <path>` / `--profile=<path>`，显式路径优先且不存在即失败，冒烟脚本依赖该约定。
 
 **注**：原 M3 文本写 `UiViewport3D`，实际类为 `Viewport3D`（头文件 `UiViewport3D.h`）。
 
-### M4：菜单、工具栏、命令、快捷键（菜单/目录/外置 profile 同步已完成；运行时待验收）
+### M4：菜单、工具栏、命令、快捷键（已完成；自动化运行时验收见 `UiE2E`）
 
 **做法**（`UiShell/customers/April`）：
 
@@ -284,13 +288,13 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
   的装配诊断差异、元数据与幂等性；端到端用外置 profile 启动 `AprilShell`（offscreen + 最小 profile）
   实测 unknown-command 警告为 0。
 
-**暂未做**：
+**已完成补充**：
 
 - M6 后命令出口改为 `ICommandSink` / `OperationCommandSink`：主题、语言、`help.about`、
   `view.switch_to_*` 走 `IShellRuntime`，2D 命令走 `CommandCatalog` / `OperationRouting` /
   `OperationBus`；不再依赖 `UiShellHost` / `UiWorkbench`，`UiApril` 可单独构建与链接。
-- 菜单点击/工具栏/面板按钮/快捷键“走同一条命令路径”的**运行时验收**，待真实窗口环境验证
-  （offscreen 下完整 profile 会崩在 `MetalSurface`，见 §0.5）。
+- 菜单点击 / 工具栏 / 面板按钮 / 快捷键“走同一条命令路径”的**运行时验收**已由 `UiE2E`
+  在真实窗口环境覆盖；offscreen 下完整 profile 会崩在 `MetalSurface`，不能作为此项验收环境。
 
 ### M5：品牌、主题、i18n、部署（数据化完成）
 
@@ -316,8 +320,8 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
   标题/图标/皮肤、关于框品牌参数覆盖优先级、六套皮肤全部可应用；端到端用临时 profile
   （含 `assets/` + `styles/`）启动 `AprilShell`（offscreen + 最小 profile），事件循环正常、
   unknown-command 告警 0。
-- **旧 UI 硬编码**：`WorkbenchWindow.cpp` 等无需再抄进 UiShell；M6 已把它们移出生产路径，
-  仅保留在测试专用副本中。旧 `UICommon` 的六套 QSS 未逐字搬入，UiShell 用的是等价的薄差异层。
+- **旧 UI 硬编码**：`WorkbenchWindow.cpp` 等无需再抄进 UiShell；M6 已把它们移出生产路径；
+  当前树未保留 `LegacyUI` 测试专用副本。旧 `UICommon` 的六套 QSS 未逐字搬入，UiShell 用的是等价的薄差异层。
 
 ### M6：切换入口，旧 UI 生产路径删除（已完成，2026-11-28）
 
@@ -332,10 +336,9 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - **命令出口**：`OperationCommandSink`（轻量接口 `ICommandSink`）替代 `IUiCommandDispatcher`，
   使独立菜单目录测试仍只需编译 `Commands.cpp`。当时的
   `CompositionRootAdapter::dispatchOperation()` 也委托给该 sink（方法已在 port 收敛时删除）。
-- **测试专用旧 UI**：`UI/ClientConfig`、`UI/Workbench`、`UiShellHost`、`DevicePanel` 等的
-  实现/头文件移到 `Main/Src/UI/Test/LegacyUI/`；生产源集合和 qrc 过滤 `/Test/`，`MainTests`
-  显式加入这些源码与 include 目录，原有覆盖继续运行。`Workbench3D.cpp` 里用户 WIP 的
-  `setCompletionCallback` → `OperationBus::notifyOperationCompleted` 回调随重命名保留。
+- **旧 UI 下线**：`UI/ClientConfig`、`UI/Workbench`、`UiShellHost`、`DevicePanel` 等旧实现/头文件
+  已从生产路径移除；当前树未保留 `Main/Src/UI/Test/LegacyUI/`. 生产源集合和 qrc 过滤 `/Test/`；
+  `MainTests` 使用当前 `MAIN_ALL_SOURCES` + 现有测试，不加入 LegacyUI 源码。
 - **服务边界**：生产 `UiFeatureGate` 移到 `Main/Src/UI/Services/`，测试侧保留兼容头；
   `LicensingBootstrap.cpp` 改用新 include。
 - **部署**：根 CMake 的部署调用因目标目录限制改由 `UiShell/CMakeLists.txt` 的
@@ -409,7 +412,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
   是通用右键入口（都给了默认实现，兼容已有宿主）。`ShellRuntime::PanelHost` 原样转发；
   生产 `SceneTreePanel` 通过 `setContextMenuHandler()` 只上报上下文与坐标，
   April `PanelFactory` 把它绑到 `showContextMenu("sceneTree", ...)`。未注入 handler 时保留旧自建菜单，
-  仅供 `Main/Src/UI/Test/LegacyUI/` 的旧框架测试使用。
+  用于尚未绑定宿主的调用方兼容；不依赖 `LegacyUI`.
 - 内置语言 / 皮肤菜单优先复用 `language.<id>` / `theme.<id>` 共享命令动作；
   目录未登记时回退到旧直连动作，避免破坏仍使用 `builtin` 节点的旧 profile。
 - `Apr::Commands::addCommandsFromProfile()` 同时从 `contextMenus` 登记命令，
@@ -487,16 +490,15 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - `Apr::IViewportFactory` + `Apr::RenderViewport2DAdapter`(2D) + `Apr::Viewport3DAdapter`(3D) + `Apr::CompositionRootAdapter`；旧 `RenderViewport2D`/`Viewport3D`/`ApplicationCompositionRoot` 关进 adapter。
 - `customers/April` 唯一耦合 `AprilUi`/`AprilCore`；`UiShell` 不见。
 - `AprilShell` 与 M6 后的 `April` 都不依赖 `Main::AppBootstrapper`（已删除）。
-- 仍：`AprilWorkbench` customer 层持有服务用于适配；M3 交互运行时 / M4 菜单点击运行时的**交互级**验收待真实 GUI 会话
-  （2026-12-01 真实窗口已验证启动 + Metal + 事件循环，见 §0.5.1）。
+- `AprilWorkbench` customer 层持有服务用于适配；M3/M4 自动化**交互级**验收已由 `UiE2E` 覆盖，
+  真实窗口验证启动 + Metal + 绘图/选择/变换/撤销 + 命令入口（2026-12-08 当前复验）。
 
 同步 `Docs/01-当前架构/UiShell框架迁移.md`。
 
 ## 6. 本轮未做的事
 
-- M3 的 2D 交互与 M4 的菜单点击/快捷键**交互级**运行时验收，仍待真实 GUI 会话手测
-  （offscreen 限制见 §0.5；2026-12-01 真实窗口下启动/Metal/事件循环级已验证，见 §0.5.1）；
 - 生产路径未搬入旧 `UICommon` 的 QSS 原文；UiShell 使用数据化 profile 与等价的薄差异层；
+- M7–M10 尚未实现；当前 `UiShell框架迁移-M7-M10设计.md` 仅为设计草案；
 - 未修改 `SampleFrame/`，未触碰用户 WIP（`.gitignore`、`Tools/`、小写子模块、`Docs/00-*`、`Docs/06-*`、
   `Engine`/`UI` 子模块已有改动）。
 
@@ -527,7 +529,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - 头部状态日期更新；§0.5 增加 §0.5.1 真实窗口复验记录。
 - 同步 `Docs/01-当前架构/UiShell框架迁移.md`。
 
-后续在真实 GUI 会话补 M3/M4 运行时验收。
+M3/M4 自动化运行时验收已覆盖；M7–M10 需另行确认范围。
 
 ## 6.2 2026-12-01 3D 入口 / About 数据 / 门禁收尾
 

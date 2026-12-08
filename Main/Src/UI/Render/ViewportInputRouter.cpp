@@ -904,11 +904,7 @@ bool ViewportInputRouter::handleKeyPressDispatch(QKeyEvent* event)
             return true;
         }
         // 本层未消费时，再交给活动工具处理其余 ESC 行为（如清空选择）。
-        if (handleToolKeyPress(event))
-        {
-            return true;
-        }
-        return false;
+        return handleToolKeyPress(event);
     }
 
     if (handleToolKeyPress(event))

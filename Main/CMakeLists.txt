@@ -147,8 +147,8 @@ set(MAIN_APP_HEADERS
     ${SRC_ROOT}/Common/VersionInfo.h.in
 )
 
-# M6：旧 ClientConfig / Workbench 已移到 UI/Test/LegacyUI，仅供 MainTests 使用；
-# 生产目标不再编译这些源码，也不再收集它们的 qrc。
+# M6：旧 ClientConfig / Workbench 已移出生产；当前树未保留 LegacyUI；
+# 生产目标不再编译旧 UI 源码，也不再收集它们的 qrc。
 set(APRIL_UI_HEADERS "")
 
 file(GLOB_RECURSE MAIN_RESOURCES CONFIGURE_DEPENDS
@@ -779,7 +779,7 @@ if(_main_tests AND GTest_FOUND)
         list(FILTER MAIN_TEST_SOURCES EXCLUDE REGEX ".*CrossImageRttiTests\\.cpp$")
     endif()
 
-        # 测试目标编译全部源码（含 UI），因此使用拆分前的完整列表；
+        # 测试目标编译当前全部源码（含 UI）+ 现有测试，因此使用拆分前的完整列表；
         # 它不链接 AprilUi，避免同一批 UI 符号在同一个可执行文件里出现两份。
         set(MAIN_TEST_DEP_SOURCES ${MAIN_ALL_SOURCES})
         # 测试目标必须使用 gtest_main 作为入口，而不能复用应用本身的 main.cpp

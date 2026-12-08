@@ -1,4 +1,4 @@
-// MainTests 入口：移除旧 LegacyUI 后，不再依赖旧测试先建 QApplication。
+// MainTests 入口：不依赖 LegacyUI；按需创建 QApplication。
 // 这里统一建一个 QApplication，再跑 gtest；各用例若自建需用 if(!qApp) 守卫。
 
 #include <gtest/gtest.h>

@@ -4,7 +4,7 @@
 > M0–M6 已完成；M3 启动崩溃已修；2D 交互/菜单/快捷键已由 `UiE2E` 真实 GUI 回归覆盖，
 > 3D 视口已接 `SceneDocument3D` / `CameraController3D`，属性面板/场景树随视口切换 2D/3D 数据源。
 > M5 数据化（brand/关于框/六套主题/默认语言/外置资源）已完成；M6 把 `April` 生产入口切到
-> UiShell `AppBootstrap`，旧 UI 实现移到测试专用目录 `Main/Src/UI/Test/LegacyUI/`。
+> UiShell `AppBootstrap`，旧 UI 生产路径已移除；当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
 > Step 0 基线（2026-11-28）：`UI_CUSTOMER=April` 下 configure / build / `UiTst|UiLayerCheck` 全绿，
 > `April` 与 `AprilShell`（最小 profile）均可进入事件循环；一键门禁 `UiShell/ci/ui-shell-baseline.sh` 与 staged 打包冒烟均通过。
 > **2026-12-01（真实窗口，macOS cocoa / Metal Apple M5）复跑完整 baseline：全目标构建 +
@@ -20,7 +20,7 @@
 > 命令、产物与启动崩溃根因见 `UiShell/MIGRATION.md` §0.5。
 > 2026-11-28 回归补齐：菜单顺序、14 语言/短码别名、语言命令单次分发、
 > 通用中心视图刷新、状态栏坐标、左侧工具栏工具激活、原生捏合手势均已补自动化测试；
-> `ctest -R "UiTst|UiLayerCheck"` 现为 28/28。全目标构建在 M6 时曾被用户 WIP 的 Engine/2D 阻塞，
+> `ctest -R "UiTst|UiLayerCheck"` 现为 40/40。全目标构建在 M6 时曾被用户 WIP 的 Engine/2D 阻塞，
 > 不改动 WIP，详见 `UiShell/MIGRATION.md` §M6 后续回归修复与自动化；2026-12-01 真实窗口环境实跑全目标构建通过。
 
 ## 1. 分层（已成立 + `UiLayerCheck` 守卫）
@@ -48,8 +48,8 @@ AprilCore ──x──> UiShell                                 // 算法不依
 ```
 
 - **`AprilCore`**：`Main/Src/**` 非 UI + 不含 `main.cpp`（`Composition/Import/Export/Persistence/Hardware/Runtime/Bootstrap/Common/Platform/CAM/License/Vision`）。**不链 `UiShell`**。
-- **`AprilUi`**：`Main/Src/UI/**` 中的生产 UI 实现；复用 `WorkbenchWindow/Workbench2D/Workbench3D/RenderViewport2D/Viewport3D/...`。
-  旧实现已移到 `Main/Src/UI/Test/LegacyUI/`，生产源与 qrc 过滤 `/Test/`，只有 `MainTests` 编译它们。
+- **`AprilUi`**：`Main/Src/UI/**` 中的生产 UI 实现；通过 adapters 复用 `RenderViewport2D` / `Viewport3D` 等现有视口。
+  旧 `WorkbenchWindow` / `Workbench2D` / `Workbench3D` 已移出生产；生产源与 qrc 过滤 `/Test/`。
 - **`AprilShell`**：`UiShell::AppBootstrap`（无产品专属钩子）。
 - **`April`**：M6 起同样由 `UiShell/main` 的 `AppBootstrap` 启动，`APR_PRODUCT_STARTUP=1`
   时调用 `AprilShellStartup` 的产品前置逻辑；旧的 `AppBootstrapper`/`CADApplicationEntry`/`CADApplicationRuntime` 已删除。
@@ -96,22 +96,23 @@ AprilCore ──x──> UiShell                                 // 算法不依
 
 - **`AprilShell` 完整 profile + offscreen** 仍会崩在 `MetalSurface`：offscreen 无原生窗口，属环境限制；最小 profile 冒烟已通过。原“profile 加载后立即崩溃”的真因（栈上 adapter 悬空）已修，见 `MIGRATION.md` §0.5。
   2026-12-01 真实窗口（cocoa）下完整 profile 进入事件循环、`MetalSurface` 正常创建，见 `MIGRATION.md` §0.5.1。
-- **M3 运行时** 2D 绘图/选择/变换/撤销未验证；需在真实窗口环境验收；`UiWorkbench` 可能未 `setWorkbench`。
-- `Apr::IViewportServices` 已收敛为三个就绪查询；`ICadViewport::bindServices` 链因无读者删除，2D 交互语义仍待验证。
+- **M3 运行时** 2D 绘图/选择/变换/撤销已由 `UiE2E` 在真实窗口环境验收。
+- `Apr::IViewportServices` 已收敛为三个就绪查询；`ICadViewport::bindServices` 链因无读者删除。
 - `AprilWorkbench` 只保存 `IViewportFactory` / `ICadViewport` 两个 port；组合根与 adapter 由 `ModuleParts.wiring` 持有；不返回 raw 旧视口。
-- **M4** 菜单转换、目录登记与外置 profile 同步已完成（unknown-command 警告为 0），但点击/快捷键同一命令路径的运行时未验证；生产命令出口已改为 `OperationCommandSink`，不再依赖 `UiWorkbench`。
+- **M4** 菜单转换、目录登记与外置 profile 同步已完成（unknown-command 警告为 0）；菜单/工具栏/面板/快捷键同一命令路径已由 `UiE2E` 验证；生产命令出口已改为 `OperationCommandSink`，不再依赖 `UiWorkbench`.
 - **M5** 数据化已做：`ui.json` 可选 `brand`（产品名/组织/图标/默认皮肤/默认语言/关于框字段）、
   外置 `styles/` 与 `translations/` 叠加、相对资源按 profile 目录解析、`UiDeployProfile` 一并部署；
   六套主题由 `ThemeCatalog` + 薄差异 QSS 提供。旧生产路径的品牌硬编码随 M6 移出。
-- **M6** 已切：`April`→`UiShell/main` + `AprilShellStartup`；旧 UI 实现移到 `Main/Src/UI/Test/LegacyUI/`
-  并由 `MainTests` 保留覆盖；生产 April 不编译该目录。`UiFeatureGate` 生产头在 `UI/Services/`，
-  测试侧保留兼容头。部署由 `UiShell/CMakeLists.txt` 的 `AprilRuntimeDeploy ALL` 承接，
+- **M6** 已切：`April`→`UiShell/main` + `AprilShellStartup`；旧 UI 生产路径已移除；
+  当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
+  `UiFeatureGate` 生产头在 `UI/Services/`；
+  部署由 `UiShell/CMakeLists.txt` 的 `AprilRuntimeDeploy ALL` 承接，
   安装树同时带上 `UiShell`/`UiApril` 动态库与 `profile/`。
 - **M6 回归自动化**：中心视图刷新收敛到 `IShellRuntime::refreshCenterView()`，由 `OperationCommandSink`
   单一 owner 调用；状态栏 sink 经 `AprilWorkbench` → `ICadViewport::setPositionCallback()` 接线；
   左侧工具栏经客户层 `DrawToolSwitchRegistry` → `OperationBus` → 视口 `setActiveTool()`；
   14 语言 + 短码 alias + profile 命令单次分发均有断言。新增用例全部并入既有测试二进制，
-  `ctest -R "UiTst|UiLayerCheck"` 保持全绿（M6 时 25/25，现 28/28）。
+  `ctest -R "UiTst|UiLayerCheck"` 保持全绿；2026-12-08 当前复验 **40/40**。
 - `AprilUi`↔`AprilCore` 的边界仍由客户层 port/adapter 管理；旧 `Main::AppBootstrapper` 已删；`April` 仍可运行。
 - `Engine` 子模块 WIP + GeometryContext 补丁未提交。
 
@@ -137,9 +138,10 @@ AprilCore ──x──> UiShell                                 // 算法不依
 - WIP 阻塞解除后已跑 baseline（25/25 + AprilShell 冒烟）、打包冒烟（PASSED）与全量 ctest；
   全量 ctest 的 9 个失败均在未改动的 CAM / SY / Raster / ProcessingJob 路径，与 M6 无关。
 - 2026-12-01 真实窗口环境复跑完整 baseline（28/28 + `UiE2E` + 全目标构建 + 真实窗口冒烟）通过，见 `UiShell/MIGRATION.md` §0.5.1。
+- 2026-12-08 当前复验：**40/40 + `UiE2E` + `AprilShell` smoke**；`Engine2DTests` **1535 passed + 1 skipped**。
 
 ## 6. `UiShell` 之外的旧文档
 
 `UI分层与职责边界.md`、`UI-Engine解耦迁移方案.md`、`UI定制.md`、`耦合性分析.md`、`DLL制作标准与现状.md`、`白标与多客户插件化方案.md`
 描述 `Main/Src/UI` + `UI/2D/3D/Common` 的旧实现现状。**`April` 生产入口已切到 `UiShell`；
-旧 UI 保留在 `Main/Src/UI/Test/LegacyUI/` 供回归，`UiShell` core 仍不耦合 `Main`。**
+旧 UI 生产路径已移除，当前树未保留 `Main/Src/UI/Test/LegacyUI/`; `UiShell` core 仍不耦合 `Main`.**

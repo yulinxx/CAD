@@ -108,12 +108,8 @@ namespace Apr
 
                 if (changes.changes.empty())
                 {
-                    if (scene->getEntityCount() != m_entityCount
-                        || scene->structureRevision() != m_structureRevision)
-                    {
-                        return false;
-                    }
-                    return true;
+                    return scene->getEntityCount() == m_entityCount
+                        && scene->structureRevision() == m_structureRevision;
                 }
 
                 bool treeRelevant = false;
