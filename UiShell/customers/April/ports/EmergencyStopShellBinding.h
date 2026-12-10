@@ -5,6 +5,8 @@
 
 #include <memory>
 
+#include "UiShell/Export.h"
+
 class EmergencyStopController;
 class OperationBus;
 
@@ -20,7 +22,8 @@ namespace Apr
     // 急停浮层 → UiShell 宿主窗口的窄接线。
     // CustomerModule 只持有本适配器，不直接依赖 UiShell Assembly 头；
     // 状态机语义、只读判定仍由 EmergencyStopController 持有。
-    class EmergencyStopShellBinding final : public QObject
+    // 客户 DLL 必须导出该类（EmergencyStopShell + UiTstEmergencyStopShell 均跨模块引用）。
+    class UI_CUSTOMER_API EmergencyStopShellBinding final : public QObject
     {
     public:
         explicit EmergencyStopShellBinding(QObject* parent = nullptr);

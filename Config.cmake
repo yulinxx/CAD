@@ -11,11 +11,11 @@ set(APR_CONFIG_INCLUDED TRUE)
 #  [1] 路径配置
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 set(QT_VERSION_MAJOR    6                       CACHE STRING "Qt major version" FORCE)
-set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 installation directory" FORCE)
-set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
+# set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 installation directory" FORCE)
+# set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
 
-# set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 安装路径" FORCE)
-# set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg 根目录" FORCE)
+set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 installation path" FORCE)
+set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
 
 if(VCPKG_DIR STREQUAL "" OR NOT EXISTS "${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake")
     message(FATAL_ERROR

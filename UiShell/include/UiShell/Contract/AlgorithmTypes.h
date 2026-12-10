@@ -42,7 +42,8 @@ namespace AA
 
     // 2D 纯值几何：不带任何场景/图元裸指针，applier 根据 kind + fields 自建 Eg::AprEntity。
     // kind 对齐 Eg::EType 名称（point/line/polygon/arc/circle）；fields 只存标量/数组。
-    struct UI_SHELL_API Entity2DValue
+    // 纯值类型，隐式构造/析构/拷贝/移动全部内联；无需 UI_SHELL_API 导出。
+    struct Entity2DValue
     {
         QString kind;                  // "point" / "line" / "polygon" / "arc" / "circle"
         QJsonObject fields;            // id/name/basePoint/vertices/radius/angles/bClosed/bCCW/layerId...

@@ -60,7 +60,9 @@ namespace Apr
         std::shared_ptr<CameraController3D> m_camera;
         // 撤销命令与 SceneEditService3D 都借用 B-Rep 服务；声明在它们之前，
         // 确保析构时先释放借用方，再释放服务本身。
-        std::unique_ptr<BRepModelService3D> m_brepService;
+        // GeoModelCore 关闭时该类型只有前向声明，shared_ptr 的重置/析构
+        // 不要求完整类型；删除器在 make_shared 处捕获。
+        std::shared_ptr<BRepModelService3D> m_brepService;
         std::unique_ptr<UndoRedoManager3D> m_undoRedoManager;
         std::unique_ptr<DocumentManager3D> m_documentManager;
         std::unique_ptr<SceneEditService3D> m_sceneEditService;

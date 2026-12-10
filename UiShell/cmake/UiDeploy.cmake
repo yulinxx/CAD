@@ -32,6 +32,36 @@ function(UiDeployRuntime target)
             ${UI_QM_FILES} "$<TARGET_FILE_DIR:${target}>/translations"
         COMMENT "Copy .qm translations next to ${target}")
 
+    # 业务 DLL 复制：windeployqt 只扫 Qt 模块，不会复制 Utility/CrashHandler/Engine2D 等项目 DLL。
+    # UiShell 把宿主 EXE 输出到 shell/<Config>/，业务 DLL 输出到上层 <Config>/，加载器找不到。
+    # 用 $<TARGET_RUNTIME_DLLS:...> 递归收集 exe + 所有 BINARIES 的运行时依赖，统一复制到 shell 目录。
+    #
+    # Windows/Ninja 的 POST_BUILD 经 cmd.exe 执行：分号分隔的 DLL 列表会被当成一个参数，
+    # 必须用 $<JOIN:...,@> 拼成单参数交给脚本逐项复制（见 UiDeployRuntimeDlls.cmake）。
+    if(WIN32)
+        foreach(_bin IN ITEMS ${target} ${ARG_BINARIES})
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND}
+                    -DUI_DEPLOY_DIR="$<TARGET_FILE_DIR:${target}>"
+                    "-DUI_RUNTIME_DLLS=$<JOIN:$<TARGET_RUNTIME_DLLS:${_bin}>,@>"
+                    -P "${_UI_deploy_script_dir}/UiDeployRuntimeDlls.cmake"
+                COMMENT "Copy runtime DLLs of ${_bin} next to ${target}")
+        endforeach()
+
+        # vcpkg 二级依赖补全：TARGET_RUNTIME_DLLS 只看 CMake target 图，
+        # 拿不到 IMPORTED target（breakpad/opencv/boost）的传递依赖
+        # （libcurl、libtiff、libcrypto-3-x64、jpeg、brotli...）。
+        # 主 bin/<Config>/ 目录是完整真相（主 April.exe 能跑说明 DLL 齐全），
+        # 直接从那里把缺失的 DLL 补到 shell/<Config>/。
+        # $<CONFIG> 在 add_custom_command 的 COMMAND 里会被正确展开。
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND}
+                -DDEPLOY_DIR="$<TARGET_FILE_DIR:${target}>"
+                -DSRC_DIR="${CMAKE_BINARY_DIR}/bin_Qt6/$<CONFIG>"
+                -P "${_UI_deploy_script_dir}/UiDeployVcpkgDeps.cmake"
+            COMMENT "Copy missing vcpkg deps from main bin to shell")
+    endif()
+
     if(WIN32 AND UI_DEPLOY_QT AND UI_QT_BIN_DIR)
         # 直接从 Qt bin 目录推导，不用 find_program（缓存会导致跨 Qt 版本指向旧工具）。
         set(_windeployqt "${UI_QT_BIN_DIR}/windeployqt${CMAKE_EXECUTABLE_SUFFIX}")

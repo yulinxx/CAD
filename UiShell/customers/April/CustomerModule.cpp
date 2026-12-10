@@ -5,6 +5,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QApplication>
 #include <QString>
 #include <QTimer>
 
@@ -27,6 +28,11 @@
 #include "ports/CommandStateBridgeRuntime.h"  // 外壳运行时 → 命令态刷新回调（层隔离胶水）
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
+#include "ports/ApplyingAlgorithmService.h"
+#include "Startup/AprilShellStartup.h"
+#include "AppPathManager.h"
+#include "Runtime/LicensingBootstrap.h"
+#include "Ut/FileUtils.h"
 
 // 静态链接时 qrc 资源对象需要显式引用一次，否则可能被链接器丢弃。
 // Q_INIT_RESOURCE 会就地声明资源初始化函数，必须在全局命名空间里调用。
@@ -55,6 +61,8 @@ namespace Apr
             // 会解引用已经释放的 SceneManager/OperationBus/编辑服务。
             // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
             CompositionRootWiring wiring;
+            // 算法服务先于 UI 部件析构，保证面板销毁时其依赖端口仍有效。
+            std::unique_ptr<Apr::ApplyingAlgorithmService> algorithmService;
             CenterView centerView;
             PanelFactory panels;
             Commands commands;
@@ -145,6 +153,30 @@ namespace Apr
     }  // namespace
 }  // namespace Apr
 
+namespace
+{
+    // 客户模块拥有产品级启动策略；UiShell/main 只知道调用时机。
+    void AprilAfterBootstrap()
+    {
+        aprilShellAfterBootstrap();
+
+        // 许可闸门必须在主事件循环启动后执行，避免 macOS 上 QDialog
+        // 在 QApplication 创建阶段无法真正创建窗口。
+        QTimer::singleShot(0, []() {
+            const QString configDir =
+                QString::fromUtf8(Ut::FileUtils::pathToUtf8(AppPathManager::configDir()).c_str());
+            const int rc = LicensingBootstrap::runGate(configDir);
+            if (rc != 0)
+                QApplication::exit(rc);
+        });
+    }
+
+    void AprilApplicationShutdown()
+    {
+        aprilShellShutdown();
+    }
+}
+
 namespace AA
 {
     const char* customerBuildFingerprint() noexcept
@@ -156,7 +188,13 @@ namespace AA
     {
         UiInitAprilResources();
 
+        // 旧 Main 入口的产品初始化迁移到客户组合阶段；宿主不再 include
+        // AprilShellStartup，也不再通过 APR_PRODUCT_STARTUP 分支耦合客户。
+        if (aprilShellPostAppInit(0, nullptr) != 0)
+            return {};
+
         auto* parts = new Apr::ModuleParts();
+        parts->algorithmService = std::make_unique<Apr::ApplyingAlgorithmService>();
 
         CustomerModule module;
         module.owner = parts;
@@ -173,6 +211,9 @@ namespace AA
         module.cmdState = &parts->commands;      // M4
         module.cmdProfileRegistrar = &parts->commands;  // 外置 --profile 也能补齐菜单命令
         module.runtimeBinding = static_cast<AA::IRuntimeBinding*>(parts);
+        module.algorithmService = parts->algorithmService.get();
+        module.afterBootstrap = &AprilAfterBootstrap;
+        module.onApplicationShutdown = &AprilApplicationShutdown;
 
         // M4：从客户自己的 ui.json 登记菜单引用的命令。AssemblyPlanner 只认目录里
         // 已有的命令，少了这一步整个 April 菜单都会被当“未知命令”过滤掉。

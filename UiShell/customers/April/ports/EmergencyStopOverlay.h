@@ -8,13 +8,16 @@
 
 #include <QWidget>
 
+#include "UiShell/Export.h"
+
 class QLabel;
 class QPushButton;
 class EmergencyStopController;
 
 namespace Apr
 {
-    class EmergencyStopOverlay : public QWidget
+    // 客户 DLL 必须导出该类（EmergencyStopShell + UiTstEmergencyStopShell 均跨模块引用）。
+    class UI_CUSTOMER_API EmergencyStopOverlay : public QWidget
     {
         Q_OBJECT
 

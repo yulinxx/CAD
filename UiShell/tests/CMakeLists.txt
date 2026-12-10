@@ -387,18 +387,18 @@ add_dependencies(${_tstInteraction} ${UI_TRANSLATIONS_TARGET})
 
 # April 生产客户的图层面板接线：直接构造客户 PanelFactory，断言
 # profile 声明的 layers 面板会被建成旧 UI2D 的 RightToolBar 色块条。
-if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     target_compile_definitions(${_tstInteraction} PRIVATE UI_CUSTOMER_IS_APRIL=1)
     target_include_directories(${_tstInteraction} PRIVATE
         "${UI_SHELL_SOURCE_DIR}/customers/April")
-    target_link_libraries(${_tstInteraction} PRIVATE AprilUi UI2D)
+    target_link_libraries(${_tstInteraction} PRIVATE UiApril UI2D)
 endif()
 
 # 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
-if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME ViewportContract
         SOURCES unit/Customers/tstViewportContract.cpp
-        LIBS ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstViewportContract ViewportContract)
@@ -413,10 +413,10 @@ endif()
 
 # 场景树按工作台解耦（S3）：无 2D 文档也可 attach、2D/3D 切换不重复订阅、
 # 3D 监视器销毁后树仍安全存活。
-if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
+if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME SceneTreeBindingWorkbench
         SOURCES unit/Customers/tstSceneTreeBindingWorkbench.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstSceneTreeBindingWorkbench SceneTreeBindingWorkbench)
@@ -430,10 +430,10 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET AprilUi AND TARGET UI2D)
 endif()
 
 # 急停浮层迁移到 UiShell 宿主窗口（S6）：2D/3D 切换、resize、z-order、只读态与 latch 复位。
-if(TARGET AprilUi AND TARGET UI2D)
+if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME EmergencyStopShell
         SOURCES unit/Customers/tstEmergencyStopShell.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstEmergencyStopShell EmergencyStopShell)
@@ -443,10 +443,10 @@ if(TARGET AprilUi AND TARGET UI2D)
 endif()
 
 # 4a：IAlgorithmService 最小实现 + submit→纯计算→IResultApplier::apply 闭环。
-if(TARGET AprilUi AND TARGET UI2D)
+if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME ApplyingAlgorithmService
         SOURCES unit/Customers/tstApplyingAlgorithmService.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstApplyingAlgorithmService ApplyingAlgorithmService)
@@ -456,10 +456,10 @@ if(TARGET AprilUi AND TARGET UI2D)
 endif()
 
 # 4e：算法结果落库的原子事务/回滚（2D 多图元一条撤销、3D 删除整批校验）。
-if(TARGET AprilUi AND TARGET UI2D)
+if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME ResultApplierTransaction
         SOURCES unit/Customers/tstResultApplierTransaction.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstResultApplierTransaction ResultApplierTransaction)
@@ -473,10 +473,10 @@ if(TARGET AprilUi AND TARGET UI2D)
 endif()
 
 # 左侧绘图工具栏迁为 UiShell 原生控件：按钮重建、Select/Pan 高亮、回调。
-if(TARGET AprilUi AND TARGET UI2D)
+if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME DrawToolBarWidget
         SOURCES unit/Customers/tstDrawToolBarWidget.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} AprilUi AprilCore UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstDrawToolBarWidget DrawToolBarWidget)
@@ -486,7 +486,7 @@ if(TARGET AprilUi AND TARGET UI2D)
 endif()
 
 # 编辑状态 → 命令启用态：撤销/重做、选择、图层、操作完成都要刷新共享命令动作。
-if(TARGET AprilUi AND TARGET UI2D)
+if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME CommandStateBridge
         SOURCES unit/Customers/tstCommandStateBridge.cpp
         LIBS ${UI_CUSTOMER_TARGET} UI2D UICommon EngineCommon Engine2D Log
@@ -546,7 +546,11 @@ msUiAddTest(NAME SceneTreePanel
     GUI)
 msUiTestTargetName(_tstSceneTreePanel SceneTreePanel)
 set_target_properties(${_tstSceneTreePanel} PROPERTIES AUTOMOC ON)
+# 本测试把客户面板源码直接编进 EXE：定义导出宏，避免 UI_CUSTOMER_API 在定义处
+# 解析成 dllimport（MSVC C4273，项目按 /WX 处理）。
+target_compile_definitions(${_tstSceneTreePanel} PRIVATE UI_CUSTOMER_EXPORTS)
 target_include_directories(${_tstSceneTreePanel} PRIVATE
+    "${UI_SHELL_SOURCE_DIR}/include"
     "${UI_SHELL_SOURCE_DIR}/../Main/Src"
     "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Documents"
     "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
@@ -574,15 +578,15 @@ msUiTestTargetName(_tstPropertiesDialog PropertiesDialog)
 set_target_properties(${_tstPropertiesDialog} PROPERTIES AUTOMOC ON)
 
 # ------------------------------------------------------------
-# M1 真实 GUI 回归网：真实拉起 AprilShell 窗口，禁止 offscreen。
+# M1 真实 GUI 回归网：真实拉起 April 客户窗口，禁止 offscreen。
 # 不使用 msUiAddTest(GUI)，避免继承 offscreen 环境；缺显示环境时测试自身失败。
 # ------------------------------------------------------------
 add_executable(UiE2E e2e/tstE2E.cpp)
 target_link_libraries(UiE2E PRIVATE
     Qt::Test
     Qt::Widgets
-    AprilUi
-    AprilCore
+    UiApril
+    CadApplication
     UiShell
     ${UI_DIALOGS_TARGET}
     ${UI_CUSTOMER_TARGET}

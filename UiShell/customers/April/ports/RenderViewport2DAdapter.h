@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 
+#include "UiShell/Export.h"
 #include "ICadViewport.h"
 
 class RenderViewport2D;   // AprilUi；只在 .cpp 里 include
@@ -19,7 +20,7 @@ class ViewportActionHub;  // UI2D 服务；视图命令（zoom_in 等）的活�
 namespace Apr
 {
     // 把 AprilUi::RenderViewport2D 藏在 port 后面；UI 不 include 它。
-    class RenderViewport2DAdapter final : public ICadViewport
+    class UI_CUSTOMER_API RenderViewport2DAdapter final : public ICadViewport
     {
     public:
         explicit RenderViewport2DAdapter(QWidget* parent = nullptr);

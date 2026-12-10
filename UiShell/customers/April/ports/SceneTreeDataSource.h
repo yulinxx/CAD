@@ -3,6 +3,8 @@
 #include <functional>
 #include <memory>
 
+#include "UiShell/Export.h"
+
 namespace Eg
 {
     class SceneManager;
@@ -54,8 +56,8 @@ class SceneTreePanel;
         std::function<void()> m_onChanged;
     };
 
-    std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource2D(Eg::SceneManager* scene,
-                                                                  LayerManager* layers);
-    std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource3D(Eg::SceneManager3D* scene,
-                                                                  SceneMonitor3D* monitor);
+    UI_CUSTOMER_API std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource2D(Eg::SceneManager* scene,
+                                                                                   LayerManager* layers);
+    UI_CUSTOMER_API std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource3D(Eg::SceneManager3D* scene,
+                                                                                   SceneMonitor3D* monitor);
 }  // namespace Apr

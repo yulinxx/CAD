@@ -65,12 +65,6 @@ set(_UI_customer_dir "${_UI_customer_name}")
 set(UI_CUSTOMER_TARGET "Ui${_UI_customer_name}")
 set(APP_TARGET "${_UI_customer_name}")
 
-# customer=April 时，宿主 EXE 目标名会与 Main 的 April 冲突。
-# 用独立名 AprilShell；现有 April 应用在 M6 之前保持不变。
-if(_UI_customer_name STREQUAL "April")
-    set(APP_TARGET "AprilShell")
-endif()
-
 # ------------------------------------------------------------
 # 目标名集中定义：改名只动此处；子目录通过父作用域继承。
 # ------------------------------------------------------------
@@ -113,6 +107,8 @@ function(msUiCustomerSources out_var)
     file(GLOB_RECURSE _UI_customer_src CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/*.qrc")
+    # 客户自带 tests 子目录只供该客户的测试目标编译，不能进客户库本身（会带进测试主函数/QtTest 符号）。
+    list(FILTER _UI_customer_src EXCLUDE REGEX "/tests/")
     if(NOT _UI_customer_src)
         message(FATAL_ERROR
             "msUiCustomerSources: no source found under ${CMAKE_CURRENT_SOURCE_DIR}")

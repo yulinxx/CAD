@@ -14,6 +14,7 @@
 namespace AA
 {
     class ITranslationService;
+    class IAlgorithmService;
 
     // Shell事件回调接口
     class IShellListener
@@ -31,6 +32,9 @@ namespace AA
         ITitleBarFactory* titleBarFactory = nullptr;
         IStatusBarFactory* statusBarFactory = nullptr;
         ICenterViewProvider* centerView = nullptr;
+
+        // 客户注入的算法服务；Shell 只负责生命周期上下文透传，不执行算法。
+        IAlgorithmService* algorithmService = nullptr;
 
         // 功能开关来源
         IFeatureFlagStore* featureFlags = nullptr;

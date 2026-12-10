@@ -246,6 +246,9 @@ namespace Apr
 {
     QWidget* PanelFactory::create(const AA::PanelCreateRequest& info)
     {
+        // 服务从 Shell 的 HostContext 注入；PanelFactory 不创建、不拥有、不查全局。
+        m_algorithmService = info.context.algorithmService;
+
         QWidget* parent = info.parent;
         const QString id = info.strPanelId;
         const QString kind = info.props.value(QStringLiteral("kind")).toString();

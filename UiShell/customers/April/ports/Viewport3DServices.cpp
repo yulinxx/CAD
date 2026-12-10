@@ -219,7 +219,7 @@ namespace Apr
 #ifdef ENABLE_GEOMODELCORE
         // Shell 的 3D 建模操作依赖 BRepModelService3D；bind 同时把服务接到撤销栈，
         // 保证布尔/分割撤销时 B-Rep 能随网格一起恢复。
-        m_brepService = std::make_unique<BRepModelService3D>();
+        m_brepService = std::make_shared<BRepModelService3D>();
         m_sceneEditService->bindBRepService(m_brepService.get());
 #endif
         m_selectionService = std::make_unique<SelectionService3D>(m_sceneManager);

@@ -1,0 +1,776 @@
+{
+  "version": 2,
+  "profileId": "aprilx",
+  "brand": {
+    "product": "AprilX",
+    "organization": "April Technology",
+    "copyright": "Copyright (C) 2026 April Technology. All rights reserved.",
+    "website": "https://april-cad.com",
+    "email": "support@april-cad.com"
+  },
+  "titleBar": {
+    "title": "AprilX",
+    "buttons": [
+      "minimize",
+      "maximize",
+      "close"
+    ]
+  },
+  "window": {
+    "minWidth": 1100,
+    "minHeight": 700,
+    "nativeMenuBar": true
+  },
+  "regions": [
+    {
+      "id": "titlebar",
+      "type": "TitleBar",
+      "order": 1
+    },
+    {
+      "id": "menubar",
+      "type": "MenuBar",
+      "order": 5
+    },
+    {
+      "id": "top",
+      "type": "TopBar",
+      "order": 10,
+      "areas": [
+        {
+          "id": "top.toolbar",
+          "order": 5,
+          "orientation": "horizontal",
+          "preferredHeight": 44
+        }
+      ]
+    },
+    {
+      "id": "left",
+      "type": "LeftDock",
+      "order": 20,
+      "areas": [
+        {
+          "id": "left.main",
+          "order": 10,
+          "orientation": "horizontal"
+        }
+      ]
+    },
+    {
+      "id": "center",
+      "type": "CenterView",
+      "order": 30
+    },
+    {
+      "id": "right",
+      "type": "RightDock",
+      "order": 40,
+      "areas": [
+        {
+          "id": "right.main",
+          "order": 10,
+          "orientation": "vertical",
+          "preferredWidth": 302
+        }
+      ]
+    },
+    {
+      "id": "bottom",
+      "type": "StatusBar",
+      "order": 50,
+      "areas": [
+        {
+          "id": "bottom.main",
+          "order": 10,
+          "preferredHeight": 30
+        }
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "topToolbar",
+      "factory": "aprilx.qml",
+      "area": "top.toolbar",
+      "order": 5,
+      "preferredHeight": 46,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
+      "props": {
+        "qml": "TopToolBar.qml",
+        "minWidth": 980,
+        "minHeight": 44
+      }
+    },
+    {
+      "id": "drawTools",
+      "factory": "aprilx.qml",
+      "area": "left.main",
+      "order": 5,
+      "preferredWidth": 62,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
+      "props": {
+        "qml": "DrawTools.qml",
+        "minWidth": 62,
+        "minHeight": 200
+      }
+    },
+    {
+      "id": "scene",
+      "factory": "aprilx.qml",
+      "area": "left.main",
+      "order": 10,
+      "preferredWidth": 252,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
+      "props": {
+        "qml": "ScenePanel.qml",
+        "minWidth": 220,
+        "minHeight": 200
+      }
+    },
+    {
+      "id": "inspector",
+      "factory": "aprilx.qml",
+      "area": "right.main",
+      "order": 10,
+      "preferredWidth": 302,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
+      "props": {
+        "qml": "InspectorPanel.qml",
+        "minWidth": 270,
+        "minHeight": 210
+      }
+    },
+    {
+      "id": "laserPanel",
+      "factory": "aprilx.qml",
+      "area": "right.main",
+      "order": 20,
+      "preferredWidth": 302,
+      "preferredHeight": 330,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
+      "props": {
+        "qml": "LaserPanel.qml",
+        "minWidth": 270,
+        "minHeight": 290
+      }
+    },
+    {
+      "id": "status",
+      "factory": "aprilx.qml",
+      "area": "bottom.main",
+      "order": 10,
+      "preferredHeight": 30,
+      "workbenches": [
+        "2D",
+        "3D"
+      ],
+      "props": {
+        "qml": "StatusPanel.qml",
+        "minWidth": 700,
+        "minHeight": 28
+      }
+    }
+  ],
+  "menus": [
+    {
+      "id": "file",
+      "type": "submenu",
+      "titleKey": "File",
+      "order": 10,
+      "children": [
+        {
+          "id": "file.new2d",
+          "type": "command",
+          "commandId": "doc.new_2d",
+          "shortcut": "Ctrl+N",
+          "titleKey": "New 2D Document",
+          "iconKey": ":/ui/common/Icons/File/new.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "file.new3d",
+          "type": "command",
+          "commandId": "doc.new_3d",
+          "shortcut": "Ctrl+Shift+N",
+          "titleKey": "New 3D Document",
+          "iconKey": ":/ui/common/Icons/File/new.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "file.open",
+          "type": "command",
+          "commandId": "file.open",
+          "shortcut": "Ctrl+O",
+          "titleKey": "Open...",
+          "iconKey": ":/ui/common/Icons/File/open.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "file.save",
+          "type": "command",
+          "commandId": "file.save",
+          "shortcut": "Ctrl+S",
+          "titleKey": "Save",
+          "iconKey": ":/ui/common/Icons/File/save.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "file.save_as",
+          "type": "command",
+          "commandId": "file.save_as",
+          "shortcut": "Ctrl+Shift+S",
+          "titleKey": "Save As...",
+          "iconKey": ":/ui/common/Icons/File/save_as.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "file.close",
+          "type": "command",
+          "commandId": "doc.close_active",
+          "shortcut": "Ctrl+W",
+          "titleKey": "Close Document",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
+    },
+    {
+      "id": "edit",
+      "type": "submenu",
+      "titleKey": "Edit",
+      "order": 20,
+      "children": [
+        {
+          "id": "edit.undo",
+          "type": "command",
+          "commandId": "edit.undo",
+          "shortcut": "Ctrl+Z",
+          "titleKey": "Undo",
+          "iconKey": ":/ui/common/Icons/Actions/undo.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "edit.redo",
+          "type": "command",
+          "commandId": "edit.redo",
+          "shortcut": "Ctrl+Shift+Z",
+          "titleKey": "Redo",
+          "iconKey": ":/ui/common/Icons/Actions/redo.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "edit.select_all",
+          "type": "command",
+          "commandId": "edit.select_all",
+          "shortcut": "Ctrl+A",
+          "titleKey": "Select All",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "edit.delete",
+          "type": "command",
+          "commandId": "edit.delete",
+          "shortcut": "Del",
+          "titleKey": "Delete",
+          "iconKey": ":/ui/common/Icons/Actions/delete.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
+    },
+    {
+      "id": "view",
+      "type": "submenu",
+      "titleKey": "View",
+      "order": 30,
+      "children": [
+        {
+          "id": "view.switch_to_2d",
+          "type": "command",
+          "commandId": "view.switch_to_2d",
+          "shortcut": "Ctrl+Shift+2",
+          "titleKey": "Switch Document to 2D",
+          "workbenches": [
+            "3D"
+          ]
+        },
+        {
+          "id": "view.switch_to_3d",
+          "type": "command",
+          "commandId": "view.switch_to_3d",
+          "shortcut": "Ctrl+Shift+3",
+          "titleKey": "Switch Document to 3D",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "view.zoom_in",
+          "type": "command",
+          "commandId": "view.zoom_in",
+          "shortcut": "Ctrl+=",
+          "titleKey": "Zoom In",
+          "iconKey": ":/ui/common/Icons/View/zoom_in.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "view.zoom_out",
+          "type": "command",
+          "commandId": "view.zoom_out",
+          "shortcut": "Ctrl+-",
+          "titleKey": "Zoom Out",
+          "iconKey": ":/ui/common/Icons/View/zoom_out.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "view.reset",
+          "type": "command",
+          "commandId": "view.reset",
+          "shortcut": "Ctrl+0",
+          "titleKey": "Reset View",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
+    },
+    {
+      "id": "draw",
+      "type": "submenu",
+      "titleKey": "Draw",
+      "order": 40,
+      "children": [
+        {
+          "id": "tool.select",
+          "type": "command",
+          "commandId": "tool.select",
+          "titleKey": "Select",
+          "iconKey": ":/ui/common/Icons/Tools/select.svg",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "id": "tool.line",
+          "type": "command",
+          "commandId": "tool.line",
+          "titleKey": "Line",
+          "iconKey": ":/ui/common/Icons/Tools/line.svg",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "id": "tool.polyline",
+          "type": "command",
+          "commandId": "tool.polyline",
+          "titleKey": "Polyline",
+          "iconKey": ":/ui/common/Icons/Tools/polyline.svg",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "id": "tool.circle",
+          "type": "command",
+          "commandId": "tool.circle",
+          "titleKey": "Circle",
+          "iconKey": ":/ui/common/Icons/Tools/circle.svg",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "id": "tool.rectangle",
+          "type": "command",
+          "commandId": "tool.rectangle",
+          "titleKey": "Rectangle",
+          "iconKey": ":/ui/common/Icons/Tools/rectangle.svg",
+          "workbenches": [
+            "2D"
+          ]
+        },
+        {
+          "id": "model.make_box",
+          "type": "command",
+          "commandId": "model.make_box",
+          "titleKey": "Box",
+          "iconKey": ":/ui/common/Icons/Model3D/primitive_box.svg",
+          "workbenches": [
+            "3D"
+          ]
+        },
+        {
+          "id": "model.make_sphere",
+          "type": "command",
+          "commandId": "model.make_sphere",
+          "titleKey": "Sphere",
+          "iconKey": ":/ui/common/Icons/Model3D/primitive_sphere.svg",
+          "workbenches": [
+            "3D"
+          ]
+        },
+        {
+          "id": "model.make_cylinder",
+          "type": "command",
+          "commandId": "model.make_cylinder",
+          "titleKey": "Cylinder",
+          "iconKey": ":/ui/common/Icons/Model3D/primitive_cylinder.svg",
+          "workbenches": [
+            "3D"
+          ]
+        }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
+    },
+    {
+      "id": "laser",
+      "type": "submenu",
+      "titleKey": "Laser",
+      "order": 50,
+      "children": [
+        {
+          "id": "laser.preview",
+          "type": "command",
+          "commandId": "laser.preview",
+          "titleKey": "Preview Toolpath",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "laser.start_process",
+          "type": "command",
+          "commandId": "laser.start_process",
+          "titleKey": "Start Process",
+          "iconKey": ":/ui/common/Icons/Actions/laser.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "laser.pause_process",
+          "type": "command",
+          "commandId": "laser.pause_process",
+          "titleKey": "Pause Process",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "laser.resume_process",
+          "type": "command",
+          "commandId": "laser.resume_process",
+          "titleKey": "Resume Process",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "laser.stop_process",
+          "type": "command",
+          "commandId": "laser.stop_process",
+          "titleKey": "Stop Process",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "laser.emergency_stop",
+          "type": "command",
+          "commandId": "laser.emergency_stop",
+          "titleKey": "Emergency Stop",
+          "iconKey": ":/ui/common/Icons/Actions/laser_emergency.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "laser.reset_error",
+          "type": "command",
+          "commandId": "laser.reset_error",
+          "titleKey": "Clear Error",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
+    },
+    {
+      "id": "help",
+      "type": "submenu",
+      "titleKey": "Help",
+      "order": 60,
+      "children": [
+        {
+          "id": "help.theme",
+          "type": "submenu",
+          "titleKey": "Theme",
+          "iconKey": ":/ui/common/Icons/Help/theme.svg",
+          "children": [
+            {
+              "id": "theme.light",
+              "type": "command",
+              "commandId": "theme.light",
+              "titleKey": "Light",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            },
+            {
+              "id": "theme.dark",
+              "type": "command",
+              "commandId": "theme.dark",
+              "titleKey": "Dark",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            },
+            {
+              "id": "theme.system",
+              "type": "command",
+              "commandId": "theme.system",
+              "titleKey": "System",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "id": "help.language",
+          "type": "submenu",
+          "titleKey": "Language",
+          "iconKey": ":/ui/common/Icons/Help/language.svg",
+          "children": [
+            {
+              "id": "language.en",
+              "type": "command",
+              "commandId": "language.en",
+              "titleKey": "English",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            },
+            {
+              "id": "language.zh",
+              "type": "command",
+              "commandId": "language.zh",
+              "titleKey": "简体中文",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            },
+            {
+              "id": "language.ja",
+              "type": "command",
+              "commandId": "language.ja",
+              "titleKey": "日本語",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "help.about",
+          "type": "command",
+          "commandId": "help.about",
+          "shortcut": "F1",
+          "titleKey": "About",
+          "iconKey": ":/ui/common/Icons/Help/about.svg",
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        }
+      ],
+      "workbenches": [
+        "2D",
+        "3D"
+      ]
+    }
+  ],
+  "contextMenus": [
+    {
+      "id": "canvas.2d",
+      "type": "submenu",
+      "titleKey": "Canvas",
+      "order": 10,
+      "children": [
+        {
+          "type": "command",
+          "commandId": "edit.select_all",
+          "titleKey": "Select All"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.delete",
+          "titleKey": "Delete"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_in",
+          "titleKey": "Zoom In"
+        },
+        {
+          "type": "command",
+          "commandId": "view.reset",
+          "titleKey": "Reset View"
+        }
+      ],
+      "workbenches": [
+        "2D"
+      ]
+    },
+    {
+      "id": "canvas.3d",
+      "type": "submenu",
+      "titleKey": "Canvas",
+      "order": 20,
+      "children": [
+        {
+          "type": "command",
+          "commandId": "edit.select_all",
+          "titleKey": "Select All"
+        },
+        {
+          "type": "command",
+          "commandId": "edit.delete",
+          "titleKey": "Delete"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "type": "command",
+          "commandId": "view.zoom_in",
+          "titleKey": "Zoom In"
+        },
+        {
+          "type": "command",
+          "commandId": "view.reset",
+          "titleKey": "Reset View"
+        }
+      ],
+      "workbenches": [
+        "3D"
+      ]
+    }
+  ]
+}

@@ -13,6 +13,7 @@
 #include "CrashHandlerBootstrap.h"
 
 #include "AppPathManager.h"
+#include "Ut/FileUtils.h"
 
 #include "CrashHandler/CrashHandlerDLL.h"
 
@@ -418,14 +419,15 @@ bool CrashHandlerBootstrap::initialize(const std::string& appName, const std::st
         return true;
     }
 
-    const QString dumpDir = AppPathManager::crashDumpsDir();
+    const std::string dumpDirUtf8 = Ut::FileUtils::pathToUtf8(AppPathManager::crashDumpsDir());
+    const QString dumpDir = QString::fromUtf8(dumpDirUtf8.c_str());
     if (!ensureCrashDumpDirectory(dumpDir))
     {
-        std::fprintf(stderr, "[CrashHandler] failed to create dump directory: %s\n", dumpDir.toUtf8().constData());
+        std::fprintf(stderr, "[CrashHandler] failed to create dump directory: %s\n", dumpDirUtf8.c_str());
         return false;
     }
 
-    g_dumpPath = dumpDir.toUtf8().constData();
+    g_dumpPath = dumpDirUtf8;
     g_appName = appName;
     g_appVersion = appVersion;
 

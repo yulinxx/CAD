@@ -22,6 +22,8 @@
 
 #include <functional>
 
+#include "UiShell/Export.h"
+
 struct SceneTreeTopology2D;
 struct SceneTreeRow2D;
 struct SceneTreeRowMeta2D;
@@ -35,7 +37,7 @@ class QAbstractItemModel;
 
 namespace Apr
 {
-class SceneTreePanel final : public QWidget
+class UI_CUSTOMER_API SceneTreePanel final : public QWidget
 {
     Q_OBJECT
 

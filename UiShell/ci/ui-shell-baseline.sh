@@ -23,8 +23,8 @@ cmake -S "${ROOT}" -B "${BUILD_DIR}" -G Ninja \
     -DBUILD_TESTS=ON \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
 
-# 新外壳 + 旧应用必须同时可构建；顺序即交付边界。
-cmake --build "${BUILD_DIR}" --target AprilShell UiApril AprilUi AprilCore April
+# 唯一宿主 + 客户模块 + CAD 应用服务必须同时可构建；顺序即交付边界。
+cmake --build "${BUILD_DIR}" --target April UiApril CadApplication
 
 # 测试目标也要重编：切换 UI_CUSTOMER 后若只重编主目标，
 # 集成测试仍链接旧宿主，会误报 buildFingerprintsMatchHost 失败。
@@ -40,7 +40,7 @@ else
     echo "UiE2E skipped (set UI_SHELL_RUN_E2E=1 on a real display)."
 fi
 
-# 外壳冒烟：最小 profile（无 CenterView）下 AprilShell 必须进入事件循环。
+# 外壳冒烟：最小 profile（无 CenterView）下 April 必须进入事件循环。
 # 完整 April profile 会创建 Metal 视口，offscreen 平台没有原生窗口，不能用冒烟判定。
 # 冒烟默认 QT_QPA_PLATFORM=offscreen；真实窗口环境可 `SMOKE_QT_QPA_PLATFORM=cocoa` 覆盖。
 python3 "${ROOT}/UiShell/ci/ui-shell-smoke.py"

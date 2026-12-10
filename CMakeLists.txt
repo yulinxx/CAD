@@ -359,8 +359,9 @@ endif()
 # 8. 应用入口
 add_subdirectory(Main)
 
-# 8.1 新 UI 外壳（SampleFrame 架构）——与现有 Main 并行，逐步迁移。
-# 默认开启；不需要时 -DBUILD_UI_SHELL=OFF。产物落在 <build>/bin_Qt6/shell。
+# 8.1 配置驱动 UI 外壳（示例框架架构）。
+# 生产宿主与客户模块均由 UiShell 提供；Main 只保留 CadApplication 能力库。
+# 不需要时 -DBUILD_UI_SHELL=OFF。产物落在 <build>/bin_Qt6/shell。
 option(BUILD_UI_SHELL "Build the SampleFrame-style UiShell subsystem" ON)
 if(BUILD_UI_SHELL AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/UiShell/CMakeLists.txt")
     add_subdirectory(UiShell)
@@ -507,14 +508,14 @@ foreach(_apr_pair IN ITEMS
     endif()
 endforeach()
 
-# (2) BUILD_UI3D 特殊:顶层构建开关,UI 模块不 PUBLIC 传播,Main 源码自己 #if BUILD_UI3D
-if(TARGET April)
+# (2) BUILD_UI3D 特殊:顶层开关由客户模块编译；宿主只负责通用 UiShell。
+if(TARGET UiApril)
     if(BUILD_UI3D)
-        get_target_property(_apr_private_defs April COMPILE_DEFINITIONS)
+        get_target_property(_apr_private_defs UiApril COMPILE_DEFINITIONS)
         if(_apr_private_defs MATCHES "BUILD_UI3D=1")
-            message(STATUS "[April]   OK BUILD_UI3D=1: April PRIVATE (maintained manually, correct)")
+            message(STATUS "[April]   OK BUILD_UI3D=1: UiApril PRIVATE (maintained manually, correct)")
         else()
-            message(WARNING "[April] FAIL BUILD_UI3D=ON but April does not define BUILD_UI3D=1")
+            message(WARNING "[April] FAIL BUILD_UI3D=ON but UiApril does not define BUILD_UI3D=1")
             set(_apr_macro_check_failed TRUE)
         endif()
     endif()
@@ -532,11 +533,17 @@ unset(_apr_macro_check_failed)
 # ============================================================================
 # 安装规则
 # ============================================================================
-# 安装主可执行文件
-install(TARGETS April
-    RUNTIME DESTINATION bin
-    BUNDLE DESTINATION .
-)
+# 安装主可执行文件：目标名即 UI_CUSTOMER（UiShell 的 APP_TARGET 约定，默认 April，AprilX 时为 AprilX）
+set(_apr_app_target "April")
+if(BUILD_UI_SHELL AND UI_CUSTOMER)
+    set(_apr_app_target ${UI_CUSTOMER})
+endif()
+if(TARGET ${_apr_app_target})
+    install(TARGETS ${_apr_app_target}
+        RUNTIME DESTINATION bin
+        BUNDLE DESTINATION .
+    )
+endif()
 
 # 安装所有项目动态库
 set(APR_PROJECT_LIBS
@@ -607,8 +614,9 @@ endif()
 
 # M6：`April` 现在链接外壳与客户 DLL；装出来的程序必须带上它们，
 # 否则 `cmake --install` 的产物仍会在 dyld/加载器阶段直接缺库退出。
-if(BUILD_UI_SHELL AND UI_CUSTOMER STREQUAL "April")
-    list(APPEND APR_PROJECT_LIBS UiShell UiApril)
+# AprilX（QML 定制端）与 April 共用同一规则：目标名 Ui${UI_CUSTOMER}，新增定制端不改本处。
+if(BUILD_UI_SHELL AND (UI_CUSTOMER STREQUAL "April" OR UI_CUSTOMER STREQUAL "AprilX"))
+    list(APPEND APR_PROJECT_LIBS UiShell Ui${UI_CUSTOMER})
 endif()
 
 # 安装所有项目 DLL/SO 文件
@@ -620,15 +628,15 @@ install(TARGETS ${APR_PROJECT_LIBS}
 
 # M6：April 的生产 profile 由 UiShell 部署在可执行文件旁；安装树也要保留，
 # 否则装出来的 April 找不到 ui.json（内嵌资源仅作为兜底）。
-if(BUILD_UI_SHELL AND UI_CUSTOMER STREQUAL "April")
+if(BUILD_UI_SHELL AND (UI_CUSTOMER STREQUAL "April" OR UI_CUSTOMER STREQUAL "AprilX"))
     if(APPLE)
-        install(DIRECTORY "$<TARGET_BUNDLE_CONTENT_DIR:April>/profile"
+        install(DIRECTORY "$<TARGET_BUNDLE_CONTENT_DIR:${_apr_app_target}>/profile"
             DESTINATION "${PROJECT_NAME}.app/Contents/MacOS"
             COMPONENT Runtime
             OPTIONAL
         )
     else()
-        install(DIRECTORY "$<TARGET_FILE_DIR:April>/profile"
+        install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/profile"
             DESTINATION bin
             COMPONENT Runtime
             OPTIONAL
@@ -648,7 +656,7 @@ endif()
 # windeployqt 已将所有内容放置在输出目录中
 # 我们只需从输出目录复制所有 .dll、.pyd 文件
 if(WIN32)
-    install(DIRECTORY "$<TARGET_FILE_DIR:April>/"
+    install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/"
         DESTINATION bin
         COMPONENT Runtime
         # 没有 FILES_MATCHING 时，正向 PATTERN 只影响匹配文件的权限，不参与筛选，
@@ -663,7 +671,7 @@ if(WIN32)
         PATTERN "*Benchmark*" EXCLUDE
     )
 elseif(UNIX AND NOT APPLE)
-    install(DIRECTORY "$<TARGET_FILE_DIR:April>/"
+    install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/"
         DESTINATION bin
         COMPONENT Libraries
         FILES_MATCHING

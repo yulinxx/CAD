@@ -7,6 +7,8 @@
 #include <QPointer>
 #include <functional>
 
+#include "UiShell/Export.h"
+
 class QToolButton;
 class QMenu;
 class QVBoxLayout;
@@ -25,7 +27,7 @@ class QVBoxLayout;
  */
 namespace Apr
 {
-class DrawToolBarWidget : public QWidget
+class UI_CUSTOMER_API DrawToolBarWidget : public QWidget
 {
     Q_OBJECT
 

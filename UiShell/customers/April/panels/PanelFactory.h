@@ -37,7 +37,7 @@ namespace Apr
     //   status            -> StatusBar             （旧状态栏，UI2D）
     // props.kind 是显式的面板类型，优先于 panelId 的历史映射。
     // 未识别 panelId：返回空 QWidget 占位。
-    class PanelFactory : public AA::IWidgetFactory
+    class UI_CUSTOMER_API PanelFactory : public AA::IWidgetFactory
     {
     public:
         QWidget* create(const AA::PanelCreateRequest& info) override;
@@ -58,6 +58,9 @@ namespace Apr
         // 视口形态：属性面板在 2D/3D 之间切换数据源与工作台模式。
         void setThreeD(bool is3D);
 
+        // 供客户面板/子工厂复用的算法端口；不暴露 AprilCore 的具体算法类。
+        AA::IAlgorithmService* algorithmService() const { return m_algorithmService; }
+
     private:
         QWidget* createTopToolBar(const AA::PanelCreateRequest& info);
         void rebuildTopToolBar();
@@ -67,6 +70,7 @@ namespace Apr
         IPropertyPanelServices* m_propertyServices = nullptr;
         ILayerPanelServices* m_layerServices = nullptr;
         ISelectionServices* m_selectionServices = nullptr;
+        AA::IAlgorithmService* m_algorithmService = nullptr;
         std::unique_ptr<ISelectionSubscription> m_selectionSubscription;
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
         // 场景树同样订阅统一选择通知：视口/程序化选择要反选到树上。

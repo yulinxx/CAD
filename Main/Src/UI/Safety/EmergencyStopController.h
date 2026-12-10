@@ -19,9 +19,12 @@
 
 #include <QObject>
 
+#include "UiShell/Export.h"
+
 class DeviceHost;
 
-class EmergencyStopController : public QObject
+// 由客户库（UiApril）编译；测试直接实例化，故类级导出。
+class UI_CUSTOMER_API EmergencyStopController : public QObject
 {
     Q_OBJECT
 

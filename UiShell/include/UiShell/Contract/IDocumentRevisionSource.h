@@ -6,11 +6,10 @@
 #include <QString>
 #include <QtGlobal>
 
-#include "UiShell/Export.h"
-
 namespace AA
 {
-    class UI_SHELL_API IDocumentRevisionSource
+    // 纯虚接口：不标 UI_SHELL_API，避免 MSVC 把内联默认析构当成 dllimport。
+    class IDocumentRevisionSource
     {
     public:
         virtual ~IDocumentRevisionSource() = default;

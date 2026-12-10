@@ -211,11 +211,11 @@ _scan_scope("${_ref}(${_layer_model}|${_layer_titlebar}|${_layer_platform})/|win
 # 用代码级扫描补住 include 检查抓不到的口子。
 # ============================================================
 # 低耦合守卫：UiShell 核心（Contract/Model/Assembly/TitleBar/Platform/i18n + UiDialogs + main）
-# 不得 include / 引用 Main 框架、AprilCore/AprilUi、Main::AppBootstrapper、ApplicationCompositionRoot、UiWorkbench。
-# customers/<X> 是唯一允许耦合 AprilCore/AprilUi 的层，不在此扫描范围内。
+# 不得 include / 引用 Main 框架、CadApplication、Main::AppBootstrapper、ApplicationCompositionRoot、UiWorkbench。
+# customers/<X> 是唯一允许耦合 CadApplication 与客户组合根的层，不在此扫描范围内。
 # ============================================================
 set(_forbid_main_coupling
-    "Main/Src|Main/|Composition/|ApplicationCompositionRoot|AppBootstrapper|AprilCore|AprilUi|UiWorkbench|MainApp")
+    "Main/Src|Main/|Composition/|ApplicationCompositionRoot|AppBootstrapper|CadApplication|UiWorkbench|MainApp")
 
 _scan_scope("${_forbid_main_coupling}"
     "include/UiShell/**"

@@ -7,6 +7,8 @@
 #include <functional>
 #include <memory>
 
+#include "UiShell/Export.h"
+
 class OperationBus;
 class OperationBus3D;
 class QtLayerManagerBridge;
@@ -39,7 +41,7 @@ namespace Apr
     //
     // 旧 WorkbenchWindow 由 UiStateBridge2D/3D 承担这件事；UiShell 迁移后
     // 命令动作归 ShellRuntime 所有，但 2D/3D 总线仍由客户层持有，因此桥接放在客户侧。
-    class CommandStateBridge final : public QObject
+    class UI_CUSTOMER_API CommandStateBridge final : public QObject
     {
         Q_OBJECT
 

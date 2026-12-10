@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "UiShell/Contract/WidgetFactory.h"        // AA::ICenterViewProvider
+#include "UiShell/Export.h"
 #include "ports/ICadViewport.h"                    // Apr::ICadViewport + Apr::IViewportFactory
 
 namespace Apr
@@ -17,7 +18,7 @@ namespace Apr
         ThreeD   ///< Viewport3D + RenderWidget3DAdapter（需 BUILD_UI3D）
     };
 
-    class AprilWorkbench : public AA::ICenterViewProvider
+    class UI_CUSTOMER_API AprilWorkbench : public AA::ICenterViewProvider
     {
     public:
         AprilWorkbench();

@@ -6,6 +6,7 @@
 #include "AppInitializer.h"
 
 #include "AppPathManager.h"
+#include "Ut/FileUtils.h"
 #include "CrashHandlerBootstrap.h"
 #include "VersionInfo.h"
 
@@ -37,11 +38,11 @@ namespace
 
     const char* appLogPathThunk(void*)
     {
-        const QByteArray utf8 = AppPathManager::logsDir().toUtf8();
-        const size_t copyLen = (static_cast<size_t>(utf8.size()) < sizeof(s_logPathBuffer))
-            ? static_cast<size_t>(utf8.size())
+        const std::string utf8 = Ut::FileUtils::pathToUtf8(AppPathManager::logsDir());
+        const size_t copyLen = (utf8.size() < sizeof(s_logPathBuffer))
+            ? utf8.size()
             : sizeof(s_logPathBuffer) - 1;
-        std::memcpy(s_logPathBuffer, utf8.constData(), copyLen);
+        std::memcpy(s_logPathBuffer, utf8.data(), copyLen);
         s_logPathBuffer[copyLen] = '\0';
         return s_logPathBuffer;
     }
@@ -92,15 +93,15 @@ void AppInitializer::initialize()
 
     // 初始化数据库持久化服务
     // 数据库文件存放在 AppPathManager::dataDir() 下，确保目录存在
-    const QString dataDir = AppPathManager::dataDir();
-    QDir().mkpath(dataDir);
-    APR_INFOF("[AppInitializer] Data directory: %s", dataDir.toUtf8().constData());
-    const QString dbPath = AppPathManager::databasePath();
+    const std::string dataDir = Ut::FileUtils::pathToUtf8(AppPathManager::dataDir());
+    QDir().mkpath(QString::fromUtf8(dataDir.c_str()));
+    APR_INFOF("[AppInitializer] Data directory: %s", dataDir.c_str());
+    const std::string dbPath = Ut::FileUtils::pathToUtf8(AppPathManager::databasePath());
     auto persistenceService = std::make_unique<PersistenceService>();
 
-    if (persistenceService->initialize(dbPath.toStdString()))
+    if (persistenceService->initialize(dbPath))
     {
-        APR_INFOF("[AppInitializer] Database initialized: %s", dbPath.toUtf8().constData());
+        APR_INFOF("[AppInitializer] Database initialized: %s", dbPath.c_str());
     }
     else
     {

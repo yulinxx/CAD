@@ -648,6 +648,7 @@ namespace AA
             context.nFeatureRevision = m_shellServices.featureFlags->revision();
 
         context.text = m_shellServices.text;
+        context.algorithmService = m_shellServices.algorithmService;
         return context;
     }
 

@@ -32,11 +32,14 @@
 #include "UiShell/Contract/AlgorithmTypes.h"
 #include "UiShell/Contract/IResultApplier.h"
 #include "UiShell/Contract/IDocumentRevisionSource.h"
-#include "IAlgorithmService.h"   // customer 层 AA::IAlgorithmService
+#include "UiShell/Contract/IAlgorithmService.h"
+#include "UiShell/Export.h"
 
 namespace Apr
 {
-    class ApplyingAlgorithmService : public QObject, public AA::IAlgorithmService
+    // 客户需要直接构造/注册算法（命令层与测试），因此类级导出；
+    // 接口本身仍由 UiShell 的纯虚契约定义。
+    class UI_CUSTOMER_API ApplyingAlgorithmService : public QObject, public AA::IAlgorithmService
     {
         Q_OBJECT
 

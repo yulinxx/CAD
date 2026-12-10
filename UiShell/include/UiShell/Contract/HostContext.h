@@ -8,6 +8,8 @@
 
 namespace AA
 {
+    class IAlgorithmService;
+
     namespace ThemeId
     {
         constexpr const char* Light = "light";
@@ -62,6 +64,9 @@ namespace AA
         QString strLanguageId;
         quint64 nFeatureRevision = 0;
         const ITextProvider* text = nullptr;
+
+        // 面板通过窄契约访问算法服务，避免查找全局对象或依赖客户具体类。
+        IAlgorithmService* algorithmService = nullptr;
     };
 
     // 需要感知皮肤/语言的控件实现它，Shell 在控件创建后及切换皮肤/语言时调用。

@@ -1,0 +1,189 @@
+# AprilX 定制端（QML 界面）
+
+AprilX 是与 `customers/April` 并列的第二个 UiShell 客户：同一个宿主（UiShell）、
+同一套命令契约、同一份 CAD 能力路线，区别只在界面实现技术——
+
+| | April（现有） | AprilX（本目录） |
+|---|---|---|
+| 界面技术 | C++ Widgets 面板 | **QML 面板**（中心标签条/视口占位也是 QML） |
+| 中心视图 | 单视口，2D/3D 全局切换、重建控件 | **多文档**：每文档独立视口槽，2D/3D 按文档切换 |
+| 命令出口 | `OperationCommandSink` → OperationBus | `AprilXCommandSink` → 文档管理器 / 激光控制器 / CAD 端口 |
+| 链接能力库 | CadApplication（全部 Main 客户源码） | 默认经端口接入同一 CadApplication（`APRILX_WITH_CAD_APPLICATION=ON`），关闭时回退占位模式 |
+
+切换定制端：配置时 `-DUI_CUSTOMER=AprilX`（默认仍是 April，不选不影响现有生产构建）。
+产物为 `AprilX` EXE + `UiAprilX`/`UiShell` DLL，与 April 同一部署路径。
+
+## 现在回答你的问题：软件现在可以做定制端开发了吗？
+
+可以，而且框架已经预留好了：`UiShell/CMakeLists.txt` 只按 `UI_CUSTOMER` 选择
+`customers/<名字>/` 一个目录建库，宿主 (`UiShell/main`)、面板装配、菜单、主题/语言
+全部走通用契约（`UiShell/Contract/*`）。新增客户的最小步骤就是新增一个目录 +
+实现 `AA::createCustomerModule()` + 一份 `ui.json`，宿主零改动。AprilX 就是活样例。
+
+## 目录与分层（UI / 逻辑 / 算法分离）
+
+```
+AprilX/
+├─ CustomerModule.cpp        组合根：唯一把具体类接到端口上的地方（DIP 落点）
+├─ ui.json                   窗口装配（区域/面板/菜单），改界面布局不改代码
+├─ model/                    文档模型（纯逻辑，无控件、无 QML、无外壳）
+│   ├─ DocumentKind.h        2D/3D 枚举与字符串互转
+│   ├─ DocumentSession       单文档状态（标题/维度/脏标志/工具/路径）
+│   └─ DocumentManager       多文档集合 + DocumentListModel（QML 模型源）
+├─ laser/                    加工状态机（纯逻辑）
+│   ├─ LaserParams.h         参数值对象（功率/速度/遍数/焦点/气辅）
+│   └─ LaserJobController    Idle→Running⇄Paused→Stopped / Error 锁存
+├─ ports/                    窄端口（接口隔离）：每个端口只有一件事
+│   ├─ IDocumentViewportFactory   为会话造/毁视口控件（占位面 / CadDocumentViewportFactory）
+│   ├─ ILaserProcessPort          加工控制四动作（当前 = Null 实现，硬件在 Phase 2b）
+│   ├─ ICadCommandPort            edit/tool/view/file/algo/model 命令（Null / CadCommandPort）
+│   ├─ ICommandSink               命令分发 + 是否登记
+│   └─ *Adapter/*Services         April 同款 2D/3D 视口适配链（AprX 命名空间复刻）
+├─ composition/              CadComposition：构建 ApplicationCompositionRoot 并注入工厂/端口
+├─ commands/                 命令目录（从 ui.json 登记）与路由分流
+├─ bridge/                   AprilXBridge：QML 门面（BFF），见下
+├─ panels/                   MultiDocCenterView：标签条 + 每文档视口堆叠
+├─ qml/                      QmlPanelWidget/Factory：把 profile 的 props.qml 装进停靠区
+└─ resources/qml/            全部面板界面（.qml）+ 主题/共享控件 + qrc
+```
+
+依赖方向（单向，禁止反向）：
+
+```
+resources/qml/*.qml ──► AprilXBridge ──► DocumentManager / LaserJobController / AA::ICommandInvoker
+MultiDocCenterView  ──► DocumentManager 信号 + IDocumentViewportFactory
+AprilXCommandSink   ──► DocumentManager / LaserJobController / ILaserProcessPort / ICadCommandPort / IShellRuntime
+CustomerModule      ──► 全部具体类（只在此处 new 与注入）
+```
+
+QML 侧的“知道”被收窄到桥接一层：`aprilx.documents`（模型角色 docId/title/kind/dirty/active）、
+`aprilx.active*`、`aprilx.laser.*`（控制器属性）、invokable 方法（new/close/activate/switch 小写命令分发）。
+QML 不接触 DocumentSession 对象、不发信号给 C++ 内部类、不读文件——要扩属性先扩桥接（ISP）。
+
+## 多文档与 2D/3D 设计
+
+- **文档 = 会话**：每个文档有稳定 id 与独立的 kind（2D/3D）、标题、脏标志、活动工具、文件路径。
+  标签页（`DocumentTabs.qml`）和左面板文档列表（`ScenePanel.qml`）是同一模型的两个视图，
+  激活一个文档时另一个自动同步（都读模型的 active 角色）。
+- **切换维度是文档级操作**：分段开关（顶部条/属性面板/占位面/视图菜单）统一发
+  `view.switch_to_2d/3d`，命令出口只改该会话的 kind；中心视图监听到 kind 变化后
+  **销毁旧视口、按新 kind 重建该文档的视口槽**，不影响其他文档，也不触发外壳级
+  `refreshCenterView`。外壳的 workbench 过滤（菜单/面板可见性）随之按活动文档的 kind 同步。
+- **关闭保护**：脏文档关闭时桥接置 `pendingCloseId`，左侧面板弹确认框，用户选 Discard 才真正关闭；
+  关闭活动文档后自动激活邻位（后继优先），关完最后一个则中心区显示空态引导页。
+- **中心视图以后用于渲染**：`PlaceholderViewportFactory` 是现在插占位面的那一格；
+  Phase 2 把工厂换成真实工厂（内部包装 RenderViewport2DAdapter / Viewport3DAdapter），
+  每个文档槽按会话 kind 拿到对应渲染控件——标签、切换、关闭逻辑全部不用改。
+
+## 界面布局（ui.json 驱动）
+
+```
+┌ TitleBar / MenuBar(原生菜单) ───────────────────────────────┐
+│ TopToolBar(QML)：新建 | 2D/3D 分段 | 撤销重做 | 预览/启动    │
+├──────┬──────────────┬──────────────────────┬────────────────┤
+│ Draw │ ScenePanel   │ DocumentTabs (QML)   │ Inspector(QML) │
+│ Tools│ 文档列表/场景 │ ┌──────────────────┐ │ 标题/维度/路径  │
+│ (QML)│              │ │ 每文档视口槽      │ │ ────────────── │
+│      │              │ │ (Phase2 渲染)     │ │ LaserPanel(QML)│
+│      │              │ └──────────────────┘ │ 参数/启停/急停  │
+├──────┴──────────────┴──────────────────────┴────────────────┤
+│ StatusPanel(QML)：消息 | 光标XYZ | 工具 | 激光态 | 文档     │
+└─────────────────────────────────────────────────────────────┘
+```
+
+原生菜单栏由外壳按 ui.json 构建（窗口框架层，不是面板）；停靠区与工具条全部是 QML 面板。
+深/浅主题经 `msTheme` 上下文切换（`Theme.qml` 统一色板），语言切换经外壳
+`setHostContext/retranslate` 回到面板宿主。
+
+## 激光加工流（Phase 1 已实现的真实逻辑）
+
+参数（功率/速度/遍数/焦点/气辅）在 `LaserParams` 里校验，控件改值经控制器钳位；
+状态机迁移规则写在 `LaserJobController`，界面按钮可用性直接绑 `canStart/canPause/...`，
+菜单命令与面板按钮共用同一命令 id（`laser.start_process` 等，与 April 菜单约定一致）。
+急停语义独立于端口回执：先锁存 Error 态，必须手动「Clear Error」才回到 Ready。
+Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏说明“设备未连接”，
+绝不假装已开始加工——Phase 2 的真实端口实现（CAM 编译 + Hardware）返回成功后，
+同一状态机自然进入 Running，界面零改动。
+
+## 原则对照（写代码时实际落在哪）
+
+| 原则 | 落点 |
+|---|---|
+| 单一职责 | Manager 管文档集合、Controller 管激光状态、Sink 只管路由、Bridge 只管 QML 门面、工厂只管造控件 |
+| 开闭原则 | 新面板 = ui.json 条目 + 一个 .qml；新视口/激光/CAD 实现 = 新端口实现类；新命令 = ui.json 节点 + sink 分流 |
+| 里氏替换 | April/AprilX 在 `createCustomerModule` 契约下可互换；Null 端口与真实端口同契约可互换（且都诚实报告未连接） |
+| 接口隔离 | 端口按消费者拆窄（视口工厂/激光/CAD 命令/命令出口互不感知），QML 只见桥接 |
+| 依赖倒置 | Bridge/Sink/中心视图依赖抽象，`CustomerModule.cpp` 统一注入具体类 |
+| 迪米特法则 | QML→Bridge→（模型/控制器）；中心视图→Manager 信号；无跨层直达对象 |
+| 合成复用 | ModuleParts 组合各部件而非继承；共享按钮/滑杆/分区是 QML 组件合成；About 对话框复用 UiDialogs |
+
+## Phase 2a 已落地（真实视口 + CAD 命令，`APRILX_WITH_CAD_APPLICATION=ON` 默认）
+
+1. **真实渲染视口**：`CadDocumentViewportFactory` 按会话 kind 经 April 同款
+   `DefaultViewportFactory`（RenderViewport2DAdapter/Viewport3DAdapter，连同
+   DrawnEntity/DeleteSelected/SceneCommand 应用器与 ApplyingAlgorithmService 一并复刻到
+   `ports/`，命名空间 AprX）创建到对应多文档槽位；光标坐标与活动工具经适配器回调回写桥接/会话。
+   `CadComposition::buildAndWireCad` 构建 `ApplicationCompositionRoot` 并注入工厂/端口
+   （与 April 的 attachCompositionRoot 同顺序）。**注意**：CadApplication 当前是单例场景，
+   多个文档槽共享同一底层场景（2D 文档编辑 2D 场景、切到 3D 文档同一模型以 3D 呈现），
+   逐文档场景隔离仍需后续拆分 SceneManager——在此之前多文档的价值在工作台组织（标签/工具/维度），
+   不在场景数据隔离，界面文案与本节如实标注。
+2. **CAD 命令与文件**：`CadCommandPort` 包装 OperationBus/OperationBus3D/ImportService，
+   与 April 的 OperationCommandSink 共用 CommandCatalog 映射；`tool.*` 直达对应文档的
+   视口适配器切换活动工具。桥接 `isCadConnected` 为真时菜单/工具栏的引擎命令自动解除置灰。
+3. **启动策略**：复用 `aprilShell*` 启动三段（PostAppInit/AfterBootstrap 含许可闸门/Shutdown），
+   与 April 相同入口。开发机跳过开关：`APRILX_SKIP_LICENSE_GATE=1`（默认关；AprilX 正式发布
+   必须为本产品名签发许可证，April 的许可按应用名隔离不可复用）。
+4. **两个实测坑（已修，勿回退）**：
+   - 不做 QQuickWidget 预热：离屏预热控件（deleteLater 滞留）与真实 GL 视口上下文共存会启动崩溃；
+     AprilX 的 QML 都在装配期创建，本不需要预热。
+   - CAD 开启时强制 `QT_QUICK_BACKEND=software`（用户已设环境变量时尊重之）：
+     默认 RHI 后端初始化后 RenderWidget 的 WGL 上下文建不起来（黑屏且无日志），
+     opengl 后端同样不行；软件后端下 QML 面板（静态控件）与 GL 视口共存正常。
+     代价是 QML 走 CPU 渲染，可接受。
+
+## Phase 2b 路线（剩余）
+
+1. **场景树/属性绑定**：左侧 Scene 面板与 Inspector 的实体属性区接 SceneManager/选择服务模型
+   （April 的 SceneTreeBinding/PropertyPanelServices 可复用其数据源思路，QML 侧经桥接扩展属性）。
+2. **逐文档场景隔离**：按会话拆 SceneManager/SceneDocument，替代当前单例共享。
+3. **激光执行**：`CampaignLaserPort : ILaserProcessPort` 前接 CAM `compile` 产出刀路，
+   再经 Hardware `DeviceHost` 下发；预览命令走同一 CAM 结果；急停覆盖层接 EmergencyStopController。
+
+## 构建与冒烟
+
+```powershell
+# 1) 配置（独立构建目录，避免动现有 April 的 build/）
+cmake -S . -B build-aprilx -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTS=OFF -DUI_CUSTOMER=AprilX
+
+# 2) 只构建 AprilX 客户库与 EXE
+cmake --build build-aprilx --target AprilX UiAprilX -j 8
+
+# 3) 冒烟（真实桌面 + 自动退出；开发机需跳过许可闸门，见上文 Phase 2a 第 3 条）
+$env:APRILX_SKIP_LICENSE_GATE = "1"
+.\build-aprilx\bin_Qt6\shell\Release\AprilX.exe --smoke-exit-ms=8000
+# 关闭 CAD 接线（回到 Phase 1 占位模式）：
+#   -DAPRILX_WITH_CAD_APPLICATION=OFF
+```
+
+QML 语法自查：`qmllint`（Qt 安装目录 bin 下）指向 `resources/qml/*.qml`；
+桥接上下文属性（`aprilx`/`msTheme` 等）在静态检查时会被报 unknown，仅看 error 级别输出。
+
+纯逻辑单测（`-DBUILD_TESTS=ON` 时构建，覆盖文档生命周期/激光状态机/桥接/命令登记）：
+
+```powershell
+cmake --build build-aprilx --target AprilXLogicTests
+ctest --test-dir build-aprilx -R AprilXLogic --output-on-failure
+```
+
+注意：`--smoke-exit-ms` 的 offscreen 冒烟对 QML 面板不可靠（QQuickWidget 需要真实窗口平台，
+与框架 CI 只用无 CenterView 最小 profile 的原因相同）；本机真实桌面上可直接运行 AprilX.exe 自查，
+offscreen 仅适合不含 QML 客户的最小 profile。
+
+## 与 April 的关系
+
+两个定制端不是新旧替换关系：April 是 Widgets 生产端，AprilX 是 QML 演进端。
+命令 id、菜单约定、主题/语言、对话框、图标资源全部共用同一套约定；
+任何一端新增的命令目录条目会自动出现在另一端的 profile 规划中（若 profile 声明了它）。
+端口层（DocumentManager / LaserJobController / 各 I*Port）是纯逻辑，
+Phase 2 接真实引擎时，April 也可以直接 ingest 同一套会话/状态机——工厂与桥接按端不同，逻辑共用。

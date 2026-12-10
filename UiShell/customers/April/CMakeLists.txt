@@ -2,14 +2,17 @@
 msUiAddCustomerLibrary(${UI_CUSTOMER_TARGET})
 
 # ---------------------------------------------------------------------------
-# M1/M2：复用现有 CAD UI 静态库 AprilUi（Main/Src/UI/**）。
-# M3：AprilWorkbench 把现有 RenderViewport2D / Viewport3D 框架移植到
-#     ICenterViewProvider::createCenterView；视口服务由本客户持有并注入。
+# CAD 客户实现：Main/Src/UI/** 与 Main/Src/Composition/** 由客户库自己持有。
+# 这一步是从旧 Main 宿主迁移到“主机 + 客户模块”模型的关键：
+# UiShell/main 不再知道 CAD 视图、组合根或启动实现。
 #
-# 资源注册由宿主（April 或 AprilShell）负责；本库不在此引入 qrc。
+# CadApplication 只提供领域/应用服务；客户模块负责把它们接到端口。
 # ---------------------------------------------------------------------------
-if(TARGET AprilUi)
-    target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE AprilUi)
+if(APRIL_CUSTOMER_UI_SOURCES)
+    target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${APRIL_CUSTOMER_UI_SOURCES})
+endif()
+if(EXISTS "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
+    target_sources(${UI_CUSTOMER_TARGET} PRIVATE "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
 endif()
 
 # 3D 视口链路（Viewport3D + SceneDocument3D/CameraController3D）跟随 BUILD_UI3D。
@@ -31,15 +34,32 @@ if(TARGET ${UI_SHELL_TARGET})
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE ${UI_SHELL_TARGET})
 endif()
 
-# M3.5：AprilUi 引用非 UI 符号；链接 AprilCore 让 UiApril / AprilShell 独立链接。
-if(TARGET AprilCore)
-    target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE AprilCore)
+# 领域/应用依赖由单一 CadApplication 提供，新的依赖方向是：
+# UiShell -> Customer -> CadApplication -> Engine/CAM/FileIO。
+if(TARGET CadApplication)
+    target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE CadApplication)
+endif()
+
+if(BUILD_CRASHHANDLER)
+    target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE BUILD_CRASHHANDLER=1)
+    if(TARGET CrashHandler)
+        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE CrashHandler)
+    endif()
 endif()
 
 # UiShell 原生场景树复用 Main 的 SceneTreeModel2D/3D + LanguageManager；
 # 不再复用 Main/Src/UI/Widgets 的旧 SceneTreePanel 实现。
 target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+    "${CAD_GENERATED_INCLUDE_DIR}"
     "${CMAKE_SOURCE_DIR}/Main/Src"
     "${CMAKE_SOURCE_DIR}/Main/Src/UI"
     "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents"
     "${CMAKE_SOURCE_DIR}/Main/Src/UI/Widgets")
+if(BUILD_UI3D)
+    target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}/UI/3D/Include"
+        "${CMAKE_SOURCE_DIR}/UI/3D/Src")
+else()
+    target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
+endif()

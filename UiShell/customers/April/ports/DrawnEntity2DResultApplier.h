@@ -10,6 +10,7 @@
 #include <QByteArray>
 
 #include "UiShell/Contract/IResultApplier.h"
+#include "UiShell/Export.h"
 
 namespace Eg { struct AprEntity; }
 class SceneEditService;
@@ -21,7 +22,7 @@ namespace Apr
     //
     // 4g-1：2D 纯值几何。不再传 Eg::AprEntity 裸指针；applier 自建图元后再事务落库。
     // entity 与 entities 都是值；entities 让一次算法结果携带一批，由同一个事务整体提交。
-    struct AprEntitySubmission : AA::AlgorithmResult
+    struct UI_CUSTOMER_API AprEntitySubmission : AA::AlgorithmResult
     {
         AA::Entity2DValue entity;                     // 单图元纯值
         std::vector<AA::Entity2DValue> entities;      // 一批纯值图元
@@ -33,7 +34,7 @@ namespace Apr
     // 2D 落库适配器：把提交意图暂存到 Eg::DocumentTransaction，
     // 全部校验通过后一次 commit 落库并压一条撤销记录。
     // 任一步失败（空图元/克隆失败/提交校验失败）整体回滚，场景与撤销栈零残留。
-    class DrawnEntity2DResultApplier : public AA::IResultApplier
+    class UI_CUSTOMER_API DrawnEntity2DResultApplier : public AA::IResultApplier
     {
     public:
         explicit DrawnEntity2DResultApplier(SceneEditService* sceneEdit) : m_sceneEdit(sceneEdit) {}

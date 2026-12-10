@@ -4,6 +4,7 @@
 // UI/操作层只发意图 + submit；本应用层适配器执行，UI 不直接撤销/改选择。
 
 #include "UiShell/Contract/IResultApplier.h"
+#include "UiShell/Export.h"
 
 namespace Eg { class SceneManager3D; }
 class UndoRedoManager3D;
@@ -18,7 +19,7 @@ namespace Apr
         ClearSelection
     };
 
-    class SceneCommand3DResultApplier : public AA::IResultApplier
+    class UI_CUSTOMER_API SceneCommand3DResultApplier : public AA::IResultApplier
     {
     public:
         SceneCommand3DResultApplier(SceneCommand3D command, UndoRedoManager3D* undoManager, Eg::SceneManager3D* sceneManager)

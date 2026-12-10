@@ -1,0 +1,19 @@
+<RCC>
+    <qresource prefix="/AprilX/qml">
+        <file>Warmup.qml</file>
+        <file>Theme.qml</file>
+        <file>TopToolBar.qml</file>
+        <file>DrawTools.qml</file>
+        <file>ScenePanel.qml</file>
+        <file>InspectorPanel.qml</file>
+        <file>LaserPanel.qml</file>
+        <file>StatusPanel.qml</file>
+        <file>DocumentTabs.qml</file>
+        <file>ViewportPlaceholder.qml</file>
+        <file>EmptyWorkspace.qml</file>
+        <file>components/AprXButton.qml</file>
+        <file>components/AprXSection.qml</file>
+        <file>components/AprXField.qml</file>
+        <file>components/AprXSliderRow.qml</file>
+    </qresource>
+</RCC>

@@ -122,66 +122,54 @@ if(APPLE)
 endif()
 
 # ---------------------------------------------------------------------------
-# UI 源码拆分：Main/Src/UI/** 编成静态库 AprilUi（M1）
+# 生产架构分层：Main 只提供 CAD 应用能力，宿主与客户 UI 由 UiShell 负责。
 #
-# 目的：让 SampleFrame 风格的新外壳（UiShell/customers/April）可以链接现有工作台，
-# 而不是重写。April 可执行目标保留非 UI 源码（Bootstrap/Runtime/Composition/
-# Import/Export/Persistence 等），UI 部分独立成库；MainTests 仍按原样整体编译。
+# Main/Src/UI 与组合/启动接线由 UiShell 客户模块持有，Main 不再生成历史 UI 库。
 #
-# 注意：拆分后同一个 Q_OBJECT 头只能属于一个目标，否则 moc 产物会重复定义。
+# 这样生产入口只有 UiShell/main，客户模块是唯一的 UI 组合根；
+# Engine/CAM/FileIO/Render 等能力仍保留在 CadApplication 中。
 # ---------------------------------------------------------------------------
 set(MAIN_ALL_SOURCES ${MAIN_APP_SOURCES})
-set(APRIL_UI_SOURCES "")
+set(CAD_CUSTOMER_UI_SOURCES "")
+set(CAD_APPLICATION_SOURCES "")
 set(MAIN_APP_SOURCES "")
 foreach(_src IN LISTS MAIN_ALL_SOURCES)
     string(FIND "${_src}" "${UI_ROOT}/" _ui_prefix_pos)
-    if(_ui_prefix_pos EQUAL 0)
-        list(APPEND APRIL_UI_SOURCES "${_src}")
+    if(_ui_prefix_pos EQUAL 0
+        OR _src MATCHES "${SRC_ROOT}/Composition/"
+        OR _src MATCHES "${SRC_ROOT}/Startup/"
+        OR _src MATCHES "${SRC_ROOT}/Common/AppInitializer\\.cpp$"
+        OR _src MATCHES "${SRC_ROOT}/Common/CrashHandlerBootstrap\\.cpp$")
+        list(APPEND CAD_CUSTOMER_UI_SOURCES "${_src}")
     else()
-        list(APPEND MAIN_APP_SOURCES "${_src}")
+        list(APPEND CAD_APPLICATION_SOURCES "${_src}")
     endif()
 endforeach()
+set(MAIN_APP_SOURCES ${CAD_APPLICATION_SOURCES})
+
+# Main 子目录与 UiShell/customers/April 是兄弟目录，使用 INTERNAL cache
+# 传递客户侧实现源码清单，生产构建不再依赖历史 UI 库目标。
+set(APRIL_CUSTOMER_UI_SOURCES "${CAD_CUSTOMER_UI_SOURCES}" CACHE INTERNAL
+    "Main sources owned by the selected UiShell customer" FORCE)
 unset(_ui_prefix_pos)
 
 set(MAIN_APP_HEADERS
     ${SRC_ROOT}/Common/VersionInfo.h.in
 )
 
-# M6：旧 ClientConfig / Workbench 已移出生产；当前树未保留 LegacyUI；
-# 生产目标不再编译旧 UI 源码，也不再收集它们的 qrc。
+# 客户侧资源由 UiShell/customers/April 显式挂载；Main 不再创建宿主。
 set(APRIL_UI_HEADERS "")
 
-file(GLOB_RECURSE MAIN_RESOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.qrc"
-)
-list(FILTER MAIN_RESOURCES EXCLUDE REGEX "/Test/")
-
-# April 的生产入口改为 UiShell/main 的 AppBootstrap 流程（M6）。
-# UiShell 子目录稍后加入，这里只收集源文件与 include 路径；链接目标在生成期解析。
-file(GLOB_RECURSE APRIL_SHELL_MAIN_SRC CONFIGURE_DEPENDS
-    "${PROJECT_ROOT}/UiShell/main/*.cpp"
-)
-
+# 生成文件属于 CadApplication/客户模块公共契约，不能依附旧宿主配置。
 set(APP_NAME "April")
-
 set(APP_ORGANIZATION_NAME "April")
 set(APP_ORGANIZATION_DOMAIN "april-cad.com")
-
-# 构建时间（用于版本信息显示）
 string(TIMESTAMP APP_BUILD_TIME "%Y-%m-%d %H:%M:%S" UTC)
 string(TIMESTAMP APP_BUILD_DATE "%Y-%m-%d" UTC)
-
 file(READ "${SRC_ROOT}/Common/VersionInfo.h.in" _version_info_content)
 string(CONFIGURE "${_version_info_content}" _version_info_configured @ONLY)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/VersionInfo.h" "${_version_info_configured}")
 
-# ---------------------------------------------------------------------------
-# 编译期开关的运行期镜像（BuildConfig.h）
-#
-# BUILD_VISION / BUILD_ENGRAVING 只以 ENABLE_* 宏加在 UI2D / UI3D 目标上，EXE 看不见，
-# 于是「这个功能有没有编进来」在运行期无法回答 —— 配置写了、许可放行了、模块没编译，
-# 表现就是点了没反应且无日志。启动自检要靠这份镜像做 CMake/JSON/License 三侧交叉核对。
-# ---------------------------------------------------------------------------
 foreach(_bc_opt
         BUILD_UI3D BUILD_NESTING BUILD_HARDWARE BUILD_VISION BUILD_ENGRAVING
         BUILD_GEOMODELCORE APR_PYTHON_HOST BUILD_PYTHON APR_ENABLE_LICENSE)
@@ -191,124 +179,30 @@ foreach(_bc_opt
         set(_bc_${_bc_opt} "false")
     endif()
 endforeach()
-
 file(READ "${SRC_ROOT}/Common/BuildConfig.h.in" _build_config_content)
 string(CONFIGURE "${_build_config_content}" _build_config_configured @ONLY)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/BuildConfig.h" "${_build_config_configured}")
-
-# macOS: 生成 Info.plist。NSHighResolutionCapable 必须为 YES：非 bundle 的裸可执行文件
-# 没有 Info.plist，macOS 会以 1x（低分辨率）合成窗口，而 Qt6 按 Retina(dpr=2) 渲染，
-# 导致 GL 内容错位缩放并残留在视图角落（重复台面/网格、不均匀网格线）。
-if(APPLE)
-    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in" _info_plist_content)
-    string(CONFIGURE "${_info_plist_content}" _info_plist_configured @ONLY)
-    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/Info.plist" "${_info_plist_configured}")
-endif()
-
-add_executable(${APP_NAME}
-    ${APRIL_SHELL_MAIN_SRC}
-    ${MAIN_RESOURCES}
-)
+set(CAD_GENERATED_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}" CACHE INTERNAL
+    "Generated headers shared by CadApplication and UiShell customers" FORCE)
 
 set(QT_COMPONENTS Core Gui Widgets OpenGLWidgets)
 find_package(Qt${QT_VERSION_MAJOR} COMPONENTS ${QT_COMPONENTS} REQUIRED)
 set(QT_LIBRARIES)
-foreach(comp ${QT_COMPONENTS})
-    list(APPEND QT_LIBRARIES Qt${QT_VERSION_MAJOR}::${comp})
+foreach(_qt_component IN LISTS QT_COMPONENTS)
+    list(APPEND QT_LIBRARIES Qt${QT_VERSION_MAJOR}::${_qt_component})
 endforeach()
 
-set_target_properties(${APP_NAME} PROPERTIES
-    AUTOMOC ON
-    AUTOUIC OFF
-    AUTORCC ON
-    CONSOLE TRUE
-    CXX_VISIBILITY_PRESET default
-    MACOSX_BUNDLE TRUE
-    MACOSX_BUNDLE_BUNDLE_NAME "${APP_NAME}"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "com.april.${APP_NAME}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "1.0.0"
-    MACOSX_BUNDLE_BUNDLE_VERSION "1.0.0"
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_BINARY_DIR}/Info.plist"
-)
-
-# 安装后的运行期查找路径（与 install() 布局一致：可执行文件在 bin/，
-# 动态库也在 bin/；macOS 把 .app 放在安装前缀根目录，所以从
-# Contents/MacOS 往上三级到前缀，再进 bin/）。
-# 不设 INSTALL_RPATH 时，CMake 安装阶段会剥掉构建期的 rpath，装出来的
-# April.app 因为找不到 libEngine2D/libEngineCommon 等 DLL 而启动失败。
-if(APPLE)
-    set_target_properties(${APP_NAME} PROPERTIES INSTALL_RPATH "@loader_path/../../../bin")
-elseif(UNIX)
-    set_target_properties(${APP_NAME} PROPERTIES INSTALL_RPATH "$ORIGIN")
-endif()
-
-# 运行时翻译文件部署：macOS 放进 bundle 的 Resources/translations（与 install 规则一致），
-# 其它平台放在可执行文件旁 translations/。缺少这一步时发布版永远回退英文。
-if(APR_TRANSLATIONS_QM_FILES)
-    if(APPLE)
-        add_custom_command(TARGET ${APP_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Resources/translations"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${APR_TRANSLATIONS_QM_FILES}
-                "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Resources/translations"
-            COMMENT "Deploying translations into app bundle"
-            VERBATIM
-        )
-    else()
-        add_custom_command(TARGET ${APP_NAME} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory
-                "$<TARGET_FILE_DIR:${APP_NAME}>/translations"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${APR_TRANSLATIONS_QM_FILES}
-                "$<TARGET_FILE_DIR:${APP_NAME}>/translations"
-            COMMENT "Deploying translations next to executable"
-            VERBATIM
-        )
-    endif()
-endif()
-
-target_compile_features(${APP_NAME} PRIVATE cxx_std_17)
-
-# Renderx 运行时资源：目录由 Renderx 自己导出，应用层不再拼渲染模块的
-# 源码树路径。macOS bundle 化后应用二进制位于 Contents/MacOS，需要在该目录
-# 再放一份。
-if(RENDERX_RUNTIME_SHADER_DIR AND RENDERX_RUNTIME_FONT_DIR)
-    file(GLOB _renderx_shader_files CONFIGURE_DEPENDS
-        "${RENDERX_RUNTIME_SHADER_DIR}/*.vert"
-        "${RENDERX_RUNTIME_SHADER_DIR}/*.frag"
-        "${RENDERX_RUNTIME_SHADER_DIR}/*.comp")
-    file(GLOB _renderx_font_files CONFIGURE_DEPENDS "${RENDERX_RUNTIME_FONT_DIR}/*.ttf")
-    add_custom_command(TARGET ${APP_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${APP_NAME}>"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_renderx_shader_files} "$<TARGET_FILE_DIR:${APP_NAME}>/"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_renderx_font_files} "$<TARGET_FILE_DIR:${APP_NAME}>/"
-        COMMENT "Copying Renderx shaders and fonts to app directory"
-        VERBATIM
-    )
-endif()
-
-target_include_directories(${APP_NAME}
-    PRIVATE
-        ${SHARED_PROJECT_INCLUDE_DIRS}
-)
-# UI3D 条件分支：构建目录列表后再统一应用
 set(_app_project_include_dirs)
 if(BUILD_UI3D)
     list(APPEND _app_project_include_dirs
         "${CMAKE_CURRENT_SOURCE_DIR}/../UI/3D/Include"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../UI/3D/Src"
-    )
+        "${CMAKE_CURRENT_SOURCE_DIR}/../UI/3D/Src")
 else()
-    # UI3D 禁用时，使用预创建的桩头文件使 Main 模块可编译。
-    # 桩文件位于 Main/Src/Stubs/ — 仅前向声明，无 Engine3D/Qt 依赖。
     list(APPEND _app_project_include_dirs "${CMAKE_CURRENT_SOURCE_DIR}/Src/Stubs")
 endif()
+
 # ============================================================================
-# 应用目标公共编译配置
-#
-# April 与 AprilUi 必须使用完全相同的 include、宏与链接依赖：UI 代码依赖的
-# 模块开关（BUILD_UI3D / BUILD_CAM / BUILD_RASTER / APR_PYTHON_HOST ...）
-# 若两个目标不一致，会编出 ABI 不一致的实现。
-# ============================================================================
+# 应用目标公共编译配置：只服务 CadApplication 等应用层目标。
 function(april_apply_app_target_settings target)
     target_compile_features(${target} PRIVATE cxx_std_17)
 
@@ -431,303 +325,43 @@ function(april_apply_app_target_settings target)
 endfunction()
 
 # ---------------------------------------------------------------------------
-# AprilCore：Main/Src/** 非 UI 静态库（Main/Src/Composition / Import / Export /
-# Persistence / Hardware / Runtime / Bootstrap / Common / Platform / CAM /
-# License / Vision ...），即 `Main/Src/UI` 之外的部分，且不含 main.cpp。
-#
-# 动机：AprilUi（UI）会引用非 UI 符号；把非 UI 也拆成库，
-# customers/April / UiShell 的 AprilShell 才能独立链接，
-# ApplicationCompositionRoot（在 AprilCore）才能装配 UiServices 等。
-# 与 AprilUi 互相引用：组合根用 UI，UI 用非 UI；由最终 EXE 一起链接。
-# ---------------------------------------------------------------------------
-set(APRIL_CORE_SOURCES ${MAIN_APP_SOURCES})
-list(FILTER APRIL_CORE_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
-
-add_library(AprilCore STATIC
-    ${APRIL_CORE_SOURCES}
+# CadApplication：CAD 领域与应用服务库。
+add_library(CadApplication STATIC
+    ${MAIN_APP_SOURCES}
     ${MAIN_APP_HEADERS}
 )
-set_target_properties(AprilCore PROPERTIES
+set_target_properties(CadApplication PROPERTIES
     AUTOMOC ON
     AUTOUIC OFF
     AUTORCC OFF
     CXX_VISIBILITY_PRESET default
 )
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${APRIL_CORE_SOURCES} ${MAIN_APP_HEADERS})
-april_apply_app_target_settings(AprilCore)
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${MAIN_APP_SOURCES} ${MAIN_APP_HEADERS})
+april_apply_app_target_settings(CadApplication)
 
-# ---------------------------------------------------------------------------
-# AprilUi：Main/Src/UI/** 静态库（M1）
-#
-# 新外壳（UiShell/customers/April）链接它即可复用现有工作台；April 仍是
-# 完整可运行应用，只是 UI 源码改由静态库提供。
-# ---------------------------------------------------------------------------
-add_library(AprilUi STATIC
-    ${APRIL_UI_SOURCES}
-    ${APRIL_UI_HEADERS}
+# 客户模块会直接编译客户 UI/组合源码；公开公共 include 与 CAD 依赖，
+# 让客户扩展只需依赖 CadApplication + UiContract，不再拼接旧双库。
+target_include_directories(CadApplication PUBLIC
+    "${SRC_ROOT}"
+    "${UI_ROOT}"
+    "${UI_ROOT}/Services"
+    "${UI_ROOT}/Render"
+    "${UI_ROOT}/Widgets"
 )
-set_target_properties(AprilUi PROPERTIES
-    AUTOMOC ON
-    AUTOUIC OFF
-    AUTORCC OFF
-    CXX_VISIBILITY_PRESET default
+target_link_libraries(CadApplication PUBLIC
+    UICommon
+    UI2D
+    EngineCommon
+    Engine2D
+    EnginePersistence
+    Engine3D
 )
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${APRIL_UI_SOURCES} ${APRIL_UI_HEADERS})
-april_apply_app_target_settings(AprilUi)
-
-# 对外暴露头文件目录与关键链接依赖，让 customers/April 等消费者能
-# #include "UI/..." 并直接用 RenderViewport2D / Viewport3D / UiServices 等类型。
-target_include_directories(AprilUi
-    PUBLIC
-        "${SRC_ROOT}"
-        "${UI_ROOT}"
-        "${UI_ROOT}/Services"
-        "${UI_ROOT}/Render"
-        "${UI_ROOT}/Widgets"
-)
-target_link_libraries(AprilUi
-    PUBLIC
-        UICommon
-        UI2D
-        EngineCommon
-        Engine2D
-        EnginePersistence
-        Engine3D
-)
-# 互相引用；最终 EXE 同时链接 AprilUi + AprilCore。
-target_link_libraries(AprilUi PRIVATE AprilCore)
-target_link_libraries(AprilCore PRIVATE AprilUi)
-
-april_apply_app_target_settings(${APP_NAME})
-target_include_directories(${APP_NAME} PRIVATE
-    "${PROJECT_ROOT}/UiShell/main"
-    "${PROJECT_BINARY_DIR}/UiShell/generated"
-)
-target_compile_definitions(${APP_NAME} PRIVATE
-    UI_CUSTOMER_NAME="April"
-    UI_APP_VERSION="${PROJECT_VERSION}"
-    APR_PRODUCT_STARTUP=1
-)
-target_link_libraries(${APP_NAME} PRIVATE
-    AprilUi AprilCore UiShell UiApril UiDialogs
-)
-
-if(APR_PYTHON_HOST)
-    add_custom_command(TARGET ${APP_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/../Python"
-            "$<TARGET_FILE_DIR:${APP_NAME}>/Python"
-        COMMENT "Deploying Python package to output directory"
-    )
-endif()
+set(CAD_APPLICATION_TARGET "CadApplication" CACHE INTERNAL
+    "CAD application services target consumed by UiShell customers" FORCE)
 
 # ============================================================================
-# macOS App Bundle: 打包 pdftocairo + Ghostscript 依赖
-# ============================================================================
-if(APPLE AND NOT CMAKE_CROSSCOMPILING)
-    # 查找 Homebrew 安装的工具
-    find_program(PDTOCAIRO pdftocairo PATHS /opt/homebrew/bin /usr/local/bin)
-    find_program(GHOSTSCRIPT gs PATHS /opt/homebrew/bin /usr/local/bin)
-
-    if(PDTOCAIRO AND GHOSTSCRIPT)
-        message(STATUS "Found pdftocairo: ${PDTOCAIRO}")
-        message(STATUS "Found ghostscript: ${GHOSTSCRIPT}")
-
-        # 配置 helper 脚本
-        configure_file(
-            ${CMAKE_CURRENT_SOURCE_DIR}/macOSBundleHelper.sh.in
-            ${CMAKE_CURRENT_BINARY_DIR}/macOSBundleHelper.sh
-        )
-        file(COPY ${CMAKE_CURRENT_BINARY_DIR}/macOSBundleHelper.sh
-            DESTINATION ${CMAKE_CURRENT_BINARY_DIR}
-            FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE
-        )
-
-        set(RESOURCES_DIR $<TARGET_FILE_DIR:${APP_NAME}>/../Resources)
-        set(BUNDLE_HELPER ${CMAKE_CURRENT_BINARY_DIR}/macOSBundleHelper.sh)
-
-        add_custom_command(TARGET ${APP_NAME} POST_BUILD
-            # 创建目录
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${RESOURCES_DIR}/bin
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${RESOURCES_DIR}/lib
-            COMMAND ${CMAKE_COMMAND} -E make_directory ${RESOURCES_DIR}/share/ghostscript
-
-            # 复制可执行文件
-            COMMAND ${CMAKE_COMMAND} -E copy ${PDTOCAIRO} ${RESOURCES_DIR}/bin/pdftocairo
-            COMMAND ${CMAKE_COMMAND} -E copy ${GHOSTSCRIPT} ${RESOURCES_DIR}/bin/gs
-
-            # 执行 bundle helper 脚本
-            COMMAND bash ${BUNDLE_HELPER} ${RESOURCES_DIR} ${PDTOCAIRO} ${GHOSTSCRIPT}
-
-            COMMENT "Bundling pdftocairo + Ghostscript + deps into App Bundle"
-        )
-    else()
-        message(WARNING "pdftocairo/gs not found - AI/PDF import will not work on other Macs. Install with: brew install poppler ghostscript")
-    endif()
-endif()
-
-set(TRANSLATIONS_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../UI/Common/Translations")
-set(TRANSLATIONS_DST_DIR "$<TARGET_FILE_DIR:${APP_NAME}>/translations")
-
-if(TARGET UICommon_translations)
-    add_dependencies(${APP_NAME} UICommon_translations)
-endif()
-
-file(GLOB TRANSLATION_QM_FILES CONFIGURE_DEPENDS "${TRANSLATIONS_SRC_DIR}/*.qm")
-
-if(TRANSLATION_QM_FILES)
-    # 翻译拷贝独立成目标，避免 exe 未重新链接时 POST_BUILD 不执行导致 bin 下 qm 陈旧
-    set(TRANSLATIONS_COPY_STAMP "${CMAKE_CURRENT_BINARY_DIR}/translations_copy.stamp")
-    add_custom_command(
-        OUTPUT ${TRANSLATIONS_COPY_STAMP}
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${TRANSLATIONS_DST_DIR}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${TRANSLATION_QM_FILES}
-            "${TRANSLATIONS_DST_DIR}/"
-        COMMAND ${CMAKE_COMMAND} -E touch ${TRANSLATIONS_COPY_STAMP}
-        DEPENDS ${TRANSLATION_QM_FILES} ${TRANSLATIONS_SRC_DIR}/.lupdate.stamp
-        COMMENT "Copying translation .qm files to ${TRANSLATIONS_DST_DIR}"
-    )
-    add_custom_target(${APP_NAME}_translations_copy ALL DEPENDS ${TRANSLATIONS_COPY_STAMP})
-    add_dependencies(${APP_NAME} ${APP_NAME}_translations_copy)
-endif()
-
-set(RESOURCES_SRC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
-set(RESOURCES_DST_DIR "$<TARGET_FILE_DIR:${APP_NAME}>/resources")
-
-# Only copy resources if the source directory exists
-if(EXISTS "${RESOURCES_SRC_DIR}")
-    add_custom_command(TARGET ${APP_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${RESOURCES_DST_DIR}"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${RESOURCES_SRC_DIR}"
-            "${RESOURCES_DST_DIR}"
-        COMMENT "Copying resource files to ${RESOURCES_DST_DIR}"
-    )
-else()
-    message(STATUS "Resources directory not found: ${RESOURCES_SRC_DIR}, skipping copy")
-endif()
-
-# ============ 部署第三方外部工具 (poppler / ghostscript) ============
-# 从 ThirdParty/<tool>/<platform>/<arch>/ 下的 bin/ 和 lib/ 复制到输出目录
-# 支持格式:
-#   Windows: ThirdParty/poppler/windows/x64/bin/
-#   Linux:   ThirdParty/poppler/linux/x86_64/{bin,lib}/
-#   macOS:   ThirdParty/poppler/macos/arm64/{bin,lib}/ 或 macos/x86_64/
-#
-# 工作原理:
-#   - Windows: dll 和 exe 都在 bin/，直接全部复制到输出目录
-#   - Linux/macOS: bin/ 放可执行文件，lib/ 放依赖库；
-#                  调用 PdfToSvgConverter 运行时会自动设置 LD_LIBRARY_PATH / DYLD_LIBRARY_PATH
-set(APR_THIRDPARTY_TOOLS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../ThirdParty")
-
-if(WIN32)
-    set(_tools_platform "windows")
-    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
-        set(_tools_arch "x64")
-    else()
-        set(_tools_arch "x86")
-    endif()
-elseif(APPLE)
-    set(_tools_platform "macos")
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-        set(_tools_arch "arm64")
-    else()
-        set(_tools_arch "x86_64")
-    endif()
-elseif(UNIX)
-    set(_tools_platform "linux")
-    if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64")
-        set(_tools_arch "x86_64")
-    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
-        set(_tools_arch "arm64")
-    else()
-        set(_tools_arch "${CMAKE_SYSTEM_PROCESSOR}")
-    endif()
-endif()
-
-# 要部署的工具列表（按优先级/依赖顺序）
-set(_deploy_tools "poppler" "ghostscript")
-
-foreach(_tool ${_deploy_tools})
-    set(_tool_root_dir "${APR_THIRDPARTY_TOOLS_DIR}/${_tool}/${_tools_platform}/${_tools_arch}")
-    set(_tool_bin_dir "${_tool_root_dir}/bin")
-    set(_tool_lib_dir "${_tool_root_dir}/lib")
-
-    set(_tool_deployed FALSE)
-
-    # 部署 bin/ 目录
-    if(EXISTS "${_tool_bin_dir}")
-        file(GLOB _tool_bin_files CONFIGURE_DEPENDS "${_tool_bin_dir}/*")
-        list(LENGTH _tool_bin_files _tool_bin_file_count)
-        if(_tool_bin_file_count GREATER 0)
-            # Windows: 直接复制到输出目录（dll + exe 在一起）
-            if(WIN32)
-                add_custom_command(TARGET ${APP_NAME} POST_BUILD
-                    COMMAND ${CMAKE_COMMAND} -E copy_directory
-                        "${_tool_bin_dir}"
-                        "$<TARGET_FILE_DIR:${APP_NAME}>"
-                    COMMENT "Deploying ${_tool} binaries to output directory"
-                )
-            else()
-                # Linux/macOS: 复制 bin/ 到输出目录的 bin/ 子目录，保持结构
-                add_custom_command(TARGET ${APP_NAME} POST_BUILD
-                    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${APP_NAME}>/tools/${_tool}/bin"
-                    COMMAND ${CMAKE_COMMAND} -E copy_directory
-                        "${_tool_bin_dir}"
-                        "$<TARGET_FILE_DIR:${APP_NAME}>/tools/${_tool}/bin"
-                    COMMENT "Deploying ${_tool} bin/ to tools/${_tool}/bin"
-                )
-            endif()
-            set(_tool_deployed TRUE)
-            message(STATUS "  [Main] ${_tool} bin: ${_tool_bin_dir} (${_tool_bin_file_count} files)")
-        else()
-            message(STATUS "  [Main] ${_tool}: bin/ exists but empty (${_tool_bin_dir})")
-        endif()
-    else()
-        message(STATUS "  [Main] ${_tool}: no bin/ directory at ${_tool_bin_dir}")
-    endif()
-
-    # 部署 lib/ 目录（仅 Linux/macOS）
-    if(NOT WIN32 AND EXISTS "${_tool_lib_dir}")
-        file(GLOB _tool_lib_files CONFIGURE_DEPENDS "${_tool_lib_dir}/*.so*" "${_tool_lib_dir}/*.dylib")
-        list(LENGTH _tool_lib_files _tool_lib_file_count)
-        if(_tool_lib_file_count GREATER 0)
-            add_custom_command(TARGET ${APP_NAME} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:${APP_NAME}>/tools/${_tool}/lib"
-                COMMAND ${CMAKE_COMMAND} -E copy_directory
-                    "${_tool_lib_dir}"
-                    "$<TARGET_FILE_DIR:${APP_NAME}>/tools/${_tool}/lib"
-                COMMENT "Deploying ${_tool} lib/ to tools/${_tool}/lib"
-            )
-            set(_tool_deployed TRUE)
-            message(STATUS "  [Main] ${_tool} lib: ${_tool_lib_dir} (${_tool_lib_file_count} files)")
-        endif()
-    endif()
-
-    if(NOT _tool_deployed)
-        message(STATUS "  [Main] ${_tool}: nothing to deploy (will use system PATH if available)")
-    endif()
-endforeach()
-
-deploy_qt_libraries(${APP_NAME} ${QT_VERSION_MAJOR})
-
-apr_add_version_info(${APP_NAME} "${APP_NAME}" "April CAD Application")
-
-option(APR_GENERATE_SYMBOLS "Generate debug symbols for crash analysis" ON)
-if(APR_GENERATE_SYMBOLS)
-    apr_add_debug_symbols(${APP_NAME})
-endif()
-
-message(STATUS "[Main]")
-message(STATUS "  Application: ${APP_NAME}")
-message(STATUS "  Version: ${PROJECT_VERSION}")
-message(STATUS "  Platform: ${CMAKE_SYSTEM_NAME}(${CMAKE_SYSTEM_PROCESSOR})")
-message(STATUS "  Build Type: ${CMAKE_BUILD_TYPE}")
-message(STATUS "")
-message(STATUS "----------------------------------------")
-
-# 由唯一总开关 BUILD_TESTS 与 MAIN 模块键控制
+# 下面是 MainTests / 专项测试目标；它们继续使用 MAIN_ALL_SOURCES，
+# 不参与生产入口装配。
 apr_module_tests_enabled(MAIN _main_tests)
 if(_main_tests AND GTest_FOUND)
     find_package(Qt6 COMPONENTS Test REQUIRED)
@@ -780,7 +414,7 @@ if(_main_tests AND GTest_FOUND)
     endif()
 
         # 测试目标编译当前全部源码（含 UI）+ 现有测试，因此使用拆分前的完整列表；
-        # 它不链接 AprilUi，避免同一批 UI 符号在同一个可执行文件里出现两份。
+        # 它不链接客户模块目标，避免同一批 UI 符号在同一个测试程序里出现两份。
         set(MAIN_TEST_DEP_SOURCES ${MAIN_ALL_SOURCES})
         # 测试目标必须使用 gtest_main 作为入口，而不能复用应用本身的 main.cpp
         # （否则 gtest 发现阶段会真正启动 GUI 应用并卡死，导致构建超时失败）。

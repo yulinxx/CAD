@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UiShell/Export.h"
 #include "ICadViewport.h"
 
 #include <functional>
@@ -22,7 +23,7 @@ namespace Apr
     struct ViewDisplayState3D;
 
     // 把 AprilUi::Viewport3D 藏在 port 后面；UI 不 include 它。
-    class Viewport3DAdapter final : public ICadViewport
+    class UI_CUSTOMER_API Viewport3DAdapter final : public ICadViewport
     {
     public:
         explicit Viewport3DAdapter(QWidget* parent = nullptr);

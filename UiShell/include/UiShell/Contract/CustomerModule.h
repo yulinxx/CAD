@@ -17,6 +17,11 @@ namespace AA
     class ICommandState;
     class ICommandProfileRegistrar;
     class IRuntimeBinding;
+    class IAlgorithmService;
+
+    // 客户专属运行期钩子。宿主只负责调用时机，不依赖客户的日志、许可、
+    // 数据库或设备实现；客户仍可替换整套启动/退出策略。
+    using ApplicationHook = void(*)();
 
     struct WidgetFactoryBinding
     {
@@ -76,6 +81,15 @@ namespace AA
 
         // 可选：宿主创建外壳运行时后回绑；客户不必再查进程级全局。
         IRuntimeBinding* runtimeBinding = nullptr;
+
+        // 可选算法服务：由客户组合根创建，Shell 只透传到 HostContext。
+        // 新客户可以替换算法实现，不需要修改 Shell 或面板装配器。
+        IAlgorithmService* algorithmService = nullptr;
+
+        // 客户生命周期：createCustomerModule() 内完成客户应用服务初始化，
+        // 宿主在外壳装配完成/退出时调用下面两个无状态钩子。
+        ApplicationHook afterBootstrap = nullptr;
+        ApplicationHook onApplicationShutdown = nullptr;
 
         QList<WidgetFactoryBinding> listWidgetFactoriesBind;
         QList<DlgFactoryBinding> listDlgFactoriesBind;

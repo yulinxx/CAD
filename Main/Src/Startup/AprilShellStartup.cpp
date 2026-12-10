@@ -22,6 +22,7 @@
 #include "Runtime/LicensingBootstrap.h"
 #include "UI/Settings/SettingsService.h"
 #include "Ut/BundleResources.h"
+#include "Ut/FileUtils.h"
 #include "VersionInfo.h"
 
 namespace
@@ -189,7 +190,8 @@ int aprilShellPostAppInit(int argc, char** argv)
 
     Ut::BundleResources::initialize();
 
-    const QString appRoot = AppPathManager::appRootDir();
+    const QString appRoot =
+        QString::fromUtf8(Ut::FileUtils::pathToUtf8(AppPathManager::appRootDir()).c_str());
     if (!appRoot.isEmpty())
         QDir::setCurrent(appRoot);
 

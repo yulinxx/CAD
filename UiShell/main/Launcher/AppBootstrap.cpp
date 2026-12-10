@@ -37,12 +37,22 @@ AppBootstrap::AppBootstrap() = default;
 AppBootstrap::~AppBootstrap()
 {
     // 运行时先于客户模块销毁：先清掉客户侧缓存，避免遗留悬空指针。
+    AA::ApplicationHook shutdownHook = nullptr;
     if (m_moduleProvider)
     {
-        AA::IRuntimeBinding* binding = m_moduleProvider->module().runtimeBinding;
+        const AA::CustomerModule& module = m_moduleProvider->module();
+        AA::IRuntimeBinding* binding = module.runtimeBinding;
         if (binding)
             binding->bindRuntime(nullptr);
+        shutdownHook = module.onApplicationShutdown;
     }
+
+    // 先撤销 Shell 运行时，再销毁客户组合根，最后交给客户关闭日志/数据库。
+    m_startupSession.reset();
+    m_shellRT.reset();
+    m_moduleProvider.reset();
+    if (shutdownHook)
+        shutdownHook();
 }
 
 int AppBootstrap::start(QMainWindow* window)
@@ -118,6 +128,7 @@ int AppBootstrap::start(QMainWindow* window)
     services.titleBarFactory = module.titleBar;
     services.statusBarFactory = module.statusBar;
     services.centerView = module.centerView;
+    services.algorithmService = module.algorithmService;
     services.cmdCatalog = module.cmdCatalog;
     services.cmdInvoker = module.cmdInvoker;
     services.cmdProfileRegistrar = module.cmdProfileRegistrar;
@@ -155,6 +166,9 @@ int AppBootstrap::start(QMainWindow* window)
     // 接管标题栏与窗口框架
     if (!m_startupSession->attach(window))
         return kExitAttach;
+
+    if (module.afterBootstrap)
+        module.afterBootstrap();
 
     return 0;
 }
