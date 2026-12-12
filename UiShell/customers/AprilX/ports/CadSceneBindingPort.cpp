@@ -5,6 +5,7 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "CadSceneBindingPort.h"
+#include "DocumentSceneStore.h"
 
 #include <QMetaObject>
 #include <QSet>
@@ -23,6 +24,7 @@
 #include "UI/Documents/SceneTreeBuilder2D.h"
 #include "UI/Documents/SceneTreeModel2D.h"
 #include "UI/Services/ISelectionService.h"
+#include "UI/Services/SelectionService.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 #include "UI2D/Service/EntityPropertyModel2D.h"
 #include "UI/Dlg/PropertyItem.h"
@@ -132,9 +134,23 @@ namespace AprX
     {
         m_activeDocumentId = documentId;
         m_activeThreeD = isThreeD;
-        // Phase 2b item 2 (minimal): per-document isolation hook point.
-        // The active document id is tracked so scene/property requests can be
-        // routed to a per-document context when such context exists.
+        // Per-document isolation (Phase 2b item 2): prefer the session's own
+        // scene objects when a DocumentSceneStore is attached.
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(documentId))
+            {
+                if (ctx->scene2D)
+                {
+                    if (m_scene2D != ctx->scene2D.get())
+                    {
+                        unhook2D();
+                        m_scene2D = ctx->scene2D.get();
+                        hook2D();
+                    }
+                }
+            }
+        }
         notifyChanged();
     }
 
@@ -192,6 +208,17 @@ namespace AprX
     std::vector<Eg::EntityId> CadSceneBindingPort::selectedIds2D() const
     {
         std::vector<Eg::EntityId> ids;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+            {
+                if (ctx->selectionService2D)
+                {
+                    ctx->selectionService2D->visitSelectedIds(&collectSelectedId2D, &ids);
+                    return ids;
+                }
+            }
+        }
         if (!m_root || !m_root->isBuilt())
             return ids;
         ISelectionService* sel = m_root->selectionService();
@@ -245,14 +272,23 @@ namespace AprX
             return out;
         }
 
-        if (!m_scene2D)
+        Eg::SceneManager* scene2D = m_scene2D;
+        LayerManager* layers = m_root ? m_root->layerManager() : nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+            {
+                if (ctx->scene2D) scene2D = ctx->scene2D.get();
+                if (ctx->layerManager2D) layers = ctx->layerManager2D.get();
+            }
+        }
+        if (!scene2D)
             return out;
-        LayerManager* layers = m_root->layerManager();
-        const auto topo = SceneTreeBuilder2D::buildTopology(m_scene2D);
-        const QSet<QString> selected = SceneTreeBuilder2D::selectedIds(m_scene2D);
+        const auto topo = SceneTreeBuilder2D::buildTopology(scene2D);
+        const QSet<QString> selected = SceneTreeBuilder2D::selectedIds(scene2D);
         for (const auto& row : topo.topLevel)
         {
-            const SceneTreeRowMeta2D meta = SceneTreeBuilder2D::rowMeta(m_scene2D, layers, row);
+            const SceneTreeRowMeta2D meta = SceneTreeBuilder2D::rowMeta(scene2D, layers, row);
             QVariantMap m;
             m.insert(QStringLiteral("id"), QString::number(static_cast<qlonglong>(row.id)));
             m.insert(QStringLiteral("name"), displayNameForRow(meta));
@@ -266,10 +302,10 @@ namespace AprX
             out.push_back(m);
             if (row.isGroup)
             {
-                const auto children = SceneTreeBuilder2D::groupMembers(m_scene2D, row.id);
+                const auto children = SceneTreeBuilder2D::groupMembers(scene2D, row.id);
                 for (const auto& child : children)
                 {
-                    const SceneTreeRowMeta2D cm = SceneTreeBuilder2D::rowMeta(m_scene2D, layers, child);
+                    const SceneTreeRowMeta2D cm = SceneTreeBuilder2D::rowMeta(scene2D, layers, child);
                     QVariantMap c;
                     c.insert(QStringLiteral("id"), QString::number(static_cast<qlonglong>(child.id)));
                     c.insert(QStringLiteral("name"), displayNameForRow(cm));
@@ -314,7 +350,14 @@ namespace AprX
         auto ids = selectedIds2D();
         if (ids.empty())
             return out;
-        SceneEditService* edit = m_root->sceneEditService();
+        SceneEditService* edit = nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+                edit = ctx->sceneEdit2D.get();
+        }
+        if (!edit && m_root && m_root->isBuilt())
+            edit = m_root->sceneEditService();
         EntityPropertyEditSession2D session(edit, ids);
         const PropertyModel model = session.buildModel();
         for (const auto& item : model.items)
@@ -353,7 +396,14 @@ namespace AprX
             return;
         }
 
-        ISelectionService* sel = m_root->selectionService();
+        ISelectionService* sel = nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+                sel = ctx->selectionService2D.get();
+        }
+        if (!sel && m_root && m_root->isBuilt())
+            sel = m_root->selectionService();
         if (!sel)
             return;
         if (!additive)
@@ -381,7 +431,14 @@ namespace AprX
 #endif
             return;
         }
-        SceneEditService* edit = m_root->sceneEditService();
+        SceneEditService* edit = nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+                edit = ctx->sceneEdit2D.get();
+        }
+        if (!edit && m_root && m_root->isBuilt())
+            edit = m_root->sceneEditService();
         if (edit)
             edit->setEntitiesVisible(ids, visible);
     }
@@ -404,7 +461,14 @@ namespace AprX
 #endif
             return;
         }
-        SceneEditService* edit = m_root->sceneEditService();
+        SceneEditService* edit = nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+                edit = ctx->sceneEdit2D.get();
+        }
+        if (!edit && m_root && m_root->isBuilt())
+            edit = m_root->sceneEditService();
         if (edit)
             edit->setEntitiesLocked(ids, locked);
     }
@@ -429,7 +493,14 @@ namespace AprX
 #endif
             return;
         }
-        SceneEditService* edit = m_root->sceneEditService();
+        SceneEditService* edit = nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+                edit = ctx->sceneEdit2D.get();
+        }
+        if (!edit && m_root && m_root->isBuilt())
+            edit = m_root->sceneEditService();
         if (!edit)
             return;
         for (Eg::EntityId eid : ids)
@@ -467,7 +538,14 @@ namespace AprX
         auto ids = selectedIds2D();
         if (ids.empty())
             return false;
-        SceneEditService* edit = m_root->sceneEditService();
+        SceneEditService* edit = nullptr;
+        if (m_store)
+        {
+            if (auto* ctx = m_store->find(m_activeDocumentId))
+                edit = ctx->sceneEdit2D.get();
+        }
+        if (!edit && m_root && m_root->isBuilt())
+            edit = m_root->sceneEditService();
         EntityPropertyEditSession2D session(edit, ids);
         return session.editValue(item, value);
     }

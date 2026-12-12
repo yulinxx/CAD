@@ -13,6 +13,12 @@
 #include "UI/Safety/EmergencyStopController.h"
 #include "laser/LaserParams.h"
 
+#if defined(BUILD_CAM)
+#include "CAM/CamCore.h"
+#include "CAM/CamInputBridge.h"
+#include "Engine2D/Interaction/LayerManager.h"
+#endif
+
 namespace AprX
 {
     namespace
@@ -132,11 +138,8 @@ namespace AprX
 
     bool CadLaserProcessPort::previewJob(const LaserParams& params, QString* error)
     {
-        // Preview uses the same CAM compilation inputs as a real job.
-        // We compile/validate by starting a dry-run style request is not exposed;
-        // instead we validate service readiness and parameters here and rely on
-        // the same ProcessingJobService compilation path when execution is requested.
-        // For safety, preview never starts device motion.
+        // Preview uses the same CAM inputs/spec as a real job and performs a
+        // compile-only pass (no device motion, no ProcessingJobService start).
         if (!m_root || !m_root->isBuilt() || !m_root->sceneManager())
         {
             if (error)
@@ -149,10 +152,35 @@ namespace AprX
                 *error = QStringLiteral("Invalid laser parameters.");
             return false;
         }
-        (void)makeSpec(params, true);
+        const ToolpathJobSpec spec = makeSpec(params, true);
+#if defined(BUILD_CAM)
+        if (!CamBridge::abiCompatible())
+        {
+            if (error)
+                *error = QStringLiteral("CAM ABI is incompatible.");
+            return false;
+        }
+        const Cam::ToolpathJobInput input = CamBridge::buildJobInput(
+            *m_root->sceneManager(), m_root->layerManager(), spec);
+        Cam::CamPlan plan;
+        Cam::CamResult result = Cam::compile(input, plan, nullptr);
+        if (!result.ok)
+        {
+            if (error)
+                *error = QString::fromStdString(result.message.empty()
+                    ? std::string("CAM compile failed.")
+                    : result.message);
+            return false;
+        }
         if (error)
-            *error = QString();
+            error->clear();
         return true;
+#else
+        (void)spec;
+        if (error)
+            *error = QStringLiteral("CAM module is not available in this build.");
+        return false;
+#endif
     }
 }  // namespace AprX
 

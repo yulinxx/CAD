@@ -16,6 +16,7 @@
 // 这两个类型属于共享 CAD 端口层（customers/_shared/ports），不是 AprilX 私有类型。
 // 直接包含而不是在 AprX 里前置声明，避免声明出同名的另一套不完整类型。
 #include "ports/DefaultViewportFactory.h"
+#include "ports/DocumentSceneStore.h"
 #include "ports/ICadViewport.h"
 
 namespace AprX
@@ -38,17 +39,21 @@ namespace AprX
 
         bool available() const { return m_factory != nullptr; }
         ICadViewport* viewportForDocument(const QString& documentId) const;
+        DocumentSceneStore& sceneStore() { return m_sceneStore; }
+        const DocumentSceneStore& sceneStore() const { return m_sceneStore; }
 
         QWidget* createViewport(DocumentSession* session, QWidget* parent) override;
         void destroyViewport(DocumentSession* session, QWidget* viewport) override;
 
     private:
         void wireCallbacks(DocumentSession* session, ICadViewport* viewport);
+        DocumentSceneContext& ensureContext(DocumentSession* session);
 
-        DefaultViewportFactory* m_factory = nullptr;
+        DefaultViewportFactory* m_factory = nullptr; // shared root factory (3D fallback / services)
         DocumentManager* m_documents = nullptr;
         AprilXBridge* m_bridge = nullptr;
         PlaceholderViewportFactory m_fallback;
+        DocumentSceneStore m_sceneStore;
         // 值是 move-only 的 unique_ptr：QHash 需拷贝语义、std::hash<QString> 未特化，故用 std::map。
         std::map<QString, std::unique_ptr<ICadViewport>> m_viewports;
     };

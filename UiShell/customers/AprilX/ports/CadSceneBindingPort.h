@@ -17,6 +17,8 @@
 #include "ISceneBindingPort.h"
 #include "Engine/EntityIdGenerator.h"
 
+namespace AprX { class DocumentSceneStore; struct DocumentSceneContext; }
+
 class ApplicationCompositionRoot;
 class SceneMonitor3D;
 class SceneEditService3D;
@@ -38,6 +40,7 @@ namespace AprX
 
         void attach(ApplicationCompositionRoot* root);
         void setSceneEditService3D(SceneEditService3D* service) { m_sceneEdit3D = service; }
+        void setSceneStore(DocumentSceneStore* store) { m_store = store; }
 
         bool isConnected() const override;
         void setChangeHandler(ChangeHandler handler) override { m_onChanged = std::move(handler); }
@@ -63,6 +66,7 @@ namespace AprX
         std::vector<Eg::EntityId> selectedIds3D() const;
 
         ApplicationCompositionRoot* m_root = nullptr;
+        DocumentSceneStore* m_store = nullptr;
         Eg::SceneManager* m_scene2D = nullptr;
         Eg::SceneManager3D* m_scene3D = nullptr;
         SceneEditService3D* m_sceneEdit3D = nullptr;

@@ -209,6 +209,7 @@ namespace AA
         parts->cadPort.setDocumentViewportFactory(&parts->cadViewportFactory);
         parts->scenePort.attach(parts->cadWiring.root);
         parts->scenePort.setSceneEditService3D(parts->cadWiring.viewportFactory.services3D().sceneEditService());
+        parts->scenePort.setSceneStore(&parts->cadViewportFactory.sceneStore());
         parts->laserPort.attach(parts->cadWiring.root);
 #endif
 
