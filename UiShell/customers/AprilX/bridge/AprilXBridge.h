@@ -3,6 +3,7 @@
 #include <QAbstractItemModel>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 
 #include "UiShell/Contract/Command.h"
 #include "laser/LaserJobController.h"
@@ -12,6 +13,7 @@ namespace AprX
     class DocumentManager;
     class DocumentSession;
     class ICadCommandPort;
+    class ISceneBindingPort;
 
     // QML 门面（BFF）：QML 只能看到这个对象，收窄到“文档 + 命令 + 激光 + 状态”四件事（ISP 落到 QML 侧）。
     // 它只组合抽象（DocumentManager / AA::ICommandInvoker / LaserJobController / ICadCommandPort），
@@ -37,6 +39,10 @@ namespace AprX
         Q_PROPERTY(double cursorY READ cursorY NOTIFY cursorChanged)
         Q_PROPERTY(double cursorZ READ cursorZ NOTIFY cursorChanged)
         Q_PROPERTY(bool cursorValid READ cursorValid NOTIFY cursorChanged)
+        Q_PROPERTY(QVariantList sceneItems READ sceneItems NOTIFY sceneChanged)
+        Q_PROPERTY(QVariantList propertyItems READ propertyItems NOTIFY propertiesChanged)
+        Q_PROPERTY(QString selectionSummary READ selectionSummary NOTIFY propertiesChanged)
+        Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY propertiesChanged)
 
     public:
         explicit AprilXBridge(QObject* parent = nullptr);
@@ -45,6 +51,7 @@ namespace AprX
         void setCommandInvoker(AA::ICommandInvoker* invoker) { m_invoker = invoker; }
         void setLaserController(LaserJobController* controller);
         void setCadPort(ICadCommandPort* port);
+        void setSceneBindingPort(ISceneBindingPort* port);
 
         QAbstractItemModel* documentsModel() const;
         int activeDocumentIndex() const;
@@ -64,6 +71,10 @@ namespace AprX
         double cursorY() const { return m_cursorY; }
         double cursorZ() const { return m_cursorZ; }
         bool cursorValid() const { return m_cursorValid; }
+        QVariantList sceneItems() const;
+        QVariantList propertyItems() const;
+        QString selectionSummary() const;
+        bool hasSelection() const;
 
         void setStatusText(const QString& text);
 
@@ -81,6 +92,12 @@ namespace AprX
         bool renameDocument(const QString& documentId, const QString& title);
         void setActiveTool(const QString& toolId);
         void setCursorPosition(double x, double y, double z, bool valid);
+        void refreshScene();
+        void selectSceneItem(const QString& id, bool additive = false);
+        void setSceneItemVisible(const QString& id, bool visible);
+        void setSceneItemLocked(const QString& id, bool locked);
+        void renameSceneItem(const QString& id, const QString& name);
+        bool setPropertyValue(const QString& name, const QVariant& value);
 
     signals:
         void documentsModelChanged();
@@ -90,6 +107,8 @@ namespace AprX
         void cadConnectionChanged();
         void pendingCloseChanged();
         void cursorChanged();
+        void sceneChanged();
+        void propertiesChanged();
 
     private:
         DocumentSession* activeSession() const;
@@ -99,6 +118,7 @@ namespace AprX
         AA::ICommandInvoker* m_invoker = nullptr;
         LaserJobController* m_laser = nullptr;
         ICadCommandPort* m_cadPort = nullptr;
+        ISceneBindingPort* m_scenePort = nullptr;
         QString m_statusText = QStringLiteral("Ready");
         QString m_pendingCloseId;
         double m_cursorX = 0.0;

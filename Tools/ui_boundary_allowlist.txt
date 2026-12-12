@@ -1,0 +1,52 @@
+# UI 边界门禁 allowlist（M7–M10 · 门禁 A）
+#
+# 格式：path|rule|owner|stage|reason
+#   path   仓库相对路径，支持 * 通配（按 fnmatch 匹配）
+#   rule   Tools/check_ui_boundaries.py 中的规则名
+#   owner  负责收口的模块/角色
+#   stage  计划收口阶段（S8/S9/S11；keep = 设计允许的长期例外）
+#   reason 为什么现在允许、以及收口方向
+#
+# 规则：只登记“当前已存在、待阶段收口”的债务。条目对应的违规全部消失后
+# 必须删除该行，否则 --strict 会因 stale 条目失败（防止债务列表腐化）。
+# 设计依据：Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md §4.2/§4.3。
+
+# --- Main/Composition：应用层仍直接弹框/选文件 ---
+Main/Src/Composition/DocumentRecoveryController.cpp|direct_dialog|app-composition|S9|恢复文档确认框，待接 UiShell 对话框端口
+Main/Src/Composition/EditOperationRegistry.cpp|direct_dialog|app-composition|S9|粘贴/文字命令的提示框，待接对话框端口
+Main/Src/Composition/EditOperationRegistry.cpp|ui_mutates_scene|app-composition|S9|命令处理层调用 deleteSelected，评估是否统一走 IResultApplier
+Main/Src/Composition/FileOperationRegistry.cpp|direct_dialog|app-composition|S9|打开/保存提示框，待接文件对话框端口
+Main/Src/Composition/OperationRegistrar.cpp|direct_dialog|app-composition|S9|加工前警告框，待接对话框端口
+Main/Src/Composition/ViewCaptureService.cpp|direct_dialog|app-composition|S9|截图保存用 QFileDialog，待接文件对话框端口
+Main/Src/Composition/ViewOperationRegistry.cpp|direct_dialog|app-composition|S9|图层/测量对话框直连，待接 shell 对话框注册表
+
+# --- Main/License、Runtime：启动期校验先于 shell 装配 ---
+Main/Src/License/LicenseDialog.cpp|direct_dialog|licensing|keep|许可证激活对话框在 shell 之前运行，独立于 UI 框架
+Main/Src/Runtime/LicensingBootstrap.cpp|direct_dialog|licensing|keep|启动期试用/过期提示先于 UiShell 装配
+
+# --- Main/Src/UI：已编进客户库的生产 UI 实现 ---
+Main/Src/UI/Documents/SceneDocument2D.cpp|ui_mutates_scene|ui-documents|S9|文档门面转发到 SceneEditService，保留事务语义
+Main/Src/UI/Render/RenderViewport2D.cpp|direct_dialog|ui-render|S9|实体属性对话框直连（M7–M10 违规 #8），待走 shell 对话框端口
+Main/Src/UI/Services/FileDialogService.cpp|direct_dialog|ui-services|S9|文件对话框服务封装 QFileDialog，后续改为 shell 端口实现
+
+# --- UiShell：入口允许的最小例外 ---
+UiShell/main/Launcher/StartupSession.cpp|direct_dialog|ui-shell|keep|启动失败诊断框，设计 §4.2 明确允许
+
+# --- April 客户 ---
+UiShell/customers/April/CustomerModule.cpp|drop_event_filter|april-customer|S9|拖放导入暂以应用级事件过滤器兜底（违规 #10）
+UiShell/customers/April/commands/OperationCommandSink.cpp|direct_dialog|april-customer|S9|导入命令直接 QFileDialog（违规 #9）
+UiShell/customers/April/commands/OperationCommandSink.cpp|active_window|april-customer|S9|导入命令用 activeWindow 猜父窗口（违规 #9）
+UiShell/customers/April/panels/PropertiesPanelWidget.cpp|old_widget|april-customer|S8|属性面板仍复用旧 PropertyInspectorWidget（违规 #14）
+UiShell/customers/April/ports/CompositionRootAdapter.cpp|direct_dialog|april-customer|S9|图层管理器直连 showDialog（违规 #7）
+UiShell/customers/April/ports/FileDropHandler.cpp|drop_event_filter|april-customer|S9|拖放导入安装应用级事件过滤器（违规 #10）
+UiShell/customers/April/ports/FileDropHandler.cpp|active_window|april-customer|S9|导入进度用 activeWindow 作父窗口（违规 #11）
+UiShell/customers/April/ports/FileDropHandler.h|drop_event_filter|april-customer|S9|同上，接口声明随实现一起收口
+UiShell/customers/April/ports/SceneTreeBinding.cpp|ui_mutates_scene|april-customer|S9|场景树 Vis 勾选直接 setEntitiesVisible（违规 #6）
+
+# --- AprilX 客户 ---
+UiShell/customers/AprilX/ports/CadCommandPort.cpp|direct_dialog|aprilx-customer|S9|与 April OperationCommandSink 同源的导入实现，待接文件对话框端口
+UiShell/customers/AprilX/ports/CadCommandPort.cpp|active_window|aprilx-customer|S9|同上，待由 shell 传入父窗口
+
+# --- 共享端口层 ---
+UiShell/customers/_shared/ports/DeleteSelected3DResultApplier.cpp|ui_mutates_scene|ui-shared-ports|S4|IResultApplier 是设计 §4.2 允许的统一落库点
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp|ui_mutates_scene|aprilx-customer|S10|AprilX 场景面板显隐/锁定走 SceneEditService（与 April SceneTreeBinding 同类债务，待命令化）

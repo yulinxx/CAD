@@ -19,6 +19,27 @@
 > **1535 passed + 1 skipped**。全量 `UiShell` 迁移范围仍是 M0–M6；M7–M10 为独立设计草案。
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
+> **2026-12-12 当前结构补充**：`Main` 已不产出 `AprilUi` / `AprilCore` 静态库；
+> `Main/Src/UI/**` 与 `Composition` / `Startup` 源码经 `APRIL_CUSTOMER_UI_SOURCES`
+> 编入当前客户库（`Ui<客户>`），`Main` 只保留 `CadApplication` 能力库。
+> 下文 M1–M6 中出现的 `AprilUi` / `AprilCore` 名称属于迁移过程的历史记录；
+> M7–M10 仍是设计草案，见 `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md`。
+>
+> **2026-12-12 客户层收敛**：`customers/April` 与 `customers/AprilX` 原本各有一份
+> 约 1.9k 行的 CAD 端口实现（视口适配器 / 算法结果落库 / 视口 3D 服务），差异只有
+> 命名空间。现统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，
+> 两个客户都经 `msUiAddSharedCadPorts()` 编译它；客户目录只保留本客户的面板、
+> 组合根与桥接接线。`Apr::` / `AprX::` 名称通过 `CadPortsAliases.h` 的命名空间别名
+> 继续可用，新代码建议直接写 `CadPorts::`。
+>
+> **2026-12-12 M7–M10 门禁 A/B 落地**：新增 `Tools/check_ui_boundaries.py`
+> （禁止项扫描 + `Tools/ui_boundary_allowlist.txt` 债务登记）与
+> `Tools/check_ui_profile.py`（与 `ProfileParser`/`ProfileValidator` 对齐的
+> ui.json 校验，含源与部署副本 SHA-256 比对），注册为 ctest
+> `UiBoundaryCheck` / `UiProfileCheck` / `UiProfileDeployedCheck`，并接入
+> `ui-shell-baseline.sh`。UI JSON v3 与其余 M7–M10 行为仍是设计草案，见
+> `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md`。
+>
 > 目标是把现有 `Main` 的 UI 外壳改成 SampleFrame 的架构：`UiContract` 契约层 +
 > `UiShell` 运行时 + `UiDialogs` 共享对话框 + `customers/<产品>` 客户库 + 薄 EXE。
 
@@ -498,7 +519,8 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 ## 6. 本轮未做的事
 
 - 生产路径未搬入旧 `UICommon` 的 QSS 原文；UiShell 使用数据化 profile 与等价的薄差异层；
-- M7–M10 尚未实现；当前 `UiShell框架迁移-M7-M10设计.md` 仅为设计草案；
+- M7–M10 的行为/schema 尚未实现；门禁 A/B 已于 2026-12-12 落地（见 §0 与设计文档 §4.3），
+  `UiShell框架迁移-M7-M10设计.md` 其余内容仍为设计草案；
 - 未修改 `SampleFrame/`，未触碰用户 WIP（`.gitignore`、`Tools/`、小写子模块、`Docs/00-*`、`Docs/06-*`、
   `Engine`/`UI` 子模块已有改动）。
 
@@ -584,3 +606,39 @@ M3/M4 自动化运行时验收已覆盖；M7–M10 需另行确认范围。
 `UiTst|UiLayerCheck` 28/28、真实窗口 `UiE2E` 通过、`AprilShell` 冒烟通过。
 
 **仍未做**：3D 场景树的增量刷新；当前 3D 场景变更整树重建。
+
+## 6.4 2026-12-12 M7–M10 门禁 A/B
+
+**范围**：只落地设计文档 §1.11 / §4.3 的两个离线检查，不改运行时 schema（v3 仍未实现）。
+
+1. **`Tools/check_ui_boundaries.py`**
+   - 规则：`legacy_ui` / `active_window` / `direct_dialog` / `drop_event_filter` /
+     `ui_mutates_scene` / `old_widget`，按「路径 + 正则」扫描。
+   - 扫描范围只含新架构落点：`UiShell/**` 与 `Main/Src/{UI,Composition,Startup,Runtime,License,Common}`；
+     旧 `UI/**` 工具库、测试夹具、`SampleFrame/` 不参与。
+   - 注释（`//`、`/* */`）先剥离，避免债务说明本身触发门禁；字符串字面量仍扫描。
+   - `Tools/ui_boundary_allowlist.txt` 登记既有债务（`path|rule|owner|stage|reason`）；
+     默认只报新增违规，`--strict` 额外检查失效条目，`--report-all` 输出债务全量清单。
+2. **`Tools/check_ui_profile.py`**
+   - 结构与上限严格跟随 `ProfileSchema.h`：version / regions / areas / panels /
+     menus / contextMenus、自动 `<region>.main` 区域、菜单深度 16、节点总数 1024 等。
+   - 交叉校验：panel 的 `area` 必须存在，id 不得重复，`workbenches` / `props` /
+     `requiredCapabilities` 类型正确；未知顶层字段与缺失 CenterView 在 `--strict` 下失败。
+   - `--profile <file>` 可指定单个 profile；`--deployed <file>` 额外比较源与构建产物的 SHA-256。
+   - 默认校验 `April`、`AprilX` 与三套测试夹具；`--include-samples` 在本机存在时追加
+     `SampleFrame/customers/*/ui.json`（只读参考）。
+3. **ctest / baseline 接入**
+   - `UiShell/cmake/UiChecks.cmake` 注册 `UiBoundaryCheck`、`UiProfileCheck`、
+     `UiProfileDeployedCheck`（仅当当前客户有 `ui.json`），标签 `gate`。
+   - `UiShell/ci/ui-shell-baseline.sh` 的 ctest 过滤改为
+     `UiTst|UiLayerCheck|UiBoundaryCheck|UiProfile.*Check`，在构建后自动校验部署副本。
+
+**验证**（本地 April 配置）：
+
+```text
+ctest -R "UiBoundaryCheck|UiProfile" -> 3/3 passed
+python3 Tools/check_ui_profile.py --strict --include-samples -> 8/8 passed
+```
+
+**仍未做**：UI JSON v3（`workbenches` 顶层、`toolbars`、v2→v3 兼容映射）、
+`UiProfileContractTest`、§4.1 表中依赖运行时行为的违规收口。

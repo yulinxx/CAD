@@ -1,11 +1,14 @@
 # UiShell 框架迁移 M7–M10 设计（S0）
 
-> 状态：设计草案　范围：S0，只定义契约、违规清单与门禁，不含实现
-
-updated: 2026-12-02
+> 状态：设计草案（门禁 A/B 已实现）　范围：S0，只定义契约、违规清单与门禁，不含实现
+>
+> updated: 2026-12-12
 >
 > 关联：[UiShell 框架迁移](UiShell框架迁移.md)。M0–M6 已完成；本文定义 M7–M10 的 UI JSON schema、UI/算法端口、现状违规清单和 CI 门禁。
 >
+> **实现状态**：§1.11 / §4.3 的 A、B、D 已落地（`Tools/check_ui_boundaries.py`、
+> `Tools/check_ui_profile.py`、`Tools/ui_boundary_allowlist.txt`、ctest 门禁与 baseline 接入，
+> 见 `UiShell/MIGRATION.md` §6.4）；UI JSON v3、C++ 契约测试与各阶段违规收口仍未实现。
 > 本文不修改任何代码；后续阶段按 [M7–M10 阶段清单](#7-m7m10-映射)推进。
 
 ## 0. 目标与边界
@@ -298,8 +301,10 @@ v3 增加：
 
 - 解析并校验所有受管 profile：
   - `UiShell/customers/April/ui.json`
-  - `SampleFrame/customers/*/ui.json`（只读参考）
+  - `UiShell/customers/AprilX/ui.json`
   - `UiShell/tests/fixtures/customers/*/ui.json`
+  - `SampleFrame/customers/*/ui.json`（只读参考；本地存在时用 `--include-samples` 纳入，
+    CI 不依赖该目录）
 - 结构校验：版本、必填、类型、数值范围、未知字段、重复 id、区域引用。
 - 交叉校验：
   - `workbenches` 引用必须存在；每个工作台至少有一个可见面板/工具栏/菜单入口。
@@ -596,6 +601,10 @@ namespace Apr::Ports
 
 > 路径均为当前工作区实际文件；行号会随提交漂移，定位时以符号名为准。
 > “归属阶段”对应 S0 之后的实现阶段。
+>
+> 2026-12-12 注：视口适配层与结果落库实现已合并到 `UiShell/customers/_shared/ports/`
+> （`CadPorts` 命名空间），表中第 5、13 条的 `customers/April/ports/...` 路径应读作
+> `customers/_shared/ports/...`；其余客户私有接线仍在 `customers/April/ports/`。
 
 | # | 违规 | 位置 | 类别 | 归属阶段 | 收口方向 |
 | --- | --- | --- | --- | --- | --- |
@@ -667,11 +676,14 @@ namespace Apr::Ports
 ```text
 rule legacy_ui        : (LegacyUI|WorkbenchWindow|Workbench2D|Workbench3D|UiWorkbench)
 rule active_window    : QApplication::activeWindow
-rule direct_dialog    : (showDialog\s*\(|QFileDialog|QMessageBox)
+rule direct_dialog    : ((::|->|\.)\s*showDialog\s*\(|QFileDialog|QMessageBox)
 rule drop_event_filter: installAppEventFilter
-rule ui_mutates_scene : (deleteEntities|deleteSelected|removeEntity|addEntityFromPointer|setEntitiesVisible)
+rule ui_mutates_scene : ((->|\.)\s*(deleteEntities|deleteSelected|removeEntity|addEntityFromPointer|setEntitiesVisible)\s*\()
 rule old_widget       : #include\s+"UI/Widgets/
 ```
+
+扫描范围限定新架构落点（`UiShell/**` 与 `Main/Src/{UI,Composition,Startup,Runtime,License,Common}`），
+旧 `UI/**` 工具库、测试夹具与 `SampleFrame/` 不参与；扫描前剥离注释，字符串字面量仍计入。
 
 #### B. profile 检查 `Tools/check_ui_profile.py --strict`
 
@@ -685,16 +697,19 @@ rule old_widget       : #include\s+"UI/Widgets/
 
 #### D. 接入现有基线
 
-`UiShell/ci/ui-shell-baseline.sh` 增加：
+已通过 ctest 注册，`UiShell/ci/ui-shell-baseline.sh` 在构建后按名称过滤执行：
 
-```bash
-python3 Tools/check_ui_boundaries.py --strict
-python3 Tools/check_ui_profile.py --strict \
-  --profile UiShell/customers/April/ui.json \
-  --deployed "$BUILD_DIR/bin_Qt6/Release/profile/ui.json"
+```text
+UiBoundaryCheck          -> python3 Tools/check_ui_boundaries.py --strict
+UiProfileCheck           -> python3 Tools/check_ui_profile.py --strict
+UiProfileDeployedCheck   -> python3 Tools/check_ui_profile.py --strict \
+                              --profile UiShell/customers/<customer>/ui.json \
+                              --deployed <exe>/profile/ui.json
 ```
 
-顺序建议：build 后、`ctest` 前；任一失败即中止。CI 工作流 `.github/workflows/ui-shell-baseline.yml` 已调用该脚本，无需新增 job。
+`UiProfileDeployedCheck` 只在当前客户有 `ui.json` 时注册，使用生成表达式取
+`$<TARGET_FILE_DIR:${UI_CUSTOMER}>/profile/ui.json`，因此切换 `UI_CUSTOMER` 后无需改脚本。
+顺序仍是 build 后、`ctest` 内执行；CI 工作流已调用 baseline，无需新增 job。
 
 #### E. 门禁分级与还债
 

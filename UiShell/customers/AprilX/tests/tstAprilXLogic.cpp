@@ -27,6 +27,8 @@ namespace
         bool resumeJob(QString*) override { ++pauses; return connected; }
         bool stopJob(QString*) override { ++stops; return connected; }
         bool emergencyStop(QString*) override { ++stops; return connected; }
+        bool previewJob(const AprX::LaserParams&, QString*) override { ++previews; return connected; }
+        int previews = 0;
     };
 
     class FakeSink final : public AprX::ICommandSink

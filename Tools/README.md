@@ -141,6 +141,34 @@ dist/acme/
 
 ---
 
+## 4. UI 门禁脚本（M7–M10）
+
+| 脚本 | 用途 |
+|------|------|
+| `check_ui_boundaries.py` | 扫描 UI/适配层的越界写法（旧 UI、直接弹框、事件过滤器、直接改场景等） |
+| `ui_boundary_allowlist.txt` | 既有债务登记；格式 `path|rule|owner|stage|reason`，收口后删除 |
+| `check_ui_profile.py` | 校验 `ui.json` 结构/上限/交叉引用，并与部署副本比对 SHA-256 |
+
+```bash
+# 只报新增违规；--strict 同时检查失效的 allowlist 条目
+python3 Tools/check_ui_boundaries.py --strict
+
+# 默认校验 April/AprilX + 测试夹具；--include-samples 追加 SampleFrame 参考
+python3 Tools/check_ui_profile.py --strict
+python3 Tools/check_ui_profile.py --strict --include-samples
+
+# 单个 profile + 构建产物一致性
+python3 Tools/check_ui_profile.py --strict \
+  --profile UiShell/customers/April/ui.json \
+  --deployed build/bin_Qt6/shell/Release/profile/ui.json
+```
+
+两个脚本也注册为 ctest：`UiBoundaryCheck`、`UiProfileCheck`、
+`UiProfileDeployedCheck`（标签 `gate`），由 `UiShell/ci/ui-shell-baseline.sh` 自动执行。
+设计依据见 `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md` §1.11 / §4.3。
+
+---
+
 ## 依赖要求
 
 | 平台 | 必需工具 |

@@ -1,8 +1,13 @@
-> **本目录已接入 April 根工程（M0）。**
+> **本目录已接入 April 根工程。**
 >
-> - 一键基线：`bash UiShell/ci/ui-shell-baseline.sh`（`-DUI_CUSTOMER=April -DBUILD_TESTS=ON`，构建 `AprilShell/UiApril/AprilUi/AprilCore/April` 并全量重编）
-> - 测试：`ctest --test-dir build -R "UiTst|UiLayerCheck" --output-on-failure`，再跑 `python3 UiShell/ci/ui-shell-smoke.py`
-> - 产物：`build/bin_Qt6/shell/<Config>/AprilShell`
+> 当前状态（2026-12-12）：SampleFrame 风格的 `Contract + UiShell + UiDialogs + customers/<客户> + 薄 EXE`
+> 已落地；`Main` 只保留 `CadApplication` 能力库，生产入口为 `UiShell/main`。
+> 客户为 `April`（Widgets）与 `AprilX`（QML），切换用 `-DUI_CUSTOMER=<目录名>`。
+> 状态与剩余项以 `MIGRATION.md` 为准；分层说明见 `Docs/架构/UI算法分离与客户定制指南.md`。
+>
+> - 一键基线：`bash UiShell/ci/ui-shell-baseline.sh`（默认 `-DUI_CUSTOMER=April -DBUILD_TESTS=ON`，构建 `April/UiApril/CadApplication` 并全量重编；`UI_CUSTOMER=AprilX` 可跑 QML 客户）
+> - 测试：`ctest --test-dir build -R "UiTst|UiLayerCheck|UiBoundaryCheck|UiProfile.*Check" --output-on-failure`，再跑 `python3 UiShell/ci/ui-shell-smoke.py`
+> - 产物：`build/bin_Qt6/shell/<Config>/<客户>`
 > - 迁移计划：见同目录 `MIGRATION.md`
 >
 > 下文是 SampleFrame 的原始架构文档；其中出现的 `Main/` 对应本目录 `UiShell/`，
@@ -1108,7 +1113,7 @@ Model 层（`ProfileParser`、`planAssembly()`，以及 `ProfileModel`、`Assemb
 bash UiShell/ci/ui-shell-baseline.sh   # CI：ui-shell-baseline.yml，ubuntu/macos + Qt 6.11.2 + Ninja
 ```
 
-`UI_CUSTOMER=April` 基线下 27 个 `UiTst*` 目标（含 `UiTstAprilMenuCatalog`、`UiTstProfileCommands`、`UiTstInteraction`），加 `UiLayerCheck` 共 28/28 通过；`UiE2E` 为独立真实 GUI 回归（25 场景，需非 offscreen 显示环境）。找不到 Qt Quick 时少 `GoodLaserAboutDialog`、`GoodLaserQmlPanel` 两个目标。再加上源码级检查：
+`UI_CUSTOMER=April` 基线当前 43 个 ctest 条目全部通过（含 3 个 M7–M10 门禁）；`UiE2E` 为独立真实 GUI 回归（25 场景，需非 offscreen 显示环境）。找不到 Qt Quick 时少 `GoodLaserAboutDialog`、`GoodLaserQmlPanel` 两个目标。再加上源码级检查：
 
 - 模型层 4：`Jsonc`、`ProfileLoader`、`AssemblyPlanner`、`CustomerProfile`（直接链接内部静态库 `UiShellModel`；`CustomerProfile` 还检查三个客户都绑定了 `help.about`）；
 - 入口 2：`ProfileLocator`（`--profile` / exe 旁 / 内嵌资源的优先级与报错）、`MainWindow`（窗口状态保存 / 恢复，写临时 ini，不碰注册表）；
@@ -1117,7 +1122,8 @@ bash UiShell/ci/ui-shell-baseline.sh   # CI：ui-shell-baseline.yml，ubuntu/mac
 - 契约/运行期 5：`CommandTable`（命令表：默认 strTitleKey、链式设置作用于最近一条、带参执行、未知命令忽略、状态只改登记了条件的字段）、`ModalDialog`（`runModalDialog` 的确定 / 取消 / 没打开 / 打开期间父窗口被销毁；`markDialog` 打上角色与品牌系列）、`DialogRegistry`（按 id 注册 / 覆盖 / 忽略无效项）、`FeatureFlagStore`（观察者订阅、派发中退订）、`ApiPtr`（含跨模块接口不可 `delete` 的编译期断言）；
 - 共享对话框 1：`SampleDialogs`（示例算法、参数 JSON 往返、默认参数对话框收集参数 / 限制方法 / 取消）；
 - 交互 1：`Interaction`（菜单展开与命令触发 / 对话框 params 带品牌系列 / 两套皮肤覆盖同一组控件与角色 / 菜单与 profile 工具栏共用一个动作（只执行一次、快捷键、未知命令跳过）/ 命令状态在所有入口同步（执行后自动刷新、`refreshCommands`）/ 切皮肤后菜单仍引用同一动作 / 面板 `invokeWithArgs` 不弹绑定对话框 / 工具栏 props 校验 / 关于对话框（注册默认实现后经 `help.about` 绑定打开、params 通用规则、没有绑定时交给命令调用器、每个客户都注册 `dialog.about`）/ 面板可见性与激活 / 语言切换刷新 / 客户 QSS / 构建指纹一致 / `IShellHost::openDialog` 结果 / 对话框参数传给命令 / 面板窄宿主 / `showMessage` 推到状态栏 / 语言与皮肤子菜单由 profile 声明 / 客户显示名重算 / 客户对话框绑定有效 / 示例对话框注册）；
-- 源码级检查：`UiLayerCheck` 全平台；`UiExportCheck`、`UiCustomerExportCheck` 仅 Windows 动态模式。
+- 源码级检查：`UiLayerCheck` 全平台；`UiExportCheck`、`UiCustomerExportCheck` 仅 Windows 动态模式；
+- UI 门禁（M7–M10 §4.3）：`UiBoundaryCheck`（`Tools/check_ui_boundaries.py --strict`）、`UiProfileCheck`（`Tools/check_ui_profile.py --strict`）、`UiProfileDeployedCheck`（源 profile 与 `<exe>/profile/ui.json` SHA-256 一致）。
 
 `UiTstRuntime` 当前在 `tests/CMakeLists.txt` 中注释停用（`tests/unit/Assembly/tstRuntime.cpp` 损坏后已缺失，可用 `git log --all -- tests/unit/Assembly/tstRuntime.cpp` 从历史找回后恢复），不计入上面的数量。
 GUI 测试统一 `QT_QPA_PLATFORM=offscreen`，并注入 Qt 插件路径。

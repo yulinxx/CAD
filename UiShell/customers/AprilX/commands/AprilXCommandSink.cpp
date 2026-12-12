@@ -118,7 +118,10 @@ namespace AprX
             return false;
         if (commandId == QLatin1String("laser.preview") || commandId == QLatin1String("laser.preview_toolpath"))
         {
-            emit statusMessage(QStringLiteral("Toolpath preview is pending the CAM port (Phase 2)."));
+            if (m_laser)
+                m_laser->preview();
+            else
+                emit statusMessage(QStringLiteral("Laser controller is not installed."));
             return true;
         }
         if (!m_laser)

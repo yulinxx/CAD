@@ -1,6 +1,12 @@
 # UiShell 框架迁移（SampleFrame 风格，低耦合 + 算法/UI 分离）
 
 > **状态唯一事实源：`UiShell/MIGRATION.md`（本文只做摘要，不再维护另一套状态）。**
+> **2026-12-12 当前结构**：`Main` 不再产出 `AprilUi` / `AprilCore` 静态库；
+> `Main/Src/UI` 与 `Composition` / `Startup` 源码编入当前客户库（`Ui<客户>`），
+> `Main` 只保留 `CadApplication` 能力库；客户为 `April` 与 `AprilX`（QML）。
+> 下文 §2 的 `AprilUi` / `AprilCore` 是迁移过程的历史名称。
+> **客户层共用**：`customers/_shared/ports`（`CadPorts`）是 April 与 AprilX 共用的
+> CAD 视口/结果落库实现；客户目录只保留面板、组合根与桥接接线。
 > M0–M6 已完成；M3 启动崩溃已修；2D 交互/菜单/快捷键已由 `UiE2E` 真实 GUI 回归覆盖，
 > 3D 视口已接 `SceneDocument3D` / `CameraController3D`，属性面板/场景树随视口切换 2D/3D 数据源。
 > M5 数据化（brand/关于框/六套主题/默认语言/外置资源）已完成；M6 把 `April` 生产入口切到

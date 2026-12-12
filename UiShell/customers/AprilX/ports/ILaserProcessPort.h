@@ -20,5 +20,7 @@ namespace AprX
         virtual bool resumeJob(QString* error = nullptr) = 0;
         virtual bool stopJob(QString* error = nullptr) = 0;
         virtual bool emergencyStop(QString* error = nullptr) = 0;
+        // 预览：使用与正式加工相同的参数/编译结果来源，不触发出光。
+        virtual bool previewJob(const LaserParams& params, QString* error = nullptr) = 0;
     };
 }  // namespace AprX

@@ -612,10 +612,10 @@ if(APR_PYTHON_HOST)
     list(APPEND APR_PROJECT_LIBS PythonHost)
 endif()
 
-# M6：`April` 现在链接外壳与客户 DLL；装出来的程序必须带上它们，
+# M6：生产 EXE 链接外壳与客户 DLL；装出来的程序必须带上它们，
 # 否则 `cmake --install` 的产物仍会在 dyld/加载器阶段直接缺库退出。
-# AprilX（QML 定制端）与 April 共用同一规则：目标名 Ui${UI_CUSTOMER}，新增定制端不改本处。
-if(BUILD_UI_SHELL AND (UI_CUSTOMER STREQUAL "April" OR UI_CUSTOMER STREQUAL "AprilX"))
+# 不写客户白名单：新增客户只需新增 customers/<X>/，目标命名约定仍是 Ui${UI_CUSTOMER}。
+if(BUILD_UI_SHELL AND UI_CUSTOMER AND TARGET ${_apr_app_target} AND TARGET "Ui${UI_CUSTOMER}")
     list(APPEND APR_PROJECT_LIBS UiShell Ui${UI_CUSTOMER})
 endif()
 
@@ -626,12 +626,13 @@ install(TARGETS ${APR_PROJECT_LIBS}
     ARCHIVE DESTINATION lib
 )
 
-# M6：April 的生产 profile 由 UiShell 部署在可执行文件旁；安装树也要保留，
-# 否则装出来的 April 找不到 ui.json（内嵌资源仅作为兜底）。
-if(BUILD_UI_SHELL AND (UI_CUSTOMER STREQUAL "April" OR UI_CUSTOMER STREQUAL "AprilX"))
-    if(APPLE)
+# M6：生产 profile 由 UiShell 部署在可执行文件旁；安装树也要保留，
+# 否则装出来的程序找不到 ui.json（内嵌资源仅作为兜底）。
+if(BUILD_UI_SHELL AND TARGET ${_apr_app_target})
+    get_target_property(_apr_app_is_bundle ${_apr_app_target} MACOSX_BUNDLE)
+    if(_apr_app_is_bundle)
         install(DIRECTORY "$<TARGET_BUNDLE_CONTENT_DIR:${_apr_app_target}>/profile"
-            DESTINATION "${PROJECT_NAME}.app/Contents/MacOS"
+            DESTINATION "$<TARGET_BUNDLE_DIR_NAME:${_apr_app_target}>/Contents/MacOS"
             COMPONENT Runtime
             OPTIONAL
         )
@@ -642,6 +643,7 @@ if(BUILD_UI_SHELL AND (UI_CUSTOMER STREQUAL "April" OR UI_CUSTOMER STREQUAL "Apr
             OPTIONAL
         )
     endif()
+    unset(_apr_app_is_bundle)
 endif()
 
 # 安装 PyBindCore 模块

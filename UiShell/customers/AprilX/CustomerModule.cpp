@@ -22,6 +22,7 @@
 #include "panels/MultiDocCenterView.h"
 #include "ports/NullCadCommandPort.h"
 #include "ports/NullLaserProcessPort.h"
+#include "ports/NullSceneBindingPort.h"
 #include "ports/PlaceholderViewportFactory.h"
 #include "qml/QmlPanelFactory.h"
 
@@ -36,6 +37,8 @@
 #include "composition/CadComposition.h"
 #include "ports/CadCommandPort.h"
 #include "ports/CadDocumentViewportFactory.h"
+#include "ports/CadLaserProcessPort.h"
+#include "ports/CadSceneBindingPort.h"
 #endif
 
 static void UiInitAprilXResources()
@@ -69,10 +72,13 @@ namespace AprX
             CadWiring cadWiring;
             CadCommandPort cadPort;
             CadDocumentViewportFactory cadViewportFactory;
+            CadSceneBindingPort scenePort;
+            CadLaserProcessPort laserPort;
 #else
             NullCadCommandPort cadPort;
-#endif
+            NullSceneBindingPort scenePort;
             NullLaserProcessPort laserPort;
+#endif
             LaserJobController laser{ &laserPort };
             Commands commands;
             AprilXCommandSink sink;
@@ -180,6 +186,7 @@ namespace AA
         parts->bridge.setCommandInvoker(&parts->commands);
         parts->bridge.setLaserController(&parts->laser);
         parts->bridge.setCadPort(&parts->cadPort);
+        parts->bridge.setSceneBindingPort(&parts->scenePort);
 
         parts->sink.setDocumentManager(&parts->documents);
         parts->sink.setLaserController(&parts->laser);
@@ -200,6 +207,9 @@ namespace AA
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
         parts->cadViewportFactory.setBridge(&parts->bridge);
         parts->cadPort.setDocumentViewportFactory(&parts->cadViewportFactory);
+        parts->scenePort.attach(parts->cadWiring.root);
+        parts->scenePort.setSceneEditService3D(parts->cadWiring.viewportFactory.services3D().sceneEditService());
+        parts->laserPort.attach(parts->cadWiring.root);
 #endif
 
         parts->viewportFactory.setBridge(&parts->bridge);

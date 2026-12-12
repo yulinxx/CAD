@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""April customer UI smoke test.
+"""Customer UI smoke test (default: April; override with UI_CUSTOMER).
 
 Verify only that the shell can assemble a profile and reach the event loop.
 No CenterView is created, so no native Metal/OpenGL surface is required
@@ -19,12 +19,13 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]  # UiShell/ci -> repo root
 BUILD_DIR = pathlib.Path(os.environ.get("BUILD_DIR", ROOT / "build"))
 BUILD_TYPE = os.environ.get("BUILD_TYPE", "Release")
-EXE = BUILD_DIR / "bin_Qt6" / "shell" / BUILD_TYPE / "April"
+CUSTOMER = os.environ.get("UI_CUSTOMER", "April")
+EXE = BUILD_DIR / "bin_Qt6" / "shell" / BUILD_TYPE / CUSTOMER
 
 PROFILE = {
     "version": 2,
-    "profileId": "april-smoke",
-    "titleBar": {"title": "April UI Smoke"},
+    "profileId": f"{CUSTOMER.lower()}-smoke",
+    "titleBar": {"title": f"{CUSTOMER} UI Smoke"},
     "window": {"minWidth": 640, "minHeight": 480},
     "regions": [
         {"id": "titlebar", "type": "TitleBar", "order": 1},
@@ -59,10 +60,10 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
             out = proc.communicate()[0]
-            print("April smoke OK (event loop reached)")
+            print(f"{CUSTOMER} smoke OK (event loop reached)")
             return 0
 
-    print(f"April exited early with {proc.returncode}\n{out}", file=sys.stderr)
+    print(f"{CUSTOMER} exited early with {proc.returncode}\n{out}", file=sys.stderr)
     return 1
 
 

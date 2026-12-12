@@ -154,6 +154,26 @@ namespace AprX
         return acknowledged;
     }
 
+    bool LaserJobController::preview()
+    {
+        if (!m_params.isValid())
+        {
+            emit statusMessage(QStringLiteral("Invalid laser parameters."));
+            return false;
+        }
+        QString error;
+        const bool ok = m_port && m_port->previewJob(m_params, &error);
+        if (!ok)
+        {
+            emit statusMessage(error.isEmpty()
+                ? QStringLiteral("Laser preview is not available.")
+                : error);
+            return false;
+        }
+        emit statusMessage(QStringLiteral("Laser preview ready (same CAM parameters)."));
+        return true;
+    }
+
     void LaserJobController::resetError()
     {
         if (m_state != LaserJobState::Error)

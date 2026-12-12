@@ -16,6 +16,7 @@ namespace AprX
         bool resumeJob(QString* error = nullptr) override;
         bool stopJob(QString* error = nullptr) override;
         bool emergencyStop(QString* error = nullptr) override;
+        bool previewJob(const LaserParams& params, QString* error = nullptr) override;
 
     private:
         static bool reject(QString* error);

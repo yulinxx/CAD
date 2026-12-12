@@ -162,6 +162,13 @@ void ThreeDToolbarProfileTest::commandsResolveIn3DCatalogAndExclude2DOnly()
         if (commandId == QLatin1String(kSeparator))
             continue;
 
+#ifndef ENABLE_GEOMODELCORE
+        // BUILD_GEOMODELCORE=OFF 的构建里 UI3D 目录不注册 3D 建模命令；
+        // profile 仍按产品完整能力声明，规划器会按目录过滤。这里只校验其余命令。
+        if (commandId.startsWith(QLatin1String("model.")))
+            continue;
+#endif
+
         const CommandEntry3D* entry = CommandCatalog3D::findByOperation(
             CommandCatalog3D::operationForCommandId(commandId));
         QVERIFY2(entry != nullptr && entry->operationId != OperationId3D::None,

@@ -33,4 +33,9 @@ namespace AprX
     {
         return reject(error);
     }
+
+    bool NullLaserProcessPort::previewJob(const LaserParams&, QString* error)
+    {
+        return reject(error);
+    }
 }  // namespace AprX

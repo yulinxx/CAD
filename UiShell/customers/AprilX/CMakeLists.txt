@@ -24,15 +24,17 @@ endif()
 
 # ---------------------------------------------------------------------------
 # Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 完全相同的装配方式：
-# Main 客户侧 UI/组合源码（APRIL_CUSTOMER_UI_SOURCES）编进本客户库，链接
+# Main 客户侧 UI/组合源码（CAD_CUSTOMER_UI_SOURCES）编进本客户库，链接
 # CadApplication（+ UI3D/GeoModelCore 跟随总开关）；关闭时回退 Phase 1 的
 # 占位视口 + Null 端口（同一批端口接口，行为差异只有“是否连接”）。
 # ---------------------------------------------------------------------------
 option(APRILX_WITH_CAD_APPLICATION "AprilX: wire CadApplication (real viewport and CAD commands)" ON)
 if(APRILX_WITH_CAD_APPLICATION)
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=1)
-    if(APRIL_CUSTOMER_UI_SOURCES)
-        target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${APRIL_CUSTOMER_UI_SOURCES})
+    # 与 April 共用同一份 CAD 端口实现（customers/_shared/ports）。
+    msUiAddSharedCadPorts(${UI_CUSTOMER_TARGET})
+    if(CAD_CUSTOMER_UI_SOURCES)
+        target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${CAD_CUSTOMER_UI_SOURCES})
     endif()
     if(EXISTS "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
         target_sources(${UI_CUSTOMER_TARGET} PRIVATE "${CMAKE_SOURCE_DIR}/Main/resources.qrc")

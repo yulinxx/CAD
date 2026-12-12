@@ -4,6 +4,7 @@
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ICadCommandPort.h"
+#include "ports/ISceneBindingPort.h"
 
 namespace AprX
 {
@@ -46,6 +47,18 @@ namespace AprX
         emit cadConnectionChanged();
     }
 
+    void AprilXBridge::setSceneBindingPort(ISceneBindingPort* port)
+    {
+        m_scenePort = port;
+        if (m_scenePort)
+        {
+            m_scenePort->setChangeHandler([this]() { refreshScene(); });
+            m_scenePort->setActiveDocument(activeDocumentId(), isThreeD());
+        }
+        emit sceneChanged();
+        emit propertiesChanged();
+    }
+
     DocumentSession* AprilXBridge::activeSession() const
     {
         return m_documents ? m_documents->activeDocument() : nullptr;
@@ -54,6 +67,10 @@ namespace AprX
     void AprilXBridge::refreshFromManager()
     {
         emit activeDocumentChanged();
+        if (m_scenePort)
+            m_scenePort->setActiveDocument(activeDocumentId(), isThreeD());
+        emit sceneChanged();
+        emit propertiesChanged();
     }
 
     QAbstractItemModel* AprilXBridge::documentsModel() const
@@ -226,5 +243,77 @@ namespace AprX
         m_cursorZ = z;
         m_cursorValid = valid;
         emit cursorChanged();
+    }
+
+    QVariantList AprilXBridge::sceneItems() const
+    {
+        return m_scenePort ? m_scenePort->sceneItems(isThreeD()) : QVariantList{};
+    }
+
+    QVariantList AprilXBridge::propertyItems() const
+    {
+        return m_scenePort ? m_scenePort->propertyItems(isThreeD()) : QVariantList{};
+    }
+
+    QString AprilXBridge::selectionSummary() const
+    {
+        return m_scenePort ? m_scenePort->selectionSummary(isThreeD()) : QString();
+    }
+
+    bool AprilXBridge::hasSelection() const
+    {
+        return m_scenePort && !m_scenePort->propertyItems(isThreeD()).isEmpty()
+            && selectionSummary() != QString();
+    }
+
+    void AprilXBridge::refreshScene()
+    {
+        if (m_scenePort)
+            m_scenePort->refresh();
+        emit sceneChanged();
+        emit propertiesChanged();
+    }
+
+    void AprilXBridge::selectSceneItem(const QString& id, bool additive)
+    {
+        if (m_scenePort)
+            m_scenePort->select(id, additive, isThreeD());
+        emit sceneChanged();
+        emit propertiesChanged();
+    }
+
+    void AprilXBridge::setSceneItemVisible(const QString& id, bool visible)
+    {
+        if (m_scenePort)
+            m_scenePort->setVisible(id, visible, isThreeD());
+        emit sceneChanged();
+    }
+
+    void AprilXBridge::setSceneItemLocked(const QString& id, bool locked)
+    {
+        if (m_scenePort)
+            m_scenePort->setLocked(id, locked, isThreeD());
+        emit sceneChanged();
+    }
+
+    void AprilXBridge::renameSceneItem(const QString& id, const QString& name)
+    {
+        if (m_scenePort)
+            m_scenePort->rename(id, name, isThreeD());
+        emit sceneChanged();
+        emit propertiesChanged();
+    }
+
+    bool AprilXBridge::setPropertyValue(const QString& name, const QVariant& value)
+    {
+        if (!m_scenePort)
+            return false;
+        const bool ok = m_scenePort->setProperty(name, value, isThreeD());
+        if (ok)
+        {
+            emit sceneChanged();
+            emit propertiesChanged();
+        }
+        return ok;
     }
 }  // namespace AprX

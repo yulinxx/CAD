@@ -38,7 +38,7 @@ AprilX/
 │   ├─ ILaserProcessPort          加工控制四动作（当前 = Null 实现，硬件在 Phase 2b）
 │   ├─ ICadCommandPort            edit/tool/view/file/algo/model 命令（Null / CadCommandPort）
 │   ├─ ICommandSink               命令分发 + 是否登记
-│   └─ *Adapter/*Services         April 同款 2D/3D 视口适配链（AprX 命名空间复刻）
+│   └─ *Adapter/*Services         2D/3D 视口适配链，与 April 共用 customers/_shared/ports
 ├─ composition/              CadComposition：构建 ApplicationCompositionRoot 并注入工厂/端口
 ├─ commands/                 命令目录（从 ui.json 登记）与路由分流
 ├─ bridge/                   AprilXBridge：QML 门面（BFF），见下
@@ -121,8 +121,9 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
 
 1. **真实渲染视口**：`CadDocumentViewportFactory` 按会话 kind 经 April 同款
    `DefaultViewportFactory`（RenderViewport2DAdapter/Viewport3DAdapter，连同
-   DrawnEntity/DeleteSelected/SceneCommand 应用器与 ApplyingAlgorithmService 一并复刻到
-   `ports/`，命名空间 AprX）创建到对应多文档槽位；光标坐标与活动工具经适配器回调回写桥接/会话。
+   DrawnEntity/DeleteSelected/SceneCommand 应用器与 ApplyingAlgorithmService 一起
+   **复用 `customers/_shared/ports/` 的同一份实现**，不再各自复刻）创建到对应多文档槽位；
+   光标坐标与活动工具经适配器回调回写桥接/会话。
    `CadComposition::buildAndWireCad` 构建 `ApplicationCompositionRoot` 并注入工厂/端口
    （与 April 的 attachCompositionRoot 同顺序）。**注意**：CadApplication 当前是单例场景，
    多个文档槽共享同一底层场景（2D 文档编辑 2D 场景、切到 3D 文档同一模型以 3D 呈现），

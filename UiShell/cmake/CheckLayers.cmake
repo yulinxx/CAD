@@ -183,9 +183,23 @@ _scan_scope("${_ref}(${_layer_model}|${_layer_assembly}|${_layer_titlebar}|${_la
     "${_pub_root}/${_layer_i18n}/*.h" "src/${_layer_i18n}/*.h" "src/${_layer_i18n}/*.cpp")
 
 # --- customers（客户模块） ---
-# 仅允许 contract：不得接触 model/Assembly/TitleBar/platform 内部。
-_scan_scope("${_ref}(${_layer_model}|${_layer_assembly}|${_layer_titlebar}|${_layer_platform})/|QMainWindow|${_forbid_win32}"
+# 默认仅允许 contract：不得接触 model/TitleBar/platform 内部，也不得使用 QMainWindow/Win32。
+_scan_scope("${_ref}(${_layer_model}|${_layer_titlebar}|${_layer_platform})/|QMainWindow|${_forbid_win32}"
     "customers/*/CustomerModule.cpp")
+
+# 客户模块对 Assembly 的唯一例外：窄运行时/命令契约（见 MIGRATION §3 已知例外）。
+# 其他 Assembly 头（ShellRuntime、ProfilePipeline、ShellView 等）仍视为越界。
+file(GLOB _UI_customer_modules "${UI_SOURCE_DIR}/customers/*/CustomerModule.cpp")
+foreach(_file IN LISTS _UI_customer_modules)
+    file(STRINGS "${_file}" _assembly_includes
+        REGEX "^[ \t]*#include[ \t]*\"UiShell/Assembly/")
+    foreach(_line IN LISTS _assembly_includes)
+        if(NOT _line MATCHES "UiShell/Assembly/(IShellRuntime|ICommand[A-Za-z0-9_]*)\\.h")
+            file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+            list(APPEND _violations "${_rel}: ${_line}")
+        endif()
+    endforeach()
+endforeach()
 
 # --- dialogs（共享对话框库 UiDialogs） ---
 # 链进客户库：仅允许 contract 与 Qt Widgets，不得接触 shell 内部或直接操作主窗口。
@@ -238,9 +252,10 @@ _scan_lines("parentWidget\\s*\\(\\s*\\)\\s*->"
 # 公开头不得出现标准库类型：std::string、vector、function、unique_ptr 等的布局随编译器、
 # CRT 与 _ITERATOR_DEBUG_LEVEL 变化，跨 DLL 传递即内存问题（规则见 include/UiShell/Export.h）。
 # 例外：Retranslatable.h / CommandTable.h（仅在客户模块内实例化），
-# FeatureFlag.h / WindowSpec.h / WindowFrame.h / Export.h（仅传递函数对象、智能指针、optional）。
+# FeatureFlag.h / WindowSpec.h / WindowFrame.h / Export.h（仅传递函数对象、智能指针、optional），
+# IAlgorithmService.h（客户本地契约；外壳只前向声明指针，不跨 shell 边界调用 std 回调）。
 file(GLOB_RECURSE _UI_pub_headers "${UI_SOURCE_DIR}/${_pub_root}/*.h")
-list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export)\\.h$")
+list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export|IAlgorithmService)\\.h$")
 if(NOT _UI_pub_headers)
     message(FATAL_ERROR "Std-type check scope matched no files: ${_pub_root}")
 endif()

@@ -13,13 +13,15 @@
 
 #include "IDocumentViewportFactory.h"
 #include "PlaceholderViewportFactory.h"
+// 这两个类型属于共享 CAD 端口层（customers/_shared/ports），不是 AprilX 私有类型。
+// 直接包含而不是在 AprX 里前置声明，避免声明出同名的另一套不完整类型。
+#include "ports/DefaultViewportFactory.h"
+#include "ports/ICadViewport.h"
 
 namespace AprX
 {
     class AprilXBridge;
-    class DefaultViewportFactory;
     class DocumentManager;
-    class ICadViewport;
 
     // 真实视口工厂（Phase 2a）：按会话 kind 经 April 同款 DefaultViewportFactory
     // 创建 RenderViewport2D/Viewport3D 适配器，一个文档一个适配器实例。

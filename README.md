@@ -25,13 +25,14 @@ April/
 │   │   ├── License/          # 激活对话框（LicenseDialog，核心实现见 Licensing/License）
 │   │   └── Composition/      # 依赖注入、命令注册
 │   └── CMakeLists.txt        # 主应用构建配置
-├── UiShell/                  # 生产 UI 外壳（SampleFrame 架构，M0–M6 已完成）
+├── UiShell/                  # 生产 UI 外壳（SampleFrame 架构：Contract + Shell + 客户 + 薄 EXE）
 │   ├── include/UiShell/      # Contract 契约层（纯接口、稳定 id、纯数据）
 │   ├── src/                  # Model / Assembly / i18n / TitleBar / Platform
 │   ├── dialogs/              # UiDialogs 共享对话框（静态库）
-│   ├── customers/            # 生产客户模块（April）；样例客户在 tests/fixtures/customers
+│   ├── customers/            # 生产客户模块（April = Widgets，AprilX = QML）；样例客户在 tests/fixtures/customers
+│   │   └── _shared/          # 客户共用的 CAD 端口实现（CadPorts：视口适配/结果落库）
 │   ├── main/                 # 薄 EXE 入口（AppBootstrap / StartupSession）
-│   └── MIGRATION.md          # Main → UiShell 迁移计划（M0~M6）
+│   └── MIGRATION.md          # Main → UiShell 迁移计划与当前状态
 ├── Engine/                   # 图形引擎
 │   ├── Common/               # 通用几何算法、数学工具
 │   ├── Persistence/          # 引擎持久化基类
@@ -128,7 +129,7 @@ April/
 > **UiShell（已接管生产入口）**：`UiShell/` 是按 SampleFrame 架构建立的新 UI 外壳，
 > 默认随根工程构建（`-DBUILD_UI_SHELL=OFF` 可关闭）。M0–M6 已完成，`April` 生产入口
 > 已切到 `UiShell/main` 的 `AppBootstrap`；旧 UI 生产路径已移除，当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
-> 产物在 `build/bin_Qt6/shell/`，基线测试用 `ctest -R "UiTst|UiLayerCheck"`；
+> 产物在 `build/bin_Qt6/shell/`，基线测试用 `ctest -R "UiTst|UiLayerCheck|UiBoundaryCheck|UiProfile.*Check"`；
 > 真实 GUI 回归用 `ctest -R "^UiE2E$"`（需非 offscreen 显示环境）。
 > 迁移状态与剩余事项见 `UiShell/MIGRATION.md`。
 

@@ -88,11 +88,61 @@ Rectangle {
             Layout.fillWidth: true
 
             Text {
-                text: qsTr("Entity properties appear here once the\nproperty model is bound (Phase 2b).")
+                text: aprilx.selectionSummary.length > 0 ? aprilx.selectionSummary : qsTr("No entity selected.")
                 color: root.theme.textDim
                 font.pixelSize: 12
-                wrapMode: Text.WordWrap
                 Layout.fillWidth: true
+            }
+
+            Repeater {
+                model: aprilx.propertyItems
+                delegate: RowLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Text {
+                        text: modelData.name
+                        color: root.theme.textDim
+                        font.pixelSize: 11
+                        Layout.preferredWidth: 86
+                        elide: Text.ElideRight
+                    }
+
+                    Loader {
+                        Layout.fillWidth: true
+                        sourceComponent: modelData.type === "bool" ? boolComp : textComp
+
+                        Component {
+                            id: boolComp
+                            CheckBox {
+                                checked: modelData.value === "true" || modelData.value === "1"
+                                enabled: modelData.editable
+                                onToggled: aprilx.setPropertyValue(modelData.name, checked)
+                            }
+                        }
+
+                        Component {
+                            id: textComp
+                            TextField {
+                                text: modelData.value
+                                enabled: modelData.editable
+                                color: root.theme.text
+                                selectByMouse: true
+                                background: Rectangle {
+                                    radius: 4
+                                    color: root.theme.panelAlt
+                                    border.width: 1
+                                    border.color: parent.activeFocus ? root.theme.accent : root.theme.border
+                                }
+                                onEditingFinished: {
+                                    if (modelData.editable)
+                                        aprilx.setPropertyValue(modelData.name, text)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

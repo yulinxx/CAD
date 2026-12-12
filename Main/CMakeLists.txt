@@ -147,10 +147,13 @@ foreach(_src IN LISTS MAIN_ALL_SOURCES)
 endforeach()
 set(MAIN_APP_SOURCES ${CAD_APPLICATION_SOURCES})
 
-# Main 子目录与 UiShell/customers/April 是兄弟目录，使用 INTERNAL cache
+# Main 子目录与 UiShell/customers/<客户> 是兄弟目录，使用 INTERNAL cache
 # 传递客户侧实现源码清单，生产构建不再依赖历史 UI 库目标。
-set(APRIL_CUSTOMER_UI_SOURCES "${CAD_CUSTOMER_UI_SOURCES}" CACHE INTERNAL
+# 变量名保持客户无关；APRIL_CUSTOMER_UI_SOURCES 仅为历史别名的兼容保留。
+set(CAD_CUSTOMER_UI_SOURCES "${CAD_CUSTOMER_UI_SOURCES}" CACHE INTERNAL
     "Main sources owned by the selected UiShell customer" FORCE)
+set(APRIL_CUSTOMER_UI_SOURCES "${CAD_CUSTOMER_UI_SOURCES}" CACHE INTERNAL
+    "Deprecated alias of CAD_CUSTOMER_UI_SOURCES" FORCE)
 unset(_ui_prefix_pos)
 
 set(MAIN_APP_HEADERS
@@ -466,6 +469,9 @@ set(_test_project_include_dirs
     "${CMAKE_CURRENT_SOURCE_DIR}/../UI/3D/Src"
     "${PROJECT_ROOT}/UiShell/include"
     "${PROJECT_ROOT}/UiShell/customers/April"
+    # AprilWorkbench 等客户源直接编进 MainTests，端口实现在共享层。
+    "${PROJECT_ROOT}/UiShell/customers/_shared"
+    "${PROJECT_ROOT}/UiShell/customers/_shared/ports"
 )
 
 target_include_directories(MainTests PRIVATE ${_test_project_include_dirs})

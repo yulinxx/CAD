@@ -79,6 +79,7 @@ namespace AprX
         bool resume();
         bool stop();
         bool emergencyStop();
+        bool preview();
         void resetError();
 
         // 预估加工时长（秒）：当前只有参数级粗估（周长未知时按 passes 比例给出相对值），

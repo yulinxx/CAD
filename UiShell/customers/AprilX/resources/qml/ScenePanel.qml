@@ -134,11 +134,73 @@ Rectangle {
             Layout.fillWidth: true
 
             Text {
-                text: qsTr("Scene tree model binding pending (Phase 2b).\nDocuments above are fully functional.")
+                text: aprilx.selectionSummary.length > 0 ? aprilx.selectionSummary : qsTr("No selection")
+                color: root.theme.textDim
+                font.pixelSize: 11
+                Layout.fillWidth: true
+            }
+
+            ListView {
+                id: sceneList
+                Layout.fillWidth: true
+                Layout.preferredHeight: 220
+                clip: true
+                model: aprilx.sceneItems
+                spacing: 2
+
+                delegate: Rectangle {
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 28
+                    radius: 4
+                    color: modelData.selected ? root.theme.panelAlt : "transparent"
+                    border.width: modelData.selected ? 1 : 0
+                    border.color: root.theme.accent
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8 + (modelData.depth ? modelData.depth * 14 : 0)
+                        anchors.rightMargin: 6
+                        spacing: 6
+
+                        Text {
+                            text: modelData.visible ? "👁" : "·"
+                            color: root.theme.textDim
+                            font.pixelSize: 11
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: aprilx.setSceneItemVisible(modelData.id, !modelData.visible)
+                            }
+                        }
+
+                        Text {
+                            text: modelData.name
+                            color: modelData.locked ? root.theme.textDim : root.theme.text
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+
+                        Text {
+                            text: modelData.locked ? "🔒" : ""
+                            color: root.theme.textDim
+                            font.pixelSize: 10
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        z: -1
+                        onClicked: aprilx.selectSceneItem(modelData.id, false)
+                    }
+                }
+            }
+
+            Text {
+                text: qsTr("No scene entities.")
+                visible: !aprilx.sceneItems || aprilx.sceneItems.length === 0
                 color: root.theme.textDim
                 font.pixelSize: 12
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
             }
         }
 
