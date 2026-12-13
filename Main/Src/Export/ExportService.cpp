@@ -261,62 +261,57 @@ void ExportService::exportAsync(
     // 用 shared_ptr 包装 entities（vector<unique_ptr> 不可拷贝，不能按值捕获进 lambda）
     auto sharedEntities = std::make_shared<Fio::VecAprEntityPtr>(std::move(entities));
 
-    // 使用 QPointer 安全持有 this：若 ExportService 被销毁，
-    // QPointer 自动置空，后续所有路径安全返回，避免悬空指针访问
     QPointer<ExportService> safeSelf = this;
 
-    // 统一收尾：清忙状态 + 最终提示 + 完成信号 + 回调，保证每条退出路径都恰好走一次，
-    // 且始终在主线程执行（后台线程失败时也会经此回到主线程）
-    auto finishOnMainThread = [safeSelf, onComplete](const ExportResult& r, const ExportContext& ctx) {
+    // 统一收尾始终排队到主线程；worker 不持有 onComplete 或 shared_ptr 强引用。
+    auto finishOnMainThread = [safeSelf](const ExportResult& r, const ExportContext& ctx) {
         QMetaObject::invokeMethod(
             qApp,
-            [safeSelf, onComplete, r, ctx]() {
+            [safeSelf, r, ctx]() {
                 if (safeSelf.isNull())
                     return;
+                // 先移出主线程状态，用户回调期间启动新导出也不会误覆盖本次记录。
+                auto onComplete = std::move(safeSelf->m_asyncOnComplete);
+                auto keepAlive = std::move(safeSelf->m_asyncKeepAlive);
+                safeSelf->m_exportBusy.store(false);
                 if (safeSelf->m_busyStateCallback)
-                {
                     safeSelf->m_busyStateCallback(false);
-                }
                 if (safeSelf->m_statusPromptCallback)
                 {
                     QString prompt = r.success
                         ? ExportService::tr("Export completed: %1 entities").arg(r.exportedEntityCount)
                         : ExportService::tr("Export failed: %1").arg(r.message);
                     if (!r.warnings.isEmpty())
-                    {
                         prompt += QStringLiteral(" (") + r.warnings.join(QStringLiteral("; ")) + QStringLiteral(")");
-                    }
                     safeSelf->m_statusPromptCallback(prompt);
                 }
+                ExportResult finalResult = r;
                 // postExportRecord 必须在主线程调（PersistenceService/SQLite 非线程安全）
-                if (r.success)
-                {
-                    if (!safeSelf->postExportRecord(r, ctx))
-                    {
-                        ExportResult warnResult = r;
-                        warnResult.addWarning(QCoreApplication::translate("WorkbenchWindow", "History save failed"));
-                        emit safeSelf->exportFinished(warnResult);
-                        if (onComplete) onComplete(warnResult);
-                    }
-                    else
-                    {
-                        emit safeSelf->exportFinished(r);
-                        if (onComplete) onComplete(r);
-                    }
-                }
-                else
-                {
-                    emit safeSelf->exportFinished(r);
-                    if (onComplete) onComplete(r);
-                }
-                safeSelf->m_exportBusy.store(false);
+                if (finalResult.success && !safeSelf->postExportRecord(finalResult, ctx))
+                    finalResult.addWarning(QCoreApplication::translate("WorkbenchWindow", "History save failed"));
+                emit safeSelf->exportFinished(finalResult);
+                if (onComplete)
+                    onComplete(finalResult);
                 APR_DEBUGF("[ExportService] exportAsync END: success=%d, entities=%d, message=%s",
-                    r.success ? 1 : 0,
-                    r.exportedEntityCount,
-                    r.message.toUtf8().constData());
+                    finalResult.success ? 1 : 0,
+                    finalResult.exportedEntityCount,
+                    finalResult.message.toUtf8().constData());
+                // keepAlive 在 lambda 末尾、主线程释放；若触发析构，join 不会发生在 worker 自身。
             },
             Qt::QueuedConnection);
     };
+
+    // 回调和 shared_ptr 保活只由主线程状态持有；worker 完成后仅投递结果值。
+    m_asyncOnComplete = std::move(onComplete);
+    try
+    {
+        // 仅 shared_ptr 管理的服务启用自保活；主线程收尾时移到局部并释放。
+        m_asyncKeepAlive = weak_from_this().lock();
+    }
+    catch (const std::bad_weak_ptr&)
+    {
+        m_asyncKeepAlive.reset();
+    }
 
     // 为本次 worker 建立完成信号：worker 尾部置位，shutdownAsyncThread 靠它判断
     // 线程是否真的结束，不再用固定时长 sleep 推测

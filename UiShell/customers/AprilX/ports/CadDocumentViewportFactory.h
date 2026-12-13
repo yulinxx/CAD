@@ -24,6 +24,12 @@ namespace AprX
     class AprilXBridge;
     class DocumentManager;
 
+    struct ViewportEntry
+    {
+        DefaultViewportFactory factory;
+        std::unique_ptr<ICadViewport> adapter;
+    };
+
     // 真实视口工厂（Phase 2a）：按会话 kind 经 April 同款 DefaultViewportFactory
     // 创建 RenderViewport2D/Viewport3D 适配器，一个文档一个适配器实例。
     // 组合根未建成时回退到占位面（诚实降级，不造假视口）。
@@ -33,29 +39,30 @@ namespace AprX
     {
     public:
         void setViewportFactory(DefaultViewportFactory* factory) { m_factory = factory; }
-        void setDocumentManager(DocumentManager* manager) { m_documents = manager; }
+        void setDocumentManager(DocumentManager* manager);
         void setBridge(AprilXBridge* bridge);
         void setThemeId(const QString& themeId);
 
         bool available() const { return m_factory != nullptr; }
         ICadViewport* viewportForDocument(const QString& documentId) const;
+        void activateDocument(const QString& documentId);
         DocumentSceneStore& sceneStore() { return m_sceneStore; }
         const DocumentSceneStore& sceneStore() const { return m_sceneStore; }
 
         QWidget* createViewport(DocumentSession* session, QWidget* parent) override;
-        void destroyViewport(DocumentSession* session, QWidget* viewport) override;
+        void destroyViewport(const QString& documentId, QWidget* viewport) override;
 
     private:
         void wireCallbacks(DocumentSession* session, ICadViewport* viewport);
-        DocumentSceneContext& ensureContext(DocumentSession* session);
+        DocumentSceneContext* ensureContext(DocumentSession* session);
 
-        DefaultViewportFactory* m_factory = nullptr; // shared root factory (3D fallback / services)
+        DefaultViewportFactory* m_factory = nullptr;  // 根工厂仅提供共享视图动作中枢与降级能力
         DocumentManager* m_documents = nullptr;
         AprilXBridge* m_bridge = nullptr;
         PlaceholderViewportFactory m_fallback;
         DocumentSceneStore m_sceneStore;
         // 值是 move-only 的 unique_ptr：QHash 需拷贝语义、std::hash<QString> 未特化，故用 std::map。
-        std::map<QString, std::unique_ptr<ICadViewport>> m_viewports;
+        std::map<QString, std::unique_ptr<ViewportEntry>> m_viewports;
     };
 }  // namespace AprX
 

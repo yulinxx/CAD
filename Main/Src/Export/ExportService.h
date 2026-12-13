@@ -26,7 +26,7 @@ namespace Eg
 }
 
 /// 导出服务：导出操作的总入口，协调数据收集、格式写入和状态回写
-class ExportService : public QObject
+class ExportService : public QObject, public std::enable_shared_from_this<ExportService>
 {
     Q_OBJECT
 
@@ -143,4 +143,7 @@ private:
     std::shared_future<void> m_asyncDone;
     /// 互斥锁：同一时刻只允许一个导出在跑（同步版和异步版共享）
     std::atomic<bool> m_exportBusy{ false };
+    // 异步完成回调和保活引用只在主线程保存/释放，避免 worker 析构服务并 join 自身。
+    std::function<void(const ExportResult&)> m_asyncOnComplete;
+    std::shared_ptr<ExportService> m_asyncKeepAlive;
 };

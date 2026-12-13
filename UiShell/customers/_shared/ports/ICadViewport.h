@@ -18,6 +18,9 @@ namespace CadPorts
 
         virtual QWidget* widget() = 0;                 // 交给 UiShell::ICenterViewProvider
 
+        // 仅在文档成为活动标签/当前维度时接管全局视图命令；后台视口创建不得抢占。
+        virtual void makeActive() {}
+
         using PositionCallback = std::function<void(double, double)>;
 
         // 鼠标世界坐标回调：默认空实现，只有支持坐标反馈的视口才 override。

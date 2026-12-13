@@ -50,7 +50,7 @@ bool RenderWidget3DAdapter::ensureWidgetCreated()
         return false;
     }
 
-    m_renderWidget = std::make_unique<RenderWidget3D>(m_parentWidget);
+    m_renderWidget = new RenderWidget3D(m_parentWidget);
     // 视口最小尺寸保底 480×360（OpenGL 渲染可用下限），上限按屏幕 35%×40% 自适应，
     // 避免 1366×768 小屏上 640×480 硬锁占掉大半可用区域
     {
@@ -74,7 +74,7 @@ bool RenderWidget3DAdapter::ensureWidgetCreated()
     // 导致 Windows 窗口句柄无效（INVALID_HANDLE_VALUE），引发访问冲突
     auto* layout = new QVBoxLayout(m_parentWidget);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_renderWidget.get());
+    layout->addWidget(m_renderWidget.data());
     bindWidgetSignals();
     APR_DEBUG("[RenderWidget3DAdapter] RenderWidget3D created as child widget");
     return true;
@@ -90,7 +90,7 @@ void RenderWidget3DAdapter::bindWidgetSignals()
     // 场景选择变化只同步到适配器，再由适配器回调上层。
     // 跨 DLL 安全：信号参数改为 POD 指针数组
     QObject::connect(
-        m_renderWidget.get(), &RenderWidget3D::sigSelectionChanged, [this](const Eg::AprMeshEntity** entities, int count) {
+        m_renderWidget.data(), &RenderWidget3D::sigSelectionChanged, [this](const Eg::AprMeshEntity** entities, int count) {
             if (count > 0 && entities && entities[0])
             {
                 m_selectedNodeId = QString::number(entities[0]->id);
@@ -129,7 +129,7 @@ void RenderWidget3DAdapter::bindWidgetSignals()
         });
 
     // 相机变化只转发状态提示，不在这里写任何 UI 业务。
-    QObject::connect(m_renderWidget.get(), &RenderWidget3D::sigCameraChanged, [this]() {
+    QObject::connect(m_renderWidget.data(), &RenderWidget3D::sigCameraChanged, [this]() {
         emitStatus(m_renderWidget ? m_renderWidget->navigationStatusHint() : QStringLiteral("3D ready"));
     });
 }
@@ -161,13 +161,15 @@ bool RenderWidget3DAdapter::initialize(void* windowHandle)
 void RenderWidget3DAdapter::shutdown()
 {
     // 退出时先断开所有信号与回调，再延迟释放内部控件，避免 Qt 销毁链与业务链交叉。
-    if (m_renderWidget)
+    // m_renderWidget 以 m_parentWidget 为 Qt 父对象；父对象先销毁时 Qt 会自动删除子控件，
+    // QPointer 会置空。此处必须判空，避免对已销毁对象 disconnect/releaseRenderer（UAF）。
+    if (RenderWidget3D* widget = m_renderWidget.data())
     {
-        QObject::disconnect(m_renderWidget.get(), nullptr, nullptr, nullptr);
-        m_renderWidget->setTransformUndoHandler(nullptr, nullptr);
-        m_renderWidget->setDocumentModifiedHandler(nullptr, nullptr);
-        m_renderWidget->setMeshSurfacePickHandler(nullptr, nullptr);
-        m_renderWidget->setMeshSurfacePickActive(false);
+        QObject::disconnect(widget, nullptr, nullptr, nullptr);
+        widget->setTransformUndoHandler(nullptr, nullptr);
+        widget->setDocumentModifiedHandler(nullptr, nullptr);
+        widget->setMeshSurfacePickHandler(nullptr, nullptr);
+        widget->setMeshSurfacePickActive(false);
 
         // 关键：先断开所有回调，再把 widget 从父对象和布局中彻底脱离，
         // 然后交给 Qt 事件循环安全删除。
@@ -180,10 +182,10 @@ void RenderWidget3DAdapter::shutdown()
         // 释放 Surface/Session，Renderx 会在 Runtime 销毁时报
         // "Runtime destroyed with N sessions still alive (host lifecycle error)"。
         // 这一条是被实测抓出来的：从 3D 工作台直接退出应用时必现。
-        m_renderWidget->releaseRenderer();
-        m_renderWidget->setParent(nullptr);
-        m_renderWidget->deleteLater();
-        m_renderWidget.release();
+        widget->releaseRenderer();
+        widget->setParent(nullptr);
+        widget->deleteLater();
+        m_renderWidget.clear();
     }
 
     m_sceneManager = nullptr;
@@ -341,6 +343,6 @@ void RenderWidget3DAdapter::setPathCallback(PathCallback callback)
 
 RenderWidget3D* RenderWidget3DAdapter::widget() const
 {
-    return m_renderWidget.get();
+    return m_renderWidget.data();
 }
 #endif  // BUILD_UI3D

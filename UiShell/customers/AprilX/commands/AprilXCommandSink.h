@@ -4,6 +4,8 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <functional>
+
 #include "ports/ICommandSink.h"
 
 namespace AA
@@ -30,6 +32,10 @@ namespace AprX
         explicit AprilXCommandSink(QObject* parent = nullptr);
 
         void setDocumentManager(DocumentManager* manager);
+        void setCloseRequestHandler(std::function<void(const QString&)> handler)
+        {
+            m_closeRequestHandler = std::move(handler);
+        }
         void setLaserController(LaserJobController* controller);
         void setCadPort(ICadCommandPort* port);
         void setShellRuntime(AA::IShellRuntime* runtime);
@@ -55,6 +61,7 @@ namespace AprX
         QString themeIdOf(const QString& commandId) const;
 
         DocumentManager* m_documents = nullptr;
+        std::function<void(const QString&)> m_closeRequestHandler;
         LaserJobController* m_laser = nullptr;
         ICadCommandPort* m_cadPort = nullptr;
         AA::IShellRuntime* m_runtime = nullptr;

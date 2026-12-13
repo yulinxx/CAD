@@ -27,6 +27,7 @@ namespace CadPorts
         ~RenderViewport2DAdapter() override;
 
         QWidget* widget() override;
+        void makeActive() override;
         void setPositionCallback(PositionCallback callback) override;
         void setActiveToolCallback(ActiveToolCallback callback) override;
         void setPanModeChangedCallback(PanModeChangedCallback callback) override;

@@ -7,6 +7,7 @@
 
 #include "DocumentKind.h"
 #include "DocumentSession.h"
+#include "IDocumentIdentitySource.h"
 
 namespace AprX
 {
@@ -48,7 +49,7 @@ namespace AprX
 
     // 多文档集合的唯一所有者：只管会话的增删、激活与编号，不创建任何控件、不发命令。
     // 视图（MultiDocCenterView）与 QML 桥接只订阅它的信号，互不感知（DIP + Demeter）。
-    class DocumentManager final : public QObject
+    class DocumentManager final : public QObject, public IDocumentIdentitySource
     {
         Q_OBJECT
     public:
@@ -61,6 +62,11 @@ namespace AprX
         DocumentSession* activeDocument() const;
         DocumentSession* documentById(const QString& id) const;
         int indexOf(const QString& id) const;
+
+        // IDocumentIdentitySource：场景域实时读取，不缓存第二份活动 id。
+        QString activeDocumentId() const override;
+        bool containsDocument(const QString& documentId) const override;
+        bool isThreeD(const QString& documentId) const override;
 
         // 新建并激活一个文档，返回其 id。title 为空时按维度自动编号（Untitled-1 / Untitled3D-1）。
         QString createDocument(DocumentKind kind, const QString& title = QString());

@@ -13,6 +13,13 @@ namespace AprX
     {
     }
 
+    AprilXBridge::~AprilXBridge()
+    {
+        // 端口比桥接晚析构时，不能保留指向本对象的变更回调。
+        if (m_scenePort)
+            m_scenePort->setChangeHandler({});
+    }
+
     void AprilXBridge::setDocumentManager(DocumentManager* manager)
     {
         m_documents = manager;
@@ -49,14 +56,15 @@ namespace AprX
 
     void AprilXBridge::setSceneBindingPort(ISceneBindingPort* port)
     {
+        if (m_scenePort && m_scenePort != port)
+            m_scenePort->setChangeHandler({});
         m_scenePort = port;
         if (m_scenePort)
         {
-            m_scenePort->setChangeHandler([this]() { refreshScene(); });
-            m_scenePort->setActiveDocument(activeDocumentId(), isThreeD());
+            // 端口只发变更通知；重新拉取快照即可，不能再调 refresh() 形成回调环。
+            m_scenePort->setChangeHandler([this]() { refreshSceneSnapshot(); });
         }
-        emit sceneChanged();
-        emit propertiesChanged();
+        refreshSceneSnapshot();
     }
 
     DocumentSession* AprilXBridge::activeSession() const
@@ -68,7 +76,39 @@ namespace AprX
     {
         emit activeDocumentChanged();
         if (m_scenePort)
-            m_scenePort->setActiveDocument(activeDocumentId(), isThreeD());
+            m_scenePort->refresh();
+        refreshSceneSnapshot();
+    }
+
+    bool AprilXBridge::sceneAvailable() const
+    {
+        return m_scenePort && m_scenePort->isConnected();
+    }
+
+    void AprilXBridge::refreshSceneSnapshot()
+    {
+        const bool available = sceneAvailable();
+        m_sceneItems = available ? m_scenePort->sceneItems() : QVariantList{};
+        m_propertyItems = available ? m_scenePort->propertyItems() : QVariantList{};
+        m_selectedCount = available ? m_scenePort->selectedCount() : 0;
+        m_selectionSummary = available ? m_scenePort->selectionSummary() : QString();
+
+        m_selectedTypeName = m_propertyItems.isEmpty()
+            ? QString()
+            : m_propertyItems.first().toMap().value(QStringLiteral("typeName")).toString();
+        if (m_selectedTypeName.isEmpty() && !m_sceneItems.isEmpty())
+        {
+            for (const QVariant& value : m_sceneItems)
+            {
+                const QVariantMap item = value.toMap();
+                if (item.value(QStringLiteral("selected")).toBool())
+                {
+                    m_selectedTypeName = item.value(QStringLiteral("type")).toString();
+                    break;
+                }
+            }
+        }
+
         emit sceneChanged();
         emit propertiesChanged();
     }
@@ -166,6 +206,15 @@ namespace AprX
         DocumentSession* session = m_documents->documentById(documentId);
         if (!session)
             return false;
+        if (m_closeGuard)
+        {
+            const QString reason = m_closeGuard->closeBlockReason(documentId);
+            if (!reason.isEmpty())
+            {
+                setStatusText(reason);
+                return false;
+            }
+        }
         if (session->dirty())
         {
             requestClose(documentId);
@@ -176,23 +225,123 @@ namespace AprX
         return m_documents->closeDocument(documentId);
     }
 
+    bool AprilXBridge::prepareApplicationClose()
+    {
+        if (m_applicationCloseAllowed)
+            return true;
+        if (m_applicationShutdownStarted)
+            return false;
+        if (!m_documents || m_documents->count() == 0)
+        {
+            m_applicationShutdownStarted = true;
+            emit applicationCloseConfirmed();
+            return true;
+        }
+        m_applicationClosePending = true;
+        for (const DocumentSession* session : m_documents->documents())
+        {
+            if (m_closeGuard)
+            {
+                const QString reason = m_closeGuard->closeBlockReason(session->id());
+                if (!reason.isEmpty())
+                {
+                    setStatusText(reason);
+                    m_applicationClosePending = false;
+                    return false;
+                }
+            }
+        }
+        for (const DocumentSession* session : m_documents->documents())
+        {
+            if (session->dirty())
+            {
+                requestClose(session->id());
+                return false;
+            }
+        }
+        m_applicationClosePending = false;
+        m_applicationShutdownStarted = true;
+        emit applicationCloseConfirmed();
+        return true;
+    }
+
+    void AprilXBridge::completeApplicationClose()
+    {
+        m_applicationCloseAllowed = true;
+        m_applicationShutdownStarted = false;
+        m_applicationClosePending = false;
+        m_pendingCloseId.clear();
+        emit pendingCloseChanged();
+    }
+
     void AprilXBridge::confirmClose()
     {
         const QString id = m_pendingCloseId;
         m_pendingCloseId.clear();
         emit pendingCloseChanged();
-        if (m_documents && !id.isEmpty())
-            m_documents->closeDocument(id);
+        if (!m_documents || id.isEmpty() || !m_documents->documentById(id))
+        {
+            m_applicationClosePending = false;
+            return;
+        }
+        if (m_closeGuard)
+        {
+            const QString reason = m_closeGuard->closeBlockReason(id);
+            if (!reason.isEmpty())
+            {
+                setStatusText(reason);
+                m_applicationClosePending = false;
+                return;
+            }
+        }
+        m_documents->closeDocument(id);
+        if (!m_applicationClosePending)
+            return;
+        if (m_documents->count() == 0)
+        {
+            m_applicationClosePending = false;
+            emit applicationCloseConfirmed();
+            return;
+        }
+        // 继续处理下一个脏文档；全部确认后再请求关闭主窗口。
+        for (const DocumentSession* session : m_documents->documents())
+        {
+            if (session->dirty())
+            {
+                requestClose(session->id());
+                return;
+            }
+        }
+        m_applicationClosePending = false;
+        emit applicationCloseConfirmed();
+    }
+
+    void AprilXBridge::suspendApplicationClose()
+    {
+        // 只退出“应用关闭编排中”状态；pendingCloseId 可能是下一份脏文档的确认请求。
+        m_applicationShutdownStarted = false;
     }
 
     void AprilXBridge::cancelClose()
     {
         m_pendingCloseId.clear();
+        m_applicationClosePending = false;
+        // 仅用于尚未进入 Store 总 shutdown 的取消；一旦拒绝新操作就不能安全恢复。
+        suspendApplicationClose();
         emit pendingCloseChanged();
     }
 
     void AprilXBridge::requestClose(const QString& documentId)
     {
+        if (m_closeGuard)
+        {
+            const QString reason = m_closeGuard->closeBlockReason(documentId);
+            if (!reason.isEmpty())
+            {
+                setStatusText(reason);
+                return;
+            }
+        }
         if (m_pendingCloseId == documentId)
             return;
         m_pendingCloseId = documentId;
@@ -245,75 +394,46 @@ namespace AprX
         emit cursorChanged();
     }
 
-    QVariantList AprilXBridge::sceneItems() const
-    {
-        return m_scenePort ? m_scenePort->sceneItems(isThreeD()) : QVariantList{};
-    }
-
-    QVariantList AprilXBridge::propertyItems() const
-    {
-        return m_scenePort ? m_scenePort->propertyItems(isThreeD()) : QVariantList{};
-    }
-
-    QString AprilXBridge::selectionSummary() const
-    {
-        return m_scenePort ? m_scenePort->selectionSummary(isThreeD()) : QString();
-    }
-
-    bool AprilXBridge::hasSelection() const
-    {
-        return m_scenePort && !m_scenePort->propertyItems(isThreeD()).isEmpty()
-            && selectionSummary() != QString();
-    }
-
     void AprilXBridge::refreshScene()
     {
-        if (m_scenePort)
-            m_scenePort->refresh();
-        emit sceneChanged();
-        emit propertiesChanged();
+        refreshSceneSnapshot();
     }
 
     void AprilXBridge::selectSceneItem(const QString& id, bool additive)
     {
         if (m_scenePort)
-            m_scenePort->select(id, additive, isThreeD());
-        emit sceneChanged();
-        emit propertiesChanged();
+            m_scenePort->select(id, additive);
+        refreshSceneSnapshot();
     }
 
     void AprilXBridge::setSceneItemVisible(const QString& id, bool visible)
     {
         if (m_scenePort)
-            m_scenePort->setVisible(id, visible, isThreeD());
-        emit sceneChanged();
+            m_scenePort->setVisible(id, visible);
+        refreshSceneSnapshot();
     }
 
     void AprilXBridge::setSceneItemLocked(const QString& id, bool locked)
     {
         if (m_scenePort)
-            m_scenePort->setLocked(id, locked, isThreeD());
-        emit sceneChanged();
+            m_scenePort->setLocked(id, locked);
+        refreshSceneSnapshot();
     }
 
     void AprilXBridge::renameSceneItem(const QString& id, const QString& name)
     {
         if (m_scenePort)
-            m_scenePort->rename(id, name, isThreeD());
-        emit sceneChanged();
-        emit propertiesChanged();
+            m_scenePort->rename(id, name);
+        refreshSceneSnapshot();
     }
 
     bool AprilXBridge::setPropertyValue(const QString& name, const QVariant& value)
     {
         if (!m_scenePort)
             return false;
-        const bool ok = m_scenePort->setProperty(name, value, isThreeD());
+        const bool ok = m_scenePort->setProperty(name, value);
         if (ok)
-        {
-            emit sceneChanged();
-            emit propertiesChanged();
-        }
+            refreshSceneSnapshot();
         return ok;
     }
 }  // namespace AprX

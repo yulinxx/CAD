@@ -3,9 +3,11 @@
 #include "bridge/AprilXBridge.h"
 #include "commands/Commands.h"
 #include "laser/LaserJobController.h"
+#include "model/DocumentLifecycle.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ILaserProcessPort.h"
+#include "ports/ISceneBindingPort.h"
 #include "ports/NullLaserProcessPort.h"
 #include "ports/ICommandSink.h"
 
@@ -31,12 +33,106 @@ namespace
         int previews = 0;
     };
 
+    class FakeCloseGuard final : public AprX::IDocumentCloseGuard
+    {
+    public:
+        QString reason;
+        int checks = 0;
+
+        QString closeBlockReason(const QString&) const override
+        {
+            ++const_cast<FakeCloseGuard*>(this)->checks;
+            return reason;
+        }
+    };
+
     class FakeSink final : public AprX::ICommandSink
     {
     public:
         QStringList dispatched;
         void dispatch(const QString& commandId, const QVariantMap&) override { dispatched.append(commandId); }
         bool isRegistered(const QString&) const override { return true; }
+    };
+
+    // 场景端口替身：桥接只依赖 ISceneBindingPort 接口，测试据此验证模型填充与选择透传。
+    class FakeScenePort final : public AprX::ISceneBindingPort
+    {
+    public:
+        QStringList selected;
+        QString lastSelectRequest;
+        ChangeHandler changeHandler;
+
+        bool isConnected() const override { return true; }
+        void setChangeHandler(ChangeHandler handler) override { changeHandler = std::move(handler); }
+        QVariantList sceneItems() const override
+        {
+            const QVariantList rows{
+                QVariantMap{
+                    { QStringLiteral("id"), QStringLiteral("1") },
+                    { QStringLiteral("name"), QStringLiteral("Line A") },
+                    { QStringLiteral("type"), QStringLiteral("Line") },
+                    { QStringLiteral("layer"), QStringLiteral("Layer1") },
+                    { QStringLiteral("visible"), true },
+                    { QStringLiteral("locked"), false },
+                },
+                QVariantMap{
+                    { QStringLiteral("id"), QStringLiteral("2") },
+                    { QStringLiteral("name"), QStringLiteral("Circle B") },
+                    { QStringLiteral("type"), QStringLiteral("Circle") },
+                    { QStringLiteral("layer"), QStringLiteral("Layer2") },
+                    { QStringLiteral("visible"), true },
+                    { QStringLiteral("locked"), false },
+                },
+            };
+            QVariantList out = rows;
+            for (QVariant& value : out)
+            {
+                QVariantMap row = value.toMap();
+                row.insert(QStringLiteral("selected"), selected.contains(row.value(QStringLiteral("id")).toString()));
+                value = row;
+            }
+            return out;
+        }
+
+        QVariantList propertyItems() const override
+        {
+            if (selected.isEmpty())
+                return {};
+            return {
+                QVariantMap{
+                    { QStringLiteral("category"), QStringLiteral("General") },
+                    { QStringLiteral("name"), QStringLiteral("Type") },
+                    { QStringLiteral("value"), QStringLiteral("Circle") },
+                    { QStringLiteral("editable"), false },
+                },
+                QVariantMap{
+                    { QStringLiteral("category"), QStringLiteral("Geometry") },
+                    { QStringLiteral("name"), QStringLiteral("Radius") },
+                    { QStringLiteral("value"), QStringLiteral("12.5") },
+                    { QStringLiteral("editable"), true },
+                },
+            };
+        }
+
+        int selectedCount() const override { return selected.size(); }
+        QString selectionSummary() const override
+        {
+            return selected.isEmpty() ? QString() : QStringLiteral("%1 selected").arg(selected.size());
+        }
+
+        void select(const QString& id, bool) override
+        {
+            lastSelectRequest = id;
+            selected = { id };
+            if (changeHandler)
+                changeHandler();
+        }
+
+        void setVisible(const QString&, bool) override {}
+        void setLocked(const QString&, bool) override {}
+        void rename(const QString&, const QString&) override {}
+        bool setProperty(const QString&, const QVariant&) override { return true; }
+        void refresh() override {}
     };
 }  // namespace
 
@@ -92,6 +188,222 @@ private slots:
         QVERIFY(docs.closeDocument(a));
         QCOMPARE(docs.activeIndex(), -1);
         QCOMPARE(docs.count(), 0);
+    }
+
+    void closeIdentityMatrix()
+    {
+        AprX::DocumentManager docs;
+        QSignalSpy activeSpy(&docs, &AprX::DocumentManager::activeChanged);
+        const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
+        const QString b = docs.createDocument(AprX::DocumentKind::TwoD);
+        const QString c = docs.createDocument(AprX::DocumentKind::TwoD);
+        activeSpy.clear();
+
+        // 关闭非活动文档不改变活动身份，也不发活动变化。
+        QVERIFY(docs.activateDocument(a));
+        activeSpy.clear();
+        QVERIFY(docs.closeDocument(c));
+        QCOMPARE(docs.activeDocumentId(), a);
+        QCOMPARE(activeSpy.count(), 0);
+
+        // 关闭中间活动标签后，后继仍位于同一行，但活动身份已经改变。
+        const QString d = docs.createDocument(AprX::DocumentKind::TwoD);
+        const QString e = docs.createDocument(AprX::DocumentKind::TwoD);
+        QVERIFY(docs.activateDocument(d));
+        activeSpy.clear();
+        QVERIFY(docs.closeDocument(d));
+        QCOMPARE(docs.activeDocumentId(), e);
+        QCOMPARE(docs.activeIndex(), 2);
+        QCOMPARE(activeSpy.count(), 1);
+
+        // 关闭末位活动标签时回退前驱；继续关闭直到删空，每次身份变化都要通知。
+        QCOMPARE(docs.activeDocumentId(), e);
+        activeSpy.clear();
+        QVERIFY(docs.closeDocument(e));
+        QCOMPARE(docs.activeDocumentId(), b);
+        QCOMPARE(docs.activeIndex(), 1);
+        QCOMPARE(activeSpy.count(), 1);
+        activeSpy.clear();
+        QVERIFY(docs.closeDocument(b));
+        QCOMPARE(docs.activeDocumentId(), a);
+        QCOMPARE(activeSpy.count(), 1);
+        activeSpy.clear();
+        QVERIFY(docs.closeDocument(a));
+        QVERIFY(docs.activeDocumentId().isEmpty());
+        QCOMPARE(docs.activeIndex(), -1);
+        QCOMPARE(activeSpy.count(), 1);
+    }
+
+    void closeApprovalChecksBusyStateAndConfirmation()
+    {
+        AprX::DocumentManager docs;
+        AprX::AprilXBridge bridge;
+        FakeCloseGuard guard;
+        bridge.setDocumentManager(&docs);
+        bridge.setCloseGuard(&guard);
+        const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
+
+        guard.reason = QStringLiteral("Import in progress");
+        QVERIFY(!bridge.closeDocument(a));
+        QCOMPARE(docs.count(), 1);
+        QVERIFY(bridge.pendingCloseId().isEmpty());
+        QCOMPARE(bridge.statusText(), guard.reason);
+
+        guard.reason.clear();
+        docs.markDirty(a, true);
+        QVERIFY(!bridge.closeDocument(a));
+        QCOMPARE(bridge.pendingCloseId(), a);
+        guard.reason = QStringLiteral("Import started while confirmation was open");
+        bridge.confirmClose();
+        QCOMPARE(docs.count(), 1);
+        QVERIFY(bridge.pendingCloseId().isEmpty());
+
+        guard.reason.clear();
+        bridge.requestClose(a);
+        QVERIFY(!bridge.pendingCloseId().isEmpty());
+        QVERIFY(docs.closeDocument(a));
+        bridge.confirmClose();
+        QCOMPARE(docs.count(), 0);
+        QVERIFY(bridge.pendingCloseId().isEmpty());
+
+        // 应用退出先处理忙碌状态，不允许绕过守卫直接关闭。
+        const QString b = docs.createDocument(AprX::DocumentKind::TwoD);
+        QVERIFY(!b.isEmpty());
+        guard.reason = QStringLiteral("Export snapshot in progress");
+        QVERIFY(!bridge.prepareApplicationClose());
+        QCOMPARE(docs.count(), 1);
+        guard.reason.clear();
+        docs.markDirty(b, true);
+        QVERIFY(!bridge.prepareApplicationClose());
+        QCOMPARE(bridge.pendingCloseId(), b);
+        bridge.cancelClose();
+        QVERIFY(bridge.pendingCloseId().isEmpty());
+    }
+
+    void applicationCloseWaitsForSceneShutdownPermission()
+    {
+        AprX::DocumentManager docs;
+        AprX::AprilXBridge bridge;
+        FakeCloseGuard guard;
+        bridge.setDocumentManager(&docs);
+        bridge.setCloseGuard(&guard);
+        QSignalSpy confirmed(&bridge, &AprX::AprilXBridge::applicationCloseConfirmed);
+
+        QVERIFY(bridge.prepareApplicationClose());
+        QCOMPARE(confirmed.count(), 1);
+        QVERIFY(bridge.isApplicationCloseConfirmed());
+        QVERIFY(!bridge.applicationCloseAllowed());
+        QVERIFY(!bridge.prepareApplicationClose());
+        bridge.completeApplicationClose();
+        QVERIFY(bridge.applicationCloseAllowed());
+        QVERIFY(!bridge.isApplicationCloseConfirmed());
+        QVERIFY(bridge.prepareApplicationClose());
+        QCOMPARE(confirmed.count(), 1);
+
+        // 脏文档确认期间取消，不应留下“正在退出”状态；已放行的 Bridge 不复用。
+        AprX::DocumentManager cancelDocs;
+        AprX::AprilXBridge cancelBridge;
+        FakeCloseGuard cancelGuard;
+        cancelBridge.setDocumentManager(&cancelDocs);
+        cancelBridge.setCloseGuard(&cancelGuard);
+        const QString id = cancelDocs.createDocument(AprX::DocumentKind::TwoD);
+        cancelDocs.markDirty(id, true);
+        QVERIFY(!cancelBridge.prepareApplicationClose());
+        QCOMPARE(cancelBridge.pendingCloseId(), id);
+        cancelBridge.cancelClose();
+        QVERIFY(!cancelBridge.isApplicationCloseConfirmed());
+        QVERIFY(!cancelBridge.applicationCloseAllowed());
+    }
+
+    void lifecycleReleasesOnlyAfterViewportAndTasksFinish()
+    {
+        AprX::DocumentLifecycleHost host;
+        QSignalSpy released(&host, &AprX::DocumentLifecycleHost::releaseConfirmed);
+        AprX::DocumentLifecycle* item = host.registerDocument(QStringLiteral("doc-1"), 7);
+        QVERIFY(item != nullptr);
+        QCOMPARE(item->generation(), quint64(7));
+
+        // 未关闭、仅拆除视口时不释放；重建后的新视口会重新标记 attached。
+        host.setViewportAttached(QStringLiteral("doc-1"), true);
+        host.markViewportDetached(QStringLiteral("doc-1"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 0);
+        host.setViewportAttached(QStringLiteral("doc-1"), true);
+
+        QVERIFY(host.beginAlgorithmTask(QStringLiteral("doc-1")));
+        QVERIFY(host.beginAlgorithmTask(QStringLiteral("doc-1")));
+        host.closeDocument(QStringLiteral("doc-1"));
+        host.closeDocument(QStringLiteral("doc-1"));
+        QVERIFY(!host.beginAlgorithmTask(QStringLiteral("doc-1")));
+        QVERIFY(!host.beginSynchronousOperation(QStringLiteral("doc-1")));
+        QVERIFY(host.isClosing(QStringLiteral("doc-1")));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 0);
+
+        // 视口已拆除但仍有任务时不能释放；每次计数结束只尝试一次排队。
+        host.markViewportDetached(QStringLiteral("doc-1"));
+        host.endAlgorithmTask(QStringLiteral("doc-1"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 0);
+        host.endAlgorithmTask(QStringLiteral("doc-1"));
+        host.endAlgorithmTask(QStringLiteral("doc-1"));  // 多余结束通知必须幂等。
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 1);
+        QCOMPARE(released.at(0).at(0).toString(), QStringLiteral("doc-1"));
+        QCOMPARE(released.at(0).at(1).toULongLong(), quint64(7));
+
+        host.releaseLifecycle(QStringLiteral("doc-1"), 999);
+        QVERIFY(host.contains(QStringLiteral("doc-1")));
+        host.releaseLifecycle(QStringLiteral("doc-1"), 7);
+        QVERIFY(!host.contains(QStringLiteral("doc-1")));
+        host.releaseLifecycle(QStringLiteral("doc-1"), 7);
+        QCOMPARE(released.count(), 1);
+        QVERIFY(!host.beginAlgorithmTask(QStringLiteral("doc-1")));
+    }
+
+    void lifecycleAllowsCloseWithoutViewportAndTracksSyncOperations()
+    {
+        AprX::DocumentLifecycleHost host;
+        QSignalSpy released(&host, &AprX::DocumentLifecycleHost::releaseConfirmed);
+        host.registerDocument(QStringLiteral("doc-2"), 1);
+
+        QVERIFY(host.beginSynchronousOperation(QStringLiteral("doc-2")));
+        QVERIFY(host.beginSynchronousOperation(QStringLiteral("doc-2")));
+        QVERIFY(!host.closeBlockReason(QStringLiteral("doc-2")).isEmpty());
+        host.endSynchronousOperation(QStringLiteral("doc-2"));
+        QVERIFY(!host.closeBlockReason(QStringLiteral("doc-2")).isEmpty());
+        host.endSynchronousOperation(QStringLiteral("doc-2"));
+        QVERIFY(host.closeBlockReason(QStringLiteral("doc-2")).isEmpty());
+        host.endSynchronousOperation(QStringLiteral("doc-2"));
+
+        host.closeDocument(QStringLiteral("doc-2"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 1);
+        QCOMPARE(host.closeBlockReason(QStringLiteral("missing")), QString());
+
+        // 已移除条目收到迟到任务结束通知时不得重新创建。
+        host.endAlgorithmTask(QStringLiteral("missing"));
+        QVERIFY(!host.contains(QStringLiteral("missing")));
+    }
+
+    void lifecycleQueuedReleaseRejectsStaleGeneration()
+    {
+        AprX::DocumentLifecycleHost host;
+        QSignalSpy released(&host, &AprX::DocumentLifecycleHost::releaseConfirmed);
+        host.registerDocument(QStringLiteral("doc-generation"), 3);
+        host.closeDocument(QStringLiteral("doc-generation"));
+
+        // 排队释放尚未执行时，旧代次必须失效；同名新文档不能被旧任务误删。
+        host.releaseLifecycle(QStringLiteral("doc-generation"), 3);
+        host.registerDocument(QStringLiteral("doc-generation"), 4);
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 0);
+        QVERIFY(host.contains(QStringLiteral("doc-generation")));
+
+        host.closeDocument(QStringLiteral("doc-generation"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 1);
+        QCOMPARE(released.at(0).at(1).toULongLong(), quint64(4));
     }
 
     void laserStateMachineWithFakePort()
@@ -179,6 +491,28 @@ private slots:
         bridge.confirmClose();
         QCOMPARE(docs.count(), 1);
         QVERIFY(bridge.pendingCloseId().isEmpty());
+    }
+
+    void bridgeSceneFlow()
+    {
+        FakeScenePort port;
+        AprX::AprilXBridge bridge;
+        bridge.setSceneBindingPort(&port);
+
+        QVERIFY(bridge.sceneAvailable());
+        QCOMPARE(bridge.sceneItems().size(), 2);
+        QCOMPARE(bridge.sceneItems().at(1).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Circle B"));
+        QCOMPARE(bridge.selectedCount(), 0);
+
+        bridge.selectSceneItem(QStringLiteral("2"), false);
+        QCOMPARE(port.lastSelectRequest, QStringLiteral("2"));
+        QCOMPARE(bridge.selectedCount(), 1);
+        QCOMPARE(bridge.selectedTypeName(), QStringLiteral("Circle"));
+        QVERIFY(bridge.sceneItems().at(1).toMap().value(QStringLiteral("selected")).toBool());
+        QCOMPARE(bridge.propertyItems().size(), 2);
+        QCOMPARE(bridge.propertyItems().at(0).toMap().value(QStringLiteral("name")).toString(),
+                 QStringLiteral("Type"));
     }
 
     void commandsRegisterFromProfile()

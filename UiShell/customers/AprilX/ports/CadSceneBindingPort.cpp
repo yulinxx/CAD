@@ -34,6 +34,7 @@
 #include "Engine3D/Selection/SelectionManager3D.h"
 #include "UI/Documents/SceneTreeBuilder3D.h"
 #include "UI/Documents/SceneTreeModel3D.h"
+#include "ports/Viewport3DServices.h"
 #include "UI3D/Edit/SceneEditService3D.h"
 #include "UI3D/Service/EntityPropertyEditSession3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
@@ -108,6 +109,9 @@ namespace AprX
     CadSceneBindingPort::CadSceneBindingPort() = default;
     CadSceneBindingPort::~CadSceneBindingPort()
     {
+        m_onChanged = {};
+        if (m_store)
+            m_store->contextReleasing = {};
         unhook2D();
         unhook3D();
     }
@@ -115,14 +119,7 @@ namespace AprX
     void CadSceneBindingPort::attach(ApplicationCompositionRoot* root)
     {
         m_root = root;
-        m_scene2D = (m_root && m_root->isBuilt()) ? m_root->sceneManager() : nullptr;
-#if BUILD_UI3D
-        m_scene3D = (m_root && m_root->isBuilt()) ? m_root->sceneManager3D() : nullptr;
-#else
-        m_scene3D = nullptr;
-#endif
-        hook2D();
-        hook3D();
+        refreshActiveContext();
     }
 
     bool CadSceneBindingPort::isConnected() const
@@ -130,27 +127,26 @@ namespace AprX
         return m_root != nullptr && m_root->isBuilt();
     }
 
-    void CadSceneBindingPort::setActiveDocument(const QString& documentId, bool isThreeD)
+    void CadSceneBindingPort::refreshActiveContext()
     {
-        m_activeDocumentId = documentId;
-        m_activeThreeD = isThreeD;
-        // Per-document isolation (Phase 2b item 2): prefer the session's own
-        // scene objects when a DocumentSceneStore is attached.
-        if (m_store)
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        const bool threeD = m_store && m_store->activeIsThreeD();
+        Eg::SceneManager* nextScene2D = (!threeD && ctx) ? ctx->scene2D.get() : nullptr;
+        if (m_scene2D != nextScene2D)
         {
-            if (auto* ctx = m_store->find(documentId))
-            {
-                if (ctx->scene2D)
-                {
-                    if (m_scene2D != ctx->scene2D.get())
-                    {
-                        unhook2D();
-                        m_scene2D = ctx->scene2D.get();
-                        hook2D();
-                    }
-                }
-            }
+            unhook2D();
+            m_scene2D = nextScene2D;
+            hook2D();
         }
+#if BUILD_UI3D
+        Eg::SceneManager3D* nextScene3D = (threeD && ctx) ? ctx->scene3D.get() : nullptr;
+        if (m_scene3D != nextScene3D)
+        {
+            unhook3D();
+            m_scene3D = nextScene3D;
+            hook3D();
+        }
+#endif
         notifyChanged();
     }
 
@@ -182,25 +178,19 @@ namespace AprX
 #if BUILD_UI3D
         if (!m_scene3D)
             return;
-        auto* monitor = new SceneMonitor3D(this);
-        monitor->watch(m_scene3D);
-        m_monitor3D = monitor;
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        SceneMonitor3D* monitor = ctx && ctx->services3D ? ctx->services3D->sceneMonitor() : nullptr;
+        if (!monitor)
+            return;
+        // 只订阅本文档 Viewport3DServices 已有的监视器，不抢占 SceneManager3D 的单槽回调。
         m_scene3DConnection = connect(monitor, &SceneMonitor3D::sceneChanged, this, [this]() { notifyChanged(); });
-        // Selection change notification: 3D selection callbacks are owned by existing
-        // selection services; avoid overriding them here. Bridge refreshes after
-        // explicit selection/property actions and on sceneChanged.
 #endif
     }
 
     void CadSceneBindingPort::unhook3D()
     {
 #if BUILD_UI3D
-        if (m_monitor3D)
-        {
-            m_monitor3D->unwatch();
-            m_monitor3D->deleteLater();
-            m_monitor3D = nullptr;
-        }
+        QObject::disconnect(m_scene3DConnection);
         m_scene3DConnection = {};
 #endif
     }
@@ -208,23 +198,10 @@ namespace AprX
     std::vector<Eg::EntityId> CadSceneBindingPort::selectedIds2D() const
     {
         std::vector<Eg::EntityId> ids;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-            {
-                if (ctx->selectionService2D)
-                {
-                    ctx->selectionService2D->visitSelectedIds(&collectSelectedId2D, &ids);
-                    return ids;
-                }
-            }
-        }
-        if (!m_root || !m_root->isBuilt())
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        if (!ctx || !ctx->selectionService2D)
             return ids;
-        ISelectionService* sel = m_root->selectionService();
-        if (!sel)
-            return ids;
-        sel->visitSelectedIds(&collectSelectedId2D, &ids);
+        ctx->selectionService2D->visitSelectedIds(&collectSelectedId2D, &ids);
         return ids;
     }
 
@@ -244,12 +221,10 @@ namespace AprX
         return ids;
     }
 
-    QVariantList CadSceneBindingPort::sceneItems(bool threeD) const
+    QVariantList CadSceneBindingPort::sceneItems() const
     {
         QVariantList out;
-        if (!m_root || !m_root->isBuilt())
-            return out;
-
+        const bool threeD = m_store && m_store->activeIsThreeD();
         if (threeD)
         {
 #if BUILD_UI3D
@@ -272,16 +247,9 @@ namespace AprX
             return out;
         }
 
-        Eg::SceneManager* scene2D = m_scene2D;
-        LayerManager* layers = m_root ? m_root->layerManager() : nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-            {
-                if (ctx->scene2D) scene2D = ctx->scene2D.get();
-                if (ctx->layerManager2D) layers = ctx->layerManager2D.get();
-            }
-        }
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        Eg::SceneManager* scene2D = ctx ? ctx->scene2D.get() : nullptr;
+        LayerManager* layers = ctx ? ctx->layerManager2D.get() : nullptr;
         if (!scene2D)
             return out;
         const auto topo = SceneTreeBuilder2D::buildTopology(scene2D);
@@ -323,26 +291,27 @@ namespace AprX
         return out;
     }
 
-    QVariantList CadSceneBindingPort::propertyItems(bool threeD) const
+    QVariantList CadSceneBindingPort::propertyItems() const
     {
         QVariantList out;
-        if (!m_root || !m_root->isBuilt())
-            return out;
-
+        const bool threeD = m_store && m_store->activeIsThreeD();
         if (threeD)
         {
 #if BUILD_UI3D
             auto ids = selectedIds3D();
             if (ids.empty())
                 return out;
-            SceneEditService3D* edit = m_root ? /* no direct getter in header we saw? */ nullptr : nullptr;
-            // Composition root does not expose sceneEditService3D(); use adapter/service path not available here.
-            // Use session with edit service when available through viewport3D services in future; for now read-only model.
-            Q_UNUSED(edit);
-            EntityPropertyEditSession3D session(m_scene3D, ids, nullptr);
+            // 属性读写使用活动文档自己的 3D 编辑/撤销服务。
+            DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+            SceneEditService3D* edit3D = ctx && ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+            EntityPropertyEditSession3D session(m_scene3D, ids, edit3D);
             const PropertyModel model = session.buildModel();
             for (const auto& item : model.items)
-                out.push_back(propertyToMap(item));
+            {
+                QVariantMap row = propertyToMap(item);
+                row.insert(QStringLiteral("typeName"), model.typeName);
+                out.push_back(row);
+            }
 #endif
             return out;
         }
@@ -350,33 +319,39 @@ namespace AprX
         auto ids = selectedIds2D();
         if (ids.empty())
             return out;
-        SceneEditService* edit = nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-                edit = ctx->sceneEdit2D.get();
-        }
-        if (!edit && m_root && m_root->isBuilt())
-            edit = m_root->sceneEditService();
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        SceneEditService* edit = ctx ? ctx->sceneEdit2D.get() : nullptr;
+        if (!edit)
+            return out;
         EntityPropertyEditSession2D session(edit, ids);
         const PropertyModel model = session.buildModel();
         for (const auto& item : model.items)
-            out.push_back(propertyToMap(item));
+        {
+            QVariantMap row = propertyToMap(item);
+            row.insert(QStringLiteral("typeName"), model.typeName);
+            out.push_back(row);
+        }
         return out;
     }
 
-    QString CadSceneBindingPort::selectionSummary(bool threeD) const
+    int CadSceneBindingPort::selectedCount() const
     {
-        const size_t n = threeD ? selectedIds3D().size() : selectedIds2D().size();
-        if (n == 0)
-            return QString();
-        return QStringLiteral("%1 selected").arg(static_cast<qulonglong>(n));
+        const bool threeD = m_store && m_store->activeIsThreeD();
+        return threeD ? static_cast<int>(selectedIds3D().size())
+                      : static_cast<int>(selectedIds2D().size());
     }
 
-    void CadSceneBindingPort::select(const QString& id, bool additive, bool threeD)
+    QString CadSceneBindingPort::selectionSummary() const
     {
-        if (!m_root || !m_root->isBuilt())
-            return;
+        const int n = selectedCount();
+        if (n == 0)
+            return QString();
+        return QStringLiteral("%1 selected").arg(n);
+    }
+
+    void CadSceneBindingPort::select(const QString& id, bool additive)
+    {
+        const bool threeD = m_store && m_store->activeIsThreeD();
         if (threeD)
         {
 #if BUILD_UI3D
@@ -396,14 +371,8 @@ namespace AprX
             return;
         }
 
-        ISelectionService* sel = nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-                sel = ctx->selectionService2D.get();
-        }
-        if (!sel && m_root && m_root->isBuilt())
-            sel = m_root->selectionService();
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        ISelectionService* sel = ctx ? ctx->selectionService2D.get() : nullptr;
         if (!sel)
             return;
         if (!additive)
@@ -413,105 +382,82 @@ namespace AprX
         sel->select(c);
     }
 
-    void CadSceneBindingPort::setVisible(const QString& id, bool visible, bool threeD)
+    void CadSceneBindingPort::setVisible(const QString& id, bool visible)
     {
         auto ids = parseIds(id);
-        if (ids.empty() || !m_root || !m_root->isBuilt())
+        const bool threeD = m_store && m_store->activeIsThreeD();
+        if (ids.empty())
             return;
         if (threeD)
         {
 #if BUILD_UI3D
-            if (!m_scene3D)
+            DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+            SceneEditService3D* edit3D = ctx && ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+            if (!edit3D)
                 return;
-            for (Eg::EntityId eid : ids)
-            {
-                if (auto* mesh = m_scene3D->findMeshById(eid))
-                    mesh->setVisible(visible);
-            }
+            edit3D->setEntitiesVisible(ids, visible);
 #endif
             return;
         }
-        SceneEditService* edit = nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-                edit = ctx->sceneEdit2D.get();
-        }
-        if (!edit && m_root && m_root->isBuilt())
-            edit = m_root->sceneEditService();
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        SceneEditService* edit = ctx ? ctx->sceneEdit2D.get() : nullptr;
         if (edit)
             edit->setEntitiesVisible(ids, visible);
     }
 
-    void CadSceneBindingPort::setLocked(const QString& id, bool locked, bool threeD)
+    void CadSceneBindingPort::setLocked(const QString& id, bool locked)
     {
         auto ids = parseIds(id);
-        if (ids.empty() || !m_root || !m_root->isBuilt())
+        const bool threeD = m_store && m_store->activeIsThreeD();
+        if (ids.empty())
             return;
         if (threeD)
         {
 #if BUILD_UI3D
-            if (!m_scene3D)
+            DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+            SceneEditService3D* edit3D = ctx && ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+            if (!edit3D)
                 return;
-            for (Eg::EntityId eid : ids)
-            {
-                if (auto* mesh = m_scene3D->findMeshById(eid))
-                    mesh->setLocked(locked);
-            }
+            edit3D->setEntitiesLocked(ids, locked);
 #endif
             return;
         }
-        SceneEditService* edit = nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-                edit = ctx->sceneEdit2D.get();
-        }
-        if (!edit && m_root && m_root->isBuilt())
-            edit = m_root->sceneEditService();
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        SceneEditService* edit = ctx ? ctx->sceneEdit2D.get() : nullptr;
         if (edit)
             edit->setEntitiesLocked(ids, locked);
     }
 
-    void CadSceneBindingPort::rename(const QString& id, const QString& name, bool threeD)
+    void CadSceneBindingPort::rename(const QString& id, const QString& name)
     {
         auto ids = parseIds(id);
-        if (ids.empty() || !m_root || !m_root->isBuilt())
+        const bool threeD = m_store && m_store->activeIsThreeD();
+        if (ids.empty())
             return;
         if (threeD)
         {
 #if BUILD_UI3D
-            if (!m_scene3D)
+            DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+            SceneEditService3D* edit3D = ctx && ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+            if (!edit3D)
                 return;
+            const std::string utf8Name = name.toStdString();
             for (Eg::EntityId eid : ids)
-            {
-                if (auto* mesh = m_scene3D->findMeshById(eid))
-                {
-                    mesh->setName(name.toUtf8().constData());
-                }
-            }
+                edit3D->renameEntity(eid, utf8Name);
 #endif
             return;
         }
-        SceneEditService* edit = nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-                edit = ctx->sceneEdit2D.get();
-        }
-        if (!edit && m_root && m_root->isBuilt())
-            edit = m_root->sceneEditService();
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        SceneEditService* edit = ctx ? ctx->sceneEdit2D.get() : nullptr;
         if (!edit)
             return;
         for (Eg::EntityId eid : ids)
             edit->renameEntity(eid, name.toStdString());
     }
 
-    bool CadSceneBindingPort::setProperty(const QString& name, const QVariant& value, bool threeD)
+    bool CadSceneBindingPort::setProperty(const QString& name, const QVariant& value)
     {
-        if (!m_root || !m_root->isBuilt())
-            return false;
-
+        const bool threeD = m_store && m_store->activeIsThreeD();
         PropertyItem item;
         item.name = name;
         item.editable = true;
@@ -528,7 +474,9 @@ namespace AprX
             auto ids = selectedIds3D();
             if (ids.empty() || !m_scene3D)
                 return false;
-            EntityPropertyEditSession3D session(m_scene3D, ids, m_sceneEdit3D);
+            DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+            SceneEditService3D* edit3D = ctx && ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+            EntityPropertyEditSession3D session(m_scene3D, ids, edit3D);
             return session.editValue(item, value);
 #else
             return false;
@@ -538,14 +486,10 @@ namespace AprX
         auto ids = selectedIds2D();
         if (ids.empty())
             return false;
-        SceneEditService* edit = nullptr;
-        if (m_store)
-        {
-            if (auto* ctx = m_store->find(m_activeDocumentId))
-                edit = ctx->sceneEdit2D.get();
-        }
-        if (!edit && m_root && m_root->isBuilt())
-            edit = m_root->sceneEditService();
+        DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
+        SceneEditService* edit = ctx ? ctx->sceneEdit2D.get() : nullptr;
+        if (!edit)
+            return false;
         EntityPropertyEditSession2D session(edit, ids);
         return session.editValue(item, value);
     }

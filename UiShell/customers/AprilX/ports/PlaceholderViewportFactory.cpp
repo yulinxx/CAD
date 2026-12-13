@@ -50,7 +50,7 @@ namespace AprX
         return view;
     }
 
-    void PlaceholderViewportFactory::destroyViewport(DocumentSession*, QWidget* viewport)
+    void PlaceholderViewportFactory::destroyViewport(const QString&, QWidget* viewport)
     {
         delete viewport;
     }

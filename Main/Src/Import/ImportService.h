@@ -47,6 +47,17 @@ public:
     /// 设置 3D 场景管理器（用于导入网格图元到 3D 场景）
     void setSceneManager3D(Eg::SceneManager3D* sceneManager3D);
 
+    /// 解析结果确认含 mesh、即将落地前惰性创建目标文档的 3D 场景。
+    /// 返回 nullptr 表示无法创建，导入服务继续沿用既有的 mesh 回退/失败策略。
+    void setEnsureScene3DCallback(std::function<Eg::SceneManager3D*()> callback)
+    {
+        m_ensureScene3D = std::move(callback);
+    }
+
+    /// 无可用 3D 子域时是否允许 mesh 退回 2D；单文档客户保持默认兼容，
+    /// 多文档 AprilX 必须禁用，避免把 3D 数据写入错误维度。
+    void setAllowMeshFallbackTo2D(bool allowed) { m_allowMeshFallbackTo2D = allowed; }
+
     /// 获取 3D 场景管理器
     Eg::SceneManager3D* sceneManager3D() const
     {
@@ -269,6 +280,8 @@ private:
     Eg::SceneManager* m_sceneManager{ nullptr };
     /// 3D 场景管理器（非拥有指针，用于导入网格图元）
     Eg::SceneManager3D* m_sceneManager3D{ nullptr };
+    std::function<Eg::SceneManager3D*()> m_ensureScene3D;
+    bool m_allowMeshFallbackTo2D{ true };
     /// 3D 场景编辑服务（非拥有指针，用于事务化添加 3D 图元）
     SceneEditService3D* m_sceneEditService3D{ nullptr };
     /// 场景编辑服务（非拥有指针，用于事务化添加图元）

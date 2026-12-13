@@ -1010,6 +1010,16 @@ ImportResult ImportService::phaseBuildDocument(const ImportContext& context,
     }
     entities.clear();
 
+    if (!meshEntities.empty() && !m_sceneManager3D && m_ensureScene3D)
+        m_sceneManager3D = m_ensureScene3D();
+
+    if (!meshEntities.empty() && !m_sceneManager3D && !m_allowMeshFallbackTo2D)
+    {
+        // 多文档场景域不允许跨维度降级；此处尚未清空旧文档，可安全失败。
+        return ImportResult::fail(
+            tr("3D scene is unavailable; mesh entities were not imported"), ImportErrorType::Unknown);
+    }
+
     // 没有 3D 场景可落地时，网格退回 2D 通道（沿用既有行为），但必须留痕便于排查
     if (!meshEntities.empty() && !m_sceneManager3D)
     {

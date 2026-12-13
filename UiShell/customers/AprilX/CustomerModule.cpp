@@ -4,8 +4,10 @@
 #define APRILX_WITH_CAD_APPLICATION 0
 #endif
 
+#include <QCloseEvent>
 #include <QCoreApplication>
 #include <QFile>
+#include <QMainWindow>
 
 #include <memory>
 
@@ -19,6 +21,7 @@
 #include "commands/Commands.h"
 #include "laser/LaserJobController.h"
 #include "model/DocumentManager.h"
+#include "model/DocumentSession.h"
 #include "panels/MultiDocCenterView.h"
 #include "ports/NullCadCommandPort.h"
 #include "ports/NullLaserProcessPort.h"
@@ -39,6 +42,7 @@
 #include "ports/CadDocumentViewportFactory.h"
 #include "ports/CadLaserProcessPort.h"
 #include "ports/CadSceneBindingPort.h"
+#include "ports/ICadViewport.h"
 #endif
 
 static void UiInitAprilXResources()
@@ -63,12 +67,48 @@ namespace AprX
         // 本客户全部部件的组合根（合成复用：只组合，不从任何客户基类继承）。
         // 【声明顺序】成员逆序析构：bridge/sink/center 等视图必须先于 manager/ports 销毁，
         // 故 manager 与 ports 声明在最前（最后析构），与 April 的 ModuleParts 同一约定。
+        class ApplicationCloseFilter final : public QObject
+        {
+        public:
+            explicit ApplicationCloseFilter(AprilXBridge* bridge, QObject* parent = nullptr)
+                : QObject(parent)
+                , m_bridge(bridge)
+            {
+            }
+
+        protected:
+            bool eventFilter(QObject* watched, QEvent* event) override
+            {
+                if (event->type() == QEvent::Close && qobject_cast<QMainWindow*>(watched))
+                {
+                    auto* closeEvent = static_cast<QCloseEvent*>(event);
+                    const bool alreadyAllowed = m_bridge->applicationCloseAllowed();
+                    if (!m_bridge->prepareApplicationClose())
+                    {
+                        closeEvent->ignore();
+                        return true;
+                    }
+                    if (!alreadyAllowed)
+                    {
+                        // 首次 Close 只启动退出编排；即使同步释放完成，也由排队任务重新发起关闭。
+                        closeEvent->ignore();
+                        return true;
+                    }
+                }
+                return QObject::eventFilter(watched, event);
+            }
+
+        private:
+            AprilXBridge* m_bridge = nullptr;
+        };
+
         class ModuleParts final : public AA::IApiObject, public AA::IRuntimeBinding
         {
         public:
             DocumentManager documents;
 #if APRILX_WITH_CAD_APPLICATION
             // 组合根/视口工厂声明在最前：逆序析构时最后释放，保证中心控件先解绑。
+            // scenePort 在 wiring 之后声明：逆序析构时先退订场景观察/选择，再释放适配器与根。
             CadWiring cadWiring;
             CadCommandPort cadPort;
             CadDocumentViewportFactory cadViewportFactory;
@@ -92,6 +132,7 @@ namespace AprX
             std::shared_ptr<bool> alive = std::make_shared<bool>(true);
             AA::IShellRuntime* runtime = nullptr;
             QMetaObject::Connection statusConnection;
+            ApplicationCloseFilter* closeFilter = nullptr;
 
             ~ModuleParts() override
             {
@@ -111,6 +152,61 @@ namespace AprX
                 sink.setShellRuntime(shellRuntime);
                 if (!shellRuntime)
                     return;
+                if (!closeFilter)
+                {
+                    closeFilter = new ApplicationCloseFilter(&bridge, &bridge);
+                    if (QWidget* shell = shellRuntime->shell())
+                        shell->window()->installEventFilter(closeFilter);
+                    QObject::connect(&bridge, &AprilXBridge::applicationCloseConfirmed,
+                        &bridge, [this]() {
+                            const auto requestWindowClose = [this]() {
+                                if (!*alive || !runtime)
+                                    return;
+                                if (QWidget* shell = runtime->shell())
+                                {
+                                    // 排队发起第二次 Close，避免在事件过滤器内递归销毁主窗口。
+                                    QTimer::singleShot(0, &bridge, [this, aliveToken = alive]() {
+                                        if (!*aliveToken || !runtime)
+                                            return;
+                                        if (QWidget* shell = runtime->shell())
+                                            shell->window()->close();
+                                    });
+                                }
+                            };
+#if APRILX_WITH_CAD_APPLICATION
+                            // prepare 已检查脏文档与同步操作；这里同步关闭全部会话并拆除真实页面。
+                            const QList<DocumentSession*> sessions = documents.documents();
+                            for (DocumentSession* session : sessions)
+                            {
+                                if (session && !bridge.closeDocument(session->id()))
+                                {
+                                    // 若 false 来自下一份脏文档，pendingCloseId 必须保留给确认框；
+                                    // 若来自同步操作守卫，则没有待确认 id，按取消退出清理状态。
+                                    if (bridge.pendingCloseId().isEmpty())
+                                        bridge.cancelClose();
+                                    else
+                                        bridge.suspendApplicationClose();
+                                    scenePort.refreshActiveContext();
+                                    return;
+                                }
+                            }
+                            cadPort.setConnected(false);
+                            laserPort.setSceneStore(nullptr);
+                            scenePort.refreshActiveContext();
+                            DocumentSceneStore& store = cadViewportFactory.sceneStore();
+                            store.shutdownCompleted = [this, requestWindowClose]() {
+                                cadPort.setSceneStore(nullptr);
+                                scenePort.refreshActiveContext();
+                                bridge.completeApplicationClose();
+                                requestWindowClose();
+                            };
+                            store.beginShutdown();
+#else
+                            bridge.completeApplicationClose();
+                            requestWindowClose();
+#endif
+                        });
+                }
                 const auto aliveToken = alive;
                 statusConnection = QObject::connect(&bridge, &AprilXBridge::statusMessage, &bridge,
                     [this, aliveToken](const QString& text) {
@@ -186,7 +282,9 @@ namespace AA
         parts->bridge.setCommandInvoker(&parts->commands);
         parts->bridge.setLaserController(&parts->laser);
         parts->bridge.setCadPort(&parts->cadPort);
-        parts->bridge.setSceneBindingPort(&parts->scenePort);
+        parts->sink.setCloseRequestHandler([bridge = &parts->bridge](const QString& id) {
+            bridge->closeDocument(id);
+        });
 
         parts->sink.setDocumentManager(&parts->documents);
         parts->sink.setLaserController(&parts->laser);
@@ -205,13 +303,52 @@ namespace AA
         // 构建 CadApplication 组合根并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
         AprX::buildAndWireCad(parts->cadWiring, parts->cadPort, parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
+        parts->bridge.setCloseGuard(&parts->cadViewportFactory.sceneStore().lifecycleHost());
         parts->cadViewportFactory.setBridge(&parts->bridge);
-        parts->cadPort.setDocumentViewportFactory(&parts->cadViewportFactory);
+        parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
+        parts->cadPort.setConnected(true);
+        parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
+            const QString& documentId, const QString& commandId) {
+            CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);
+            return viewport && viewport->setActiveTool(commandId);
+        });
         parts->scenePort.attach(parts->cadWiring.root);
-        parts->scenePort.setSceneEditService3D(parts->cadWiring.viewportFactory.services3D().sceneEditService());
         parts->scenePort.setSceneStore(&parts->cadViewportFactory.sceneStore());
+        // 禁止沿用组合根场景的填充回调；首个活动文档 context 就绪后再绑定。
+        parts->cadViewportFactory.sceneStore().unbindFillGeometry();
+        QObject::connect(&parts->documents, &AprX::DocumentManager::activeChanged, &parts->scenePort,
+            [parts]() {
+                parts->scenePort.refreshActiveContext();
+                parts->cadViewportFactory.sceneStore().rebindActiveFillGeometry();
+                const QString activeId = parts->documents.activeDocumentId();
+                if (!activeId.isEmpty() && !parts->documents.isThreeD(activeId))
+                    parts->cadViewportFactory.activateDocument(activeId);
+            });
+        parts->cadViewportFactory.sceneStore().contextCreated = [parts](const QString& id) {
+            if (id == parts->documents.activeDocumentId())
+            {
+                parts->scenePort.refreshActiveContext();
+                parts->cadViewportFactory.sceneStore().rebindActiveFillGeometry();
+                if (!parts->documents.isThreeD(id))
+                    parts->cadViewportFactory.activateDocument(id);
+            }
+        };
+        parts->cadViewportFactory.sceneStore().context3DReady = [parts](const QString& id) {
+            if (parts->documents.activeDocumentId() == id)
+                parts->scenePort.refreshActiveContext();
+        };
+        parts->cadViewportFactory.sceneStore().contextReleasing = [scenePort = &parts->scenePort](const QString&) {
+            scenePort->refreshActiveContext();
+        };
+        parts->cadViewportFactory.sceneStore().documentDirtyChanged = [documents = &parts->documents](
+            const QString& id, bool dirty) {
+            if (AprX::DocumentSession* session = documents->documentById(id))
+                session->setDirty(dirty);
+        };
         parts->laserPort.attach(parts->cadWiring.root);
+        parts->laserPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
 #endif
+        parts->bridge.setSceneBindingPort(&parts->scenePort);
 
         parts->viewportFactory.setBridge(&parts->bridge);
         parts->centerView.setDocumentManager(&parts->documents);
@@ -225,6 +362,15 @@ namespace AA
 
         QObject::connect(&parts->sink, &AprX::AprilXCommandSink::statusMessage,
             &parts->bridge, &AprX::AprilXBridge::setStatusText);
+        QObject::connect(&parts->documents, &AprX::DocumentManager::documentClosed,
+            &parts->bridge, [parts](const QString& documentId) {
+#if APRILX_WITH_CAD_APPLICATION
+                // 先移出公开解析表；视口拆除与算法计数归零后才排队删除 context。
+                parts->cadViewportFactory.sceneStore().closeDocument(documentId);
+#else
+                Q_UNUSED(documentId);
+#endif
+            });
         QObject::connect(&parts->sink, &AprX::AprilXCommandSink::confirmCloseRequested,
             &parts->bridge, &AprX::AprilXBridge::requestClose);
 

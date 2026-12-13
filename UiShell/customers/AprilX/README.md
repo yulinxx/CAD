@@ -35,7 +35,7 @@ AprilX/
 │   └─ LaserJobController    Idle→Running⇄Paused→Stopped / Error 锁存
 ├─ ports/                    窄端口（接口隔离）：每个端口只有一件事
 │   ├─ IDocumentViewportFactory   为会话造/毁视口控件（占位面 / CadDocumentViewportFactory）
-│   ├─ ILaserProcessPort          加工控制四动作（当前 = Null 实现，硬件在 Phase 2b）
+│   ├─ ILaserProcessPort          加工/预览/急停（Null 或 CadLaserProcessPort）
 │   ├─ ICadCommandPort            edit/tool/view/file/algo/model 命令（Null / CadCommandPort）
 │   ├─ ICommandSink               命令分发 + 是否登记
 │   └─ *Adapter/*Services         2D/3D 视口适配链，与 April 共用 customers/_shared/ports
@@ -125,10 +125,8 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
    **复用 `customers/_shared/ports/` 的同一份实现**，不再各自复刻）创建到对应多文档槽位；
    光标坐标与活动工具经适配器回调回写桥接/会话。
    `CadComposition::buildAndWireCad` 构建 `ApplicationCompositionRoot` 并注入工厂/端口
-   （与 April 的 attachCompositionRoot 同顺序）。**注意**：CadApplication 当前是单例场景，
-   多个文档槽共享同一底层场景（2D 文档编辑 2D 场景、切到 3D 文档同一模型以 3D 呈现），
-   逐文档场景隔离仍需后续拆分 SceneManager——在此之前多文档的价值在工作台组织（标签/工具/维度），
-   不在场景数据隔离，界面文案与本节如实标注。
+   （与 April 的 attachCompositionRoot 同顺序）。逐文档场景域的后续实现与验收边界见
+   Phase 2b 第 2 条；不能仅凭多标签界面认定真实桌面验收已经完成。
 2. **CAD 命令与文件**：`CadCommandPort` 包装 OperationBus/OperationBus3D/ImportService，
    与 April 的 OperationCommandSink 共用 CommandCatalog 映射；`tool.*` 直达对应文档的
    视口适配器切换活动工具。桥接 `isCadConnected` 为真时菜单/工具栏的引擎命令自动解除置灰。
@@ -143,13 +141,46 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
      opengl 后端同样不行；软件后端下 QML 面板（静态控件）与 GL 视口共存正常。
      代价是 QML 走 CPU 渲染，可接受。
 
-## Phase 2b 路线（剩余）
+## Phase 2b（进行中）
 
-1. **场景树/属性绑定**：左侧 Scene 面板与 Inspector 的实体属性区接 SceneManager/选择服务模型
-   （April 的 SceneTreeBinding/PropertyPanelServices 可复用其数据源思路，QML 侧经桥接扩展属性）。
-2. **逐文档场景隔离**：按会话拆 SceneManager/SceneDocument，替代当前单例共享。
-3. **激光执行**：`CampaignLaserPort : ILaserProcessPort` 前接 CAM `compile` 产出刀路，
-   再经 Hardware `DeviceHost` 下发；预览命令走同一 CAM 结果；急停覆盖层接 EmergencyStopController。
+1. **场景树/属性绑定（已落地，最小可用）**：`ISceneBindingPort` 作为 QML 与引擎之间的窄端口，
+   `CadSceneBindingPort` 读取 2D `SceneManager` / 3D `SceneManager3D` 的实体与选择，
+   经 `EntityPropertyEditSession2D/3D` 生成属性行，并支持点选、加选、显隐、锁定、重命名与属性写回。
+   `AprilXBridge` 暴露 `sceneItems`/`propertyItems`/`selectionSummary` 及
+   `sceneAvailable`/`selectedCount`/`selectedTypeName`；`ScenePanel.qml`/`InspectorPanel.qml`
+   直接绑定同一份 `QVariantList` 快照，不维护重复模型。
+   2D 场景观察者与 3D `SceneMonitor3D` 发变更通知，桥接重新拉取快照；端口不接收桥接的回环刷新调用。
+   `NullSceneBindingPort` 在 CAD 未接线时保持诚实空态。单测 `AprilXLogic.bridgeSceneFlow`
+   用替身端口验证模型填充、选择透传和属性行。
+   当前限制：场景树 3D 节点只展开顶层；完整属性、相机和真实多视口矩阵仍需桌面验收。
+2. **逐文档场景隔离（主体已落地，验收仍在进行）**：`DocumentSceneStore` 按稳定 documentId
+   持有独立 2D/3D 场景、选择、图层、编辑与撤销服务、命令总线、导入导出绑定和算法 runner。
+   `CadCommandPort` 按显式 documentId 路由，不再回退到根场景；`CadSceneBindingPort` 随活动
+   文档和维度重挂观察者。关闭文档与临时销毁视口已区分，算法任务、同步导入导出和视口 detach
+   共同延迟 Context 释放；应用退出也等待场景释放后再次放行主窗口关闭。
+   - 文件新建、打开、保存、另存为和最近打开在 AprilX 中明确返回 unsupported；本批没有实现
+     持久化恢复、文件对话框或格式过滤，不能把空 `filePath` 的命令调用视为完整文件流程。
+   - 2D 导入已通过真实 `ImportDispatcher`/`ImportService` 验证目标文档隔离；mesh 导入可按需
+     只给目标文档创建 3D 域，禁用 2D 回退失败时不会清空旧场景。真实 DXF、混合文件和图层
+     映射仍待验证。
+   - 2D/3D 导出只采集目标文档和当前维度，后台写盘使用主线程已克隆的图元；异步导出期间释放
+     Context 后仍可完成一次写盘和一次 completion。导出不修改 dirty，也不写 recent/filePath。
+   - 3D 内容 dirty 只由结构、几何和属性实际变更驱动，选择与相机不置脏；session dirty 为
+     2D/3D dirty 的逻辑或。撤销回初始点不会自动清除 dirty，与现有 2D 语义一致。
+   - 激光启动/预览从活动 Context 取 2D 场景与图层，暂停、继续、停止和急停保持全局；
+     无 `BUILD_HARDWARE` 环境下未验证真实设备，A/B 加工取数和全局暂停/停止也未完成实测。
+   - 已验证 AprilXLogicTests 16 项、AprilXSceneDomainTests 19 项全部通过；共享算法生命周期
+     回归 15 项通过，April 主程序构建及 5 项 UiShell profile 测试通过。Windows 真实启动和
+     单次主窗口关闭 smoke 已通过，但 A/B 完整桌面操作矩阵尚未验收。真实多视口工具路由、
+     A/B 算法结果内容隔离、完整多标签关闭/退出及 UiE2E 状态以实施计划为准，未完成项不得视为已交付。
+   完整方案与逐项状态见
+   `Docs/superpowers/specs/2026-12-11-aprilx-per-document-scene-isolation-design.md` 第 12 节及
+   `.trae/documents/aprilx-scene-domain-implementation_plan.md`。
+3. **激光执行（已接真实端口，能力待实测）**：`CadLaserProcessPort` 经 `ProcessingJobService`
+   走 CAM 编译与 Hardware 下发，暂停/继续/停止/急停接到真实服务与 `DeviceHost`；
+   `NullLaserProcessPort` 仅用于 CAD 未接线或无硬件构建。
+   `previewJob` 当前只校验场景与参数，**不会生成或下发预览刀路**；气辅参数尚未进入 `ToolpathJobSpec`。
+   硬件链路尚无本机实测结论，不能视为已验收。
 
 ## 构建与冒烟
 

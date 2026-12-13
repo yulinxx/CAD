@@ -91,15 +91,10 @@ namespace AprX
         // 按映射逐个销毁视口（与工厂的 destroy 语义一致），再让 Qt 父子关系收尾其余控件。
         for (auto it = m_pages.begin(); it != m_pages.end(); ++it)
         {
-            if (m_viewportFactory && m_documents)
-            {
-                if (DocumentSession* session = m_documents->documentById(it.key()))
-                {
-                    m_viewportFactory->destroyViewport(session, it.value());
-                    continue;
-                }
-            }
-            delete it.value();
+            if (m_viewportFactory)
+                m_viewportFactory->destroyViewport(it.key(), it.value());
+            else
+                delete it.value();
         }
         m_pages.clear();
         m_pageKinds.clear();
@@ -126,9 +121,9 @@ namespace AprX
         if (!page)
             return;
         m_stack->removeWidget(page);
-        DocumentSession* session = m_documents ? m_documents->documentById(documentId) : nullptr;
-        if (m_viewportFactory && session)
-            m_viewportFactory->destroyViewport(session, page);
+        // 关闭信号到达时会话可能已移除，因此只能按稳定的 documentId 拆视口。
+        if (m_viewportFactory)
+            m_viewportFactory->destroyViewport(documentId, page);
         else
             delete page;
     }

@@ -19,6 +19,7 @@ namespace AprX
 
         // 所有权归调用方（中心视图的堆叠容器）。parent 传入时以其为父控件。
         virtual QWidget* createViewport(DocumentSession* session, QWidget* parent) = 0;
-        virtual void destroyViewport(DocumentSession* session, QWidget* viewport) = 0;
+        // 只销毁视口；documentId 在会话移除后仍可用于拆除适配器，禁止据此释放场景域。
+        virtual void destroyViewport(const QString& documentId, QWidget* viewport) = 0;
     };
 }  // namespace AprX

@@ -88,7 +88,27 @@ Rectangle {
             Layout.fillWidth: true
 
             Text {
-                text: aprilx.selectionSummary.length > 0 ? aprilx.selectionSummary : qsTr("No entity selected.")
+                visible: aprilx.sceneAvailable && aprilx.selectedCount > 0
+                text: qsTr("Selected: %1 (%2)").arg(aprilx.selectedTypeName).arg(aprilx.selectedCount)
+                color: root.theme.text
+                font.pixelSize: 12
+                font.bold: true
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+
+            Text {
+                visible: aprilx.sceneAvailable && aprilx.selectedCount === 0
+                text: qsTr("No selection. Click an entity in the scene list or viewport.")
+                color: root.theme.textDim
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            Text {
+                visible: !aprilx.sceneAvailable
+                text: qsTr("Selection service is not connected.")
                 color: root.theme.textDim
                 font.pixelSize: 12
                 Layout.fillWidth: true

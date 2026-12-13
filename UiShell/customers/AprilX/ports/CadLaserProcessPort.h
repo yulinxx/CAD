@@ -17,6 +17,8 @@ class EmergencyStopController;
 
 namespace AprX
 {
+    class DocumentSceneStore;
+
     // 真实激光端口（Phase 2b）：把 LaserParams 映射为 ToolpathJobSpec，
     // 通过 ProcessingJobService 走 CAM 编译 + Hardware 下发；急停同时通知
     // DeviceHost / EmergencyStopController。
@@ -24,6 +26,7 @@ namespace AprX
     {
     public:
         void attach(ApplicationCompositionRoot* root);
+        void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
 
         bool isConnected() const override;
         bool startJob(const LaserParams& params, QString* error = nullptr) override;
@@ -35,6 +38,7 @@ namespace AprX
 
     private:
         ApplicationCompositionRoot* m_root = nullptr;
+        DocumentSceneStore* m_sceneStore = nullptr;
     };
 }  // namespace AprX
 

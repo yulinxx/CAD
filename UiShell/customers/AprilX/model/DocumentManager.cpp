@@ -117,12 +117,29 @@ namespace AprX
         return -1;
     }
 
+    QString DocumentManager::activeDocumentId() const
+    {
+        const DocumentSession* session = activeDocument();
+        return session ? session->id() : QString();
+    }
+
+    bool DocumentManager::containsDocument(const QString& documentId) const
+    {
+        return indexOf(documentId) >= 0;
+    }
+
+    bool DocumentManager::isThreeD(const QString& documentId) const
+    {
+        const DocumentSession* session = documentById(documentId);
+        return session && session->threeD();
+    }
+
     QString DocumentManager::createDocument(DocumentKind kind, const QString& title)
     {
         QString text = title.trimmed();
         if (text.isEmpty())
         {
-            text = isThreeD(kind)
+            text = AprX::isThreeD(kind)
                 ? QStringLiteral("Untitled3D-%1").arg(m_next3D++)
                 : QStringLiteral("Untitled-%1").arg(m_next2D++);
         }
@@ -148,6 +165,7 @@ namespace AprX
             return false;
         DocumentSession* session = m_documents.at(row);
         const int oldActive = m_activeIndex;
+        const QString oldActiveId = activeDocumentId();
         m_model->beginRemove(row, row);
         m_documents.removeAt(row);
         m_model->endRemove();
@@ -167,9 +185,10 @@ namespace AprX
             m_activeIndex = oldActive - 1;
         }
         m_model->refreshActive(oldActive, m_activeIndex);
-        if (m_activeIndex != oldActive)
+        // 行号变化或同一行号上的身份变化都要通知，QML 的 activeIndex 依赖该信号。
+        if (m_activeIndex != oldActive || activeDocumentId() != oldActiveId)
             emitActiveChanged(oldActive);
-        else
+        if (m_activeIndex == oldActive && activeDocumentId() == oldActiveId)
             emit documentChanged(id);
         return true;
     }

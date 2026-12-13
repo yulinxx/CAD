@@ -4,7 +4,7 @@
 
 #include "UI3D/Render3D/IRenderer3D.h"
 #include <QString>
-#include <memory>
+#include <QPointer>
 #include <QWidget>
 
 class RenderWidget3D;
@@ -90,8 +90,10 @@ private:
 private:
     /// 父窗口（由 initialize() 传入）
     QWidget* m_parentWidget{ nullptr };
-    /// 内部 RenderWidget3D 实例
-    std::unique_ptr<RenderWidget3D> m_renderWidget;
+    /// 内部 RenderWidget3D 实例。
+    /// 使用 QPointer：控件以 m_parentWidget 为 Qt 父对象，父对象销毁时 Qt 会先删子控件；
+    /// QPointer 会自动置空，从而避免 shutdown()/析构重复释放或对悬空指针 disconnect。
+    QPointer<RenderWidget3D> m_renderWidget;
     /// 场景管理器引用（在 setScene() 时保存）
     Eg::SceneManager3D* m_sceneManager{ nullptr };
     /// 是否就绪

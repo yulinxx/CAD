@@ -7,6 +7,9 @@
 
 #include "UiShell/Contract/Command.h"
 #include "laser/LaserJobController.h"
+#include "model/IDocumentIdentitySource.h"
+
+class QWidget;
 
 namespace AprX
 {
@@ -43,14 +46,19 @@ namespace AprX
         Q_PROPERTY(QVariantList propertyItems READ propertyItems NOTIFY propertiesChanged)
         Q_PROPERTY(QString selectionSummary READ selectionSummary NOTIFY propertiesChanged)
         Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY propertiesChanged)
+        Q_PROPERTY(bool sceneAvailable READ sceneAvailable NOTIFY sceneChanged)
+        Q_PROPERTY(int selectedCount READ selectedCount NOTIFY propertiesChanged)
+        Q_PROPERTY(QString selectedTypeName READ selectedTypeName NOTIFY propertiesChanged)
 
     public:
         explicit AprilXBridge(QObject* parent = nullptr);
+        ~AprilXBridge() override;
 
         void setDocumentManager(DocumentManager* manager);
         void setCommandInvoker(AA::ICommandInvoker* invoker) { m_invoker = invoker; }
         void setLaserController(LaserJobController* controller);
         void setCadPort(ICadCommandPort* port);
+        void setCloseGuard(IDocumentCloseGuard* guard) { m_closeGuard = guard; }
         void setSceneBindingPort(ISceneBindingPort* port);
 
         QAbstractItemModel* documentsModel() const;
@@ -71,10 +79,13 @@ namespace AprX
         double cursorY() const { return m_cursorY; }
         double cursorZ() const { return m_cursorZ; }
         bool cursorValid() const { return m_cursorValid; }
-        QVariantList sceneItems() const;
-        QVariantList propertyItems() const;
-        QString selectionSummary() const;
-        bool hasSelection() const;
+        QVariantList sceneItems() const { return m_sceneItems; }
+        QVariantList propertyItems() const { return m_propertyItems; }
+        QString selectionSummary() const { return m_selectionSummary; }
+        bool hasSelection() const { return m_selectedCount > 0; }
+        bool sceneAvailable() const;
+        int selectedCount() const { return m_selectedCount; }
+        const QString& selectedTypeName() const { return m_selectedTypeName; }
 
         void setStatusText(const QString& text);
 
@@ -82,6 +93,15 @@ namespace AprX
         void dispatchCommand(const QString& commandId);
         bool newDocument(const QString& kind);
         bool closeDocument(const QString& documentId);
+        // 主窗口关闭前逐文档检查；返回 false 表示存在需确认或暂不能关闭的文档。
+        bool prepareApplicationClose();
+        // 文档确认阶段已结束、组合层正在等待视口/算法释放时为 true。
+        bool isApplicationCloseConfirmed() const { return m_applicationShutdownStarted; }
+        // 场景域已完成释放，下一次主窗口 Close 必须放行，不能再次进入退出编排。
+        bool applicationCloseAllowed() const { return m_applicationCloseAllowed; }
+        void completeApplicationClose();
+        // 退出在逐个关闭会话时遇到新的脏确认而暂停；保留 pendingCloseId 给用户继续确认。
+        void suspendApplicationClose();
         void confirmClose();
         void cancelClose();
         void requestClose(const QString& documentId);
@@ -106,6 +126,8 @@ namespace AprX
         void statusMessage(const QString& text);   // 外抛给组合根 -> IShellRuntime::showMessage
         void cadConnectionChanged();
         void pendingCloseChanged();
+        // 退出确认完成后由组合层重新发起主窗口关闭，避免桥接依赖 QtWidgets。
+        void applicationCloseConfirmed();
         void cursorChanged();
         void sceneChanged();
         void propertiesChanged();
@@ -113,14 +135,24 @@ namespace AprX
     private:
         DocumentSession* activeSession() const;
         void refreshFromManager();
+        void refreshSceneSnapshot();
 
         DocumentManager* m_documents = nullptr;
         AA::ICommandInvoker* m_invoker = nullptr;
         LaserJobController* m_laser = nullptr;
         ICadCommandPort* m_cadPort = nullptr;
+        IDocumentCloseGuard* m_closeGuard = nullptr;
         ISceneBindingPort* m_scenePort = nullptr;
+        QVariantList m_sceneItems;
+        QVariantList m_propertyItems;
+        QString m_selectionSummary;
+        int m_selectedCount = 0;
+        QString m_selectedTypeName;
         QString m_statusText = QStringLiteral("Ready");
         QString m_pendingCloseId;
+        bool m_applicationClosePending = false;
+        bool m_applicationShutdownStarted = false;
+        bool m_applicationCloseAllowed = false;
         double m_cursorX = 0.0;
         double m_cursorY = 0.0;
         double m_cursorZ = 0.0;

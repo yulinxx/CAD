@@ -494,6 +494,18 @@
           "workbenches": [
             "3D"
           ]
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "algo.test_shapes",
+          "type": "command",
+          "commandId": "algo.test_shapes",
+          "titleKey": "Test: Generate Shapes",
+          "workbenches": [
+            "2D"
+          ]
         }
       ],
       "workbenches": [

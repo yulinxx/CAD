@@ -1,5 +1,7 @@
 #include "AprilXCommandSink.h"
 
+#include <QSet>
+
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Contract/DialogRegistry.h"
 #include "UiDialogs/AboutDialogs.h"
@@ -151,13 +153,13 @@ namespace AprX
         if (!m_documents)
             return false;
 
-        if (commandId == QLatin1String("doc.new_2d") || commandId == QLatin1String("file.new"))
+        if (commandId == QLatin1String("doc.new_2d"))
         {
             const QString id = m_documents->createDocument(DocumentKind::TwoD);
             emit statusMessage(QStringLiteral("Created %1.").arg(m_documents->documentById(id)->displayTitle()));
             return true;
         }
-        if (commandId == QLatin1String("doc.new_3d") || commandId == QLatin1String("file.new_scene"))
+        if (commandId == QLatin1String("doc.new_3d"))
         {
             const QString id = m_documents->createDocument(DocumentKind::ThreeD);
             emit statusMessage(QStringLiteral("Created %1.").arg(m_documents->documentById(id)->displayTitle()));
@@ -168,17 +170,11 @@ namespace AprX
             DocumentSession* active = m_documents->activeDocument();
             if (!active)
                 return true;
-            if (active->dirty())
-            {
-                emit confirmCloseRequested(active->id());
-                emit statusMessage(QStringLiteral("Unsaved changes in %1 - confirm discard to close.")
-                    .arg(active->displayTitle()));
-            }
+            // 所有关闭路径都经过桥接审批，不能在命令层绕过忙碌检查。
+            if (m_closeRequestHandler)
+                m_closeRequestHandler(active->id());
             else
-            {
-                m_documents->closeDocument(active->id());
-                emit statusMessage(QStringLiteral("Closed document."));
-            }
+                emit confirmCloseRequested(active->id());
             return true;
         }
         if (commandId == QLatin1String("view.switch_to_2d") || commandId == QLatin1String("view.switch_to_3d"))
@@ -219,18 +215,32 @@ namespace AprX
         QVariantMap cadParams = params;
         if (m_documents)
         {
-            if (DocumentSession* active = m_documents->activeDocument())
+            DocumentSession* active = m_documents->activeDocument();
+            const QString requestedId = cadParams.value(QStringLiteral("documentId")).toString();
+            DocumentSession* target = requestedId.isEmpty()
+                ? active : m_documents->documentById(requestedId);
+            if (target)
             {
-                cadParams.insert(QStringLiteral("documentId"), active->id());
-                cadParams.insert(QStringLiteral("kind"), active->kindText());
+                // 显式目标优先；kind 始终取文档模型，禁止调用方伪造维度。
+                cadParams.insert(QStringLiteral("documentId"), target->id());
+                cadParams.insert(QStringLiteral("kind"), target->kindText());
             }
         }
         if (m_cadPort && m_cadPort->dispatch(commandId, cadParams))
             return;
+        static const QSet<QString> unsupportedPersistence = {
+            QStringLiteral("file.new"), QStringLiteral("file.new_scene"),
+            QStringLiteral("file.open"), QStringLiteral("file.save"), QStringLiteral("file.save_as"),
+            QStringLiteral("file.open_recent")
+        };
+        if (unsupportedPersistence.contains(commandId))
+        {
+            emit statusMessage(QStringLiteral("Persistence is not available in this build: %1").arg(commandId));
+            return;
+        }
         if (isCadCommand(commandId) || commandId.startsWith(QLatin1String("doc.")))
         {
-            emit statusMessage(QStringLiteral(
-                "CAD engine is not connected yet (command queued for Phase 2): %1").arg(commandId));
+            emit statusMessage(QStringLiteral("Command rejected for the target document: %1").arg(commandId));
             return;
         }
         emit statusMessage(QStringLiteral("Unknown command: %1").arg(commandId));
@@ -244,8 +254,6 @@ namespace AprX
             || commandId == QLatin1String("doc.new_3d")
             || commandId == QLatin1String("doc.close_active")
             || commandId == QLatin1String("view.switch_to_2d")
-            || commandId == QLatin1String("view.switch_to_3d")
-            || commandId == QLatin1String("file.new")
-            || commandId == QLatin1String("file.new_scene");
+            || commandId == QLatin1String("view.switch_to_3d");
     }
 }  // namespace AprX

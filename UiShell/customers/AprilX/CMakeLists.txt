@@ -84,6 +84,7 @@ if(BUILD_TESTS)
             tests/tstAprilXLogic.cpp
             model/DocumentManager.cpp
             model/DocumentSession.cpp
+            model/DocumentLifecycle.h
             laser/LaserJobController.cpp
             ports/NullLaserProcessPort.cpp
             ports/NullCadCommandPort.cpp
@@ -99,6 +100,50 @@ if(BUILD_TESTS)
         add_test(NAME AprilXLogic COMMAND AprilXLogicTests)
         if(WIN32 AND UI_QT_BIN_DIR)
             set_tests_properties(AprilXLogic PROPERTIES ENVIRONMENT "PATH=${UI_QT_BIN_DIR};$ENV{PATH}")
+        endif()
+    endif()
+
+    if(APRILX_WITH_CAD_APPLICATION AND TARGET CadApplication)
+        # 真实引擎集成测试与纯状态机分开，避免 AprilXLogic 被迫链接 CAD/OpenGL。
+        add_executable(AprilXSceneDomainTests
+            tests/tstSceneDomainIntegration.cpp
+            model/DocumentLifecycle.h
+            ports/DocumentSceneStore.cpp
+            ports/DocumentExportBinding.cpp
+            ports/CadCommandPort.cpp
+            ports/CadSceneBindingPort.cpp
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Services/SelectionService.cpp"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneDocument2D.cpp"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneTreeBuilder2D.cpp"
+            "$<$<BOOL:${BUILD_UI3D}>:${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneTreeBuilder3D.cpp>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/Viewport3DServices.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/SceneCommand3DResultApplier.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/DeleteSelected3DResultApplier.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/ApplyingAlgorithmService.cpp")
+        target_compile_definitions(AprilXSceneDomainTests PRIVATE
+            APRILX_WITH_CAD_APPLICATION=1
+            UI_CUSTOMER_EXPORTS=1
+            BUILD_UI3D=$<IF:$<BOOL:${BUILD_UI3D}>,1,0>)
+        target_include_directories(AprilXSceneDomainTests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports"
+            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
+            "${CMAKE_SOURCE_DIR}/UI/3D/Src"
+            "${CMAKE_SOURCE_DIR}/Main/Src"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Widgets")
+        target_link_libraries(AprilXSceneDomainTests PRIVATE
+            Qt${QT_VERSION_MAJOR}::Core
+            Qt${QT_VERSION_MAJOR}::Gui
+            Qt${QT_VERSION_MAJOR}::Test
+            CadApplication
+            $<$<BOOL:${BUILD_UI3D}>:UI3D>)
+        set_target_properties(AprilXSceneDomainTests PROPERTIES AUTOMOC ON UNITY_BUILD OFF)
+        add_test(NAME AprilXSceneDomain COMMAND AprilXSceneDomainTests)
+        if(WIN32 AND UI_QT_BIN_DIR)
+            set_tests_properties(AprilXSceneDomain PROPERTIES ENVIRONMENT "PATH=${UI_QT_BIN_DIR};$ENV{PATH}")
         endif()
     endif()
 endif()

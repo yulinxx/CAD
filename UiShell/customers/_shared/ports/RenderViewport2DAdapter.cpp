@@ -54,6 +54,12 @@ namespace CadPorts
 
     QWidget* RenderViewport2DAdapter::widget() { return m_vp; }
 
+    void RenderViewport2DAdapter::makeActive()
+    {
+        if (m_actionHub && m_vp)
+            m_actionHub->setViewport(m_vp);
+    }
+
     void RenderViewport2DAdapter::setPositionCallback(PositionCallback callback)
     {
         if (m_vp)
@@ -222,7 +228,8 @@ namespace CadPorts
         if (!m_actionHub)
             return;
 
-        m_actionHub->setViewport(m_vp);
+        // 仅保存中枢；后台文档创建视口时不能立即抢走活动视图命令。
+
         // 中枢归组合根所有，可能先于工作台/适配器析构。直接比较裸指针会在
         // 这种情况下读已释放对象；改为监听 destroyed 把指针清空。
         m_actionHubGuard = QObject::connect(

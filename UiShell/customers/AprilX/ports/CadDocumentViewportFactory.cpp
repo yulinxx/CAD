@@ -14,9 +14,16 @@
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "UI/Services/SelectionService.h"
+#include "UI/Services/ViewportActionHub.h"
 
 namespace AprX
 {
+    void CadDocumentViewportFactory::setDocumentManager(DocumentManager* manager)
+    {
+        m_documents = manager;
+        m_sceneStore.setIdentitySource(manager);
+    }
+
     void CadDocumentViewportFactory::setBridge(AprilXBridge* bridge)
     {
         m_bridge = bridge;
@@ -31,7 +38,7 @@ namespace AprX
     ICadViewport* CadDocumentViewportFactory::viewportForDocument(const QString& documentId) const
     {
         const auto it = m_viewports.find(documentId);
-        return it == m_viewports.end() ? nullptr : it->second.get();
+        return it == m_viewports.end() ? nullptr : it->second->adapter.get();
     }
 
     void CadDocumentViewportFactory::wireCallbacks(DocumentSession* session, ICadViewport* viewport)
@@ -56,10 +63,15 @@ namespace AprX
         });
     }
 
-    DocumentSceneContext& CadDocumentViewportFactory::ensureContext(DocumentSession* session)
+    DocumentSceneContext* CadDocumentViewportFactory::ensureContext(DocumentSession* session)
     {
+#if BUILD_UI3D
         return session->threeD() ? m_sceneStore.ensure3D(session->id())
                                  : m_sceneStore.ensure2D(session->id());
+#else
+        Q_UNUSED(session);
+        return nullptr;
+#endif
     }
 
     QWidget* CadDocumentViewportFactory::createViewport(DocumentSession* session, QWidget* parent)
@@ -69,36 +81,35 @@ namespace AprX
         if (!m_factory)
             return m_fallback.createViewport(session, parent);
 
+        DocumentSceneContext* ctx = m_sceneStore.ensure2D(session->id());
+#if BUILD_UI3D
+        if (ctx && session->threeD())
+            ctx = m_sceneStore.ensure3D(session->id());
+#endif
+        if (!ctx)
+        {
+            // closing/unknown id 不得重新创建场景，也不能把新视口挂到已删除文档上。
+            return m_fallback.createViewport(session, parent);
+        }
+
+        auto entry = std::make_unique<ViewportEntry>();
         std::unique_ptr<ICadViewport> viewport;
+#if BUILD_UI3D
         if (session->threeD())
         {
-            // 3D: keep shared root-backed factory for now (engine 3D services are
-            // owned by composition root). Scene/document isolation for 3D is
-            // tracked as follow-up; the session still gets its own viewport slot.
-            auto& ctx = m_sceneStore.ensure3D(session->id());
-            if (!ctx.viewportWired3D)
-            {
-                // Use shared 3D scene manager from root factory.
-                ctx.viewportFactory.setSceneManager3D(m_factory->services3D().sceneManager());
-                ctx.viewportWired3D = true;
-            }
-            viewport = m_factory->create3D(parent);
+            entry->factory.setServices3D(ctx->services3D.get());
+            viewport = entry->factory.create3D(parent);
         }
         else
+#endif
         {
-            auto& ctx = m_sceneStore.ensure2D(session->id());
-            if (!ctx.viewportWired2D)
-            {
-                ctx.viewportFactory.setSceneDocument2D(ctx.document2D.get());
-                ctx.viewportFactory.setOperationBus(ctx.operationBus2D.get());
-                ctx.viewportFactory.setSelectionService(ctx.selectionService2D.get());
-                ctx.viewportFactory.setLayerManager(ctx.layerManager2D.get());
-                ctx.viewportFactory.setLayerManagerBridge(ctx.layerBridge2D.get());
-                // Reuse root viewport action hub for global view commands.
-                // (Per-document command routing remains limited by shared command bus.)
-                ctx.viewportWired2D = true;
-            }
-            viewport = ctx.viewportFactory.create2D(parent);
+            entry->factory.setSceneDocument2D(ctx->document2D.get());
+            entry->factory.setOperationBus(ctx->operationBus2D.get());
+            entry->factory.setSelectionService(ctx->selectionService2D.get());
+            entry->factory.setLayerManager(ctx->layerManager2D.get());
+            entry->factory.setLayerManagerBridge(ctx->layerBridge2D.get());
+            entry->factory.setViewportActionHub(m_factory->viewportActionHub());
+            viewport = entry->factory.create2D(parent);
         }
         if (!viewport || !viewport->widget())
             return m_fallback.createViewport(session, parent);
@@ -106,27 +117,42 @@ namespace AprX
         QWidget* widget = viewport->widget();
         widget->setObjectName(QStringLiteral("aprilx.viewport.%1").arg(session->id()));
         wireCallbacks(session, viewport.get());
-        m_viewports.emplace(session->id(), std::move(viewport));
+        entry->adapter = std::move(viewport);
+        m_sceneStore.setViewportAttached(session->id(), true);
+        m_viewports.emplace(session->id(), std::move(entry));
+        if (m_documents && m_documents->activeDocumentId() == session->id()
+            && !m_documents->isThreeD(session->id()))
+        {
+            activateDocument(session->id());
+        }
         return widget;
     }
 
-    void CadDocumentViewportFactory::destroyViewport(DocumentSession* session, QWidget* viewport)
+    void CadDocumentViewportFactory::activateDocument(const QString& documentId)
     {
-        if (session)
+        auto it = m_viewports.find(documentId);
+        if (it == m_viewports.end() || !it->second->adapter)
+            return;
+        if (m_factory && m_factory->viewportActionHub())
+            m_factory->viewportActionHub()->clearViewport();
+        it->second->adapter->makeActive();
+    }
+
+    void CadDocumentViewportFactory::destroyViewport(const QString& documentId, QWidget* viewport)
+    {
+        const auto it = m_viewports.find(documentId);
+        if (it != m_viewports.end())
         {
-            const auto it = m_viewports.find(session->id());
-            if (it != m_viewports.end())
-            {
-                // 先让适配器析构（注销中枢登记/断开回调），再删控件 exactly 一次。
-                m_viewports.erase(it);
-                delete viewport;
-                // Session closed => drop per-session scene state.
-                m_sceneStore.remove(session->id());
-                return;
-            }
-            m_sceneStore.remove(session->id());
+            // 先析构适配器（注销中枢/回调），再删控件，最后随 map 条目释放 3D 服务。
+            it->second->adapter.reset();
+            delete viewport;
+            m_viewports.erase(it);
+            m_sceneStore.markViewportDetached(documentId);
+            return;
         }
-        m_fallback.destroyViewport(session, viewport);
+        // 占位面没有适配器；场景域只能由文档关闭流程释放，重建视口不得删除。
+        m_fallback.destroyViewport(documentId, viewport);
+        m_sceneStore.markViewportDetached(documentId);
     }
 }  // namespace AprX
 

@@ -17,7 +17,7 @@ namespace AprX
         void setThemeId(const QString& themeId) { m_themeId = themeId; }
 
         QWidget* createViewport(DocumentSession* session, QWidget* parent) override;
-        void destroyViewport(DocumentSession* session, QWidget* viewport) override;
+        void destroyViewport(const QString& documentId, QWidget* viewport) override;
 
     private:
         AprilXBridge* m_bridge = nullptr;

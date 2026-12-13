@@ -8,16 +8,13 @@
 
 #include <QString>
 #include <QVariantMap>
+#include <functional>
 
 #include "ICadCommandPort.h"
 
-class ImportService;
-class OperationBus;
-class OperationBus3D;
-
 namespace AprX
 {
-    class CadDocumentViewportFactory;
+    class DocumentSceneStore;
 
     // 真实 CAD 命令端口：把 AprilX 命令分流到 OperationBus（2D）/OperationBus3D（3D）/
     // ImportService，与 April 的 OperationCommandSink 共用同一套 CommandCatalog 映射。
@@ -27,21 +24,24 @@ namespace AprX
     class CadCommandPort final : public ICadCommandPort
     {
     public:
-        void setBus(OperationBus* bus) { m_bus = bus; }
-        void setBus3D(OperationBus3D* bus) { m_bus3D = bus; }
-        void setImportService(ImportService* service) { m_importService = service; }
-        void setDocumentViewportFactory(CadDocumentViewportFactory* factory) { m_viewportFactory = factory; }
+        void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
+        void setConnected(bool connected) { m_connected = connected; }
+        void setToolCommandHandler(std::function<bool(const QString&, const QString&)> handler)
+        {
+            m_toolCommandHandler = std::move(handler);
+        }
 
         bool dispatch(const QString& commandId, const QVariantMap& params) override;
-        bool isConnected() const override { return m_bus != nullptr || m_bus3D != nullptr; }
+        bool isConnected() const override;
 
     private:
-        bool tryDispatchImport(const QString& commandId);
+        bool tryDispatchImport(const QString& commandId, const QVariantMap& params);
+        bool tryDispatchExport(const QString& commandId, const QVariantMap& params,
+            const QString& documentId, bool want3D);
 
-        OperationBus* m_bus = nullptr;
-        OperationBus3D* m_bus3D = nullptr;
-        ImportService* m_importService = nullptr;
-        CadDocumentViewportFactory* m_viewportFactory = nullptr;
+        DocumentSceneStore* m_sceneStore = nullptr;
+        std::function<bool(const QString&, const QString&)> m_toolCommandHandler;
+        bool m_connected = false;
     };
 }  // namespace AprX
 

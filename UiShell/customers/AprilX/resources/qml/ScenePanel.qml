@@ -142,8 +142,9 @@ Rectangle {
 
             ListView {
                 id: sceneList
+                visible: aprilx.sceneAvailable
                 Layout.fillWidth: true
-                Layout.preferredHeight: 220
+                Layout.preferredHeight: 240
                 clip: true
                 model: aprilx.sceneItems
                 spacing: 2
@@ -151,40 +152,57 @@ Rectangle {
                 delegate: Rectangle {
                     required property var modelData
                     width: ListView.view.width
-                    height: 28
-                    radius: 4
+                    height: 34
+                    radius: 5
                     color: modelData.selected ? root.theme.panelAlt : "transparent"
                     border.width: modelData.selected ? 1 : 0
                     border.color: root.theme.accent
+                    opacity: modelData.visible ? 1.0 : 0.45
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 8 + (modelData.depth ? modelData.depth * 14 : 0)
+                        anchors.leftMargin: 8
                         anchors.rightMargin: 6
                         spacing: 6
 
-                        Text {
-                            text: modelData.visible ? "👁" : "·"
-                            color: root.theme.textDim
-                            font.pixelSize: 11
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: aprilx.setSceneItemVisible(modelData.id, !modelData.visible)
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+
+                            Text {
+                                text: modelData.name
+                                color: root.theme.text
+                                font.pixelSize: 12
+                                font.bold: modelData.selected
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: modelData.type + (modelData.layer ? " / " + modelData.layer : "")
+                                color: root.theme.textDim
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
                             }
                         }
 
-                        Text {
-                            text: modelData.name
-                            color: modelData.locked ? root.theme.textDim : root.theme.text
-                            font.pixelSize: 12
-                            elide: Text.ElideRight
-                            Layout.fillWidth: true
+                        Button {
+                            text: modelData.visible ? "◉" : "○"
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 26
+                            onClicked: aprilx.setSceneItemVisible(modelData.id, !modelData.visible)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Toggle visibility")
                         }
 
-                        Text {
-                            text: modelData.locked ? "🔒" : ""
-                            color: root.theme.textDim
-                            font.pixelSize: 10
+                        Button {
+                            text: modelData.locked ? "L" : "U"
+                            font.bold: modelData.locked
+                            Layout.preferredWidth: 28
+                            Layout.preferredHeight: 26
+                            onClicked: aprilx.setSceneItemLocked(modelData.id, !modelData.locked)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Toggle lock")
                         }
                     }
 
@@ -197,8 +215,17 @@ Rectangle {
             }
 
             Text {
-                text: qsTr("No scene entities.")
-                visible: !aprilx.sceneItems || aprilx.sceneItems.length === 0
+                visible: aprilx.sceneAvailable && sceneList.count === 0
+                text: qsTr("No entities in the active scene yet.\nDraw something in the viewport, or use Draw > Test: Generate Shapes.")
+                color: root.theme.textDim
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            Text {
+                visible: !aprilx.sceneAvailable
+                text: qsTr("Scene service is not connected.")
                 color: root.theme.textDim
                 font.pixelSize: 12
             }

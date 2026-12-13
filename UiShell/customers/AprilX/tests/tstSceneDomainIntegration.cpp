@@ -1,0 +1,1243 @@
+#include <QtTest/QtTest>
+
+#include <memory>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+
+#include <QApplication>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QSignalSpy>
+#include <QUuid>
+
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Algorithm/FillGeometryUpdater.h"
+#include "Engine2D/Edit/LayerEditService.h"
+#include "Engine2D/Edit/UndoRedoManager.h"
+#include "Engine2D/Interaction/LayerManager.h"
+#include "UI/Documents/SceneDocument2D.h"
+#include "UI/Algorithm/AlgorithmApplicationService.h"
+#include "UI2D/Operation/AlgorithmRunner.h"
+#include "UI2D/Operation/OperationBus.h"
+#include "ports/CadCommandPort.h"
+#include "ports/CadSceneBindingPort.h"
+#include "ports/DocumentExportBinding.h"
+#include "ports/DocumentSceneStore.h"
+#include "Export/ExportDispatcher.h"
+#include "Export/ExportService.h"
+#include "Export/IExportWriter.h"
+#include "Import/ImportDispatcher.h"
+#include "Import/ImportService.h"
+#include "UI/Render/SceneRefreshCoordinator.h"
+#include "Engine2D/AprEntity/AprLine.h"
+
+// 域测试不创建 RenderWidget；仅补空的刷新调度外部符号，场景写入仍走真实服务。
+void SceneRefreshCoordinator::beginRefreshSuppression() {}
+void SceneRefreshCoordinator::endRefreshSuppression() {}
+void SceneRefreshCoordinator::prepareForBulkAdd(std::uint64_t) {}
+
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "Engine3D/Edit/SceneWriteGateway3D.h"
+#include "Engine3D/Selection/SelectionManager3D.h"
+#include "Engine3D/AprEntity/AprMeshEntity.h"
+#include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Edit/UndoRedoManager3D.h"
+#include "UI3D/Render3D/Camera3D.h"
+#include "UI3D/Service/CameraController3D.h"
+#include "ports/Viewport3DServices.h"
+#endif
+
+using namespace AprX;
+
+namespace
+{
+    class TestIdentity final : public IDocumentIdentitySource
+    {
+    public:
+        QString activeDocumentId() const override { return activeId; }
+        bool containsDocument(const QString& documentId) const override { return ids.contains(documentId); }
+        bool isThreeD(const QString& documentId) const override { return threeDIds.contains(documentId); }
+
+        QSet<QString> ids;
+        QSet<QString> threeDIds;
+        QString activeId;
+    };
+
+    class CaptureExportWriter final : public IExportWriter
+    {
+    public:
+        Fio::FileFormat format() const override { return Fio::FileFormat::DXF; }
+        QStringList supportedExtensions() const override { return {QStringLiteral("dxf")}; }
+        QString formatName() const override { return QStringLiteral("Capture"); }
+        QString defaultExtension() const override { return QStringLiteral("dxf"); }
+
+        ExportResult write(const ExportContext& context, const Fio::VecAprEntityPtr& entities) override
+        {
+            ++writes;
+            lastSourceId = context.sourceDocumentId;
+            lastCount = static_cast<int>(entities.size());
+            lastContextHas2D = context.sceneManager != nullptr;
+            lastContextHas3D = context.sceneManager3D != nullptr;
+            for (const auto& entity : entities)
+                kinds.push_back(static_cast<Eg::EType>(entity->getType()));
+            return ExportResult::ok(QStringLiteral("captured"), static_cast<int>(entities.size()));
+        }
+
+        int writes = 0;
+        int lastCount = 0;
+        QString lastSourceId;
+        bool lastContextHas2D = true;
+        bool lastContextHas3D = true;
+        QList<Eg::EType> kinds;
+    };
+
+    class TwoLineImportReader final : public IImportReader
+    {
+    public:
+        Fio::FileFormat format() const override { return Fio::FileFormat::DXF; }
+        QStringList supportedExtensions() const override { return {QStringLiteral("dxf")}; }
+        ImportDimension dimension() const override { return ImportDimension::Dim2D; }
+        QString formatName() const override { return QStringLiteral("TwoLineTest"); }
+
+        ImportResult read(const ImportContext&, Fio::VecAprEntityPtr& outEntities) override
+        {
+            for (int index = 0; index < 2; ++index)
+            {
+                auto line = std::make_unique<Eg::AprLine>(std::vector<Ut::Vec2d>{
+                    Ut::Vec2d(index * 20.0, 0.0), Ut::Vec2d(index * 20.0 + 5.0, 8.0)});
+                outEntities.push_back(std::move(line));
+            }
+            return ImportResult::ok(QStringLiteral("two lines"), 2);
+        }
+    };
+
+#if BUILD_UI3D
+    class OneMeshImportReader final : public IImportReader
+    {
+    public:
+        Fio::FileFormat format() const override { return Fio::FileFormat::STEP; }
+        QStringList supportedExtensions() const override { return {QStringLiteral("step")}; }
+        ImportDimension dimension() const override { return ImportDimension::Dim3D; }
+        QString formatName() const override { return QStringLiteral("OneMeshTest"); }
+
+        ImportResult read(const ImportContext&, Fio::VecAprEntityPtr& outEntities) override
+        {
+            auto mesh = std::make_unique<Eg::AprMeshEntity>("imported-mesh");
+            mesh->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(1, 0, 0), Ut::Vec3f(0, 1, 0)};
+            outEntities.push_back(std::move(mesh));
+            return ImportResult::ok(QStringLiteral("one mesh"), 1);
+        }
+    };
+#endif
+
+    class BarrierExportWriter final : public IExportWriter
+    {
+    public:
+        Fio::FileFormat format() const override { return Fio::FileFormat::DXF; }
+        QStringList supportedExtensions() const override { return {QStringLiteral("dxf")}; }
+        QString formatName() const override { return QStringLiteral("BarrierCapture"); }
+        QString defaultExtension() const override { return QStringLiteral("dxf"); }
+
+        ExportResult write(const ExportContext&, const Fio::VecAprEntityPtr& entities) override
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                started = true;
+                capturedCount = static_cast<int>(entities.size());
+            }
+            startedCv.notify_all();
+            if (blockWrite)
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                releaseCv.wait(lock, [this] { return released; });
+            }
+            ++writes;
+            return ExportResult::ok(QStringLiteral("captured"), static_cast<int>(entities.size()));
+        }
+
+        bool waitUntilStarted()
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            return startedCv.wait_for(lock, std::chrono::seconds(10), [this] { return started; });
+        }
+
+        void release()
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                released = true;
+            }
+            releaseCv.notify_all();
+        }
+
+        int capturedCount = 0;
+        int writes = 0;
+        bool blockWrite = true;
+
+    private:
+        std::mutex mutex;
+        std::condition_variable startedCv;
+        std::condition_variable releaseCv;
+        bool started = false;
+        bool released = false;
+    };
+
+    class BarrierBackgroundHandler final : public IAlgorithmTaskHandler
+    {
+    public:
+        AlgorithmTaskId taskId() const override { return AlgorithmTaskId::TestGenerate2D; }
+        bool canRun(const AlgorithmTaskContext&) const override { return true; }
+        AlgorithmTaskResult run(const AlgorithmTaskContext&, const AlgorithmTaskRequest&) override
+        {
+            AlgorithmTaskResult result;
+            result.success = true;
+            return result;
+        }
+        bool canRunInBackground() const override { return true; }
+        bool prepareBackgroundRun(const AlgorithmTaskContext&, const AlgorithmTaskRequest&,
+            AlgorithmTaskResult&) override
+        {
+            return true;
+        }
+        void computeBackgroundRun() override
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                started = true;
+            }
+            startedCv.notify_all();
+            std::unique_lock<std::mutex> lock(mutex);
+            releaseCv.wait(lock, [this] { return released; });
+        }
+        void applyBackgroundRun(const AlgorithmTaskContext&, AlgorithmTaskResult& result) override
+        {
+            ++applyCalls;
+            result.success = true;
+        }
+
+        void waitUntilStarted()
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            QVERIFY(startedCv.wait_for(lock, std::chrono::seconds(10), [this] { return started; }));
+        }
+        void releaseCompute()
+        {
+            {
+                std::lock_guard<std::mutex> lock(mutex);
+                released = true;
+            }
+            releaseCv.notify_all();
+        }
+
+        std::atomic<int> applyCalls{0};
+
+    private:
+        std::mutex mutex;
+        std::condition_variable startedCv;
+        std::condition_variable releaseCv;
+        bool started = false;
+        bool released = false;
+    };
+
+    class SyncTestHandler final : public IAlgorithmTaskHandler
+    {
+    public:
+        AlgorithmTaskId taskId() const override { return AlgorithmTaskId::TestGenerate2D; }
+        bool canRun(const AlgorithmTaskContext&) const override { return true; }
+        AlgorithmTaskResult run(const AlgorithmTaskContext&, const AlgorithmTaskRequest&) override
+        {
+            AlgorithmTaskResult result;
+            result.success = true;
+            return result;
+        }
+    };
+}
+
+class TstSceneDomainIntegration final : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void realTwoDContextsAreIndependentAndReleaseOnce()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a != nullptr);
+        QVERIFY(b != nullptr);
+        QVERIFY(a != b);
+        QVERIFY(a->scene2D != nullptr);
+        QVERIFY(a->undoRedo2D != nullptr);
+        QVERIFY(a->layerManager2D != nullptr);
+        QVERIFY(a->layerEdit2D != nullptr);
+        QVERIFY(a->layerBridge2D != nullptr);
+        QVERIFY(a->operationBus2D != nullptr);
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(a->undoRedo2D->undoCount(), size_t(0));
+
+        QHash<QString, bool> dirtyStates;
+        store.documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
+            dirtyStates.insert(id, dirty);
+        };
+
+        const QString entityId = a->document2D->createLine(QPointF(0, 0), QPointF(10, 20));
+        QVERIFY(!entityId.isEmpty());
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(0));
+
+        a->undoRedo2D->undo();
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(a->undoRedo2D->redoCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        a->undoRedo2D->redo();
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+        QVERIFY(!dirtyStates.contains(QStringLiteral("B")));
+        a->scene2D->clearDirty();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), true), false);
+        a->scene2D->notifySceneChanged();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+
+        const int initialLayers = a->layerManager2D->layerCount();
+        const int initialLayersB = b->layerManager2D->layerCount();
+        QVERIFY(a->layerEdit2D->createLayer("Isolation") >= 0);
+        QCOMPARE(a->layerManager2D->layerCount(), initialLayers + 1);
+        QCOMPARE(b->layerManager2D->layerCount(), initialLayersB);
+
+        QSignalSpy released(&store.lifecycleHost(), &DocumentLifecycleHost::releaseConfirmed);
+        store.setViewportAttached(QStringLiteral("A"), true);
+        QVERIFY(store.lifecycleHost().beginAlgorithmTask(QStringLiteral("A")));
+        store.closeDocument(QStringLiteral("A"));
+        identity.ids.remove(QStringLiteral("A"));  // 与 DocumentManager：先移除身份，再发关闭通知。
+        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == a);
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 0);
+
+        store.markViewportDetached(QStringLiteral("A"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 0);
+        store.lifecycleHost().endAlgorithmTask(QStringLiteral("A"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 1);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.lifecycle(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.find(QStringLiteral("B")) == b);
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(0));
+
+        // 旧代次的迟到结束通知不能影响 B，也不能重新创建 A。
+        store.lifecycleHost().endAlgorithmTask(QStringLiteral("A"));
+        QVERIFY(store.ensure2D(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        QCOMPARE(released.count(), 1);
+
+        store.closeDocument(QStringLiteral("B"));
+        identity.ids.remove(QStringLiteral("B"));
+        QCoreApplication::processEvents();
+        QCOMPARE(released.count(), 2);
+        QVERIFY(store.findForTeardown(QStringLiteral("B")) == nullptr);
+        QVERIFY(store.lifecycle(QStringLiteral("B")) == nullptr);
+    }
+
+    void storeDestructionLeavesNoDanglingFillGeometryBinding()
+    {
+        Eg::FillGeometryUpdater::instance().detach();
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        {
+            DocumentSceneStore store;
+            store.setIdentitySource(&identity);
+            QVERIFY(store.ensure2D(QStringLiteral("A")));
+            store.rebindActiveFillGeometry();
+        }
+        // 模拟组合根随后执行 teardownAssembled：不得经已销毁的 edit 服务注销回调。
+        Eg::FillGeometryUpdater::instance().detach();
+    }
+
+    void viewportRebuildPreservesDocumentContentAndUndoHistory()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx && ctx->document2D && ctx->undoRedo2D);
+        const QString firstId = ctx->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
+        QVERIFY(!firstId.isEmpty());
+        ctx->undoRedo2D->undo();
+        QCOMPARE(ctx->scene2D->entityCount(), size_t(0));
+        QCOMPARE(ctx->undoRedo2D->redoCount(), size_t(1));
+        QCOMPARE(ctx->undoRedo2D->undoCount(), size_t(0));
+
+        store.setViewportAttached(QStringLiteral("A"), true);
+        store.markViewportDetached(QStringLiteral("A"));
+        QCoreApplication::processEvents();
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == ctx);
+        QVERIFY(store.find(QStringLiteral("A")) == ctx);
+
+        store.setViewportAttached(QStringLiteral("A"), true);
+        QVERIFY(store.ensure2D(QStringLiteral("A")) == ctx);
+        QCOMPARE(ctx->scene2D->entityCount(), size_t(0));
+        QCOMPARE(ctx->undoRedo2D->undoCount(), size_t(0));
+        QCOMPARE(ctx->undoRedo2D->redoCount(), size_t(1));
+        ctx->undoRedo2D->redo();
+        QCOMPARE(ctx->scene2D->entityCount(), size_t(1));
+        QCOMPARE(ctx->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(ctx->undoRedo2D->redoCount(), size_t(0));
+    }
+
+    void commandsUseExplicitTargetAndRejectBackgroundOrUnknownDocuments()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+
+        // 注册与生产组合层相同的真实撤销操作，而不是只统计回调次数。
+        a->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+            OperationId::Edit_Undo, [a] { a->undoRedo2D->undo(); }));
+        b->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+            OperationId::Edit_Undo, [b] { b->undoRedo2D->undo(); }));
+        a->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+            OperationId::Edit_Redo, [a] { a->undoRedo2D->redo(); }));
+        b->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+            OperationId::Edit_Redo, [b] { b->undoRedo2D->redo(); }));
+        QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
+        QVERIFY(!b->document2D->createLine(QPointF(10, 10), QPointF(11, 11)).isEmpty());
+
+        CadCommandPort port;
+        port.setSceneStore(&store);
+        QVariantMap targetA{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        QVariantMap targetB = targetA;
+        targetB.insert(QStringLiteral("documentId"), QStringLiteral("B"));
+        QVERIFY(port.dispatch(QStringLiteral("edit.undo"), targetB));
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(b->undoRedo2D->redoCount(), size_t(1));
+        QVERIFY(port.dispatch(QStringLiteral("edit.undo"), targetA));
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QVERIFY(port.dispatch(QStringLiteral("edit.redo"), targetA));
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->undoRedo2D->redoCount(), size_t(1));
+
+        QVERIFY(!port.dispatch(QStringLiteral("view.zoom_in"), targetB));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"),
+            {{QStringLiteral("documentId"), QStringLiteral("missing")}}));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), {}));
+        QVERIFY(!port.dispatch(QStringLiteral("file.save"), targetA));
+        for (const QString& commandId : {QStringLiteral("file.new"), QStringLiteral("file.new_scene"),
+                 QStringLiteral("file.open"), QStringLiteral("file.save_as"),
+                 QStringLiteral("file.open_recent")})
+        {
+            const size_t entitiesA = a->scene2D->entityCount();
+            const size_t entitiesB = b->scene2D->entityCount();
+            const size_t undoA = a->undoRedo2D->undoCount();
+            const size_t redoB = b->undoRedo2D->redoCount();
+            const bool dirtyA = a->scene2D->isDirty();
+            QVERIFY(!port.dispatch(commandId, targetA));
+            QCOMPARE(a->scene2D->entityCount(), entitiesA);
+            QCOMPARE(b->scene2D->entityCount(), entitiesB);
+            QCOMPARE(a->undoRedo2D->undoCount(), undoA);
+            QCOMPARE(b->undoRedo2D->redoCount(), redoB);
+            QCOMPARE(a->scene2D->isDirty(), dirtyA);
+        }
+
+        store.closeDocument(QStringLiteral("B"));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), targetB));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->undoRedo2D->redoCount(), size_t(1));
+    }
+
+    void algorithmRunnerTracksValidationFallbackAndClosingRejection()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx != nullptr);
+        QVERIFY(ctx->algorithmService2D != nullptr);
+        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
+
+        int finishedCallbacks = 0;
+        ctx->algorithmRunner2D->setCompletionCallback(
+            [&finishedCallbacks](OperationId, bool success, const QString&) {
+                ++finishedCallbacks;
+                if (finishedCallbacks == 2)
+                    QVERIFY(success);
+                else
+                    QVERIFY(!success);
+            });
+
+        OperationRequest unmapped;
+        ctx->algorithmRunner2D->runForOperation(OperationId::None, unmapped);
+        QCOMPARE(finishedCallbacks, 0);
+        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
+
+        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::None);
+        QCOMPARE(finishedCallbacks, 1);
+        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
+
+        ctx->algorithmService2D->registerHandler(std::make_unique<SyncTestHandler>());
+        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D);
+        QCOMPARE(finishedCallbacks, 2);
+        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
+
+        store.closeDocument(QStringLiteral("A"));
+        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D);
+        QCOMPARE(finishedCallbacks, 2);
+        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
+    }
+
+#if BUILD_UI3D
+    void threeDContextsAndCommandsAreIndependent()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        a = store.ensure3D(QStringLiteral("A"));
+        b = store.ensure3D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QVERIFY(a->scene3D && b->scene3D);
+        QVERIFY(a->scene3D != b->scene3D);
+        QVERIFY(a->services3D && b->services3D);
+        QVERIFY(a->services3D->operationBus() && b->services3D->operationBus());
+        QVERIFY(a->services3D->operationBus() != b->services3D->operationBus());
+        QVERIFY(a->algorithmRunner3D && b->algorithmRunner3D);
+
+        QHash<QString, bool> dirtyStates;
+        store.documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
+            dirtyStates.insert(id, dirty);
+        };
+
+        auto meshA = std::make_unique<Eg::AprMeshEntity>("mesh-a");
+        meshA->vertices = {Ut::Vec3f(0.0f, 0.0f, 0.0f), Ut::Vec3f(1.0f, 0.0f, 0.0f),
+            Ut::Vec3f(0.0f, 1.0f, 0.0f)};
+        auto* rawA = meshA.get();
+        Eg::SceneWriteGateway3D::addEntity(*a->scene3D, std::move(meshA));
+        QCOMPARE(a->scene3D->getEntityCount(), size_t(1));
+        QCOMPARE(b->scene3D->getEntityCount(), size_t(0));
+        a->scene3D->selectionManager().select(rawA);
+        QCOMPARE(a->scene3D->selectionManager().selectionCount(), size_t(1));
+        QCOMPARE(b->scene3D->selectionManager().selectionCount(), size_t(0));
+        b->scene3D->clearSelection();
+        QCOMPARE(a->scene3D->selectionManager().selectionCount(), size_t(1));
+
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+        QVERIFY(!dirtyStates.contains(QStringLiteral("B")));
+
+        CadCommandPort port;
+        port.setSceneStore(&store);
+        QVariantMap targetA{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("3D")}};
+        QVariantMap targetB = targetA;
+        targetB.insert(QStringLiteral("documentId"), QStringLiteral("B"));
+        QVERIFY(port.dispatch(QStringLiteral("edit.undo"), targetA));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"),
+            {{QStringLiteral("documentId"), QStringLiteral("missing")},
+                {QStringLiteral("kind"), QStringLiteral("3D")}}));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), {}));
+
+        store.closeDocument(QStringLiteral("B"));
+        identity.ids.remove(QStringLiteral("B"));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), targetB));
+        QVERIFY(store.findForTeardown(QStringLiteral("B")) == b);
+        QCoreApplication::processEvents();
+        QVERIFY(store.findForTeardown(QStringLiteral("B")) == nullptr);
+        QVERIFY(store.find(QStringLiteral("A")) == a);
+        QCOMPARE(a->scene3D->getEntityCount(), size_t(1));
+    }
+#endif
+
+    void importsLandOnlyInExplicitDocumentWithoutPersistenceCallbacks()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
+        QVERIFY(!b->document2D->createLine(QPointF(5, 5), QPointF(6, 6)).isEmpty());
+        a->scene2D->clearDirty();
+        b->scene2D->clearDirty();
+
+        const size_t bBefore = b->scene2D->entityCount();
+        const size_t bUndoBefore = b->undoRedo2D->undoCount();
+        const size_t aBefore = a->scene2D->entityCount();
+
+        ImportDispatcher dispatcher;
+        dispatcher.registerReader(std::make_unique<TwoLineImportReader>());
+        ImportService importService;
+        importService.setDispatcher(&dispatcher);
+        importService.setSceneManager(a->scene2D.get());
+        importService.setEditService(a->sceneEdit2D.get());
+        importService.setLayerManager(a->layerManager2D.get());
+        importService.setSceneManager3D(nullptr);
+
+        // 与 AprilX 组合层一致：不安装 recent/filePath/persistence 全局回调。
+        ImportOptions options;
+        options.importAsNewDocument = false;
+        options.autoFit = false;
+        options.autoCenter = false;
+        options.autoSwitchWorkbench = false;
+        const QString importPath = QDir::temp().filePath(
+            QStringLiteral("aprilx-two-line-import-%1.dxf").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QFile importFile(importPath);
+        QVERIFY(importFile.open(QIODevice::WriteOnly));
+        importFile.write("test reader container");
+        importFile.close();
+        struct ImportFileCleanup
+        {
+            QString path;
+            ~ImportFileCleanup() { QFile::remove(path); }
+        } cleanup{importPath};
+
+        ImportContext context;
+        context.sourcePath = importPath;
+        context.targetWorkbenchId = QStringLiteral("2D");
+
+        QVERIFY(a->lifecycle->beginSynchronousOperation());
+        QVERIFY(a->lifecycle->beginSynchronousOperation());
+        QVERIFY(!store.lifecycleHost().closeBlockReason(QStringLiteral("A")).isEmpty());
+        a->lifecycle->endSynchronousOperation();
+        QVERIFY(!store.lifecycleHost().closeBlockReason(QStringLiteral("A")).isEmpty());
+        a->lifecycle->endSynchronousOperation();
+        QVERIFY(store.lifecycleHost().closeBlockReason(QStringLiteral("A")).isEmpty());
+        const ImportResult result = importService.importWithContext(context, options);
+        QVERIFY2(result.success, result.message.toUtf8().constData());
+        QCOMPARE(result.entityCount, 2);
+
+        QCOMPARE(a->scene2D->entityCount(), aBefore + 2);
+        QCOMPARE(b->scene2D->entityCount(), bBefore);
+        QCOMPARE(b->undoRedo2D->undoCount(), bUndoBefore);
+        QCOMPARE(b->scene2D->isDirty(), false);
+        QVERIFY(a->scene2D->isDirty());
+    }
+
+    void exportsUseOnlyTargetDimensionAndPreserveDirtyState()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx);
+        const QString entityId = ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 20));
+        QVERIFY(!entityId.isEmpty());
+        QVERIFY(ctx->scene2D->isDirty());
+
+        ExportDispatcher dispatcher;
+        auto writerOwner = std::make_unique<CaptureExportWriter>();
+        CaptureExportWriter* writer = writerOwner.get();
+        dispatcher.registerWriter(std::move(writerOwner));
+        DocumentExportBinding binding(*ctx, &dispatcher, [] { return NativeDocumentSnapshot{}; });
+        QSignalSpy finished(&binding.service(), &ExportService::exportFinished);
+        int completions = 0;
+        bool lastSuccess = false;
+        DocumentExportRequest request;
+        request.filePath = QStringLiteral("memory://target.dxf");
+        request.overwrite = true;
+        binding.exportFile(request, [&completions, &lastSuccess](bool success, const QString&) {
+            ++completions;
+            lastSuccess = success;
+        });
+        QVERIFY(finished.wait(15000));
+        QCOMPARE(completions, 1);
+        QVERIFY(lastSuccess);
+        QCOMPARE(writer->writes, 1);
+        QCOMPARE(writer->lastCount, 1);
+        QCOMPARE(writer->lastSourceId, QStringLiteral("A"));
+        QVERIFY(writer->kinds.size() == 1);
+        QVERIFY(ctx->scene2D->isDirty());
+        QCOMPARE(finished.count(), 1);
+
+#if BUILD_UI3D
+        ctx = store.ensure3D(QStringLiteral("A"));
+        QVERIFY(ctx && ctx->scene3D);
+        auto mesh = std::make_unique<Eg::AprMeshEntity>("export-mesh");
+        mesh->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(1, 0, 0), Ut::Vec3f(0, 1, 0)};
+        Eg::SceneWriteGateway3D::addEntity(*ctx->scene3D, std::move(mesh));
+        QCOMPARE(ctx->scene3D->getEntityCount(), size_t(1));
+
+        DocumentExportRequest meshRequest = request;
+        meshRequest.threeD = true;
+        binding.exportFile(meshRequest, [&completions, &lastSuccess](bool success, const QString&) {
+            ++completions;
+            lastSuccess = success;
+        });
+        QVERIFY(finished.wait(15000));
+        QCOMPARE(completions, 2);
+        QVERIFY(lastSuccess);
+        QCOMPARE(writer->writes, 2);
+        QCOMPARE(writer->lastCount, 1);
+        QCOMPARE(writer->kinds.size(), 2);
+        QVERIFY(writer->kinds.at(0) != writer->kinds.at(1));
+        QVERIFY(ctx->scene2D->isDirty());
+#endif
+    }
+
+    void asynchronousExportSurvivesDocumentReleaseAndCompletesOnce()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx);
+        QVERIFY(!ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 10)).isEmpty());
+
+        ExportDispatcher dispatcher;
+        auto writerOwner = std::make_unique<BarrierExportWriter>();
+        BarrierExportWriter* writer = writerOwner.get();
+        writer->blockWrite = true;
+        dispatcher.registerWriter(std::move(writerOwner));
+
+        int completions = 0;
+        bool lastSuccess = false;
+        {
+            DocumentExportBinding binding(*ctx, &dispatcher, [] { return NativeDocumentSnapshot{}; });
+            DocumentExportRequest request;
+            request.filePath = QStringLiteral("memory://export-closing.dxf");
+            request.overwrite = true;
+            binding.exportFile(request, [&completions, &lastSuccess](bool success, const QString&) {
+                ++completions;
+                lastSuccess = success;
+            });
+            QVERIFY(writer->waitUntilStarted());
+            QCOMPARE(writer->capturedCount, 1);
+            // exportAsync 返回后场景已完成 clone，同步操作深度必须归零，不能阻止正常关闭。
+            QCOMPARE(ctx->lifecycle->synchronousOperations(), 0);
+        }
+
+        identity.ids.remove(QStringLiteral("A"));
+        store.closeDocument(QStringLiteral("A"));
+        QCoreApplication::processEvents();
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.lifecycle(QStringLiteral("A")) == nullptr);
+        QCOMPARE(completions, 0);
+
+        writer->release();
+        QElapsedTimer timer;
+        timer.start();
+        while (completions == 0 && timer.elapsed() < 15000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCOMPARE(completions, 1);
+        QVERIFY(lastSuccess);
+        QCOMPARE(writer->writes, 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(completions, 1);
+    }
+
+    void closingWaitsForBarrierAlgorithmAndKeepsOtherDocumentAvailable()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        auto handler = std::make_unique<BarrierBackgroundHandler>();
+        BarrierBackgroundHandler* rawHandler = handler.get();
+        a->algorithmService2D->registerHandler(std::move(handler));
+        int completions = 0;
+        int applyCallsAtCompletion = 0;
+        a->algorithmRunner2D->setCompletionCallback(
+            [&completions, &applyCallsAtCompletion, rawHandler](OperationId, bool success, const QString&) {
+                QVERIFY(success);
+                applyCallsAtCompletion = rawHandler->applyCalls.load();
+                ++completions;
+            });
+
+        int releasesA = 0;
+        QEventLoop releaseLoop;
+        store.contextReleasing = [&releasesA, &releaseLoop](const QString& id) {
+            if (id == QStringLiteral("A"))
+            {
+                ++releasesA;
+                releaseLoop.quit();
+            }
+        };
+
+        AlgorithmRunOptions options;
+        a->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
+        rawHandler->waitUntilStarted();
+        QCOMPARE(a->lifecycle->algorithmTasks(), 1);
+
+        identity.ids.remove(QStringLiteral("A"));
+        store.closeDocument(QStringLiteral("A"));
+        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == a);
+        QCOMPARE(a->lifecycle->algorithmTasks(), 1);
+        QCOMPARE(completions, 0);
+
+        CadCommandPort port;
+        port.setSceneStore(&store);
+        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"),
+            {{QStringLiteral("documentId"), QStringLiteral("A")}, {QStringLiteral("kind"), QStringLiteral("2D")}}));
+        QVERIFY(store.find(QStringLiteral("B")) == b);
+
+        rawHandler->releaseCompute();
+        QTimer::singleShot(15000, &releaseLoop, &QEventLoop::quit);
+        releaseLoop.exec();
+        QCOMPARE(releasesA, 1);
+        QCOMPARE(completions, 1);
+        QCOMPARE(applyCallsAtCompletion, 1);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.find(QStringLiteral("B")) == b);
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+    }
+
+#if BUILD_UI3D
+    void meshImportLazilyCreatesOnlyTargetThreeDContext()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QVERIFY(!a->scene3D);
+        QVERIFY(!b->scene3D);
+
+        ImportDispatcher dispatcher;
+        dispatcher.registerReader(std::make_unique<OneMeshImportReader>());
+        ImportService importService;
+        importService.setDispatcher(&dispatcher);
+        importService.setSceneManager(a->scene2D.get());
+        importService.setEditService(a->sceneEdit2D.get());
+        importService.setLayerManager(a->layerManager2D.get());
+        int ensureCalls = 0;
+        importService.setEnsureScene3DCallback([&]() -> Eg::SceneManager3D* {
+            ++ensureCalls;
+            DocumentSceneContext* current = store.ensure3D(QStringLiteral("A"));
+            if (!current)
+                return nullptr;
+            importService.setSceneManager3D(current->scene3D.get());
+            importService.setSceneEditService3D(current->services3D->sceneEditService());
+            return current->scene3D.get();
+        });
+
+        const QString importPath = QDir::temp().filePath(
+            QStringLiteral("aprilx-one-mesh-import-%1.step").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QFile importFile(importPath);
+        QVERIFY(importFile.open(QIODevice::WriteOnly));
+        importFile.write("test reader container");
+        importFile.close();
+        struct MeshImportFileCleanup
+        {
+            QString path;
+            ~MeshImportFileCleanup() { QFile::remove(path); }
+        } cleanup{importPath};
+
+        ImportOptions options;
+        options.importAsNewDocument = false;
+        options.autoFit = false;
+        options.autoCenter = false;
+        options.autoSwitchWorkbench = false;
+        ImportContext context;
+        context.sourcePath = importPath;
+        context.targetWorkbenchId = QStringLiteral("3D");
+        const ImportResult result = importService.importWithContext(context, options);
+        QVERIFY2(result.success, result.message.toUtf8().constData());
+        QCOMPARE(result.entityCount, 1);
+        QCOMPARE(ensureCalls, 1);
+        QVERIFY(a->scene3D);
+        QVERIFY(a->services3D);
+        QCOMPARE(a->scene3D->entityCount(), size_t(1));
+        QCOMPARE(a->services3D->undoRedoManager()->undoCount(), size_t(1));
+        QVERIFY(!b->scene3D);
+        QVERIFY(!b->services3D);
+    }
+
+    void meshImportWithoutThreeDRejectsInsteadOfFallingBackTo2D()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(a);
+        QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
+        const size_t entitiesBefore = a->scene2D->entityCount();
+        const size_t undoBefore = a->undoRedo2D->undoCount();
+
+        ImportDispatcher dispatcher;
+        dispatcher.registerReader(std::make_unique<OneMeshImportReader>());
+        ImportService importService;
+        importService.setDispatcher(&dispatcher);
+        importService.setSceneManager(a->scene2D.get());
+        importService.setEditService(a->sceneEdit2D.get());
+        importService.setLayerManager(a->layerManager2D.get());
+        importService.setAllowMeshFallbackTo2D(false);
+        int ensureCalls = 0;
+        importService.setEnsureScene3DCallback([&]() -> Eg::SceneManager3D* {
+            ++ensureCalls;
+            return nullptr;
+        });
+
+        const QString importPath = QDir::temp().filePath(
+            QStringLiteral("aprilx-mesh-unavailable-%1.step").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        QFile importFile(importPath);
+        QVERIFY(importFile.open(QIODevice::WriteOnly));
+        importFile.write("test reader container");
+        importFile.close();
+        struct MeshUnavailableCleanup
+        {
+            QString path;
+            ~MeshUnavailableCleanup() { QFile::remove(path); }
+        } cleanup{importPath};
+
+        ImportOptions options;
+        options.importAsNewDocument = true;
+        options.autoFit = false;
+        options.autoCenter = false;
+        options.autoSwitchWorkbench = false;
+        ImportContext context;
+        context.sourcePath = importPath;
+        context.targetWorkbenchId = QStringLiteral("3D");
+        const ImportResult result = importService.importWithContext(context, options);
+        QVERIFY(!result.success);
+        QVERIFY(!result.documentCleared);
+        QVERIFY(result.message.contains(QStringLiteral("3D scene is unavailable")));
+        QCOMPARE(ensureCalls, 1);
+        QCOMPARE(a->scene2D->entityCount(), entitiesBefore);
+        QCOMPARE(a->undoRedo2D->undoCount(), undoBefore);
+        QVERIFY(!a->scene3D);
+    }
+
+    void threeDContentDirtyIsDocumentLocalAndIgnoresSelectionAndCamera()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        QHash<QString, bool> dirtyStates;
+        store.documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
+            dirtyStates.insert(id, dirty);
+        };
+        QVERIFY(store.ensure2D(QStringLiteral("A")));
+        QVERIFY(store.ensure2D(QStringLiteral("B")));
+        DocumentSceneContext* a = store.ensure3D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure3D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QVERIFY(a->scene2D && b->scene2D);
+
+        a->scene2D->clearDirty();
+        b->scene2D->clearDirty();
+        a->scene3D->clearDirty();
+        b->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), true), false);
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), true), false);
+
+        auto mesh = std::make_unique<Eg::AprMeshEntity>("dirty-mesh");
+        mesh->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(1, 0, 0), Ut::Vec3f(0, 1, 0)};
+        Eg::AprMeshEntity* raw = mesh.get();
+        Eg::SceneWriteGateway3D::addEntity(*a->scene3D, std::move(mesh));
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), true), false);
+
+        a->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), true), false);
+        a->scene3D->selectionManager().select(raw);
+        Camera3D camera;
+        camera.setEyePosition(5, 6, 7);
+        camera.orbit(12.0f, 4.0f);
+        camera.pan(3.0f, -2.0f);
+        camera.zoom(2.0f);
+        a->services3D->cameraController()->setCamera(&camera);
+        a->services3D->cameraController()->resetView();
+        store.refreshDocumentDirty();
+        QCOMPARE(a->scene3D->isDirty(), false);
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), true), false);
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), true), false);
+
+        a->services3D->sceneEditService()->setEntitiesLocked({raw->id}, true);
+        QCOMPARE(a->scene3D->isDirty(), true);
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), true), false);
+        a->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), true), false);
+
+        a->services3D->undoRedoManager()->undo();
+        QCOMPARE(raw->locked(), false);
+        QCOMPARE(a->scene3D->isDirty(), true);
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+        a->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+        a->services3D->undoRedoManager()->redo();
+        QCOMPARE(raw->locked(), true);
+        QCOMPARE(a->scene3D->isDirty(), true);
+        a->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+
+        a->services3D->sceneEditService()->setEntitiesVisible({raw->id}, false);
+        QCOMPARE(raw->visible(), false);
+        QVERIFY(a->scene3D->isDirty());
+        a->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+        a->services3D->sceneEditService()->renameEntity(raw->id, QStringLiteral("renamed").toStdString());
+        QCOMPARE(QString::fromStdString(raw->name()), QStringLiteral("renamed"));
+        QVERIFY(a->scene3D->isDirty());
+        a->scene3D->clearDirty();
+        store.refreshDocumentDirty();
+
+        raw->vertices[0] = Ut::Vec3f(0.25f, 0.25f, 0.0f);
+        a->scene3D->markEntityGeometryChanged(raw);
+        QVERIFY(a->scene3D->isDirty());
+        a->scene3D->clearDirty();
+        a->scene2D->notifySceneChanged();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), true), false);
+
+        b->scene3D->markDirty();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), false), true);
+        a->scene2D->clearDirty();
+        store.refreshDocumentDirty();
+        QCOMPARE(dirtyStates.value(QStringLiteral("A"), true), false);
+        QCOMPARE(dirtyStates.value(QStringLiteral("B"), false), true);
+    }
+
+    void dimensionAndDocumentSwitchesPreserveBothSceneDomains()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
+        QVERIFY(!b->document2D->createLine(QPointF(5, 5), QPointF(6, 6)).isEmpty());
+        a->undoRedo2D->undo();
+        QCOMPARE(a->undoRedo2D->redoCount(), size_t(1));
+
+        DocumentSceneContext* a3d = store.ensure3D(QStringLiteral("A"));
+        DocumentSceneContext* b3d = store.ensure3D(QStringLiteral("B"));
+        QVERIFY(a3d == a && b3d == b);
+        auto meshA = std::make_unique<Eg::AprMeshEntity>("switch-a");
+        meshA->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(1, 0, 0), Ut::Vec3f(0, 1, 0)};
+        Eg::AprMeshEntity* rawA = meshA.get();
+        Eg::SceneWriteGateway3D::addEntity(*a->scene3D, std::move(meshA));
+        auto meshB = std::make_unique<Eg::AprMeshEntity>("switch-b");
+        meshB->vertices = {Ut::Vec3f(2, 0, 0), Ut::Vec3f(3, 0, 0), Ut::Vec3f(2, 1, 0)};
+        Eg::AprMeshEntity* rawB = meshB.get();
+        Eg::SceneWriteGateway3D::addEntity(*b->scene3D, std::move(meshB));
+        QCOMPARE(a->scene3D->getEntityCount(), size_t(1));
+        QCOMPARE(b->scene3D->getEntityCount(), size_t(1));
+        a->services3D->sceneEditService()->setEntitiesLocked({rawA->id}, true);
+        b->services3D->sceneEditService()->setEntitiesLocked({rawB->id}, true);
+        const size_t a3dUndo = a->services3D->undoRedoManager()->undoCount();
+        const size_t b3dUndo = b->services3D->undoRedoManager()->undoCount();
+        QVERIFY(a3dUndo > 0 && b3dUndo > 0);
+
+        identity.threeDIds.insert(QStringLiteral("A"));
+        QVERIFY(store.activeIsThreeD());
+        QVERIFY(store.activeContext() == a);
+        identity.threeDIds.remove(QStringLiteral("A"));
+        QVERIFY(!store.activeIsThreeD());
+        QVERIFY(store.activeContext() == a);
+        QVERIFY(store.ensure2D(QStringLiteral("A")) == a);
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(a->undoRedo2D->redoCount(), size_t(1));
+        QCOMPARE(a->scene3D->getEntityCount(), size_t(1));
+        QCOMPARE(a->services3D->undoRedoManager()->undoCount(), a3dUndo);
+
+        identity.activeId = QStringLiteral("B");
+        identity.threeDIds.insert(QStringLiteral("B"));
+        QVERIFY(store.activeContext() == b);
+        QVERIFY(store.activeIsThreeD());
+        identity.activeId = QStringLiteral("A");
+        identity.threeDIds.clear();
+        QVERIFY(store.activeContext() == a);
+        QVERIFY(!store.activeIsThreeD());
+        identity.activeId = QStringLiteral("B");
+        identity.threeDIds.clear();
+        QVERIFY(store.activeContext() == b);
+        QCOMPARE(b->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(b->scene3D->getEntityCount(), size_t(1));
+        QCOMPARE(b->services3D->undoRedoManager()->undoCount(), b3dUndo);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == a);
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(a->scene3D->getEntityCount(), size_t(1));
+    }
+#endif
+
+    void shutdownWaitsForAlgorithmAndCompletesOnce()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx);
+        QVERIFY(!ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 10)).isEmpty());
+        auto handler = std::make_unique<BarrierBackgroundHandler>();
+        BarrierBackgroundHandler* rawHandler = handler.get();
+        ctx->algorithmService2D->registerHandler(std::move(handler));
+
+        int shutdownCompletions = 0;
+        store.shutdownCompleted = [&shutdownCompletions]() { ++shutdownCompletions; };
+        int algorithmCompletions = 0;
+        QString algorithmMessage;
+        ctx->algorithmRunner2D->setCompletionCallback(
+            [&algorithmCompletions, &algorithmMessage](OperationId, bool, const QString& message) {
+                ++algorithmCompletions;
+                algorithmMessage = message;
+            });
+        AlgorithmRunOptions options;
+        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
+        QVERIFY2(algorithmMessage.isEmpty(), algorithmMessage.toUtf8().constData());
+        QCOMPARE(algorithmCompletions, 0);
+        rawHandler->waitUntilStarted();
+        QCOMPARE(ctx->lifecycle->algorithmTasks(), 1);
+
+        store.beginShutdown();
+        QVERIFY(store.isShuttingDown());
+        QVERIFY(store.ensure2D(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == ctx);
+        store.beginShutdown();
+        QCOMPARE(shutdownCompletions, 0);
+        store.markViewportDetached(QStringLiteral("A"));
+        QCoreApplication::processEvents();
+        QCOMPARE(shutdownCompletions, 0);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == ctx);
+
+        rawHandler->releaseCompute();
+        QElapsedTimer timer;
+        timer.start();
+        while (shutdownCompletions == 0 && timer.elapsed() < 15000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCOMPARE(shutdownCompletions, 1);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.lifecycle(QStringLiteral("A")) == nullptr);
+        store.beginShutdown();
+        QCOMPARE(shutdownCompletions, 1);
+    }
+
+    void activeSceneObserverRebindsWithoutNotificationsFromInactiveDocument()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        const QString aEntityId = a->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
+        const QString bEntityId = b->document2D->createLine(QPointF(5, 5), QPointF(6, 6));
+        QVERIFY(!aEntityId.isEmpty() && !bEntityId.isEmpty());
+
+        CadSceneBindingPort port;
+        port.setSceneStore(&store);
+        int changes = 0;
+        port.setChangeHandler([&changes]() { ++changes; });
+        port.refreshActiveContext();
+        QCOMPARE(port.sceneItems().size(), 1);
+        QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), aEntityId);
+
+        changes = 0;
+        a->scene2D->notifySceneChanged();
+        QCoreApplication::processEvents();
+        QCOMPARE(changes, 1);
+
+        identity.activeId = QStringLiteral("B");
+        port.refreshActiveContext();
+        QCOMPARE(port.sceneItems().size(), 1);
+        QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), bEntityId);
+        changes = 0;
+        a->scene2D->notifySceneChanged();
+        QCoreApplication::processEvents();
+        QCOMPARE(changes, 0);
+        b->scene2D->notifySceneChanged();
+        QCoreApplication::processEvents();
+        QCOMPARE(changes, 1);
+        QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), bEntityId);
+
+        identity.activeId = QStringLiteral("A");
+        port.refreshActiveContext();
+        QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), aEntityId);
+        changes = 0;
+        b->scene2D->notifySceneChanged();
+        QCoreApplication::processEvents();
+        QCOMPARE(changes, 0);
+        a->scene2D->notifySceneChanged();
+        QCoreApplication::processEvents();
+        QCOMPARE(changes, 1);
+    }
+
+    void unknownAndClosingIdsCannotCreateContext()
+    {
+        TestIdentity identity;
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        QVERIFY(store.ensure2D(QString()) == nullptr);
+        QVERIFY(store.ensure2D(QStringLiteral("missing")) == nullptr);
+
+        identity.ids.insert(QStringLiteral("A"));
+        QVERIFY(store.ensure2D(QStringLiteral("A")) != nullptr);
+        store.closeDocument(QStringLiteral("A"));
+        identity.ids.remove(QStringLiteral("A"));
+        QVERIFY(store.ensure2D(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) != nullptr);
+        QCoreApplication::processEvents();
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+    }
+};
+
+QTEST_MAIN(TstSceneDomainIntegration)
+#include "tstSceneDomainIntegration.moc"

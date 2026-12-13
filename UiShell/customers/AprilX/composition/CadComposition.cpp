@@ -6,9 +6,18 @@
 
 #include "CadComposition.h"
 
+#include <QMainWindow>
+
+#include "Composition/AlgorithmOperationRegistry.h"
 #include "Composition/ApplicationCompositionRoot.h"
+#include "Composition/EditOperationRegistry.h"
+#include "Composition/ViewOperationRegistry.h"
+#include "Import/ImportService.h"
+#include "Import/ImportOptions.h"
 #include "UiShell/Assembly/HostWindow.h"
 #include "ports/CadCommandPort.h"
+#include "ports/DocumentExportBinding.h"
+#include "Composition/ImportExportServiceSetup.h"
 #include "ports/CadDocumentViewportFactory.h"
 
 namespace AprX
@@ -43,13 +52,83 @@ namespace AprX
         factory.setLayerManagerBridge(root->layerManagerBridge());
         // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根动作中枢，必须注入。
         factory.setViewportActionHub(root->viewportActionHub());
-        factory.setSceneManager3D(root->sceneManager3D());
+        // AprilX 的 3D 场景只能来自文档 Context，禁止把 root 3D 作为隐式回退。
 
-        port.setBus(root->operationBus());
-        port.setImportService(root->importService());
+        DocumentSharedServices shared;
+        shared.clipboard = root->clipboard();
+        shared.viewportActionHub = root->viewportActionHub();
+        shared.stateCenter = root->stateCenter();
+        shared.unitManager = root->unitManager();
+        shared.parentWidget = root->mainWindow();
+        ImportDispatcher* importDispatcher = root->importDispatcher();
+        ExportDispatcher* exportDispatcher = root->exportDispatcher();
+        DocumentSceneStore* sceneStore = &documents.sceneStore();
+        shared.createOperationBindings = [shared, importDispatcher, exportDispatcher, sceneStore](DocumentSceneContext& context)
+            -> std::unique_ptr<IDocumentOperationBindings>
+        {
+            struct Bindings final : IDocumentOperationBindings
+            {
+                std::unique_ptr<EditOperationRegistry> edit;
+                std::unique_ptr<ViewOperationRegistry> view;
+                std::unique_ptr<AlgorithmOperationRegistry> algorithm;
+                std::unique_ptr<ImportService> importService;
+
+                bool importFile(const QString& path, QString* error) override
+                {
+                    ImportOptions options;
+                    options.importAsNewDocument = false;
+                    options.autoFit = true;
+                    const ImportResult result = importService->importFile(path, options);
+                    if (!result.success && error)
+                        *error = result.message;
+                    return result.success;
+                }
+            };
+            auto bindings = std::make_unique<Bindings>();
+            bindings->importService = std::make_unique<ImportService>();
+            bindings->importService->setDispatcher(importDispatcher);
+            bindings->importService->setSceneManager(context.scene2D.get());
+            bindings->importService->setEditService(context.sceneEdit2D.get());
+            bindings->importService->setLayerManager(context.layerManager2D.get());
+            bindings->importService->setAllowMeshFallbackTo2D(false);
+            const QString documentId = context.documentId;
+            ImportService* importService = bindings->importService.get();
+            bindings->importService->setEnsureScene3DCallback(
+                [sceneStore, documentId, importService]() -> Eg::SceneManager3D* {
 #if BUILD_UI3D
-        port.setBus3D(factory.services3D().operationBus());
+                    DocumentSceneContext* current = sceneStore->ensure3D(documentId);
+                    if (!current)
+                        return nullptr;
+                    // 3D 子域按需创建；同时补齐可撤销写入服务，避免 mesh 导入退化为无历史直写。
+                    importService->setSceneManager3D(current->scene3D.get());
+                    importService->setSceneEditService3D(current->services3D->sceneEditService());
+                    return current->scene3D.get();
+#else
+                    return nullptr;
 #endif
+                });
+            context.exportBinding = std::make_unique<DocumentExportBinding>(context, exportDispatcher,
+                [layerManager = context.layerManager2D.get()]() {
+                    return aprSetupCaptureMachiningSnapshot(layerManager);
+                });
+            bindings->edit = std::make_unique<EditOperationRegistry>(
+                context.operationBus2D.get(), context.sceneEdit2D.get(), context.undoRedo2D.get(),
+                shared.clipboard, nullptr, shared.viewportActionHub, shared.stateCenter,
+                context.layerEdit2D.get(), shared.unitManager, shared.parentWidget,
+                shared.captureService);
+            bindings->view = std::make_unique<ViewOperationRegistry>(
+                context.operationBus2D.get(), shared.viewportActionHub, shared.stateCenter,
+                context.layerEdit2D.get(), shared.unitManager, shared.captureService,
+                shared.parentWidget);
+            bindings->algorithm = std::make_unique<AlgorithmOperationRegistry>(
+                context.operationBus2D.get(), context.algorithmRunner2D.get(),
+                context.sceneEdit2D.get(), shared.parentWidget);
+            bindings->edit->registerAll();
+            bindings->view->registerAll();
+            bindings->algorithm->registerAll();
+            return bindings;
+        };
+        documents.sceneStore().setSharedServices(shared);
         documents.setViewportFactory(&factory);
         return true;
     }

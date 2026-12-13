@@ -39,20 +39,21 @@ namespace AprX
         ~CadSceneBindingPort() override;
 
         void attach(ApplicationCompositionRoot* root);
-        void setSceneEditService3D(SceneEditService3D* service) { m_sceneEdit3D = service; }
+        // 活动文档/维度变化或 context 释放后，重新绑定观察者并失效快照。
+        void refreshActiveContext();
         void setSceneStore(DocumentSceneStore* store) { m_store = store; }
 
         bool isConnected() const override;
         void setChangeHandler(ChangeHandler handler) override { m_onChanged = std::move(handler); }
-        void setActiveDocument(const QString& documentId, bool isThreeD) override;
-        QVariantList sceneItems(bool threeD) const override;
-        QVariantList propertyItems(bool threeD) const override;
-        QString selectionSummary(bool threeD) const override;
-        void select(const QString& id, bool additive, bool threeD) override;
-        void setVisible(const QString& id, bool visible, bool threeD) override;
-        void setLocked(const QString& id, bool locked, bool threeD) override;
-        void rename(const QString& id, const QString& name, bool threeD) override;
-        bool setProperty(const QString& name, const QVariant& value, bool threeD) override;
+        QVariantList sceneItems() const override;
+        QVariantList propertyItems() const override;
+        int selectedCount() const override;
+        QString selectionSummary() const override;
+        void select(const QString& id, bool additive) override;
+        void setVisible(const QString& id, bool visible) override;
+        void setLocked(const QString& id, bool locked) override;
+        void rename(const QString& id, const QString& name) override;
+        bool setProperty(const QString& name, const QVariant& value) override;
         void refresh() override;
 
     private:
@@ -69,13 +70,9 @@ namespace AprX
         DocumentSceneStore* m_store = nullptr;
         Eg::SceneManager* m_scene2D = nullptr;
         Eg::SceneManager3D* m_scene3D = nullptr;
-        SceneEditService3D* m_sceneEdit3D = nullptr;
         std::unique_ptr<SceneObserver2D> m_observer2D;
-        QPointer<SceneMonitor3D> m_monitor3D;
         QMetaObject::Connection m_scene3DConnection;
         ChangeHandler m_onChanged;
-        QString m_activeDocumentId;
-        bool m_activeThreeD = false;
     };
 }  // namespace AprX
 

@@ -20,16 +20,16 @@ namespace AprX
         using ChangeHandler = std::function<void()>;
         virtual void setChangeHandler(ChangeHandler handler) = 0;
 
-        virtual void setActiveDocument(const QString& documentId, bool isThreeD) = 0;
-        virtual QVariantList sceneItems(bool threeD) const = 0;
-        virtual QVariantList propertyItems(bool threeD) const = 0;
-        virtual QString selectionSummary(bool threeD) const = 0;
+        virtual QVariantList sceneItems() const = 0;
+        virtual QVariantList propertyItems() const = 0;
+        virtual int selectedCount() const = 0;
+        virtual QString selectionSummary() const = 0;
 
-        virtual void select(const QString& id, bool additive, bool threeD) = 0;
-        virtual void setVisible(const QString& id, bool visible, bool threeD) = 0;
-        virtual void setLocked(const QString& id, bool locked, bool threeD) = 0;
-        virtual void rename(const QString& id, const QString& name, bool threeD) = 0;
-        virtual bool setProperty(const QString& name, const QVariant& value, bool threeD) = 0;
+        virtual void select(const QString& id, bool additive) = 0;
+        virtual void setVisible(const QString& id, bool visible) = 0;
+        virtual void setLocked(const QString& id, bool locked) = 0;
+        virtual void rename(const QString& id, const QString& name) = 0;
+        virtual bool setProperty(const QString& name, const QVariant& value) = 0;
         virtual void refresh() = 0;
     };
 }  // namespace AprX
