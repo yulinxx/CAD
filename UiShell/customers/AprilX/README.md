@@ -168,18 +168,22 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
    - 3D 内容 dirty 只由结构、几何和属性实际变更驱动，选择与相机不置脏；session dirty 为
      2D/3D dirty 的逻辑或。撤销回初始点不会自动清除 dirty，与现有 2D 语义一致。
    - 激光启动/预览从活动 Context 取 2D 场景与图层，暂停、继续、停止和急停保持全局；
-     无 `BUILD_HARDWARE` 环境下未验证真实设备，A/B 加工取数和全局暂停/停止也未完成实测。
-   - 已验证 AprilXLogicTests 16 项、AprilXSceneDomainTests 19 项全部通过；共享算法生命周期
-     回归 15 项通过，April 主程序构建及 5 项 UiShell profile 测试通过。Windows 真实启动和
-     单次主窗口关闭 smoke 已通过，但 A/B 完整桌面操作矩阵尚未验收。真实多视口工具路由、
-     A/B 算法结果内容隔离、完整多标签关闭/退出及 UiE2E 状态以实施计划为准，未完成项不得视为已交付。
+     桩测试已覆盖 A/B 取数、预览来源、在制任务不随切换改源以及全局状态迁移。
+     无 `BUILD_HARDWARE` 环境下未验证真实设备，不能把桩测试视为硬件加工验收。
+   - 已验证 AprilXLogicTests 16 项、AprilXSceneDomainTests 23 项全部通过；其中新增测试覆盖
+     A 后台算法结果在切到 B 后仍由 A 的 2D applier 落库，以及 3D Undo/ClearSelection 只作用于
+     来源文档。共享算法生命周期回归 15 项通过，April 主程序构建及 5 项 UiShell profile 测试通过。
+   - Windows 真实桌面已验证 A/B 标签切换后的页面 UUID、活动标题和场景树隔离，干净文档直接关闭、
+     脏文档确认/取消/放弃、最后文档关闭后的空态及空态退出；关闭过滤器晚绑定宿主窗口的问题已修复。
+     尚未覆盖真实 3D 视口切换、多份脏文档逐个确认、算法/导出进行中关闭、真实多视口工具路由和 UiE2E；
+     这些未完成项不得视为已交付。
    完整方案与逐项状态见
    `Docs/superpowers/specs/2026-12-11-aprilx-per-document-scene-isolation-design.md` 第 12 节及
    `.trae/documents/aprilx-scene-domain-implementation_plan.md`。
 3. **激光执行（已接真实端口，能力待实测）**：`CadLaserProcessPort` 经 `ProcessingJobService`
    走 CAM 编译与 Hardware 下发，暂停/继续/停止/急停接到真实服务与 `DeviceHost`；
    `NullLaserProcessPort` 仅用于 CAD 未接线或无硬件构建。
-   `previewJob` 当前只校验场景与参数，**不会生成或下发预览刀路**；气辅参数尚未进入 `ToolpathJobSpec`。
+   `previewJob` 执行与加工相同来源的 CAM 编译检查，**不会下发设备运动或启动加工作业**；气辅参数尚未进入 `ToolpathJobSpec`。
    硬件链路尚无本机实测结论，不能视为已验收。
 
 ## 构建与冒烟

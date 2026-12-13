@@ -12,10 +12,13 @@
 选择、图层、编辑撤销、总线、导入导出和算法 runner；关闭/视口重建区分、任务与同步操作
 释放闸门、应用退出编排；活动观察者重挂；3D 内容 dirty 收口。
 
-截至本次实测，`AprilXLogicTests` 16 项、`AprilXSceneDomainTests` 19 项全部通过，
+截至本次实测，`AprilXLogicTests` 16 项、`AprilXSceneDomainTests` 23 项全部通过，
 共享算法生命周期回归 15 项通过；April Debug 主程序构建及 5 项 UiShell profile 测试通过。
-真实 DXF/图层映射、完整选择/按钮状态、真实多视口工具路由、A/B 算法结果内容隔离、
-激光加工取数、完整桌面操作矩阵和 UiE2E 仍未全部验收；`BUILD_HARDWARE=OFF` 不代表硬件加工已验证。详细勾选与数字以
+新增桩测试已覆盖 A/B 算法结果 applier、3D Undo/ClearSelection 来源路由、激光启动/预览取数和
+全局加工状态；真实桌面已验证 A/B 切换、干净/脏文档关闭、最后文档空态与退出，并修复关闭过滤器
+因 `bindRuntime` 早于宿主窗口挂载而未安装的问题。真实 DXF/图层映射、完整选择/按钮状态、
+真实 3D 与多视口工具路由、多份脏文档逐个确认、算法/导出进行中关闭和 UiE2E 仍未全部验收；
+`BUILD_HARDWARE=OFF` 不代表硬件加工已验证。详细勾选与数字以
 `.trae/documents/aprilx-scene-domain-implementation_plan.md` 为准。
 
 ## 0. 实施前基线（2026-12-13，保留用于对照）

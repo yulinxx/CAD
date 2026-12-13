@@ -10,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QUuid>
 
@@ -26,6 +27,12 @@
 #include "ports/CadSceneBindingPort.h"
 #include "ports/DocumentExportBinding.h"
 #include "ports/DocumentSceneStore.h"
+#include "ports/DrawnEntity2DResultApplier.h"
+#include "ports/SceneCommand3DResultApplier.h"
+#include "ports/CadLaserProcessPort.h"
+#include "laser/LaserJobController.h"
+#include "Hardware/ToolpathJobSpec.h"
+#include "Composition/ApplicationCompositionRoot.h"
 #include "Export/ExportDispatcher.h"
 #include "Export/ExportService.h"
 #include "Export/IExportWriter.h"
@@ -214,9 +221,11 @@ namespace
             std::unique_lock<std::mutex> lock(mutex);
             releaseCv.wait(lock, [this] { return released; });
         }
-        void applyBackgroundRun(const AlgorithmTaskContext&, AlgorithmTaskResult& result) override
+        void applyBackgroundRun(const AlgorithmTaskContext& context, AlgorithmTaskResult& result) override
         {
             ++applyCalls;
+            if (applyHook)
+                applyHook(context);
             result.success = true;
         }
 
@@ -235,6 +244,7 @@ namespace
         }
 
         std::atomic<int> applyCalls{0};
+        std::function<void(const AlgorithmTaskContext&)> applyHook;
 
     private:
         std::mutex mutex;
@@ -256,7 +266,65 @@ namespace
             return result;
         }
     };
+
+    class RecordingLaserTransport final : public AprX::ILaserJobTransport
+    {
+    public:
+        struct StartRecord
+        {
+            const Eg::SceneManager* scene = nullptr;
+            const LayerManager* layers = nullptr;
+            size_t entityCount = 0;
+            QString jobId;
+        };
+
+        bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
+                      const ToolpathJobSpec& spec, QString&) override
+        {
+            starts.push_back({ &scene, layers, scene.entityCount(), spec.jobId });
+            activeScene = &scene;
+            running = true;
+            paused = false;
+            return true;
+        }
+        bool pauseJob(QString&) override
+        {
+            ++pauses;
+            paused = true;
+            running = false;
+            return true;
+        }
+        bool resumeJob(QString&) override
+        {
+            ++resumes;
+            paused = false;
+            running = true;
+            return true;
+        }
+        bool abortJob(QString&) override
+        {
+            ++aborts;
+            running = false;
+            paused = false;
+            return true;
+        }
+        bool isRunning() const override { return running; }
+        bool isPaused() const override { return paused; }
+
+        std::vector<StartRecord> starts;
+        const Eg::SceneManager* activeScene = nullptr;
+        int pauses = 0;
+        int resumes = 0;
+        int aborts = 0;
+        bool running = false;
+        bool paused = false;
+    };
 }
+
+// 该测试目标不装配真实组合根；激光用例注入 transport，以下访问器不会被调用。
+DeviceHost* ApplicationCompositionRoot::deviceHost() { return nullptr; }
+ProcessingJobService* ApplicationCompositionRoot::processingJobService() { return nullptr; }
+EmergencyStopController* ApplicationCompositionRoot::emergencyStopController() { return nullptr; }
 
 class TstSceneDomainIntegration final : public QObject
 {
@@ -826,7 +894,299 @@ private slots:
         QCOMPARE(b->scene2D->entityCount(), size_t(0));
     }
 
+    void backgroundResultApplierUsesSourceTwoDContextAfterDocumentSwitch()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+
+        auto handler = std::make_unique<BarrierBackgroundHandler>();
+        BarrierBackgroundHandler* rawHandler = handler.get();
+        std::atomic<int> applyStatus{ -1 };
+        rawHandler->applyHook = [&applyStatus](const AlgorithmTaskContext& context) {
+            // 模拟生产后台算法：计算阶段只产出值，UI 落库阶段由来源 runner 注入 A 的编辑服务。
+            CadPorts::AprEntitySubmission submission;
+            submission.entity.kind = QStringLiteral("circle");
+            submission.entity.fields = QJsonObject{
+                { QStringLiteral("basePoint"), QJsonObject{ { QStringLiteral("x"), 4.0 }, { QStringLiteral("y"), 6.0 } } },
+                { QStringLiteral("radius"), 3.0 },
+            };
+            CadPorts::DrawnEntity2DResultApplier applier(context.sceneEdit2d);
+            AA::ApplyContext applyContext;
+            applyContext.documentId = QStringLiteral("A");
+            applyContext.sourceCommandId = QStringLiteral("test.background_result");
+            const AA::ApplyOutcome outcome = applier.apply(submission, applyContext);
+            applyStatus.store(static_cast<int>(outcome.status));
+        };
+        a->algorithmService2D->registerHandler(std::move(handler));
+
+        QEventLoop completionLoop;
+        int completions = 0;
+        a->algorithmRunner2D->setCompletionCallback(
+            [&completions, &completionLoop](OperationId, bool success, const QString&) {
+                QVERIFY(success);
+                ++completions;
+                completionLoop.quit();
+            });
+
+        AlgorithmRunOptions options;
+        a->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
+        rawHandler->waitUntilStarted();
+
+        // 计算未完成时切到 B；活动场景观察和后续 apply 都不能改用 B 的编辑服务。
+        identity.activeId = QStringLiteral("B");
+        CadSceneBindingPort scenePort;
+        scenePort.setSceneStore(&store);
+        scenePort.refreshActiveContext();
+        QVERIFY(scenePort.sceneItems().isEmpty());
+
+        rawHandler->releaseCompute();
+        QTimer::singleShot(15000, &completionLoop, &QEventLoop::quit);
+        completionLoop.exec();
+        QCOMPARE(completions, 1);
+        QCOMPARE(rawHandler->applyCalls.load(), 1);
+        QCOMPARE(applyStatus.load(), static_cast<int>(AA::ApplyStatus::Applied));
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(0));
+        QVERIFY(a->scene2D->isDirty());
+        QVERIFY(!b->scene2D->isDirty());
+        scenePort.refreshActiveContext();
+        QVERIFY(scenePort.sceneItems().isEmpty());
+
+        // B 自己的结果仍落在 B；两个文档的实体与撤销栈继续独立。
+        CadPorts::AprEntitySubmission submissionB;
+        submissionB.entity.kind = QStringLiteral("line");
+        submissionB.entity.fields = QJsonObject{
+            { QStringLiteral("basePoint"), QJsonObject{ { QStringLiteral("x"), 0.0 }, { QStringLiteral("y"), 0.0 } } },
+            { QStringLiteral("endPoint"), QJsonObject{ { QStringLiteral("x"), 8.0 }, { QStringLiteral("y"), 2.0 } } },
+        };
+        CadPorts::DrawnEntity2DResultApplier applierB(b->sceneEdit2D.get());
+        AA::ApplyContext contextB;
+        contextB.documentId = QStringLiteral("B");
+        QCOMPARE(applierB.apply(submissionB, contextB).status, AA::ApplyStatus::Applied);
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(1));
+        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
+
+        a->undoRedo2D->undo();
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
+    }
+
+    void laserTransportCapturesOnlyActiveDocumentAndKeepsInFlightData()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+
+        const auto addCircle = [](DocumentSceneContext* context, double x, double radius) {
+            CadPorts::AprEntitySubmission submission;
+            submission.entity.kind = QStringLiteral("circle");
+            submission.entity.fields = QJsonObject{
+                { QStringLiteral("basePoint"), QJsonObject{ { QStringLiteral("x"), x }, { QStringLiteral("y"), 1.0 } } },
+                { QStringLiteral("radius"), radius },
+            };
+            CadPorts::DrawnEntity2DResultApplier applier(context->sceneEdit2D.get());
+            AA::ApplyContext applyContext;
+            return applier.apply(submission, applyContext).status == AA::ApplyStatus::Applied;
+        };
+        QVERIFY(addCircle(a, 0.0, 2.0));
+        QVERIFY(addCircle(b, 10.0, 3.0));
+
+        RecordingLaserTransport transport;
+        CadLaserProcessPort port;
+        port.setSceneStore(&store);
+        port.setJobTransport(&transport);
+        QVERIFY(port.isConnected());
+
+        const Eg::SceneManager* previewScene = nullptr;
+        const LayerManager* previewLayers = nullptr;
+        QString previewJobId;
+        int previewCalls = 0;
+        port.setPreviewCompiler([&](const Eg::SceneManager& scene, const LayerManager* layers,
+                                    const ToolpathJobSpec& spec, QString&) {
+            previewScene = &scene;
+            previewLayers = layers;
+            previewJobId = spec.jobId;
+            ++previewCalls;
+            return true;
+        });
+
+        LaserParams params;
+        QString error;
+        QVERIFY2(port.startJob(params, &error), qPrintable(error));
+        QCOMPARE(transport.starts.size(), size_t(1));
+        QCOMPARE(transport.starts[0].scene, a->scene2D.get());
+        QCOMPARE(transport.starts[0].layers, a->layerManager2D.get());
+        QCOMPARE(transport.starts[0].entityCount, size_t(1));
+        QCOMPARE(transport.starts[0].jobId, QStringLiteral("aprilx-job"));
+        QVERIFY2(port.previewJob(params, &error), qPrintable(error));
+        QCOMPARE(previewCalls, 1);
+        QCOMPARE(previewScene, a->scene2D.get());
+        QCOMPARE(previewLayers, a->layerManager2D.get());
+        QCOMPARE(previewJobId, QStringLiteral("aprilx-preview"));
+
+        identity.activeId = QStringLiteral("B");
+        QVERIFY2(port.startJob(params, &error), qPrintable(error));
+        QVERIFY2(port.previewJob(params, &error), qPrintable(error));
+        QCOMPARE(transport.starts.size(), size_t(2));
+        QCOMPARE(transport.starts[1].scene, b->scene2D.get());
+        QCOMPARE(transport.starts[1].layers, b->layerManager2D.get());
+        QCOMPARE(transport.starts[1].entityCount, size_t(1));
+        QCOMPARE(previewScene, b->scene2D.get());
+        QCOMPARE(previewLayers, b->layerManager2D.get());
+
+        // A 的作业开始后切到 B；后续全局控制不能重新取 B 的场景，也不能替换在制作业来源。
+        identity.activeId = QStringLiteral("A");
+        QVERIFY2(port.startJob(params, &error), qPrintable(error));
+        QCOMPARE(transport.starts.size(), size_t(3));
+        identity.activeId = QStringLiteral("B");
+        QVERIFY(port.pauseJob(&error));
+        QVERIFY(port.resumeJob(&error));
+        QVERIFY(port.stopJob(&error));
+        QCOMPARE(transport.pauses, 1);
+        QCOMPARE(transport.resumes, 1);
+        QCOMPARE(transport.aborts, 1);
+        QCOMPARE(transport.starts.size(), size_t(3));
+        QCOMPARE(transport.activeScene, a->scene2D.get());
+
+        b->lifecycle->requestClose();
+        const size_t startsBeforeCloseReject = transport.starts.size();
+        QVERIFY(!port.startJob(params, &error));
+        QVERIFY(!port.previewJob(params, &error));
+        QCOMPARE(transport.starts.size(), startsBeforeCloseReject);
+        QCOMPARE(previewCalls, 2);
+        QCOMPARE(b->lifecycle->synchronousOperations(), 0);
+    }
+
+    void laserControllerDrivesGlobalStatesAndRejectsUnavailableScene()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(a);
+
+        RecordingLaserTransport transport;
+        CadLaserProcessPort port;
+        port.setSceneStore(&store);
+        port.setJobTransport(&transport);
+        AprX::LaserJobController controller(&port);
+        QCOMPARE(controller.state(), AprX::LaserJobState::Ready);
+        QVERIFY(controller.start());
+        QCOMPARE(controller.state(), AprX::LaserJobState::Running);
+        QVERIFY(controller.pause());
+        QCOMPARE(controller.state(), AprX::LaserJobState::Paused);
+        QVERIFY(controller.resume());
+        QCOMPARE(controller.state(), AprX::LaserJobState::Running);
+        QVERIFY(controller.stop());
+        QCOMPARE(controller.state(), AprX::LaserJobState::Stopped);
+        QCOMPARE(transport.aborts, 1);
+
+        QVERIFY(controller.start());
+        QVERIFY(controller.emergencyStop());
+        QCOMPARE(controller.state(), AprX::LaserJobState::Error);
+        QCOMPARE(transport.aborts, 2);
+        controller.resetError();
+        QCOMPARE(controller.state(), AprX::LaserJobState::Ready);
+
+        a->lifecycle->requestClose();
+        const size_t startsBeforeReject = transport.starts.size();
+        QVERIFY(!controller.start());
+        QCOMPARE(controller.state(), AprX::LaserJobState::Error);
+        QCOMPARE(transport.starts.size(), startsBeforeReject);
+
+        LaserParams params;
+        QString error;
+        port.setSceneStore(nullptr);
+        QVERIFY(!port.startJob(params, &error));
+        QVERIFY(!port.previewJob(params, &error));
+    }
+
 #if BUILD_UI3D
+    void threeDResultAppliersStayBoundToSourceDocumentAfterSwitch()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        QVERIFY(store.ensure2D(QStringLiteral("A")));
+        QVERIFY(store.ensure2D(QStringLiteral("B")));
+        DocumentSceneContext* a = store.ensure3D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure3D(QStringLiteral("B"));
+        QVERIFY(a && b);
+
+        auto meshA = std::make_unique<Eg::AprMeshEntity>("mesh-a");
+        meshA->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(1, 0, 0), Ut::Vec3f(0, 1, 0)};
+        Eg::AprMeshEntity* rawA = meshA.get();
+        Eg::SceneWriteGateway3D::addEntity(*a->scene3D, std::move(meshA));
+        auto meshB = std::make_unique<Eg::AprMeshEntity>("mesh-b");
+        meshB->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(2, 0, 0), Ut::Vec3f(0, 2, 0)};
+        Eg::AprMeshEntity* rawB = meshB.get();
+        Eg::SceneWriteGateway3D::addEntity(*b->scene3D, std::move(meshB));
+        a->services3D->sceneEditService()->setEntitiesLocked({rawA->id}, true);
+        b->services3D->sceneEditService()->setEntitiesLocked({rawB->id}, true);
+        QVERIFY(rawA->locked());
+        QVERIFY(rawB->locked());
+
+        identity.activeId = QStringLiteral("B");
+        CadSceneBindingPort scenePort;
+        scenePort.setSceneStore(&store);
+        scenePort.refreshActiveContext();
+
+        // 即使活动文档已是 B，为 A 创建的 Undo applier 仍只能撤销 A 的锁定命令。
+        CadPorts::SceneCommand3DResultApplier undoA(
+            CadPorts::SceneCommand3D::Undo, a->services3D->undoRedoManager(), a->scene3D.get());
+        AA::ApplyContext contextA;
+        contextA.documentId = QStringLiteral("A");
+        QCOMPARE(undoA.apply({}, contextA).status, AA::ApplyStatus::Applied);
+        QVERIFY(!rawA->locked());
+        QVERIFY(rawB->locked());
+        QVERIFY(a->services3D->undoRedoManager()->canRedo());
+        QVERIFY(!b->services3D->undoRedoManager()->canRedo());
+
+        a->scene3D->selectionManager().select(rawA);
+        b->scene3D->selectionManager().select(rawB);
+        QCOMPARE(a->scene3D->selectionManager().selectionCount(), size_t(1));
+        QCOMPARE(a->scene3D->selectionManager().getPrimarySelection(), rawA);
+        QCOMPARE(b->scene3D->selectionManager().selectionCount(), size_t(1));
+        QCOMPARE(b->scene3D->selectionManager().getPrimarySelection(), rawB);
+        CadPorts::SceneCommand3DResultApplier clearA(
+            CadPorts::SceneCommand3D::ClearSelection, a->services3D->undoRedoManager(), a->scene3D.get());
+        QCOMPARE(clearA.apply({}, contextA).status, AA::ApplyStatus::Applied);
+        QCOMPARE(a->scene3D->selectionManager().selectionCount(), size_t(0));
+        QCOMPARE(b->scene3D->selectionManager().selectionCount(), size_t(1));
+        QCOMPARE(b->scene3D->selectionManager().getPrimarySelection(), rawB);
+
+        CadPorts::SceneCommand3DResultApplier undoB(
+            CadPorts::SceneCommand3D::Undo, b->services3D->undoRedoManager(), b->scene3D.get());
+        AA::ApplyContext contextB;
+        contextB.documentId = QStringLiteral("B");
+        QCOMPARE(undoB.apply({}, contextB).status, AA::ApplyStatus::Applied);
+        QVERIFY(!rawB->locked());
+        QVERIFY(!rawA->locked());
+    }
+
     void meshImportLazilyCreatesOnlyTargetThreeDContext()
     {
         TestIdentity identity;

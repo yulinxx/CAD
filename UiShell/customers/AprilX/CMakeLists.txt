@@ -112,11 +112,15 @@ if(BUILD_TESTS)
             ports/DocumentExportBinding.cpp
             ports/CadCommandPort.cpp
             ports/CadSceneBindingPort.cpp
+            ports/CadLaserProcessPort.cpp
+            laser/LaserJobController.cpp
             "${CMAKE_SOURCE_DIR}/Main/Src/UI/Services/SelectionService.cpp"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Safety/EmergencyStopController.cpp"
             "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneDocument2D.cpp"
             "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneTreeBuilder2D.cpp"
             "$<$<BOOL:${BUILD_UI3D}>:${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneTreeBuilder3D.cpp>"
             "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/Viewport3DServices.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/DrawnEntity2DResultApplier.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/SceneCommand3DResultApplier.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/DeleteSelected3DResultApplier.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/ApplyingAlgorithmService.cpp")

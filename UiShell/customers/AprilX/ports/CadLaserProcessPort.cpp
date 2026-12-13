@@ -46,6 +46,8 @@ namespace AprX
 
     bool CadLaserProcessPort::isConnected() const
     {
+        if (m_jobTransport)
+            return true;
         return m_root && m_root->isBuilt() && m_root->deviceHost() != nullptr
             && m_root->processingJobService() != nullptr;
     }
@@ -58,7 +60,7 @@ namespace AprX
                 *error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        auto* job = m_root->processingJobService();
+        auto* job = m_root ? m_root->processingJobService() : nullptr;
         DocumentSceneContext* ctx = m_sceneStore ? m_sceneStore->activeContext() : nullptr;
         auto* scene = ctx ? ctx->scene2D.get() : nullptr;
         auto* layers = ctx ? ctx->layerManager2D.get() : nullptr;
@@ -73,7 +75,7 @@ namespace AprX
             DocumentLifecycle* lifecycle;
             ~CloseGuard() { lifecycle->endSynchronousOperation(); }
         } closeGuard{ctx->lifecycle};
-        if (!job || !scene)
+        if ((!job && !m_jobTransport) || !scene)
         {
             if (error)
                 *error = QStringLiteral("Processing service or scene is unavailable.");
@@ -81,7 +83,9 @@ namespace AprX
         }
         ToolpathJobSpec spec = makeSpec(params, false);
         QString err;
-        const bool ok = job->startJob(*scene, layers, spec, err);
+        const bool ok = m_jobTransport
+            ? m_jobTransport->startJob(*scene, layers, spec, err)
+            : job->startJob(*scene, layers, spec, err);
         if (!ok && error)
             *error = err.isEmpty() ? QStringLiteral("Failed to start laser job.") : err;
         return ok;
@@ -95,7 +99,8 @@ namespace AprX
             return false;
         }
         QString err;
-        const bool ok = m_root->processingJobService()->pauseJob(err);
+        auto* job = m_root ? m_root->processingJobService() : nullptr;
+        const bool ok = m_jobTransport ? m_jobTransport->pauseJob(err) : job->pauseJob(err);
         if (!ok && error) *error = err;
         return ok;
     }
@@ -108,7 +113,8 @@ namespace AprX
             return false;
         }
         QString err;
-        const bool ok = m_root->processingJobService()->resumeJob(err);
+        auto* job = m_root ? m_root->processingJobService() : nullptr;
+        const bool ok = m_jobTransport ? m_jobTransport->resumeJob(err) : job->resumeJob(err);
         if (!ok && error) *error = err;
         return ok;
     }
@@ -121,7 +127,8 @@ namespace AprX
             return false;
         }
         QString err;
-        const bool ok = m_root->processingJobService()->abortJob(err);
+        auto* job = m_root ? m_root->processingJobService() : nullptr;
+        const bool ok = m_jobTransport ? m_jobTransport->abortJob(err) : job->abortJob(err);
         if (!ok && error) *error = err;
         return ok;
     }
@@ -135,11 +142,20 @@ namespace AprX
             m_root->deviceHost()->requestEmergencyStop();
         if (m_root && m_root->emergencyStopController())
             m_root->emergencyStopController()->triggerEmergencyStop();
-        if (m_root && m_root->processingJobService())
+        if (m_jobTransport)
         {
             QString abortErr;
-            if (m_root->processingJobService()->isRunning() || m_root->processingJobService()->isPaused())
-                ok = m_root->processingJobService()->abortJob(abortErr);
+            if (m_jobTransport->isRunning() || m_jobTransport->isPaused())
+                ok = m_jobTransport->abortJob(abortErr);
+            if (!abortErr.isEmpty())
+                err = abortErr;
+        }
+        else if (m_root && m_root->processingJobService())
+        {
+            auto* job = m_root->processingJobService();
+            QString abortErr;
+            if (job->isRunning() || job->isPaused())
+                ok = job->abortJob(abortErr);
             if (!abortErr.isEmpty())
                 err = abortErr;
         }
@@ -153,7 +169,8 @@ namespace AprX
         // 预览使用与真实加工相同的 CAM 输入和参数，只执行编译检查，
         // 不产生设备运动，也不启动 ProcessingJobService。
         DocumentSceneContext* ctx = m_sceneStore ? m_sceneStore->activeContext() : nullptr;
-        if (!m_root || !m_root->isBuilt() || !ctx || !ctx->scene2D || !ctx->lifecycle
+        const bool rootReady = m_root && m_root->isBuilt();
+        if ((!rootReady && !m_previewCompiler) || !ctx || !ctx->scene2D || !ctx->lifecycle
             || !ctx->lifecycle->beginSynchronousOperation())
         {
             if (error)
@@ -172,6 +189,20 @@ namespace AprX
             return false;
         }
         const ToolpathJobSpec spec = makeSpec(params, true);
+        if (m_previewCompiler)
+        {
+            QString compileError;
+            const bool compiled = m_previewCompiler(*ctx->scene2D, ctx->layerManager2D.get(), spec, compileError);
+            if (!compiled)
+            {
+                if (error)
+                    *error = compileError.isEmpty() ? QStringLiteral("CAM compile failed.") : compileError;
+                return false;
+            }
+            if (error)
+                error->clear();
+            return true;
+        }
 #if defined(BUILD_CAM)
         if (!CamBridge::abiCompatible())
         {
