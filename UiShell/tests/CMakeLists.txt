@@ -398,6 +398,8 @@ endif()
 if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME ViewportContract
         SOURCES unit/Customers/tstViewportContract.cpp
+            "${UI_SHELL_SOURCE_DIR}/customers/_shared/ports/DefaultViewportFactory.cpp"
+            "${UI_SHELL_SOURCE_DIR}/customers/_shared/ports/Viewport3DServices.cpp"
         LIBS ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)

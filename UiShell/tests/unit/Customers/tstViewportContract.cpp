@@ -7,9 +7,15 @@
 #include <vector>
 
 #include "panels/AprilWorkbench.h"
+#include "ports/DefaultViewportFactory.h"
 #include "ports/ICadViewport.h"
 #include "ports/RenderViewport2DAdapter.h"
 #include "ports/Viewport3DAdapter.h"
+
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "UI/Render/UiViewport3D.h"
+#endif
 
 using namespace Apr;
 
@@ -139,6 +145,7 @@ class UiViewportContractTest : public QObject
 
 private slots:
     void realAdaptersReportCapabilities();
+    void borrowedThreeDServicesReachCreatedViewport();
     void workbenchRebindsCallbacksAcrossKindSwitches();
 };
 
@@ -196,6 +203,30 @@ void UiViewportContractTest::realAdaptersReportCapabilities()
         delete widget;
         QCOMPARE(adapter.widget(), nullptr);
     }
+#endif
+}
+
+void UiViewportContractTest::borrowedThreeDServicesReachCreatedViewport()
+{
+#if BUILD_UI3D
+    Eg::SceneManager3D scene;
+    CadPorts::Viewport3DServices services(&scene);
+    QVERIFY(services.isValid());
+
+    CadPorts::DefaultViewportFactory factory;
+    factory.setServices3D(&services);
+    std::unique_ptr<CadPorts::ICadViewport> viewport = factory.create3D(nullptr);
+    QVERIFY(viewport);
+    auto* adapter = dynamic_cast<CadPorts::Viewport3DAdapter*>(viewport.get());
+    QVERIFY(adapter);
+    QVERIFY(adapter->raw());
+    QCOMPARE(adapter->raw()->sceneManager(), &scene);
+    QVERIFY(adapter->hasBoundRenderWidget());
+
+    // 适配器先解绑服务，再回收没有父控件的隐藏 Viewport3D。
+    QWidget* widget = adapter->widget();
+    viewport.reset();
+    delete widget;
 #endif
 }
 

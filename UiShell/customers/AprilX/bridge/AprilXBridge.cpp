@@ -300,6 +300,7 @@ namespace AprX
         if (m_documents->count() == 0)
         {
             m_applicationClosePending = false;
+            m_applicationShutdownStarted = true;
             emit applicationCloseConfirmed();
             return;
         }
@@ -313,6 +314,7 @@ namespace AprX
             }
         }
         m_applicationClosePending = false;
+        m_applicationShutdownStarted = true;
         emit applicationCloseConfirmed();
     }
 

@@ -182,7 +182,7 @@ void RenderWidget3DAdapter::shutdown()
         // 释放 Surface/Session，Renderx 会在 Runtime 销毁时报
         // "Runtime destroyed with N sessions still alive (host lifecycle error)"。
         // 这一条是被实测抓出来的：从 3D 工作台直接退出应用时必现。
-        widget->releaseRenderer();
+        widget->shutdownRenderer();
         widget->setParent(nullptr);
         widget->deleteLater();
         m_renderWidget.clear();

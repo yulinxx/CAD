@@ -25,17 +25,18 @@ namespace CadPorts
     std::unique_ptr<ICadViewport> DefaultViewportFactory::create3D(QWidget* parent)
     {
         auto adapter = std::make_unique<Viewport3DAdapter>(parent);
+        Viewport3DServices& services = services3D();
         // 和 2D 一样在工厂里完成注入：没有文档/相机时 3D 只会是空视口。
-        adapter->setSceneDocument3D(m_services3D.sceneDocument());
-        adapter->setCameraController3D(m_services3D.cameraController());
+        adapter->setSceneDocument3D(services.sceneDocument());
+        adapter->setCameraController3D(services.cameraController());
         // 显示开关跨视口存活：须在渲染桥创建前注入，新控件才会沿用 grid 等状态。
-        adapter->setDisplayState3D(&m_services3D.displayState3D());
+        adapter->setDisplayState3D(&services.displayState3D());
         // 渲染控件必须在文档注入后才能创建；随后接上 3D 编辑服务，
         // 属性面板的 gizmo/变换撤销才会落到同一条 SceneEditService3D 上。
-        adapter->setSceneEditService3D(m_services3D.sceneEditService());
+        adapter->setSceneEditService3D(services.sceneEditService());
         // 必须在编辑服务绑定之后：渲染桥由它创建，监视器回调才能转发到渲染控件。
-        adapter->setSceneMonitor3D(m_services3D.sceneMonitor());
-        adapter->setOperationBus3D(m_services3D.operationBus());
+        adapter->setSceneMonitor3D(services.sceneMonitor());
+        adapter->setOperationBus3D(services.operationBus());
         if (m_contextMenuHandler3D)
             adapter->setContextMenuHandler(m_contextMenuHandler3D);
         return adapter;

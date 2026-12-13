@@ -280,6 +280,41 @@ private slots:
         QVERIFY(bridge.pendingCloseId().isEmpty());
     }
 
+    void applicationCloseConfirmsEachDirtyDocumentBeforeShutdown()
+    {
+        AprX::DocumentManager docs;
+        AprX::AprilXBridge bridge;
+        FakeCloseGuard guard;
+        bridge.setDocumentManager(&docs);
+        bridge.setCloseGuard(&guard);
+        QSignalSpy confirmed(&bridge, &AprX::AprilXBridge::applicationCloseConfirmed);
+
+        const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
+        const QString b = docs.createDocument(AprX::DocumentKind::TwoD);
+        docs.markDirty(a, true);
+        docs.markDirty(b, true);
+
+        QVERIFY(!bridge.prepareApplicationClose());
+        QCOMPARE(bridge.pendingCloseId(), a);
+        bridge.confirmClose();
+        QCOMPARE(docs.count(), 1);
+        QVERIFY(docs.documentById(a) == nullptr);
+        QCOMPARE(bridge.pendingCloseId(), b);
+        QCOMPARE(confirmed.count(), 0);
+
+        // 第二份取消后不得发出退出确认；再次关闭应用会从仍存在的脏文档重新开始。
+        bridge.cancelClose();
+        QVERIFY(bridge.pendingCloseId().isEmpty());
+        QCOMPARE(confirmed.count(), 0);
+        QVERIFY(!bridge.prepareApplicationClose());
+        QCOMPARE(bridge.pendingCloseId(), b);
+        bridge.confirmClose();
+        QCOMPARE(docs.count(), 0);
+        QVERIFY(bridge.pendingCloseId().isEmpty());
+        QCOMPARE(confirmed.count(), 1);
+        QVERIFY(bridge.isApplicationCloseConfirmed());
+    }
+
     void applicationCloseWaitsForSceneShutdownPermission()
     {
         AprX::DocumentManager docs;
