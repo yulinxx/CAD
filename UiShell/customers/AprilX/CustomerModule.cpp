@@ -8,6 +8,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QMainWindow>
+#include <QPointer>
 
 #include <memory>
 
@@ -133,6 +134,7 @@ namespace AprX
             AA::IShellRuntime* runtime = nullptr;
             QMetaObject::Connection statusConnection;
             ApplicationCloseFilter* closeFilter = nullptr;
+            QPointer<QWidget> closeFilterHost;
 
             ~ModuleParts() override
             {
@@ -144,6 +146,32 @@ namespace AprX
                 delete this;   // 在客户库内释放，不跨 CRT
             }
 
+            void installCloseFilterWhenReady(int attemptsLeft)
+            {
+                if (!runtime || !closeFilter)
+                    return;
+                if (QWidget* shell = runtime->shell())
+                {
+                    QWidget* host = shell->window();
+                    if (closeFilterHost == host)
+                        return;
+                    if (closeFilterHost)
+                        closeFilterHost->removeEventFilter(closeFilter);
+                    host->installEventFilter(closeFilter);
+                    closeFilterHost = host;
+                    return;
+                }
+                // bindRuntime 早于 StartupSession::attachWindow；宿主尚未创建时短暂重试。
+                if (attemptsLeft > 0)
+                {
+                    const auto aliveToken = alive;
+                    QTimer::singleShot(100, &bridge, [this, aliveToken, attemptsLeft]() {
+                        if (*aliveToken)
+                            installCloseFilterWhenReady(attemptsLeft - 1);
+                    });
+                }
+            }
+
             void bindRuntime(AA::IShellRuntime* shellRuntime) override
             {
                 QObject::disconnect(statusConnection);
@@ -151,12 +179,17 @@ namespace AprX
                 runtime = shellRuntime;
                 sink.setShellRuntime(shellRuntime);
                 if (!shellRuntime)
+                {
+                    if (closeFilterHost)
+                    {
+                        closeFilterHost->removeEventFilter(closeFilter);
+                        closeFilterHost = nullptr;
+                    }
                     return;
+                }
                 if (!closeFilter)
                 {
                     closeFilter = new ApplicationCloseFilter(&bridge, &bridge);
-                    if (QWidget* shell = shellRuntime->shell())
-                        shell->window()->installEventFilter(closeFilter);
                     QObject::connect(&bridge, &AprilXBridge::applicationCloseConfirmed,
                         &bridge, [this]() {
                             const auto requestWindowClose = [this]() {
@@ -207,6 +240,7 @@ namespace AprX
 #endif
                         });
                 }
+                installCloseFilterWhenReady(50);
                 const auto aliveToken = alive;
                 statusConnection = QObject::connect(&bridge, &AprilXBridge::statusMessage, &bridge,
                     [this, aliveToken](const QString& text) {

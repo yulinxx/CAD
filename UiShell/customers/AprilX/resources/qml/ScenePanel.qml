@@ -116,6 +116,10 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         z: -1
+                        Accessible.role: Accessible.Button
+                        Accessible.name: model.title
+                        Accessible.description: model.active ? qsTr("Active document") : qsTr("Activate document")
+                        Accessible.onPressAction: aprilx.activateDocument(model.docId)
                         onClicked: aprilx.activateDocument(model.docId)
                     }
                 }
