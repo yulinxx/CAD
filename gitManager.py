@@ -16,6 +16,7 @@ import sys
 import subprocess
 import argparse
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional
@@ -122,9 +123,17 @@ def autostash_msg(action: str) -> str:
 
 
 def run_cmd(cmd: List[str], cwd: str, check: bool = False) -> Tuple[int, str, str]:
+    # 固定 C locale，保证脚本依赖的输出关键字匹配（如 "local changes"、"Already up to date"）不受系统语言影响
+    env = dict(os.environ, LC_ALL="C", LANG="C")
     try:
         result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
-                                encoding="utf-8", errors="replace")
+                                encoding="utf-8", errors="replace", env=env)
+        # IDE 等后台工具会周期性短暂持有 index.lock，导致 git 命令瞬时失败；间隔后重试一次
+        if (result.returncode != 0 and result.stderr
+                and "index.lock" in result.stderr and "File exists" in result.stderr):
+            time.sleep(0.6)
+            result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                                    encoding="utf-8", errors="replace", env=env)
         return result.returncode, result.stdout, result.stderr
     except FileNotFoundError:
         # 命令本身不存在（如未安装 git）
@@ -367,7 +376,8 @@ def git_status(repos: List[Dict]):
 
 
 def try_pull_with_stash(repo: Dict, remote: str, branch: str, pop: bool = True) -> Tuple[bool, List[Tuple[str, bool, str]]]:
-    """拉取冲突时的救援: stash → pull → (可选 pop)，返回 (最终是否成功, 各步骤结果)"""
+    """拉取冲突时的救援: stash → pull → (可选 pop)，返回 (最终是否成功, 各步骤结果)。
+    拉取失败或 pop 失败时，明确提示本地改动的去向，避免改动滞留 stash 而无感知"""
     steps = []
     cmd = ["git", "stash", "push", "-m", autostash_msg("before pull")]
     show_cmd(cmd)
@@ -387,8 +397,16 @@ def try_pull_with_stash(repo: Dict, remote: str, branch: str, pop: bool = True) 
         show_cmd(cmd)
         rc2, _, err2 = run_cmd(cmd, repo["path"])
         steps.append(("stash pop", rc2 == 0, err2 if rc2 != 0 else ""))
+        if not pull_ok and rc2 == 0:
+            print(c("    ⚠️ 拉取失败，本地改动已还原回工作区", Colors.WARNING))
+        elif rc2 != 0:
+            print(c("    ⚠️ 改动还原失败，已保留在 stash 中，稍后可用 git stash pop 恢复",
+                    Colors.WARNING))
         return pull_ok and rc2 == 0, steps
 
+    if not pull_ok:
+        print(c("    ⚠️ 拉取失败，本地改动保留在 stash 中，稍后可用 git stash pop 恢复",
+                Colors.WARNING))
     return pull_ok, steps
 
 
@@ -1075,6 +1093,24 @@ def checkout_latest(repos: List[Dict]):
     for repo in repos:
         print(c(f"\n  ── {repo['name']} ──", Colors.OKCYAN))
         result = {"name": repo["name"], "steps": [], "status": "ok"}
+        stashed = False
+
+        def restore_stash():
+            """还原本次创建的自动 stash；pop 冲突时 git 会保留 stash 条目，本地改动不会丢失"""
+            nonlocal stashed
+            if not stashed:
+                return
+            stashed = False
+            cmd = ["git", "stash", "pop"]
+            show_cmd(cmd)
+            rc3, _, err3 = run_cmd(cmd, repo["path"])
+            if rc3 == 0:
+                print(c("    ✅ 已还原 stash 中的本地改动", Colors.OKGREEN))
+                result["steps"].append(("还原 stash", True))
+            else:
+                print(c("    ⚠️ 还原 stash 失败，本地改动保留在 stash 中，稍后可用 git stash pop 恢复",
+                        Colors.WARNING))
+                result["steps"].append(("还原 stash", False))
 
         # 1. 检测默认分支（传入 remotes 以支持多远程）
         default_branch, preferred_remote = get_default_branch(repo["path"], repo["remotes"])
@@ -1094,6 +1130,7 @@ def checkout_latest(repos: List[Dict]):
                 if rc == 0:
                     print(c("✅", Colors.OKGREEN))
                     result["steps"].append(("stash", True))
+                    stashed = True
                 else:
                     print(c(f"❌ {err}", Colors.FAIL))
                     result["steps"].append(("stash", False))
@@ -1130,6 +1167,7 @@ def checkout_latest(repos: List[Dict]):
                     print(c(f"❌ {err2}", Colors.FAIL))
                     result["steps"].append((f"checkout {default_branch}", False))
                     result["status"] = "failed"
+                    restore_stash()
                     results.append(result)
                     continue
             else:
@@ -1139,6 +1177,7 @@ def checkout_latest(repos: List[Dict]):
                             Colors.WARNING))
                 result["steps"].append((f"checkout {default_branch}", False))
                 result["status"] = "failed"
+                restore_stash()
                 results.append(result)
                 continue
 
@@ -1175,6 +1214,7 @@ def checkout_latest(repos: List[Dict]):
             if pull_any_failed:
                 result["status"] = "pull_failed"
 
+        restore_stash()
         results.append(result)
 
     # 详细汇总（四类：成功 / 切分支成功但拉取失败 / 切换失败 / 跳过）
@@ -1295,20 +1335,23 @@ def quick_sync(repos: List[Dict]):
             else:
                 result["steps"].append((f"拉取({remote})", True))
 
-        # 4. 推送（所有远程）
-        push_ok = True
-        for remote in repo["remotes"]:
-            cmd = ["git", "push"]
-            if force:
-                cmd.append("--force")
-            cmd += [remote, branch]
-            show_cmd(cmd)
-            rc, _, err = run_cmd(cmd, repo["path"])
-            if rc != 0:
-                push_ok = False
-                result["steps"].append((f"推送({remote})", False))
-            else:
-                result["steps"].append((f"推送({remote})", True))
+        # 4. 推送（所有远程）；拉取失败时跳过推送，避免将未与远程合并的本地提交覆盖远程
+        if not pull_ok:
+            result["steps"].append(("推送(拉取失败，已跳过)", None))
+        else:
+            push_ok = True
+            for remote in repo["remotes"]:
+                cmd = ["git", "push"]
+                if force:
+                    cmd.append("--force")
+                cmd += [remote, branch]
+                show_cmd(cmd)
+                rc, _, err = run_cmd(cmd, repo["path"])
+                if rc != 0:
+                    push_ok = False
+                    result["steps"].append((f"推送({remote})", False))
+                else:
+                    result["steps"].append((f"推送({remote})", True))
 
         results.append(result)
 
