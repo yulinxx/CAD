@@ -594,7 +594,7 @@ if(APPLE)
     install(TARGETS ${_apr_installed_project_libs}
         RUNTIME DESTINATION "${APR_INSTALL_MACOS_BINDIR}" COMPONENT Runtime
         LIBRARY DESTINATION "${APR_INSTALL_MACOS_FRAMEWORKS}" COMPONENT Runtime
-        ARCHIVE DESTINATION "${APR_INSTALL_LIBDIR}" COMPONENT Development
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT Development
     )
 else()
     install(TARGETS ${_apr_installed_project_libs}
@@ -614,12 +614,15 @@ else()
     set(_apr_resource_dir "${APR_INSTALL_DATADIR}")
 endif()
 
-if(EXISTS "${CMAKE_BINARY_DIR}/translations")
-    install(DIRECTORY "${CMAKE_BINARY_DIR}/translations/"
-        DESTINATION "${_apr_translation_dir}"
-        COMPONENT Runtime
-    )
-endif()
+foreach(_apr_qm_source "${CMAKE_BINARY_DIR}/translations" "${UI_QM_DIR}")
+    if(_apr_qm_source AND EXISTS "${_apr_qm_source}")
+        install(DIRECTORY "${_apr_qm_source}/"
+            DESTINATION "${_apr_translation_dir}"
+            COMPONENT Runtime
+            FILES_MATCHING PATTERN "*.qm"
+        )
+    endif()
+endforeach()
 apr_install_runtime_directory("${CMAKE_BINARY_DIR}/resources" "${_apr_resource_dir}/resources")
 
 # 客户和命令插件位于构建输出的 plugins/，不能与 Qt 平台插件混为一谈。
