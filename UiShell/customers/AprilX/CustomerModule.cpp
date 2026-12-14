@@ -195,7 +195,7 @@ namespace AprX
                             const auto requestWindowClose = [this]() {
                                 if (!*alive || !runtime)
                                     return;
-                                if (QWidget* shell = runtime->shell())
+                                if (runtime->shell())
                                 {
                                     // 排队发起第二次 Close，避免在事件过滤器内递归销毁主窗口。
                                     QTimer::singleShot(0, &bridge, [this, aliveToken = alive]() {

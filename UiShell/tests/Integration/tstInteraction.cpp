@@ -312,7 +312,8 @@ namespace
 
     private:
         CommandView m_view{ QStringLiteral("language.zh_CN"),
-            QStringLiteral("command.language.zh_CN") };
+            QStringLiteral("command.language.zh_CN"),
+            {}, {}, {}, false, {}, {}, {} };
     };
 
     // 记录 switchLanguage() 实际被调用的次数，用来抓 profile 动作重复绑定。
@@ -2125,7 +2126,7 @@ void InteractionTest::panelInvokeWithArgsSkipsDialog()
     shellServices.cmdState = &commands;
     shellServices.dlgReg = dialogs.get();
     shellServices.dialogBindings.append(DialogCmdBinding{
-        QStringLiteral("file.new"), QStringLiteral("dialog.params") });
+        QStringLiteral("file.new"), QStringLiteral("dialog.params"), QJsonObject{} });
 
     ApiPtr<IShellRuntime> runtime(createShellRuntime(shellServices));
     QVERIFY(runtime);

@@ -19,11 +19,6 @@ namespace AA
 {
     namespace
     {
-        QString quoted(const char* key)
-        {
-            return QString::fromLatin1(key);
-        }
-
         PaneAreaFlow parsePaneAreaFlow(const QString& text, bool* ok)
         {
             if (text == QLatin1String("horizontal"))

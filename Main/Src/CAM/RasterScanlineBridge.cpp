@@ -21,7 +21,7 @@ namespace
     constexpr double kFallbackPitchMm = 25.4 / 96.0;
 
     /// 像素坐标 → 用户坐标（双线性四点映射，兼容旋转/斜切）
-    Ut::Vec2d mapImagePixel(const Eg::AprImage& image, double u, double v)
+    Ut::Vec2d scanlineMapImagePixel(const Eg::AprImage& image, double u, double v)
     {
         const double fu = image.nWidth > 0 ? u / static_cast<double>(image.nWidth) : 0.0;
         const double fv = image.nHeight > 0 ? v / static_cast<double>(image.nHeight) : 0.0;
@@ -32,7 +32,7 @@ namespace
     }
 
     /// 像素格式对应的每像素字节数；未知格式返回 0
-    size_t bytesPerPixelOf(Eg::AprPixelFormat format)
+    size_t scanlineBytesPerPixelOf(Eg::AprPixelFormat format)
     {
         switch (format)
         {
@@ -48,12 +48,12 @@ namespace
     }
 
     /// AprImage 像素 → 8 位灰度：RGB24 按 R,G,B 解释，RGBA32 先按白底合成 alpha
-    bool imageToGray8(const Eg::AprImage& image, std::vector<uint8_t>& gray)
+    bool scanlineImageToGray8(const Eg::AprImage& image, std::vector<uint8_t>& gray)
     {
         gray.clear();
         const size_t pixelCount =
             static_cast<size_t>(image.nWidth) * static_cast<size_t>(image.nHeight);
-        const size_t expectedBpp = bytesPerPixelOf(image.ePixelFormat);
+        const size_t expectedBpp = scanlineBytesPerPixelOf(image.ePixelFormat);
         if (pixelCount == 0 || expectedBpp == 0)
         {
             return false;
@@ -174,7 +174,7 @@ namespace CamBridge
         }
 
         std::vector<uint8_t> gray;
-        if (!imageToGray8(image, gray))
+        if (!scanlineImageToGray8(image, gray))
         {
             defect = "raster pixel buffer is empty, truncated, or has unsupported format";
             return false;
@@ -261,8 +261,8 @@ namespace CamBridge
             }
             RasterRun run;
             run.line = lineIndex;
-            run.start = mapImagePixel(image, seg.x0, seg.y);
-            run.end = mapImagePixel(image, seg.x1, seg.y1);
+            run.start = scanlineMapImagePixel(image, seg.x0, seg.y);
+            run.end = scanlineMapImagePixel(image, seg.x1, seg.y1);
             run.powerPercent = seg.laserOn != 0 ? seg.power * 100.0 : 0.0;
             run.speedMmPerSec = seg.speed;
             run.pass = seg.pass;
