@@ -19,13 +19,23 @@ ProfileInfo ProfileLocator::locate(const QString& appDir, const QString& embedde
 
     if (!appDir.isEmpty())
     {
-        const QString path = deployedPath(appDir);
-        resInfo.tried.append(path);
-        if (isFile(path))
+        const QStringList candidates{
+            QDir(appDir).absoluteFilePath(QStringLiteral("profile/ui.json")),
+            QDir(appDir).absoluteFilePath(QStringLiteral("../Resources/profile/ui.json")),
+            QDir(appDir).absoluteFilePath(QStringLiteral("../share/april/profile/ui.json")),
+        };
+        for (const QString& path : candidates)
         {
-            resInfo.path = path;
-            resInfo.source = ProfileSource::AppDir;
-            return resInfo;
+            const QString normalized = QDir::cleanPath(path);
+            if (resInfo.tried.contains(normalized))
+                continue;
+            resInfo.tried.append(normalized);
+            if (isFile(normalized))
+            {
+                resInfo.path = normalized;
+                resInfo.source = ProfileSource::AppDir;
+                return resInfo;
+            }
         }
     }
 

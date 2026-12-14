@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 6,
   "cmakeMinimumRequired": {
     "major": 4,
     "minor": 3,
@@ -74,6 +74,18 @@
       }
     },
     {
+      "name": "release-cpack",
+      "displayName": "Release Application Package",
+      "description": "Fresh release tree for cmake --install and CPack validation",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-release-cpack",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BUILD_TESTS": "OFF",
+        "UI_CUSTOMER": "April"
+      }
+    },
+    {
       "name": "ci-windows",
       "displayName": "CI Windows",
       "description": "CI configuration for Windows",
@@ -144,6 +156,13 @@
       "name": "aprilx-tests",
       "configurePreset": "aprilx-tests",
       "configuration": "Debug"
+    },
+    {
+      "name": "release-cpack",
+      "configurePreset": "release-cpack",
+      "configuration": "Release",
+      "targets": ["April"],
+      "jobs": 4
     }
   ],
   "testPresets": [
@@ -182,6 +201,24 @@
         "jobs": 4,
         "noTestsAction": "error"
       }
+    }
+  ],
+  "packagePresets": [
+    {
+      "name": "release-cpack",
+      "configurePreset": "release-cpack",
+      "configurations": ["Release"],
+      "packageDirectory": "${sourceDir}/dist"
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "release-cpack",
+      "steps": [
+        {"type": "configure", "name": "release-cpack"},
+        {"type": "build", "name": "release-cpack"},
+        {"type": "package", "name": "release-cpack"}
+      ]
     }
   ]
 }

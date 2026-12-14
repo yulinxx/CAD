@@ -6,12 +6,13 @@ on:
     tags:
       - 'v*'
 
-# 三平台都走 Tools/Packaging 下的真实打包脚本，再用 package_smoke_test.py
-# 对产物做冒烟；避免出现「脚本存在但 CI 从未调用」的假交付。
+# 三平台统一执行 build -> cmake --install -> CPack，再用
+# package_smoke_test.py 验证安装树和分发包；签名/公证与可选 AppImage
+# 仍由 Tools/Packaging 下的平台脚本负责。
 #
 # 依赖版本由仓库根 vcpkg.json 的 builtin-baseline 锁定，CI 不重复写死清单。
-# 打包作业关闭 Engraving / GeoModelCore / Vision / Hardware / Python 与
-# CAM / Nesting / Raster，只保留 April 主程序所需的最小面。
+# 打包作业关闭 Engraving / GeoModelCore / Vision / Hardware / Python，
+# 保留默认启用的 CAM / Nesting / Raster；Nesting=OFF 的既有条件编译缺陷另行处理。
 
 jobs:
   smoke-windows:
@@ -73,19 +74,32 @@ jobs:
             -DQt_INSTALL_DIR="$env:QT_ROOT_DIR" `
             -DBUILD_ENGRAVING=OFF -DBUILD_GEOMODELCORE=OFF -DBUILD_VISION=OFF `
             -DBUILD_HARDWARE=OFF -DBUILD_PYTHON=OFF -DAPR_PYBIND_CORE=OFF `
-            -DBUILD_CAM=OFF -DBUILD_NESTING=OFF -DBUILD_RASTER=OFF `
             -DBUILD_UI_DIMENSION=2D -DBUILD_TESTS=OFF
 
-      - name: Package (build + windeployqt + NSIS)
+      - name: Build and install
         shell: pwsh
         run: |
-          .\Tools\Packaging\package-windows.ps1 `
-            -BuildDir build-pkg -OutDir dist `
-            -QtDir "$env:QT_ROOT_DIR" -MakeInstaller -Jobs 4
+          cmake --build build-pkg --config Release --target April --parallel 4
+          cmake --install build-pkg --config Release --prefix "$env:GITHUB_WORKSPACE/install-pkg"
 
-      - name: Smoke test (install / upgrade / uninstall)
+      - name: Smoke test install tree
         shell: pwsh
         run: |
+          python Tools/package_smoke_test.py --install-prefix install-pkg `
+            --expected-version 1.0.0 --timeout 300
+
+      - name: Package with CPack
+        shell: pwsh
+        run: |
+          cpack --config build-pkg/CPackConfig.cmake -C Release -G "ZIP;NSIS64" -B dist
+
+      - name: Smoke test ZIP and NSIS
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter "*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "ZIP package not found under dist" }
+          python Tools/package_smoke_test.py --installer "$($zip.FullName)" `
+            --expected-version 1.0.0 --timeout 300
           $installer = Get-ChildItem dist -Filter "*-setup.exe" | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer not found under dist" }
           python Tools/package_smoke_test.py --installer "$($installer.FullName)" `
@@ -163,13 +177,21 @@ jobs:
             -DVCPKG_INSTALLED_DIR="$GITHUB_WORKSPACE/.vcpkg/installed" \
             -DBUILD_ENGRAVING=OFF -DBUILD_GEOMODELCORE=OFF -DBUILD_VISION=OFF \
             -DBUILD_HARDWARE=OFF -DBUILD_PYTHON=OFF -DAPR_PYBIND_CORE=OFF \
-            -DBUILD_CAM=OFF -DBUILD_NESTING=OFF -DBUILD_RASTER=OFF \
             -DBUILD_UI_DIMENSION=2D -DBUILD_TESTS=OFF
 
-      - name: Package (build + macdeployqt + DMG)
+      - name: Build and install
         run: |
-          Tools/Packaging/package-macos.sh --build-dir build-pkg \
-            --qt-dir "$QT_ROOT_DIR" --out-dir dist --format dmg
+          cmake --build build-pkg --config Release --target April --parallel 4
+          cmake --install build-pkg --config Release --prefix "$GITHUB_WORKSPACE/install-pkg"
+
+      - name: Smoke test install tree
+        run: |
+          python3 Tools/package_smoke_test.py --install-prefix install-pkg \
+            --expected-version 1.0.0 --timeout 300
+
+      - name: Package DMG with CPack
+        run: |
+          cpack --config build-pkg/CPackConfig.cmake -C Release -G DragNDrop -B dist
 
       - name: Smoke test (mount / run / upgrade)
         run: |
@@ -259,13 +281,21 @@ jobs:
             -DVCPKG_INSTALLED_DIR="$GITHUB_WORKSPACE/.vcpkg/installed" \
             -DBUILD_ENGRAVING=OFF -DBUILD_GEOMODELCORE=OFF -DBUILD_VISION=OFF \
             -DBUILD_HARDWARE=OFF -DBUILD_PYTHON=OFF -DAPR_PYBIND_CORE=OFF \
-            -DBUILD_CAM=OFF -DBUILD_NESTING=OFF -DBUILD_RASTER=OFF \
             -DBUILD_UI_DIMENSION=2D -DBUILD_TESTS=OFF
 
-      - name: Package (build + patchelf + tar.gz)
+      - name: Build and install
         run: |
-          Tools/Packaging/package-linux.sh --build-dir build-pkg \
-            --qt-dir "$QT_ROOT_DIR" --out-dir dist --format targz --triplet x64-linux
+          cmake --build build-pkg --config Release --target April --parallel 4
+          cmake --install build-pkg --config Release --prefix "$GITHUB_WORKSPACE/install-pkg"
+
+      - name: Smoke test install tree
+        run: |
+          python3 Tools/package_smoke_test.py --install-prefix install-pkg \
+            --expected-version 1.0.0 --timeout 300
+
+      - name: Package TGZ and DEB with CPack
+        run: |
+          cpack --config build-pkg/CPackConfig.cmake -C Release -G "TGZ;DEB" -B dist
 
       - name: Smoke test (extract / run / upgrade)
         run: |

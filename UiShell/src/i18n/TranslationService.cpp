@@ -127,7 +127,19 @@ namespace AA
 
     QString TranslationService::defaultDirectory() const
     {
-        return QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/translations"));
+        const QString appDir = QCoreApplication::applicationDirPath();
+        QStringList candidates{
+            QDir(appDir).filePath(QStringLiteral("translations")),
+            QDir(appDir).filePath(QStringLiteral("../Resources/translations")),
+            QDir(appDir).filePath(QStringLiteral("../share/april/translations")),
+        };
+        candidates.removeDuplicates();
+        for (const QString& candidate : candidates)
+        {
+            if (QDir(candidate).exists())
+                return QDir::cleanPath(candidate);
+        }
+        return QDir::cleanPath(candidates.front());
     }
 
     bool TranslationService::install(const QString& lang, const QString& dir)

@@ -14,8 +14,9 @@ set(QT_VERSION_MAJOR    6                       CACHE STRING "Qt major version" 
 # set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 installation directory" FORCE)
 # set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
 
-set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 installation path" FORCE)
-set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
+# 保留本机默认值，但允许命令行、CI 或已有缓存覆盖，避免强制写死其他机器的路径。
+set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 installation path")
+set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg root directory")
 
 if(VCPKG_DIR STREQUAL "" OR NOT EXISTS "${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake")
     message(FATAL_ERROR

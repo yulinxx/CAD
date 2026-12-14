@@ -4,9 +4,9 @@
 
 | 平台 | 脚本 | 默认产物 |
 | --- | --- | --- |
-| macOS | `package-macos.sh` | `.app` + `.dmg`（可选 `.zip`） |
-| Linux | `package-linux.sh` | `.AppImage`（缺工具时回退 `.tar.gz`，也可强制指定） |
-| Windows | `package-windows.ps1` | 便携目录 `.zip`（可选 NSIS `-setup.exe`） |
+| macOS | `package-macos.sh` | 完整 `.app` + `.dmg`（可选 `.zip`） |
+| Linux | `package-linux.sh` | `.tar.gz`，可选 DEB/RPM/AppImage |
+| Windows | `package-windows.ps1` | `.zip`，可选 NSIS `-setup.exe` |
 
 公共部分：
 
@@ -14,7 +14,19 @@
 - `common.sh`：macOS / Linux 共用的日志、构建目录探测、Qt 定位、版本读取、安全清理、归档函数。
 - Windows 使用独立 PowerShell 实现，不依赖 bash，避免在未装 Git Bash 的机器上跑不起来。
 
-脚本直接使用 `build/bin_Qt*/Release` 的构建产物，而不是 `cmake --install`：顶层 CMake 虽有 `install()` 规则与 `CMake/Packaging.cmake` 的 CPack 配置，但未覆盖 Qt 插件部署、macOS Bundle 修补、Linux AppImage 等平台封装细节。
+统一发布事实来源是 `cmake --install`：它安装主程序、项目动态库、资源、许可证，并在安装期执行 Qt 部署。CPack 只消费这套安装规则生成 ZIP/NSIS、DragNDrop/ZIP、TGZ/DEB/RPM；平台脚本负责构建、签名、公证和可选 AppImage，不再直接复制 `bin_Qt*/Release` 拼包。
+
+也可以不经过平台脚本，直接执行：
+
+```bash
+cmake --preset release-cpack
+cmake --build --preset release-cpack
+cmake --install build-release-cpack --config Release --prefix install-release
+python3 Tools/package_smoke_test.py --install-prefix install-release --expected-version 1.0.0
+cpack --preset release-cpack
+```
+
+Windows PowerShell 中将 `python3` 换成 `python`。`vcpkg.json` 当前在 Git 中被改名为 `vcpkg.json_back`，使用 manifest 模式的干净 CI 需先恢复正式清单；这是独立的既有依赖管理问题。
 
 所有脚本遵循：
 
@@ -79,7 +91,7 @@ export NOTARYTOOL_PROFILE="AprilNotary"
 有 Developer ID 与公证凭据时，`sign-macos.sh` 会完成嵌套组件签名、`notarytool` 公证、
 staple 与 `spctl` 校验；缺少任一凭据时告警跳过对应步骤，构建仍成功。
 
-流程：`cmake --build` → 复制 `.app` 到 staging → 收拢 `bin_Qt*/Release` 下的工程 dylib 到 `Contents/Frameworks` → `macdeployqt -libpath=...` 部署 Qt Framework/插件 → 清理构建机专属 `LC_RPATH` → 签名 → `codesign`/`otool` 校验 → 生成 dmg/zip。
+流程：`cmake --build` → `cmake --install` 生成自包含 `.app`（Qt Framework、PlugIns、Resources 和 RPATH 由 CMake 安装规则处理）→ 签名与 `codesign`/`otool` 校验 → CPack 生成 dmg/zip。
 
 签名说明：本工程的着色器、字体、翻译文件放在 `Contents/MacOS`（运行期按 `applicationDirPath` 读取），`codesign` 不带 `--deep` 时会把这些非 Mach-O 资源当成未签名子组件而拒绝签名，因此最终对 `.app` 使用 `--deep`。这是打包侧的必要变通，未修改源码布局。
 
@@ -97,35 +109,34 @@ staple 与 `spctl` 校验；缺少任一凭据时告警跳过对应步骤，构�
 
 ### 前置依赖
 
-- CMake 4.3+、Ninja、GCC/Clang、patchelf。
-- Qt 6 SDK；AppImage 方案额外需要 `linuxdeploy` 与 `linuxdeploy-plugin-qt`。
+- CMake 4.3+、Ninja、GCC/Clang；Qt 6 SDK 或由 vcpkg 提供的 Qt。
+- AppImage 方案额外需要 `linuxdeploy` 与 `linuxdeploy-plugin-qt`；DEB/RPM 分别需要 `dpkg-deb`/`rpmbuild`。
 
 ```bash
-sudo apt install patchelf
 # linuxdeploy / linuxdeploy-plugin-qt 从 GitHub Releases 下载后放入 PATH
 ```
 
 ### 用法
 
 ```bash
-# 自动选择：有 linuxdeploy 出 AppImage，否则 patchelf 手工部署出 tar.gz
+# 默认生成 TGZ
 ./Tools/Packaging/package-linux.sh
 
-# 强制 tar.gz（只需 patchelf）
-./Tools/Packaging/package-linux.sh --skip-build --format targz
+# 复用现有构建树并生成 TGZ
+./Tools/Packaging/package-linux.sh --skip-build --format tgz
 
-# 强制 AppImage
+# 生成 DEB / RPM
+./Tools/Packaging/package-linux.sh --skip-build --format deb
+
+# 基于同一安装树生成 AppImage
 ./Tools/Packaging/package-linux.sh --format appimage --qt-dir /opt/Qt/6.11.1/gcc_64
 ```
 
-两种后端：
-
-1. **AppImage**：`linuxdeploy` 创建 AppDir，`linuxdeploy-plugin-qt` 部署 Qt 库与插件，`--output appimage` 生成单文件。
-2. **tar.gz**：`ldd` 递归收集非系统共享库到 `lib/`，`patchelf` 写入 `$ORIGIN/lib` / `$ORIGIN` rpath，复制 Qt 插件并生成 `qt.conf`，最后打包整个 `April/` 目录。
+Linux 发布布局为 `bin/`、`lib/`（Qt 插件在 `lib/plugins`）和 `share/april/`；可执行文件带 `$ORIGIN/../lib` RPATH。AppImage 是 CPack 之外的可选封装，直接复用 `cmake --install` 的 staging。
 
 `--arch` 可覆盖产物架构名；`--triplet` 仅用于日志（如 `x64-linux`）；`--icon` 可给 AppImage 提供 PNG 图标。
 
-> **验证状态：未在本机验证。** 本机为 macOS，无法执行 Linux 构建与 AppImage 打包。脚本已通过 `bash -n` 语法检查；需要在 Linux CI 或 Linux 主机上确认：`--format both` 能产出 AppImage 与 tar.gz、解压后 `./April` 能启动、以及无头环境下 AppImage 不依赖 FUSE（或改挂载方式）。
+> **验证状态：当前 Windows 主机未执行 Linux/macOS 出包。** 需要在对应平台 CI 或真机确认 CPack、Qt 部署、RPATH、解包运行以及 AppImage/FUSE 行为；静态语法检查不能替代平台实测。
 
 ---
 
@@ -161,9 +172,9 @@ Windows 也支持 `APR_WIN_SIGN_PFX` + `APR_WIN_SIGN_PASSWORD` 的 PFX 模式；
 脚本打印告警并跳过签名，打包继续。详见
 [代码签名与公证](../../Docs/07-工程与合规/代码签名与公证.md)。
 
-流程：`cmake --build` → 复制 exe、工程 DLL 与运行期目录（vcpkg 在本工程为静态链接，无额外第三方 DLL）→ `windeployqt --release` → 可选 `signtool` → `Compress-Archive` 生成 zip → 可选 `makensis` 生成安装包。
+流程：`cmake --build` → `cmake --install`（包括安装期 Qt 部署）→ 可选 CPack 预构建签名钩子 → CPack 生成 ZIP 和可选 NSIS64。缺少 `makensis` 时脚本保留 ZIP 并给出警告，不再直接调用 `windeployqt` 或维护第二套 NSIS 脚本。
 
-> **验证状态：未在本机验证。** 本机为 macOS，仅完成 PowerShell 语法解析检查，并验证了非 Windows 主机会给出明确错误 `This script must run on Windows.`。需在 Windows 主机/CI 上确认：VS 2022 构建、`windeployqt` 部署完整（平台/图像格式/样式插件齐全）、zip 解压后可启动、NSIS 安装/卸载正常、签名后 `signtool verify` 通过。
+> **验证状态：以本次发布改造的最终实测记录为准。** Windows 需验证安装期 Qt 部署完整、ZIP 解压后 `--version` 可运行；NSIS 仅在本机存在 `makensis` 时实测，代码签名需要可用证书，不能用“未执行”冒充通过。
 
 ---
 
@@ -172,11 +183,9 @@ Windows 也支持 `APR_WIN_SIGN_PFX` + `APR_WIN_SIGN_PASSWORD` 的 PFX 模式；
 | 现象 | 原因 / 处理 |
 | --- | --- |
 | `Qt installation not found` | 显式传 `--qt-dir` / `-QtDir`，或设置 `QT_DIR`；确保是 Qt 6 官方 SDK 而非仅系统 Qt 运行时 |
-| `macdeployqt not found` | Homebrew 的 `qt` 可能不带部署工具；安装官方 Qt SDK，或指向其前缀 |
-| `linuxdeploy-plugin-qt not found` | 只装了 `linuxdeploy`；补装插件，或改用 `--format targz` |
-| AppImage 启动报 FUSE 相关错误 | 目标机无 FUSE；改用 tar.gz，或 `--appimage-extract-and-run` |
-| `patchelf` 缺失 | `sudo apt install patchelf`，或改用 AppImage 方案 |
-| `windeployqt.exe not found` | `-QtDir` 指向的前缀不是对应 MSVC kit（需 `msvc*_64`） |
+| Qt 安装期部署失败 | 检查 CMake 缓存的 `Qt_INSTALL_DIR` 是否为对应 kit；`-QtDir` 仅保留给脚本环境兼容 |
+| `linuxdeploy-plugin-qt not found` | 只装了 `linuxdeploy`；补装插件，或改用 `--format tgz` |
+| AppImage 启动报 FUSE 相关错误 | 目标机无 FUSE；改用 TGZ，或 `--appimage-extract-and-run` |
 | `makensis.exe not found` | 安装 NSIS，或去掉 `-MakeInstaller` |
 | `signtool.exe not found` | 安装 Windows SDK；或去掉 `-SignThumbprint`（仅本地测试） |
 | 构建失败且提示 Metal / 子模块 | macOS 的 Metal 工具链缺失、CAM/Python/Raster 子模块未初始化；补齐环境后再打包，不要用伪造产物绕过 |
@@ -186,5 +195,5 @@ Windows 也支持 `APR_WIN_SIGN_PFX` + `APR_WIN_SIGN_PASSWORD` 的 PFX 模式；
 ## 输出与安全边界
 
 - 默认输出到 `<仓库>/dist`（未纳入版本控制；请勿提交产物）。
-- staging 目录：macOS `dist/macos/April.app`，Linux `dist/linux/April`、`dist/linux/AppDir`，Windows `dist/windows/April`。
+- staging 目录：macOS `dist/macos/install/April.app`，Linux `dist/linux/install`、`dist/linux/AppDir`，Windows `dist/windows/install`。
 - 脚本只允许删除输出目录内部的 staging 路径；参数写错指向源码/构建目录时会直接报错退出。

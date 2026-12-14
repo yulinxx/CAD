@@ -37,6 +37,8 @@ private slots:
     void init();
 
     void appDirBeatsEmbedded();
+    void gnuDataDirFallback();
+    void macBundleResourcesFallback();
     void embeddedIsLastResort();
     void nothingFoundListsTriedPaths();
     void sourceNames();
@@ -50,6 +52,9 @@ private:
 
 void ProfileLocatorTest::init()
 {
+    QVERIFY(m_tmp.isValid());
+    // 每个用例使用全新目录，避免前一个回退测试留下的 profile 被后续用例命中。
+    QVERIFY(m_tmp.remove());
     QVERIFY(m_tmp.isValid());
     m_appDir = QDir(m_tmp.path()).absoluteFilePath(QStringLiteral("bin"));
     QVERIFY(QDir().mkpath(m_appDir));
@@ -68,6 +73,31 @@ void ProfileLocatorTest::appDirBeatsEmbedded()
     QVERIFY(samePath(ProfileLocator::deployedPath(m_appDir), m_deployed));
 }
 
+void ProfileLocatorTest::gnuDataDirFallback()
+{
+    QVERIFY(QFile::remove(m_deployed));
+    const QString gnuProfile = writeProfile(m_tmp.path(), QStringLiteral("share/april/profile/ui.json"));
+    QVERIFY(!gnuProfile.isEmpty());
+
+    const ProfileInfo loc = ProfileLocator::locate(m_appDir, m_embedded);
+    QVERIFY2(loc.isValid(), qPrintable(loc.error));
+    QCOMPARE(loc.source, ProfileSource::AppDir);
+    QVERIFY(samePath(loc.path, gnuProfile));
+    QVERIFY(loc.tried.contains(QDir::cleanPath(gnuProfile)));
+}
+
+void ProfileLocatorTest::macBundleResourcesFallback()
+{
+    QVERIFY(QFile::remove(m_deployed));
+    const QString bundleProfile = writeProfile(m_tmp.path(), QStringLiteral("Resources/profile/ui.json"));
+    QVERIFY(!bundleProfile.isEmpty());
+
+    const ProfileInfo loc = ProfileLocator::locate(m_appDir, m_embedded);
+    QVERIFY2(loc.isValid(), qPrintable(loc.error));
+    QCOMPARE(loc.source, ProfileSource::AppDir);
+    QVERIFY(samePath(loc.path, bundleProfile));
+}
+
 void ProfileLocatorTest::embeddedIsLastResort()
 {
     QVERIFY(QFile::remove(m_deployed));
@@ -75,7 +105,7 @@ void ProfileLocatorTest::embeddedIsLastResort()
     QVERIFY2(loc.isValid(), qPrintable(loc.error));
     QCOMPARE(loc.source, ProfileSource::Resource);
     QCOMPARE(loc.path, m_embedded);
-    QCOMPARE(loc.tried.size(), 2);
+    QCOMPARE(loc.tried.size(), 4);
 }
 
 void ProfileLocatorTest::nothingFoundListsTriedPaths()
@@ -85,7 +115,9 @@ void ProfileLocatorTest::nothingFoundListsTriedPaths()
     const ProfileInfo loc = ProfileLocator::locate(m_appDir, missingEmbedded);
     QVERIFY(!loc.isValid());
     QCOMPARE(loc.source, ProfileSource::None);
-    QCOMPARE(loc.tried.size(), 2);
+    QCOMPARE(loc.tried.size(), 4);
+    QVERIFY(loc.tried.contains(QDir::cleanPath(
+        QDir(m_appDir).absoluteFilePath(QStringLiteral("../share/april/profile/ui.json")))));
     QVERIFY2(loc.error.contains(QStringLiteral("NoSuchCustomer")), qPrintable(loc.error));
 }
 

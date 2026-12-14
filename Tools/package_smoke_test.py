@@ -52,6 +52,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence
@@ -195,6 +196,7 @@ def check_layout(install_dir: Path, mode: str) -> Path:
             + "\n".join(str(path) for path in sorted(install_dir.iterdir())[:50])
         )
 
+    resource_dirs: List[Path] = []
     if is_macos():
         app = find_app_bundle(install_dir)
         if app is None:
@@ -202,13 +204,32 @@ def check_layout(install_dir: Path, mode: str) -> Path:
         plist = app / "Contents" / "Info.plist"
         if not plist.is_file():
             raise SmokeError(f"macOS bundle 缺少 Info.plist: {plist}")
-        lib_dir = install_dir / "bin"
+        lib_dir = app / "Contents" / "Frameworks"
+        plugin_dir = app / "Contents" / "PlugIns"
+        resource_dirs = [app / "Contents" / "Resources"]
     elif is_windows():
         lib_dir = exe.parent
+        plugin_dir = exe.parent
+        resource_dirs = [exe.parent]
     else:
-        # 便携 tar.gz 的随包库位于 <bin>/lib，其余模式仍在可执行文件同级。
-        bundled_lib = exe.parent / "lib"
-        lib_dir = bundled_lib if bundled_lib.is_dir() else exe.parent
+        # CMake GNUInstallDirs 可能选择 lib 或 lib/<multiarch>。
+        lib_candidates = [
+            exe.parent.parent / "lib",
+            exe.parent.parent / "lib64",
+            exe.parent / "lib",
+            exe.parent,
+        ]
+        lib_dir = next((path for path in lib_candidates if path.is_dir()), exe.parent)
+        qt_core = list(exe.parent.parent.glob("lib/**/libQt6Core.so.6"))
+        if qt_core:
+            lib_dir = qt_core[0].parent
+        plugin_dir = lib_dir / "plugins"
+        resource_dirs = [
+            exe.parent.parent / "share" / "april",
+            install_dir / "opt" / "April" / "share" / "april",
+            install_dir / "usr" / "share" / "april",
+            exe.parent,
+        ]
 
     if is_windows():
         dlls = sorted(path.name for path in lib_dir.glob("*.dll"))
@@ -216,63 +237,55 @@ def check_layout(install_dir: Path, mode: str) -> Path:
             raise SmokeError(f"Windows 安装目录 DLL 数量异常（{len(dlls)} < 3）: {lib_dir}")
         if not any(name.lower() == "qt6core.dll" for name in dlls):
             raise SmokeError(f"未找到 Qt6Core.dll，windeployqt 可能没有执行: {lib_dir}")
-        platforms = lib_dir / "platforms"
+        platforms = plugin_dir / "platforms"
         if not platforms.is_dir():
             raise SmokeError(f"未找到 Qt platforms 插件目录: {platforms}")
     elif is_linux():
         libs = sorted(lib_dir.glob("*.so*"))
         if len(libs) < 3:
             raise SmokeError(f"Linux 安装目录共享库数量异常（{len(libs)} < 3）: {lib_dir}")
+        if not list(lib_dir.glob("libQt6Core.so*")):
+            raise SmokeError(f"未找到 Qt6Core 运行库: {lib_dir}")
     elif is_macos():
-        libs = sorted(lib_dir.glob("*.dylib"))
-        if len(libs) < 3:
-            raise SmokeError(f"macOS 安装目录 dylib 数量异常（{len(libs)} < 3）: {lib_dir}")
+        frameworks = list(lib_dir.glob("QtCore.framework")) + list(lib_dir.glob("libQt6Core*.dylib"))
+        if len(list(lib_dir.glob("*.dylib"))) < 3 and not frameworks:
+            raise SmokeError(f"macOS Frameworks 目录内容异常: {lib_dir}")
+        if not frameworks:
+            raise SmokeError(f"未找到 QtCore.framework: {lib_dir}")
 
-    for optional in ("translations", "resources"):
-        candidate = lib_dir / optional
-        if not candidate.exists():
-            log(f"提示: 可选目录不存在（不阻塞）: {candidate}")
+    for name in ("translations", "profile"):
+        if not any((root / name).exists() for root in resource_dirs):
+            raise SmokeError(f"缺少运行期 {name} 目录；已检查: {resource_dirs}")
+    if not any((root / "resources").exists() for root in resource_dirs):
+        log("提示: resources 目录不存在（当前工程允许内嵌资源）")
 
     log(f"主程序: {exe}")
+    log(f"运行库目录: {lib_dir}")
     return exe
 
 
 def build_runtime_env(exe: Path, qt_dir: Optional[Path]) -> Dict[str, str]:
     env = os.environ.copy()
-    bin_dir = str(exe.parent)
+    # 默认清空开发环境注入的搜索路径，确保验证的是包内 RPATH、qt.conf 和 DLL 搜索顺序。
+    for variable in ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "DYLD_FALLBACK_LIBRARY_PATH",
+                     "DYLD_FRAMEWORK_PATH", "QT_PLUGIN_PATH"):
+        env.pop(variable, None)
 
     if is_windows():
-        path_parts = [bin_dir]
+        path_parts = [str(exe.parent)]
         if qt_dir:
             path_parts.append(str(qt_dir / "bin"))
         env["PATH"] = os.pathsep.join(path_parts + [env.get("PATH", "")])
-        return env
-
-    # 便携 tar.gz 把随包库放在 <bin>/lib，Qt 插件放在 <bin>/plugins。
-    bundled_lib = exe.parent / "lib"
-    bundled_plugins = exe.parent / "plugins"
-    lib_parts = [bin_dir]
-    if bundled_lib.is_dir():
-        lib_parts.insert(0, str(bundled_lib))
-    if qt_dir:
-        lib_parts.append(str(qt_dir / "lib"))
-
-    if is_macos():
-        env["DYLD_LIBRARY_PATH"] = os.pathsep.join(lib_parts)
-        env["DYLD_FALLBACK_LIBRARY_PATH"] = os.pathsep.join(lib_parts)
-        if qt_dir:
+    elif qt_dir:
+        # 仅在显式诊断旧包时允许使用外部 Qt；正常发布包不得依赖该参数。
+        lib_parts = [str(qt_dir / "lib")]
+        if is_macos():
             env["DYLD_FRAMEWORK_PATH"] = str(qt_dir / "lib")
-            plugin_dir = qt_dir / "plugins"
-            if plugin_dir.is_dir():
-                env["QT_PLUGIN_PATH"] = str(plugin_dir)
-    else:
-        env["LD_LIBRARY_PATH"] = os.pathsep.join(lib_parts)
-        if bundled_plugins.is_dir():
-            env["QT_PLUGIN_PATH"] = str(bundled_plugins)
-        elif qt_dir:
-            plugin_dir = qt_dir / "plugins"
-            if plugin_dir.is_dir():
-                env["QT_PLUGIN_PATH"] = str(plugin_dir)
+        else:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join(lib_parts)
+        plugin_dir = qt_dir / "plugins"
+        if plugin_dir.is_dir():
+            env["QT_PLUGIN_PATH"] = str(plugin_dir)
 
     return env
 
@@ -362,14 +375,21 @@ def uninstall_staged(prefix: Path, build_dir: Path, exe: Path) -> None:
 
 
 def mode_staged(args: argparse.Namespace, context: Context, expected: Optional[str]) -> None:
-    if not args.build_dir:
-        raise SmokeError("staged 模式需要 --build-dir")
-    build_dir = args.build_dir.resolve()
-    if not (build_dir / "CMakeCache.txt").is_file():
-        raise SmokeError(f"不是有效的 CMake 构建目录（缺 CMakeCache.txt）: {build_dir}")
+    if args.install_prefix:
+        prefix = args.install_prefix.resolve()
+        build_dir = args.build_dir.resolve() if args.build_dir else None
+    else:
+        if not args.build_dir:
+            raise SmokeError("staged 模式需要 --build-dir 或 --install-prefix")
+        build_dir = args.build_dir.resolve()
+        if not (build_dir / "CMakeCache.txt").is_file():
+            raise SmokeError(f"不是有效的 CMake 构建目录（缺 CMakeCache.txt）: {build_dir}")
+        prefix = context.work_dir / "install"
 
-    prefix = context.work_dir / "install"
-    install_with_cmake(build_dir, prefix, args.config, context.timeout)
+    if build_dir and not args.install_prefix:
+        install_with_cmake(build_dir, prefix, args.config, context.timeout)
+    elif not prefix.is_dir():
+        raise SmokeError(f"安装前缀不存在: {prefix}")
     exe = check_layout(prefix, "staged")
     run_version(exe, expected, context)
 
@@ -380,13 +400,16 @@ def mode_staged(args: argparse.Namespace, context: Context, expected: Optional[s
         check_layout(prefix, "staged")
         run_version(exe, args.previous_version, context)
 
-    log("== 覆盖安装（升级/幂等路径） ==")
-    install_with_cmake(build_dir, prefix, args.config, context.timeout)
-    exe = check_layout(prefix, "staged")
-    run_version(exe, expected, context)
+    if build_dir and not args.install_prefix:
+        log("== 覆盖安装（升级/幂等路径） ==")
+        install_with_cmake(build_dir, prefix, args.config, context.timeout)
+        exe = check_layout(prefix, "staged")
+        run_version(exe, expected, context)
 
-    log("== 卸载 ==")
-    uninstall_staged(prefix, build_dir, exe)
+        log("== 卸载 ==")
+        uninstall_staged(prefix, build_dir, exe)
+    elif args.install_prefix:
+        log("直接验收已有安装前缀，跳过重复安装和卸载")
 
 
 def find_uninstaller(install_dir: Path) -> Optional[Path]:
@@ -467,9 +490,9 @@ def copy_app_from_dmg(installer: Path, install_dir: Path, timeout: int) -> None:
             shutil.rmtree(install_dir)
         install_dir.mkdir(parents=True, exist_ok=True)
         shutil.copytree(apps[0], install_dir / apps[0].name, symlinks=True)
-        # 与 .app 同级的 bin/ 一起复制，保持“可执行文件 + 动态库”的完整布局。
+        # 兼容旧包的同级 bin/；新 CPack Bundle 的依赖已全部位于 .app 内。
         sibling_bin = mount / "bin"
-        if sibling_bin.is_dir():
+        if sibling_bin.is_dir() and not (apps[0] / "Contents" / "Frameworks").is_dir():
             shutil.copytree(sibling_bin, install_dir / "bin", symlinks=True)
     finally:
         run(["hdiutil", "detach", str(mount), "-force"], timeout=timeout, check=False, quiet=True)
@@ -539,6 +562,47 @@ def mode_deb(args: argparse.Namespace, context: Context, expected: Optional[str]
         raise SmokeError(f"卸载后主程序仍存在: {exe}")
 
 
+def mode_zip(args: argparse.Namespace, context: Context, expected: Optional[str]) -> None:
+    installer = args.installer.resolve()
+    if not installer.is_file():
+        raise SmokeError(f"安装包不存在: {installer}")
+
+    install_dir = context.work_dir / "install"
+    if install_dir.exists():
+        shutil.rmtree(install_dir)
+    install_dir.mkdir(parents=True)
+    log(f"解压: {installer}")
+    with zipfile.ZipFile(installer) as archive:
+        for info in archive.infolist():
+            target = (install_dir / info.filename).resolve()
+            try:
+                target.relative_to(install_dir.resolve())
+            except ValueError as exc:
+                raise SmokeError(f"ZIP 包含越界路径: {info.filename}") from exc
+        archive.extractall(install_dir)
+
+    exe = check_layout(install_dir, "zip")
+    run_version(exe, expected, context)
+    log("ZIP 解包与运行验证完成")
+
+
+def verify_package_checksum(installer: Path) -> None:
+    checksum_file = Path(str(installer) + ".sha256")
+    if not checksum_file.is_file():
+        log(f"提示: 未找到 SHA256 校验文件: {checksum_file.name}")
+        return
+    expected = checksum_file.read_text(encoding="utf-8", errors="replace").split()[0].lower()
+    import hashlib
+    digest = hashlib.sha256()
+    with installer.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    if actual != expected:
+        raise SmokeError(f"SHA256 不匹配: 期望 {expected}，实际 {actual}")
+    log(f"SHA256 校验通过: {actual}")
+
+
 def mode_targz(args: argparse.Namespace, context: Context, expected: Optional[str]) -> None:
     if not is_linux():
         raise SmokeError("targz 模式只能在 Linux 上运行")
@@ -605,16 +669,19 @@ def detect_mode(args: argparse.Namespace) -> str:
             return "deb"
         if name.endswith(".tar.gz") or suffix == ".tgz":
             return "targz"
+        if suffix == ".zip":
+            return "zip"
         raise SmokeError(f"无法根据扩展名判断安装包类型: {args.installer}")
-    if args.build_dir:
+    if args.build_dir or args.install_prefix:
         return "staged"
-    raise SmokeError("请指定 --installer 或 --build-dir")
+    raise SmokeError("请指定 --installer、--build-dir 或 --install-prefix")
 
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="April 安装/卸载/升级冒烟测试")
-    parser.add_argument("--mode", choices=["auto", "staged", "nsis", "dmg", "deb", "targz"], default="auto")
+    parser.add_argument("--mode", choices=["auto", "staged", "nsis", "dmg", "deb", "targz", "zip"], default="auto")
     parser.add_argument("--build-dir", type=Path, help="CMake 构建目录（staged 模式）")
+    parser.add_argument("--install-prefix", type=Path, help="直接检查已完成的 cmake --install 前缀")
     parser.add_argument("--previous-build-dir", type=Path, help="上一版 CMake 构建目录（跨版本升级）")
     parser.add_argument("--installer", type=Path, help="安装包路径（nsis/dmg/deb/targz）")
     parser.add_argument("--previous-installer", type=Path, help="上一版安装包路径（跨版本升级）")
@@ -633,6 +700,8 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     expected = args.expected_version or detect_project_version(args.build_dir)
+    if not expected and args.install_prefix:
+        expected = detect_project_version(None)
 
     if args.work_dir:
         work_dir = args.work_dir.resolve()
@@ -652,6 +721,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     mode = detect_mode(args)
+    if args.installer:
+        verify_package_checksum(args.installer.resolve())
     log(f"模式: {mode}")
     log(f"工作目录: {work_dir}")
     if expected:
@@ -668,6 +739,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             mode_deb(args, context, expected)
         elif mode == "targz":
             mode_targz(args, context, expected)
+        elif mode == "zip":
+            mode_zip(args, context, expected)
         else:
             raise SmokeError(f"未知模式: {mode}")
     except SmokeError as exc:

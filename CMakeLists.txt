@@ -531,189 +531,145 @@ endif()
 unset(_apr_macro_check_failed)
 
 # ============================================================================
-# 安装规则
+# 应用安装规则：唯一发布事实来源
 # ============================================================================
-# 安装主可执行文件：目标名即 UI_CUSTOMER（UiShell 的 APP_TARGET 约定，默认 April，AprilX 时为 AprilX）
 set(_apr_app_target "April")
 if(BUILD_UI_SHELL AND UI_CUSTOMER)
-    set(_apr_app_target ${UI_CUSTOMER})
-endif()
-if(TARGET ${_apr_app_target})
-    install(TARGETS ${_apr_app_target}
-        RUNTIME DESTINATION bin
-        BUNDLE DESTINATION .
-    )
+    set(_apr_app_target "${UI_CUSTOMER}")
 endif()
 
-# 安装所有项目动态库
+include("${APR_ROOT}/CMake/ReleaseLayout.cmake")
+
 set(APR_PROJECT_LIBS
-    Utility Log License
-    EngineCommon Engine2D
+    Utility Log License EngineCommon Engine2D UICommon UI2D FileIO
+    EnginePersistence Engine3D
 )
-if(BUILD_CRASHHANDLER)
-    list(APPEND APR_PROJECT_LIBS CrashHandler)
+foreach(_apr_optional_lib
+    CrashHandler Nesting UI3D RenderX RenderBridge Hardware Engraving
+    GeoModelCore Network Vision Raster CAM PythonHost)
+    if(TARGET ${_apr_optional_lib})
+        list(APPEND APR_PROJECT_LIBS ${_apr_optional_lib})
+    endif()
+endforeach()
+if(BUILD_UI_SHELL AND TARGET "Ui${UI_CUSTOMER}")
+    list(APPEND APR_PROJECT_LIBS UiShell "Ui${UI_CUSTOMER}")
 endif()
-
-list(APPEND APR_PROJECT_LIBS
-    UICommon UI2D
-    FileIO
-    EnginePersistence
-    # Engine3D 由 Main 无条件链接（Main/CMakeLists.txt 的 target_link_libraries），
-    # 与 BUILD_UI3D 无关。2D-only 安装也必须带上它，否则装出来的 bin/ 缺 DLL 起不来。
-    Engine3D
-)
-if(BUILD_NESTING)
-    list(APPEND APR_PROJECT_LIBS Nesting)
+if(APR_PYBIND_CORE AND APR_PYTHON_HOST AND TARGET AprPyBindCore)
+    list(APPEND APR_PROJECT_LIBS AprPyBindCore)
 endif()
+list(REMOVE_DUPLICATES APR_PROJECT_LIBS)
+set(APR_RUNTIME_PROJECT_LIBS "")
+foreach(_apr_lib IN LISTS APR_PROJECT_LIBS)
+    if(TARGET ${_apr_lib})
+        get_target_property(_apr_lib_type ${_apr_lib} TYPE)
+        if(_apr_lib_type STREQUAL "SHARED_LIBRARY" OR _apr_lib_type STREQUAL "MODULE_LIBRARY")
+            list(APPEND APR_RUNTIME_PROJECT_LIBS ${_apr_lib})
+        endif()
+    endif()
+endforeach()
 
-if(BUILD_UI3D)
-    list(APPEND APR_PROJECT_LIBS UI3D)
-endif()
-
-if(BUILD_RENDERX)
-    list(APPEND APR_PROJECT_LIBS RenderX)
-    # RenderBridge 是 shared lib 且被 Main 链接（见 Main/CMakeLists.txt）。
-    # 此前它只 add_subdirectory 而没进任何 install(TARGETS)，
-    # 于是 `cmake --install` 产出的 bin/ 里有 April 与其余 DLL，唯独缺它
-    # —— 装出来的应用根本起不来。与 RenderX 同开关，因此一起 append。
-    list(APPEND APR_PROJECT_LIBS RenderBridge)
-endif()
-
-if(BUILD_HARDWARE)
-    list(APPEND APR_PROJECT_LIBS Hardware)
-endif()
-
-if(BUILD_ENGRAVING)
-    list(APPEND APR_PROJECT_LIBS Engraving)
-endif()
-
-if(BUILD_GEOMODELCORE)
-    list(APPEND APR_PROJECT_LIBS GeoModelCore)
-endif()
-
-if(BUILD_NETWORK)
-    list(APPEND APR_PROJECT_LIBS Network)
-endif()
-
-if(BUILD_VISION)
-    list(APPEND APR_PROJECT_LIBS Vision)
-endif()
-
-if(BUILD_RASTER)
-    list(APPEND APR_PROJECT_LIBS Raster)
-endif()
-
-# CAM 工艺编译层：未安装时装出来的应用缺少 CAM.dll，桥接层与编译入口直接起不来
-if(BUILD_CAM)
-    list(APPEND APR_PROJECT_LIBS CAM)
-endif()
-
-if(APR_PYTHON_HOST)
-    list(APPEND APR_PROJECT_LIBS PythonHost)
-endif()
-
-# M6：生产 EXE 链接外壳与客户 DLL；装出来的程序必须带上它们，
-# 否则 `cmake --install` 的产物仍会在 dyld/加载器阶段直接缺库退出。
-# 不写客户白名单：新增客户只需新增 customers/<X>/，目标命名约定仍是 Ui${UI_CUSTOMER}。
-if(BUILD_UI_SHELL AND UI_CUSTOMER AND TARGET ${_apr_app_target} AND TARGET "Ui${UI_CUSTOMER}")
-    list(APPEND APR_PROJECT_LIBS UiShell Ui${UI_CUSTOMER})
-endif()
-
-# 安装所有项目 DLL/SO 文件
-install(TARGETS ${APR_PROJECT_LIBS}
-    RUNTIME DESTINATION bin
-    LIBRARY DESTINATION bin
-    ARCHIVE DESTINATION lib
-)
-
-# M6：生产 profile 由 UiShell 部署在可执行文件旁；安装树也要保留，
-# 否则装出来的程序找不到 ui.json（内嵌资源仅作为兜底）。
-if(BUILD_UI_SHELL AND TARGET ${_apr_app_target})
-    get_target_property(_apr_app_is_bundle ${_apr_app_target} MACOSX_BUNDLE)
-    if(_apr_app_is_bundle)
-        install(DIRECTORY "$<TARGET_BUNDLE_CONTENT_DIR:${_apr_app_target}>/profile"
-            DESTINATION "$<TARGET_BUNDLE_DIR_NAME:${_apr_app_target}>/Contents/MacOS"
-            COMPONENT Runtime
-            OPTIONAL
+if(TARGET ${_apr_app_target})
+    apr_configure_release_target(${_apr_app_target})
+    if(APPLE)
+        install(TARGETS ${_apr_app_target}
+            RUNTIME DESTINATION "${APR_INSTALL_MACOS_BINDIR}" COMPONENT Runtime
+            BUNDLE DESTINATION . COMPONENT Runtime
         )
     else()
-        install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/profile"
-            DESTINATION bin
-            COMPONENT Runtime
-            OPTIONAL
+        install(TARGETS ${_apr_app_target}
+            RUNTIME DESTINATION "${APR_INSTALL_BINDIR}" COMPONENT Runtime
         )
     endif()
-    unset(_apr_app_is_bundle)
 endif()
 
-# 安装 PyBindCore 模块
-if(APR_PYBIND_CORE AND APR_PYTHON_HOST)
-    install(TARGETS AprPyBindCore
-        RUNTIME DESTINATION bin
-        LIBRARY DESTINATION bin
-    )
-endif()
+set(_apr_installed_project_libs "")
+foreach(_apr_lib IN LISTS APR_PROJECT_LIBS)
+    if(TARGET ${_apr_lib})
+        apr_configure_release_target(${_apr_lib})
+        list(APPEND _apr_installed_project_libs ${_apr_lib})
+    endif()
+endforeach()
 
-# 安装第三方 DLL（来自 vcpkg）和 Qt 插件
-# windeployqt 已将所有内容放置在输出目录中
-# 我们只需从输出目录复制所有 .dll、.pyd 文件
-if(WIN32)
-    install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/"
-        DESTINATION bin
-        COMPONENT Runtime
-        # 没有 FILES_MATCHING 时，正向 PATTERN 只影响匹配文件的权限，不参与筛选，
-        # 结果整个输出目录（含测试 exe、pdb、临时文件）都被装进 bin/。
-        FILES_MATCHING
-        PATTERN "*.dll"
-        PATTERN "*.pyd"
-        PATTERN "*.exe" EXCLUDE
-        PATTERN "gtest*" EXCLUDE
-        PATTERN "gmock*" EXCLUDE
-        PATTERN "*Tests.exe" EXCLUDE
-        PATTERN "*Benchmark*" EXCLUDE
-    )
-elseif(UNIX AND NOT APPLE)
-    install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/"
-        DESTINATION bin
-        COMPONENT Libraries
-        FILES_MATCHING
-        PATTERN "*.so"
-        PATTERN "*.so.*"
-    )
-endif()
-
-# 安装翻译文件
-# macOS 必须放进 bundle 的 Resources/translations，否则发布版永远找不到 .qm
 if(APPLE)
-    install(DIRECTORY "${CMAKE_BINARY_DIR}/translations"
-        DESTINATION "${PROJECT_NAME}.app/Contents/Resources"
-        COMPONENT Translations
-        OPTIONAL
+    install(TARGETS ${_apr_installed_project_libs}
+        RUNTIME DESTINATION "${APR_INSTALL_MACOS_BINDIR}" COMPONENT Runtime
+        LIBRARY DESTINATION "${APR_INSTALL_MACOS_FRAMEWORKS}" COMPONENT Runtime
+        ARCHIVE DESTINATION "${APR_INSTALL_LIBDIR}" COMPONENT Development
     )
 else()
-    install(DIRECTORY "${CMAKE_BINARY_DIR}/translations"
-        DESTINATION bin
-        COMPONENT Translations
-        OPTIONAL
+    install(TARGETS ${_apr_installed_project_libs}
+        RUNTIME DESTINATION "${APR_INSTALL_BINDIR}" COMPONENT Runtime
+        LIBRARY DESTINATION "${APR_INSTALL_LIBDIR}" COMPONENT Runtime
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT Development
     )
 endif()
 
-# 安装资源文件
-install(DIRECTORY "${CMAKE_BINARY_DIR}/resources"
-    DESTINATION bin
-    COMPONENT Resources
-    OPTIONAL
+apr_install_customer_profile()
+
+if(APPLE)
+    set(_apr_translation_dir "${APR_INSTALL_MACOS_RESOURCES}/translations")
+    set(_apr_resource_dir "${APR_INSTALL_MACOS_RESOURCES}")
+else()
+    set(_apr_translation_dir "${APR_INSTALL_DATADIR}/translations")
+    set(_apr_resource_dir "${APR_INSTALL_DATADIR}")
+endif()
+
+if(EXISTS "${CMAKE_BINARY_DIR}/translations")
+    install(DIRECTORY "${CMAKE_BINARY_DIR}/translations/"
+        DESTINATION "${_apr_translation_dir}"
+        COMPONENT Runtime
+    )
+endif()
+apr_install_runtime_directory("${CMAKE_BINARY_DIR}/resources" "${_apr_resource_dir}/resources")
+
+# 客户和命令插件位于构建输出的 plugins/，不能与 Qt 平台插件混为一谈。
+if(TARGET ${_apr_app_target})
+    get_target_property(_apr_app_output_dir ${_apr_app_target} RUNTIME_OUTPUT_DIRECTORY)
+    if(_apr_app_output_dir)
+        apr_install_runtime_directory("${_apr_app_output_dir}/plugins"
+            "${APR_INSTALL_DATADIR}/plugins")
+    endif()
+endif()
+
+if(APR_PYTHON_HOST)
+    apr_install_runtime_directory("${APR_ROOT}/Python" "${APR_INSTALL_DATADIR}/Python")
+endif()
+apr_install_runtime_directory("${APR_ROOT}/tools" "${APR_INSTALL_DATADIR}/tools")
+
+# 许可证和 SBOM 是应用分发的一部分；缺失时在配置阶段直接暴露。
+file(GLOB _apr_sbom_files "${APR_ROOT}/Docs/*/sbom/april-sbom.cdx.json")
+install(FILES
+    "${APR_ROOT}/LICENSE.md"
+    "${APR_ROOT}/THIRD-PARTY-NOTICES.md"
+    ${_apr_sbom_files}
+    DESTINATION "${APR_INSTALL_LICENSEDIR}"
+    COMPONENT Runtime
+)
+install(FILES "${APR_ROOT}/ThirdParty/libdxfrw/COPYING"
+    DESTINATION "${APR_INSTALL_LICENSEDIR}/libdxfrw"
+    COMPONENT Runtime
+)
+file(GLOB _apr_dxfrw_mod_files "${APR_ROOT}/Docs/*/libdxfrw-modifications/*")
+install(FILES ${_apr_dxfrw_mod_files}
+    DESTINATION "${APR_INSTALL_LICENSEDIR}/libdxfrw/modifications"
+    COMPONENT Runtime
 )
 
-# 安装 Python 目录
-if(APR_PYTHON_HOST)
-    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Python"
-        DESTINATION bin
-        COMPONENT Python
-        PATTERN "__pycache__" EXCLUDE
-        PATTERN "*.pyc" EXCLUDE
+if(UNIX AND NOT APPLE)
+    configure_file("${APR_ROOT}/CMake/Release/april.desktop.in"
+        "${CMAKE_BINARY_DIR}/april.desktop" @ONLY)
+    install(FILES "${CMAKE_BINARY_DIR}/april.desktop"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+        COMPONENT Runtime
     )
 endif()
+
+# Qt 部署脚本必须在所有目标安装之后执行。
+include("${APR_ROOT}/CMake/DeployQt.cmake")
+apr_install_qt_runtime()
+
+# CPack 必须在所有 install() 规则之后引入，才会生成完整的 CPackConfig.cmake。
+include("${APR_ROOT}/CMake/Packaging.cmake")
 
 # ============================================================================
 # GUI 测试 offscreen 说明

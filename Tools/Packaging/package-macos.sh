@@ -4,10 +4,9 @@
 # ============================================================================
 # 职责：
 #   1. 构建 Release（可跳过）
-#   2. 把 .app 复制到输出目录，并收拢工程 dylib
-#   3. 用 macdeployqt 部署 Qt Framework / 插件
-#   4. 清理构建机专属 rpath、按需签名
-#   5. 产出 .dmg 和/或 .zip
+#   2. 通过 cmake --install 生成完整、自包含的 .app
+#   3. 校验 Bundle 依赖并按需签名、公证
+#   4. 调用 CPack 产出 .dmg 和/或 .zip
 #
 # 约定：用户可见输出与错误信息使用英文，注释使用中文。
 # 幂等：只清理输出目录内的 staging 目录，绝不删除构建目录或源码。
@@ -137,123 +136,34 @@ else
     fi
 fi
 
-BIN_DIR="$(find_bin_dir "$BUILD_DIR")" || die "No bin_Qt* output directory under $BUILD_DIR"
-APP_SRC="$BIN_DIR/$APP_NAME.app"
-[[ -d "$APP_SRC" ]] || die "Application bundle not found: $APP_SRC"
-
-QT_DIR="$(resolve_qt_dir "$QT_DIR_ARG")" || die \
-    "Qt installation not found. Pass --qt-dir, set QT_DIR, or configure CMake first."
-MACDEPLOYQT="$QT_DIR/bin/macdeployqt"
-if [[ ! -x "$MACDEPLOYQT" ]]; then
-    MACDEPLOYQT="$(command -v macdeployqt || true)"
-fi
-[[ -n "$MACDEPLOYQT" && -x "$MACDEPLOYQT" ]] || die \
-    "macdeployqt not found. Install the official Qt 6 SDK or pass --qt-dir <Qt prefix>."
-
+QT_DIR="$(resolve_qt_dir "$QT_DIR_ARG")" || true
 ARCH="$(uname -m)"
 BASE_NAME="$APP_NAME-$VERSION-macos-$ARCH"
 WORK_DIR="$OUT_DIR/macos"
-APP_DST="$WORK_DIR/$APP_NAME.app"
+STAGE_DIR="$WORK_DIR/install"
+APP_DST="$STAGE_DIR/$APP_NAME.app"
 
 log_info "Repository : $REPO_ROOT"
 log_info "Build dir  : $BUILD_DIR"
-log_info "Binary dir : $BIN_DIR"
-log_info "Qt prefix  : $QT_DIR"
+if [[ -n "$QT_DIR" ]]; then
+    log_info "Qt prefix  : $QT_DIR"
+fi
 log_info "Version    : $VERSION"
 log_info "Arch       : $ARCH"
 log_info "Output     : $OUT_DIR"
 
 # ----------------------------------------------------------------------------
-# 2. 准备 staging（只清理输出目录内部）
+# 2. 统一安装树：Qt 部署、RPATH 和资源均由 CMake 完成
 # ----------------------------------------------------------------------------
-log_step "Staging application bundle"
+log_step "Installing self-contained application bundle"
 safe_remove_dir "$WORK_DIR" "$OUT_DIR"
 mkdir -p "$WORK_DIR"
-ditto "$APP_SRC" "$APP_DST"
+cmake --install "$BUILD_DIR" --config Release --prefix "$STAGE_DIR"
 
 APP_BIN="$APP_DST/Contents/MacOS/$EXE_NAME"
 [[ -x "$APP_BIN" ]] || die "Bundle executable missing: $APP_BIN"
 FRAMEWORKS="$APP_DST/Contents/Frameworks"
-mkdir -p "$FRAMEWORKS"
-
-# 工程自身 dylib（vcpkg 依赖在本工程为静态链接，不单独成 dylib）
-dylib_count=0
-for lib in "$BIN_DIR"/lib*.dylib; do
-    [[ -e "$lib" ]] || continue
-    cp -a "$lib" "$FRAMEWORKS/"
-    dylib_count=$((dylib_count + 1))
-done
-if [[ "$dylib_count" -eq 0 ]]; then
-    log_warn "No project dylibs found in $BIN_DIR (lib*.dylib)"
-else
-    log_info "Staged $dylib_count project dylib entries"
-fi
-
-# 运行期资源目录（与构建输出保持一致；不存在则跳过）
-for extra in Python resources plugins tools translations; do
-    if [[ -d "$BIN_DIR/$extra" ]]; then
-        log_info "Staging runtime directory: $extra"
-        rm -rf "$APP_DST/Contents/MacOS/$extra"
-        ditto "$BIN_DIR/$extra" "$APP_DST/Contents/MacOS/$extra"
-    fi
-done
-
-# 确保 bundle 内可解析 @rpath 引用
-if ! otool -l "$APP_BIN" | grep -q "@executable_path/../Frameworks"; then
-    install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_BIN"
-fi
-
-# ----------------------------------------------------------------------------
-# 3. 部署 Qt
-# ----------------------------------------------------------------------------
-log_step "Deploying Qt frameworks and plugins (macdeployqt)"
-"$MACDEPLOYQT" "$APP_DST" \
-    -libpath="$BIN_DIR" \
-    -always-overwrite \
-    -no-codesign \
-    -verbose="$VERBOSE_LEVEL"
-
-# ----------------------------------------------------------------------------
-# 4. 规范化 install name / 清理构建机专属 rpath
-# ----------------------------------------------------------------------------
-strip_rpath() {
-    local file="$1"
-    local rpath="$2"
-    local current
-    while IFS= read -r current; do
-        [[ -n "$current" ]] || continue
-        if [[ "$current" == "$rpath" ]]; then
-            install_name_tool -delete_rpath "$rpath" "$file" 2>/dev/null || true
-        fi
-    done < <(otool -l "$file" 2>/dev/null | grep -A2 "cmd LC_RPATH" | awk '/^ *path / {print $2}')
-}
-
-normalize_binary() {
-    local file="$1"
-    local current_id base desired
-
-    current_id="$(otool -D "$file" 2>/dev/null | tail -n +2 | head -n 1 || true)"
-    if [[ -n "$current_id" ]]; then
-        base="$(basename "$current_id")"
-        desired="@rpath/$base"
-        if [[ "$current_id" != "$desired" ]]; then
-            install_name_tool -id "$desired" "$file"
-        fi
-    fi
-
-    if ! otool -l "$file" | grep -q "@loader_path"; then
-        install_name_tool -add_rpath "@loader_path" "$file" 2>/dev/null || true
-    fi
-
-    strip_rpath "$file" "$BUILD_DIR"
-    strip_rpath "$file" "$QT_DIR"
-}
-
-log_step "Normalizing install names and rpaths"
-normalize_binary "$APP_BIN"
-while IFS= read -r -d '' file; do
-    normalize_binary "$file"
-done < <(find "$FRAMEWORKS" -type f -name "*.dylib" -print0)
+[[ -d "$FRAMEWORKS" ]] || die "Bundle Frameworks directory missing: $FRAMEWORKS"
 
 # ----------------------------------------------------------------------------
 # 5. 签名
@@ -344,33 +254,24 @@ fi
 # ----------------------------------------------------------------------------
 # 7. 归档
 # ----------------------------------------------------------------------------
-log_step "Creating distribution archives"
+log_step "Creating distribution archives with CPack"
 ARCHIVES=()
 
-if [[ "$PACKAGE_FORMAT" == "auto" ]]; then
-    if command -v hdiutil >/dev/null 2>&1; then
-        PACKAGE_FORMAT="dmg"
-    else
-        PACKAGE_FORMAT="zip"
-    fi
+if [[ "$PACKAGE_FORMAT" == "auto" || "$PACKAGE_FORMAT" == "dmg" ]]; then
+    GENERATORS="DragNDrop"
+elif [[ "$PACKAGE_FORMAT" == "zip" ]]; then
+    GENERATORS="ZIP"
+else
+    GENERATORS="DragNDrop;ZIP"
 fi
+cpack --config "$BUILD_DIR/CPackConfig.cmake" -C Release -G "$GENERATORS" -B "$OUT_DIR"
 
-if [[ "$PACKAGE_FORMAT" == "dmg" || "$PACKAGE_FORMAT" == "both" ]]; then
-    require_cmd hdiutil "hdiutil ships with macOS; this environment looks incomplete."
-    DMG_ROOT="$WORK_DIR/dmgroot"
-    rm -rf "$DMG_ROOT"
-    mkdir -p "$DMG_ROOT"
-    ditto "$APP_DST" "$DMG_ROOT/$APP_NAME.app"
-    ln -s /Applications "$DMG_ROOT/Applications"
-    DMG_PATH="$OUT_DIR/$BASE_NAME.dmg"
-    hdiutil create -volname "$APP_NAME $VERSION" -srcfolder "$DMG_ROOT" \
-        -ov -format UDZO "$DMG_PATH" >/dev/null
+if [[ "$GENERATORS" == *"DragNDrop"* ]]; then
+    DMG_PATH="$OUT_DIR/$APP_NAME-$VERSION-macos-$ARCH.dmg"
     ARCHIVES+=("$DMG_PATH")
 fi
-
-if [[ "$PACKAGE_FORMAT" == "zip" || "$PACKAGE_FORMAT" == "both" ]]; then
-    ZIP_PATH="$OUT_DIR/$BASE_NAME.zip"
-    ditto -c -k --sequesterRsrc --keepParent "$APP_DST" "$ZIP_PATH"
+if [[ "$GENERATORS" == *"ZIP"* ]]; then
+    ZIP_PATH="$OUT_DIR/$APP_NAME-$VERSION-macos-$ARCH.zip"
     ARCHIVES+=("$ZIP_PATH")
 fi
 

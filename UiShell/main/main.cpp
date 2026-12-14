@@ -3,11 +3,44 @@
 #include <QSurfaceFormat>
 #include <QTimer>
 
+#include <cstdio>
+#include <cstring>
+
 #include "Launcher/AppBootstrap.h"
 #include "Window/MainWindow.h"
 
 namespace
 {
+    // 版本和帮助必须在 QApplication、OpenGL、许可及数据库初始化之前处理。
+    bool handleEarlyCommandLine(int argc, char** argv)
+    {
+        bool showHelp = false;
+        for (int i = 1; i < argc; ++i)
+        {
+            if (std::strcmp(argv[i], "--version") == 0)
+            {
+                std::printf("%s %s\n", UI_CUSTOMER_NAME, UI_APP_VERSION);
+                return true;
+            }
+            if (std::strcmp(argv[i], "--help") == 0 || std::strcmp(argv[i], "-h") == 0)
+                showHelp = true;
+        }
+
+        if (showHelp)
+        {
+            std::printf(
+                "Usage: %s [options]\n"
+                "\n"
+                "Options:\n"
+                "  --version                 Show application version and exit\n"
+                "  --help, -h                Show this help and exit\n"
+                "  --smoke-exit-ms=<ms>      Close the main window after the specified delay\n",
+                UI_CUSTOMER_NAME);
+            return true;
+        }
+        return false;
+    }
+
     void configureQtRuntime()
     {
         QSurfaceFormat format;
@@ -42,6 +75,9 @@ namespace
 
 int main(int argc, char** argv)
 {
+    if (handleEarlyCommandLine(argc, argv))
+        return 0;
+
     configureQtRuntime();
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)

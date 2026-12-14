@@ -4,9 +4,9 @@
     April CAD Windows orchestration script.
 
 .DESCRIPTION
-    Builds the Release target (optional), deploys Qt runtime with windeployqt,
-    collects project/vcpkg DLLs, optionally signs binaries, and produces a
-    portable ZIP. With -MakeInstaller, an NSIS installer is generated too.
+    Builds the Release target (optional), runs cmake --install as the single
+    release staging step, optionally signs CPack's staging files, and invokes
+    CPack for ZIP and NSIS64 packages.
 
     User-facing output is English; comments are Chinese (project convention).
     Idempotent: only the staging directory inside -OutDir is removed.
@@ -277,53 +277,22 @@ if ($SkipBuild) {
     }
 }
 
-$BinDir = Find-BinDir $BuildRoot $Configuration
-if (-not $BinDir) { Stop-Package "No bin_Qt* output directory found under $BuildRoot" }
-$AppExe = Join-Path $BinDir "$ExeName.exe"
-if (-not (Test-Path $AppExe)) { Stop-Package "Application executable not found: $AppExe" }
-
-$QtPrefix = Resolve-QtDir $QtDir $BuildRoot
-if (-not $QtPrefix) {
-    Stop-Package "Qt installation not found. Pass -QtDir, set QTDIR, or configure CMake first."
-}
-$WinDeployQt = Join-Path $QtPrefix "bin\windeployqt.exe"
-if (-not (Test-Path $WinDeployQt)) { Stop-Package "windeployqt.exe not found under $QtPrefix\bin" }
-
-$BaseName = "$AppName-$VersionToUse-windows-$Arch"
+$BaseName = "$ExeName-$VersionToUse-win64"
 $WorkDir = Join-Path $OutRoot "windows"
-$StageDir = Join-Path $WorkDir $AppName
-$StagedExe = Join-Path $StageDir "$ExeName.exe"
+$StageDir = Join-Path $WorkDir "install"
 
-Write-Info "Binary dir : $BinDir"
-Write-Info "Qt prefix  : $QtPrefix"
 Write-Info "Output     : $OutRoot"
 
 # ----------------------------------------------------------------------------
-# 2. staging
+# 2. 统一安装树：CPack 和签名都只消费 cmake --install 的结果
 # ----------------------------------------------------------------------------
-Write-Step "Staging portable application directory"
+Write-Step "Installing release runtime with CMake"
 Remove-Safe $WorkDir $OutRoot
 New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
-
-Copy-Item -LiteralPath $AppExe -Destination $StageDir -Force
-
-# 工程与 vcpkg 运行时 DLL：排除测试 / 基准产物
-# 注意：-Include 在不带通配路径时会被忽略，这里用扩展名过滤更可靠。
-Get-ChildItem -LiteralPath $BinDir -File -ErrorAction SilentlyContinue |
-    Where-Object { ($_.Extension -in @(".dll", ".pyd")) -and ($_.Name -notmatch '^(gtest|gmock)') } |
-    ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $StageDir -Force }
-
-foreach ($extra in @("plugins", "resources", "translations", "Python", "tools")) {
-    $source = Join-Path $BinDir $extra
-    if (Test-Path $source) {
-        Write-Info "Staging runtime directory: $extra"
-        Copy-Item -LiteralPath $source -Destination $StageDir -Recurse -Force
-    }
-}
-
-Write-Step "Deploying Qt runtime with windeployqt"
-& $WinDeployQt --release --verbose 1 $StagedExe
-if ($LASTEXITCODE -ne 0) { Stop-Package "windeployqt failed (exit code $LASTEXITCODE)." }
+& cmake --install $BuildRoot --config $Configuration --prefix $StageDir
+if ($LASTEXITCODE -ne 0) { Stop-Package "cmake --install failed (exit code $LASTEXITCODE)." }
+$StagedExe = Join-Path $StageDir "bin\$ExeName.exe"
+if (-not (Test-Path -LiteralPath $StagedExe)) { Stop-Package "Installed application not found: $StagedExe" }
 
 # ----------------------------------------------------------------------------
 # 3. 可选签名
@@ -343,109 +312,69 @@ function Find-SignTool {
     return $null
 }
 
+$signScriptPath = $null
 if ($SignThumbprint -or $SignPfxPath) {
     $signtool = Find-SignTool
     if (-not $signtool) {
         Stop-Package "signtool.exe not found. Install the Windows SDK or run without signing credentials."
     }
 
-    $signArgs = @("sign", "/fd", "sha256", "/tr", $TimestampUrl, "/td", "sha256")
+    $aprSignArgs = @()
     if ($SignThumbprint) {
-        $signArgs += @("/sha1", $SignThumbprint)
-        Write-Step "Signing binaries (thumbprint: $SignThumbprint)"
+        $aprSignArgs += @("/sha1", $SignThumbprint)
+        Write-Step "Configuring signature (thumbprint: $SignThumbprint)"
     } else {
         if (-not (Test-Path -LiteralPath $SignPfxPath)) {
             Stop-Package "PFX file not found: $SignPfxPath"
         }
-        $signArgs += @("/f", $SignPfxPath)
-        if ($SignPfxPassword) { $signArgs += @("/p", $SignPfxPassword) }
-        Write-Step "Signing binaries (PFX: $SignPfxPath)"
+        $aprSignArgs += @("/f", $SignPfxPath)
+        if ($SignPfxPassword) { $aprSignArgs += @("/p", $SignPfxPassword) }
+        Write-Step "Configuring signature (PFX: $SignPfxPath)"
     }
 
-    Get-ChildItem -LiteralPath $StageDir -Recurse -File |
-        Where-Object { $_.Extension -in @(".exe", ".dll", ".pyd") } |
-        ForEach-Object {
-            & $signtool @signArgs $_.FullName
-            if ($LASTEXITCODE -ne 0) { Stop-Package "signtool failed on $($_.FullName)" }
-        }
+    # CPack 会重新安装到自己的临时目录，因此签名必须挂在预构建钩子中。
+    $signTemplate = Get-Content -LiteralPath (Join-Path $RepoRoot "CMake\SignWindows.cmake.in") -Raw
+    $signArgText = ($aprSignArgs | ForEach-Object { $_.Replace("\", "/") }) -join ";"
+    $signScript = $signTemplate.Replace("@APR_SIGNTOOL@", $signtool.Replace("\", "/")).
+        Replace("@APR_TIMESTAMP_URL@", $TimestampUrl).
+        Replace("@APR_SIGN_ARGS@", $signArgText)
+    $signScriptPath = Join-Path $BuildRoot "SignWindows.cmake"
+    Set-Content -LiteralPath $signScriptPath -Value $signScript -Encoding UTF8
 } else {
     Write-Warn "Code signing skipped (no thumbprint or PFX supplied)."
-    Write-Warn "Set APR_WIN_SIGN_THUMBPRINT or APR_WIN_SIGN_PFX to sign release artifacts."
 }
 
 # ----------------------------------------------------------------------------
-# 4. 便携 ZIP
+# 4. CPack：ZIP 始终生成，NSIS 仅在显式要求且工具可用时生成
 # ----------------------------------------------------------------------------
-Write-Step "Creating portable ZIP archive"
-$ZipPath = Join-Path $OutRoot "$BaseName.zip"
-if (Test-Path $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
-Compress-Archive -Path $StageDir -DestinationPath $ZipPath -Force
-Write-Info "Created: $ZipPath"
-
-# ----------------------------------------------------------------------------
-# 5. 可选 NSIS 安装包
-# ----------------------------------------------------------------------------
+$generators = @("ZIP")
 if ($MakeInstaller) {
     $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
     if (-not $makensis) {
-        Stop-Package "makensis.exe not found. Install NSIS (choco install nsis) or omit -MakeInstaller."
+        Write-Warn "makensis.exe not found; generating ZIP only. Install NSIS to produce the installer."
+    } else {
+        $generators += "NSIS64"
     }
-
-    Write-Step "Generating NSIS installer"
-    $installerPath = Join-Path $OutRoot "$BaseName-setup.exe"
-    $nsiPath = Join-Path $WorkDir "$AppName.nsi"
-    $version4 = "$VersionToUse.0"
-
-    $nsi = @"
-Unicode true
-SetCompressor /SOLID lzma
-Name "$AppName"
-OutFile "$installerPath"
-InstallDir `$PROGRAMFILES64\$AppName
-RequestExecutionLevel admin
-VIProductVersion "$version4"
-VIAddVersionKey "ProductName" "$AppName"
-VIAddVersionKey "FileVersion" "$VersionToUse"
-VIAddVersionKey "ProductVersion" "$VersionToUse"
-VIAddVersionKey "CompanyName" "April Technology"
-VIAddVersionKey "FileDescription" "$AppName installer"
-
-Page directory
-Page instfiles
-
-Section "Install"
-  SetOutPath `$INSTDIR
-  File /r "$StageDir\*.*"
-  CreateShortCut "`$DESKTOP\$AppName.lnk" "`$INSTDIR\$ExeName.exe"
-  CreateDirectory "`$SMPROGRAMS\$AppName"
-  CreateShortCut "`$SMPROGRAMS\$AppName\$AppName.lnk" "`$INSTDIR\$ExeName.exe"
-  WriteUninstaller "`$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayName" "$AppName"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "UninstallString" "`$INSTDIR\uninstall.exe"
-  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName" "DisplayVersion" "$VersionToUse"
-SectionEnd
-
-Section "Uninstall"
-  Delete "`$DESKTOP\$AppName.lnk"
-  Delete "`$SMPROGRAMS\$AppName\$AppName.lnk"
-  RMDir "`$SMPROGRAMS\$AppName"
-  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\$AppName"
-  RMDir /r `$INSTDIR
-SectionEnd
-"@
-    Set-Content -LiteralPath $nsiPath -Value $nsi -Encoding UTF8
-    & $makensis.Source $nsiPath
-    if ($LASTEXITCODE -ne 0) { Stop-Package "makensis failed (exit code $LASTEXITCODE)." }
-    Write-Info "Created: $installerPath"
 }
+$generatorList = $generators -join ";"
+Write-Step "Running CPack: $generatorList"
+$cpackArgs = @("--config", (Join-Path $BuildRoot "CPackConfig.cmake"), "-C", $Configuration,
+    "-G", $generatorList, "-B", $OutRoot)
+if ($signScriptPath) {
+    $cpackArgs += @("-D", "CPACK_PRE_BUILD_SCRIPTS=$signScriptPath")
+}
+& cpack @cpackArgs
+if ($LASTEXITCODE -ne 0) { Stop-Package "CPack failed (exit code $LASTEXITCODE)." }
+
+$ZipPath = Join-Path $OutRoot "$BaseName.zip"
+$installerPath = Join-Path $OutRoot "$BaseName-setup.exe"
 
 # ----------------------------------------------------------------------------
-# 6. 结果
+# 5. 结果
 # ----------------------------------------------------------------------------
 Write-Info "Windows package completed"
-Write-Host ("  {0,-12} {1}" -f "Portable:", $StageDir)
+Write-Host ("  {0,-12} {1}" -f "Install:", $StageDir)
 Write-Host ("  {0,-12} {1}" -f "Archive:", $ZipPath)
-if ($MakeInstaller) {
+if ($generators -contains "NSIS64") {
     Write-Host ("  {0,-12} {1}" -f "Installer:", $installerPath)
 }
-Write-Warn "Windows packaging was authored and syntax-checked, but NOT executed on a Windows host."

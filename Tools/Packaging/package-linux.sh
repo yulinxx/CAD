@@ -4,9 +4,9 @@
 # ============================================================================
 # 职责：
 #   1. 构建 Release（可跳过）
-#   2. 收拢可执行文件、工程 .so、Qt 插件与运行期资源
-#   3. 按可用工具产出 AppImage（linuxdeploy）或 tar.gz（patchelf 手工部署）
-#   4. 校验解压 / 运行所需依赖是否齐全
+#   2. 通过 cmake --install 生成唯一发布树并执行安装期 Qt 部署
+#   3. 调用 CPack 生成 TGZ/DEB/RPM；AppImage 可选复用同一安装树
+#   4. 保留 staging 供安装内容和依赖检查
 #
 # 约定：用户可见输出与错误信息使用英文，注释使用中文。
 # 幂等：只清理输出目录内的 staging 目录，绝不删除构建目录或源码。
@@ -25,7 +25,7 @@ OUT_DIR_ARG=""
 VERSION_ARG=""
 QT_DIR_ARG=""
 SKIP_BUILD=false
-PACKAGE_FORMAT="auto"      # auto | appimage | targz | both
+PACKAGE_FORMAT="auto"      # auto | tgz | deb | rpm | appimage | both（targz 为旧别名）
 JOBS=""
 ARCH_OVERRIDE=""
 TRIPLET=""
@@ -43,7 +43,7 @@ Options:
       --version <ver>        Package version (default: project VERSION)
       --qt-dir <path>        Qt installation prefix (default: auto-detect)
       --skip-build           Do not run cmake/ninja; use existing artifacts
-      --format <kind>        auto | appimage | targz | both (default: auto)
+      --format <kind>        auto | tgz | deb | rpm | appimage | both (default: auto)
   -j, --jobs <n>             Parallel build jobs (default: CMake decides)
       --arch <name>          Override artifact architecture name (e.g. x86_64)
       --triplet <name>       vcpkg triplet, for logging only (e.g. x64-linux)
@@ -74,9 +74,12 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if [[ "$PACKAGE_FORMAT" == "targz" ]]; then
+    PACKAGE_FORMAT="tgz"
+fi
 case "$PACKAGE_FORMAT" in
-    auto|appimage|targz|both) ;;
-    *) die "Invalid --format: $PACKAGE_FORMAT (expected auto|appimage|targz|both)" ;;
+    auto|tgz|deb|rpm|appimage|both) ;;
+    *) die "Invalid --format: $PACKAGE_FORMAT (expected auto|tgz|deb|rpm|appimage|both)" ;;
 esac
 
 [[ "$(uname -s)" == "Linux" ]] || die "This script must run on Linux."
@@ -135,23 +138,18 @@ else
     fi
 fi
 
-BIN_DIR="$(find_bin_dir "$BUILD_DIR")" || die "No bin_Qt* output directory under $BUILD_DIR"
-APP_BIN="$BIN_DIR/$EXE_NAME"
-[[ -x "$APP_BIN" ]] || die "Application executable not found: $APP_BIN"
-
-QT_DIR="$(resolve_qt_dir "$QT_DIR_ARG")" || die \
-    "Qt installation not found. Pass --qt-dir, set QT_DIR, or configure CMake first."
-export QTDIR="$QT_DIR"
-export PATH="$QT_DIR/bin:$PATH"
+QT_DIR="$(resolve_qt_dir "$QT_DIR_ARG")" || true
+if [[ -n "$QT_DIR" ]]; then
+    export QTDIR="$QT_DIR"
+    export PATH="$QT_DIR/bin:$PATH"
+fi
 
 WORK_DIR="$OUT_DIR/linux"
-STAGE_DIR="$WORK_DIR/$APP_NAME"
+STAGE_DIR="$WORK_DIR/install"
 APPIMAGE_STAGE="$WORK_DIR/AppDir"
 
 log_info "Repository : $REPO_ROOT"
 log_info "Build dir  : $BUILD_DIR"
-log_info "Binary dir : $BIN_DIR"
-log_info "Qt prefix  : $QT_DIR"
 log_info "Version    : $VERSION"
 log_info "Arch       : $ARCH"
 if [[ -n "$TRIPLET" ]]; then
@@ -160,130 +158,32 @@ fi
 log_info "Output     : $OUT_DIR"
 
 # ----------------------------------------------------------------------------
-# 2. 复制运行产物到 portable staging
+# 2. 统一安装树：Qt 部署、RPATH 和资源均由 CMake 安装规则负责
 # ----------------------------------------------------------------------------
-copy_runtime_files() {
-    local dest="$1"
-    local lib
-
-    mkdir -p "$dest"
-    cp -a "$APP_BIN" "$dest/"
-
-    for lib in "$BIN_DIR"/lib*.so*; do
-        [[ -e "$lib" ]] || continue
-        cp -a "$lib" "$dest/"
-    done
-
-    for extra in plugins resources translations Python tools; do
-        if [[ -d "$BIN_DIR/$extra" ]]; then
-            rm -rf "$dest/$extra"
-            cp -a "$BIN_DIR/$extra" "$dest/$extra"
-        fi
-    done
-}
-
-log_step "Staging portable application directory"
+log_step "Installing release runtime with CMake"
 safe_remove_dir "$WORK_DIR" "$OUT_DIR"
 mkdir -p "$WORK_DIR"
-copy_runtime_files "$STAGE_DIR"
+cmake --install "$BUILD_DIR" --config Release --prefix "$STAGE_DIR"
+[[ -x "$STAGE_DIR/bin/$EXE_NAME" ]] || die "Installed application not found: $STAGE_DIR/bin/$EXE_NAME"
 log_info "Staged: $STAGE_DIR"
 
-# ----------------------------------------------------------------------------
-# 3. Qt 插件 / 手工依赖部署（tar.gz 方案）
-# ----------------------------------------------------------------------------
-# bundle_shared_libs <stage_dir>
-# 用 ldd 递归收集非系统共享库到 <stage>/lib，再用 patchelf 写 $ORIGIN rpath。
-bundle_shared_libs() {
-    local stage="$1"
-    local lib_dir="$stage/lib"
-    mkdir -p "$lib_dir"
-
-    # 工程 .so 先归位到 lib/，可执行文件 rpath 指向 $ORIGIN/lib
-    local lib
-    for lib in "$stage"/lib*.so*; do
-        [[ -e "$lib" ]] || continue
-        mv "$lib" "$lib_dir/"
-    done
-
-    # Qt 插件目录（Qt 通过 qt.conf 定位）
-    local plugin_dest="$stage/plugins"
-    mkdir -p "$plugin_dest"
-    local plugin_sub
-    for plugin_sub in platforms imageformats iconengines styles tls networkinformation \
-                      wayland-shell-integration wayland-decoration-client; do
-        if [[ -d "$QT_DIR/plugins/$plugin_sub" ]]; then
-            cp -a "$QT_DIR/plugins/$plugin_sub" "$plugin_dest/"
-        fi
-    done
-
-    local changed=1
-    local files file dep base
-    while [[ "$changed" -eq 1 ]]; do
-        changed=0
-        files="$(find "$stage" -type f \( -perm -u+x -o -name '*.so*' \) 2>/dev/null || true)"
-        while IFS= read -r file; do
-            [[ -z "$file" || -d "$file" ]] && continue
-            while IFS= read -r dep; do
-                [[ -z "$dep" ]] && continue
-                case "$dep" in
-                    /lib/*|/lib64/*|/lib32/*|/usr/lib/*|/usr/lib64/*|/usr/lib32/*) continue ;;
-                    linux-vdso*|ld-linux*|*/ld-linux*) continue ;;
-                esac
-                [[ -f "$dep" ]] || continue
-                base="$(basename "$dep")"
-                if [[ ! -e "$lib_dir/$base" ]]; then
-                    cp -a "$dep" "$lib_dir/$base"
-                    changed=1
-                fi
-            done < <(ldd "$file" 2>/dev/null | awk '/=> \// {print $3}')
-        done <<< "$files"
-    done
-
-    # 校验：不应再有 not found
-    local missing=""
-    if command -v ldd >/dev/null 2>&1; then
-        missing="$(ldd "$stage/$EXE_NAME" 2>/dev/null | awk '/not found/ {print $1}' || true)"
-    fi
-    if [[ -n "$missing" ]]; then
-        log_error "Unresolved shared libraries:"
-        printf '%s\n' "$missing" >&2
-        die "Automatic dependency bundling failed. Install the missing packages or use AppImage packaging."
-    fi
-
-    # rpath：可执行文件到 lib/，库之间同目录
-    patchelf --set-rpath '$ORIGIN/lib' "$stage/$EXE_NAME"
-    local lib
-    for lib in "$lib_dir"/*.so*; do
-        [[ -e "$lib" ]] || continue
-        patchelf --set-rpath '$ORIGIN' "$lib"
-    done
-
-    # 插件位于 plugins/<subdir>/，按层级回指到 lib/
-    local plugin
-    while IFS= read -r plugin; do
-        [[ -n "$plugin" ]] || continue
-        patchelf --set-rpath '$ORIGIN/../../lib' "$plugin"
-    done < <(find "$plugin_dest" -type f -name "*.so" 2>/dev/null || true)
-
-    cat > "$stage/qt.conf" <<'EOF'
-[Paths]
-Prefix = .
-Libraries = lib
-Plugins = plugins
-EOF
+# run_cpack <generators>
+run_cpack() {
+    local generators="$1"
+    require_cmd cpack "Install CMake/CPack 4.3+"
+    log_step "Running CPack: $generators"
+    cpack --config "$BUILD_DIR/CPackConfig.cmake" -C Release -G "$generators" -B "$OUT_DIR"
 }
 
-# prepare_portable_targz <stage_dir>
-prepare_portable_targz() {
+# prepare_appimage 使用 GNU 安装树构造 AppDir，不再从构建目录复制文件。
+prepare_appimage() {
     local stage="$1"
-    require_cmd patchelf "Install patchelf (sudo apt install patchelf) or use --format appimage"
-    log_step "Bundling shared libraries with ldd + patchelf"
-    bundle_shared_libs "$stage"
-
-    local archive="$OUT_DIR/$BASE_NAME.tar.gz"
-    make_tar_gz "$WORK_DIR" "$archive" "$APP_NAME"
-    TARGZ_PATH="$archive"
-    log_info "Created: $archive"
+    local appdir="$2"
+    safe_remove_dir "$appdir" "$OUT_DIR"
+    mkdir -p "$appdir/usr"
+    cp -a "$stage/bin" "$appdir/usr/bin"
+    cp -a "$stage/lib" "$appdir/usr/lib"
+    cp -a "$stage/share" "$appdir/usr/share"
 }
 
 # ----------------------------------------------------------------------------
@@ -304,38 +204,13 @@ build_appimage() {
         return 1
     fi
 
-    log_step "Building AppImage with linuxdeploy"
-    safe_remove_dir "$APPIMAGE_STAGE" "$OUT_DIR"
-    mkdir -p "$APPIMAGE_STAGE/usr/bin" \
-             "$APPIMAGE_STAGE/usr/lib" \
-             "$APPIMAGE_STAGE/usr/share/applications" \
+    log_step "Building AppImage from installed staging tree"
+    prepare_appimage "$STAGE_DIR" "$APPIMAGE_STAGE"
+    mkdir -p "$APPIMAGE_STAGE/usr/share/applications" \
              "$APPIMAGE_STAGE/usr/share/icons/hicolor/256x256/apps"
 
-    cp -a "$APP_BIN" "$APPIMAGE_STAGE/usr/bin/"
-    local lib
-    for lib in "$BIN_DIR"/lib*.so*; do
-        [[ -e "$lib" ]] || continue
-        cp -a "$lib" "$APPIMAGE_STAGE/usr/lib/"
-    done
-    # 应用按 applicationDirPath 读资源，必须与可执行文件同目录
-    for extra in plugins resources translations Python tools; do
-        if [[ -d "$BIN_DIR/$extra" ]]; then
-            cp -a "$BIN_DIR/$extra" "$APPIMAGE_STAGE/usr/bin/"
-        fi
-    done
-
-    local desktop="$APPIMAGE_STAGE/usr/share/applications/$APP_NAME.desktop"
-    {
-        echo "[Desktop Entry]"
-        echo "Type=Application"
-        echo "Name=$APP_NAME"
-        echo "Exec=$EXE_NAME"
-        echo "Terminal=false"
-        echo "Categories=Graphics;Engineering;"
-        if [[ -n "$ICON_PATH" ]]; then
-            echo "Icon=$APP_NAME"
-        fi
-    } > "$desktop"
+    local desktop="$APPIMAGE_STAGE/usr/share/applications/april.desktop"
+    [[ -f "$desktop" ]] || die "Installed desktop entry not found: $desktop"
 
     local icon_arg=()
     if [[ -n "$ICON_PATH" ]]; then
@@ -372,36 +247,27 @@ build_appimage() {
 ARCHIVES=()
 
 case "$PACKAGE_FORMAT" in
-    auto)
-        if build_appimage; then
-            ARCHIVES+=("$APPIMAGE_PATH")
-        else
-            log_warn "linuxdeploy / linuxdeploy-plugin-qt unavailable; falling back to tar.gz"
-            prepare_portable_targz "$STAGE_DIR"
-            ARCHIVES+=("$TARGZ_PATH")
-        fi
+    auto|tgz)
+        run_cpack "TGZ"
+        ARCHIVES+=("$OUT_DIR/$EXE_NAME-$VERSION-linux-x64.tar.gz")
+        ;;
+    deb)
+        run_cpack "DEB"
+        ;;
+    rpm)
+        run_cpack "RPM"
         ;;
     appimage)
         if ! build_appimage; then
             log_error "AppImage toolchain is missing."
-            log_error "Install linuxdeploy and linuxdeploy-plugin-qt:"
-            log_error "  https://github.com/linuxdeploy/linuxdeploy/releases"
-            log_error "  https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases"
-            die "Cannot build AppImage in this environment."
+            die "Install linuxdeploy and linuxdeploy-plugin-qt, or use --format tgz."
         fi
         ARCHIVES+=("$APPIMAGE_PATH")
         ;;
-    targz)
-        prepare_portable_targz "$STAGE_DIR"
-        ARCHIVES+=("$TARGZ_PATH")
-        ;;
     both)
-        prepare_portable_targz "$STAGE_DIR"
-        ARCHIVES+=("$TARGZ_PATH")
+        run_cpack "TGZ;DEB;RPM"
         if ! build_appimage; then
-            log_error "AppImage toolchain is missing; only tar.gz was produced."
-            log_error "Install linuxdeploy + linuxdeploy-plugin-qt to enable AppImage output."
-            exit 1
+            die "CPack packages were produced, but AppImage toolchain is missing."
         fi
         ARCHIVES+=("$APPIMAGE_PATH")
         ;;
@@ -413,7 +279,9 @@ esac
 echo
 log_info "Linux package completed"
 print_artifact "Version:" "$VERSION"
-print_artifact "Qt:" "$QT_DIR"
+if [[ -n "$QT_DIR" ]]; then
+    print_artifact "Qt:" "$QT_DIR"
+fi
 for archive in "${ARCHIVES[@]}"; do
     print_artifact "Archive:" "$archive"
 done

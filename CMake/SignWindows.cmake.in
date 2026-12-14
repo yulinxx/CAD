@@ -1,0 +1,22 @@
+# CPack 预打包签名钩子；所有值由 package-windows.ps1 在调用时配置。
+if(NOT DEFINED CPACK_TEMPORARY_DIRECTORY)
+    message(FATAL_ERROR "[Sign] CPACK_TEMPORARY_DIRECTORY is not set")
+endif()
+
+file(GLOB_RECURSE _apr_binaries
+    "${CPACK_TEMPORARY_DIRECTORY}/*.exe"
+    "${CPACK_TEMPORARY_DIRECTORY}/*.dll"
+    "${CPACK_TEMPORARY_DIRECTORY}/*.pyd"
+)
+set(_sign_args "@APR_SIGN_ARGS@")
+list(LENGTH _apr_binaries _apr_binary_count)
+execute_process(
+    COMMAND "@APR_SIGNTOOL@" sign /fd sha256 /tr "@APR_TIMESTAMP_URL@" /td sha256 ${_sign_args} ${_apr_binaries}
+    RESULT_VARIABLE _sign_result
+    OUTPUT_VARIABLE _sign_output
+    ERROR_VARIABLE _sign_error
+)
+if(NOT _sign_result EQUAL 0)
+    message(FATAL_ERROR "[Sign] signtool failed (${_sign_result}):\n${_sign_output}\n${_sign_error}")
+endif()
+message(STATUS "[Sign] Signed ${_apr_binary_count} binaries")

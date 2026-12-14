@@ -2,7 +2,20 @@
 # 源文件递归自动收集，新增 .cpp 无需改动本文件。
 file(GLOB_RECURSE _UI_main_src CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
-add_executable(${APP_TARGET} WIN32 ${_UI_main_src})
+if(APPLE)
+    set(_apr_plist_in "${APR_ROOT}/Main/Info.plist.in")
+    set(_apr_plist_out "${CMAKE_CURRENT_BINARY_DIR}/Info.plist")
+    set(APP_NAME "${APP_TARGET}")
+    set(APR_BUNDLE_VERSION "${PROJECT_VERSION}")
+    configure_file("${_apr_plist_in}" "${_apr_plist_out}" @ONLY)
+    add_executable(${APP_TARGET} MACOSX_BUNDLE ${_UI_main_src})
+    set_target_properties(${APP_TARGET} PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST "${_apr_plist_out}"
+        VERSION "${PROJECT_VERSION}"
+    )
+else()
+    add_executable(${APP_TARGET} WIN32 ${_UI_main_src})
+endif()
 
 # 挂上 main/ 下所有头文件与配置文件（不编译，VS 里可查看）。
 file(GLOB_RECURSE _UI_main_headers CONFIGURE_DEPENDS
