@@ -10,6 +10,15 @@
 
 **Spec:** `Docs/superpowers/specs/2026-12-14-fileio-engine-free-export-ir-design.md`
 
+## 完成记录（2026-12-14）
+
+10 个任务全部完成；第 2 期（native 迁出、删开关）已由项目方于 2026-12-15 决定不做。
+
+- ON 构建：FileIO 270 条 ctest 全绿；MainTests Export/Fio 过滤集 144 条全绿。
+- OFF 构建：FileIO 194 条 ctest 全绿；`otool -L` 无 Engine / protobuf 依赖。
+- 实际代码与计划文字的差异见设计文档 §11「与设计文字的偏差」。
+- 计划中的复选框保留原样，作为当时的任务分解记录，不代表逐步执行轨迹。
+
 ## Global Constraints
 
 - 跨 DLL 契约 `Engine/FioContract/FioTypes.h` 只加不改不删不改顺序；改动同步更新 `FioTypesTest` 的 size 断言。

@@ -1,7 +1,7 @@
 # FileIO 去 Engine 化（第 1 期）：导出侧 IR + 原生格式可裁剪
 
 - 日期：2026-12-14
-- 状态：已批准（方案 A + 1b）
+- 状态：第 1 期已完成（2026-12-14）；第 2 期不做（2026-12-15 决定）
 - 范围：`FileIO/`、`Engine/2D`、`Engine/3D`、`Engine/Common`（仅契约头）、`Main/Src/Export`、`Main/Src/Composition`、相关 CMake 与测试
 
 ## 1. 意图与原因
@@ -173,3 +173,40 @@ Src/Parsers/NativeParser.cpp  Src/Writers/NativeWriter.cpp
 - native 测试文件的具体拆分粒度。
 - 图层去重表是否跨导出缓存（当前每次重建）。
 - `FioExportDocument::groups` 是否保留（当前保留但第 1 期输出空表）。
+
+## 11. 实施结果（2026-12-14）
+
+第 1 期（方案 A + 1b）已全部落地，提交分布在 `FileIO`、`Engine` 两个子模块与父仓库。
+
+**交付**
+
+- `FioContract` interface target + `Engine/FioContract/FioExportTypes.h`（`FioExportDocument`）。
+- Engine2D `convertFio2DExportEntity`、Engine3D `FioExportConverter` / `FioExportBuffers`；
+  组合根注册 2D 导出工厂。
+- DXF / SVG / PLT / IGES 四个 writer 改为 `IFileExportWriter` + `FioExportDocument`，
+  不再 include Engine2D/Engine3D。
+- `FileIOManager::exportDocument` 取代旧 `exportFile(AprEntity**)`；
+  `ExportWriterBase` 先转换再导出。
+- `FILEIO_NATIVE` 开关（默认 ON）；OFF 时不编译 native 源、不链接 Engine/protobuf。
+- README 与 `Docs/01-当前架构/序列化架构定义.md` 已同步。
+
+**验证**
+
+- `FILEIO_NATIVE=ON`：FileIO 270 条 ctest 全绿；MainTests 的 Export/Fio 过滤集 144 条全绿。
+- `FILEIO_NATIVE=OFF`：FileIO 194 条 ctest 全绿；`otool -L libFileIO.dylib` 无 Engine / protobuf。
+- 四个 writer 源码中 `Engine2D|Engine3D|EngineCommon` 为 0；`FileIOManager.h` 中 `AprEntity` 为 0。
+
+**与设计文字的偏差（builder 决定）**
+
+- `FILEIO_NATIVE=OFF` 只裁剪编译与链接：`Include/FileIO` 按目录导出，native 公共头仍留在源码树。
+- FileIO 核心解析器一直使用 `Ut::Vec` / `Ut::Color`，此前靠 Engine2D 传递 include；
+  OFF 构建后显式依赖 `Utility`（非 Engine 模块）。
+- 共享的 `IrBlobReader` / `IrGeometrySampling` / `IrNurbsEval` 放在 `Src/Internal`，
+  避免四个 writer 各写一份 blob 读取与曲线采样。
+- 图层名超过 255 字节在 Engine 导出转换阶段直接失败，而不是截断后交给 writer。
+
+**未做（第 2 期，已决定不做）**
+
+- native 文档模型物理迁出 FileIO。
+- 删除 `FILEIO_NATIVE` 开关、默认构建去掉 Engine 链接。
+- 清理 `IFileParser.h` 的 `VecAprEntityPtr` 与 `ILegacyTypes.h` 债务。
