@@ -46,6 +46,7 @@
 #include "FileIO/AprSerializer.h"
 
 #include "Composition/ImportExportServiceSetup.h"
+#include "Export/ExportContext.h"
 #include "Import/IImportReader.h"
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportService.h"

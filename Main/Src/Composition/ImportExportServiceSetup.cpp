@@ -38,9 +38,11 @@
 #include "Export/Writers/NativeExportWriter.h"
 
 #include "Engine2D/Import/Fio2DEntityConverter.h"
+#include "Engine2D/Export/Fio2DExportConverter.h"
 #include "Engine2D/Interaction/LayerManager.h"
 #include "Engine2D/Interaction/HardwareProfileManager.h"
 #include "Engine3D/Import/FioEntityConverter.h"
+#include "Engine3D/Export/FioExportConverter.h"
 #include "Color/Color.hpp"
 
 #include "Log/AprLogger.h"
@@ -344,6 +346,10 @@ void ImportExportServiceSetup::wireCallbacks()
     // 2D 图元（Line/Arc/Circle/... ）委托给 Engine2D。组合根同时能看到两侧，
     // 这是打破 Engine3D → Engine2D 依赖的唯一注册点，必须在任何导入之前完成。
     Eg::FioEntityConverter::set2DEntityFactory(&Eg::convertFio2DEntity);
+
+    // 注册导出侧的 2D 工厂：Engine3D 的 FioExportConverter 只读 Mesh3D，
+    // 其余 2D 图元交给 Engine2D 反向映射成 IR。与导入侧同一注册点。
+    Eg::FioExportConverter::set2DExportFactory(&Eg::convertFio2DExportEntity);
 
     // 注入图层管理器：DXF 等导入后按源图层表还原图层结构
     m_importService->setLayerManager(m_layerManager);
