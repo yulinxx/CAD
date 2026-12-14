@@ -92,6 +92,7 @@ qt_deploy_runtime_dependencies(
         set(APR_VERIFY_PLUGIN_DIR \"${_plugins_dir}\")
         set(APR_VERIFY_APP_NAME \"$<TARGET_FILE_NAME:${_apr_app_target}>\")
         set(APR_VERIFY_PROJECT_FILES \"${_project_files_escaped}\")
+        set(APR_VERIFY_PROJECT_LIBRARIES \"${_project_files_escaped}\")
         include(\"${APR_ROOT}/CMake/VerifyInstall.cmake\")
     " COMPONENT Runtime)
 endfunction()

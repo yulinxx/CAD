@@ -38,15 +38,33 @@ foreach(_required "${_app}" "${_qt_core}" "${_platform_plugin}")
 endforeach()
 
 set(_missing_libs "")
+set(_project_library_paths "")
 # 目标文件名已在配置阶段转换成相对安装前缀的路径。
 foreach(_file IN LISTS APR_VERIFY_PROJECT_FILES)
     if(NOT EXISTS "${_prefix}/${_file}")
         list(APPEND _missing_libs "${_file}")
+    else()
+        list(APPEND _project_library_paths "${_prefix}/${_file}")
     endif()
 endforeach()
 if(_missing_libs)
     list(JOIN _missing_libs "\n  " _missing_text)
     message(FATAL_ERROR "[Release] Missing project libraries:\n  ${_missing_text}")
+endif()
+
+if(NOT APR_VERIFY_PLATFORM STREQUAL "Darwin")
+    set(_runtime_search_dirs "${_prefix}/${APR_VERIFY_LIB_DIR}")
+    file(GET_RUNTIME_DEPENDENCIES
+        EXECUTABLES "${_app}"
+        RESOLVED_DEPENDENCIES_VAR _resolved_deps
+        UNRESOLVED_DEPENDENCIES_VAR _unresolved_deps
+        CONFLICTING_DEPENDENCIES_PREFIX _conflicting_deps
+        DIRECTORIES "${_runtime_search_dirs}"
+    )
+    if(_unresolved_deps)
+        list(JOIN _unresolved_deps "\n  " _unresolved_text)
+        message(FATAL_ERROR "[Release] Unresolved runtime dependencies:\n  ${_unresolved_text}")
+    endif()
 endif()
 
 message(STATUS "[Release] Install verification passed: ${_prefix}")

@@ -288,8 +288,9 @@ April/
 
 #### vcpkg 包
 
-仓库根 `vcpkg.json` 使用 `builtin-baseline` 锁定端口版本，发布与 CI 构建应启用
-manifest 模式（开发机可继续使用已有的经典模式安装）：
+仓库曾使用根 `vcpkg.json` 的 `builtin-baseline` 锁定端口版本；该文件目前在 Git 中名为
+`vcpkg.json_back`，因此干净 CI 的 manifest 模式需要先恢复正式清单。现有开发机可继续使用
+经典模式，发布前应单独确认依赖版本，不能把 `_back` 文件当成已生效的 manifest：
 
 ```bash
 # 锁定版本安装（推荐；configure 阶段自动安装到 build/vcpkg_installed）
@@ -326,12 +327,12 @@ configure。显式切换为 ON 时，不需要删除构建目录，但首次 con
 
 ### 配置
 
-不再需要手工编辑 `Config.cmake` 填绝对路径。路径优先从环境变量读取，其次回退
-到平台默认值；也可以直接通过 `-D` 覆盖：
+`Config.cmake` 保留当前开发机的 Qt/vcpkg 默认路径，但不再使用 `FORCE` 覆盖缓存。
+其他机器和 CI 应通过 `-D` 显式传入自己的路径：
 
 ```bash
-export VCPKG_ROOT="$HOME/vcpkg"          # 或 -DVCPKG_DIR=...
-export QT_ROOT_DIR="$HOME/Qt/6.12.0/macos" # 或 -DQt_INSTALL_DIR=...
+cmake -S . -B build -DVCPKG_DIR="$HOME/vcpkg" \
+  -DQt_INSTALL_DIR="$HOME/Qt/6.12.0/macos"
 
 # Qt 主版本（当前工程固定为 6；不支持 Qt 5）
 # set(QT_VERSION_MAJOR 6 CACHE STRING "Major version of Qt")
@@ -397,9 +398,35 @@ cd bin_Qt6/Release
 ./April
 
 # macOS
-cd bin_Qt6/Release
-open April.app
+open bin_Qt6/shell/Release/April.app
 ```
+
+### 安装、测试与打包
+
+应用发布以 `cmake --install` 生成的目录为唯一来源，CPack 不再从构建目录临时收集 DLL：
+
+```bash
+# 1. 配置和构建；发布预设默认 BUILD_TESTS=OFF
+cmake --preset release-cpack
+cmake --build --preset release-cpack
+# 测试使用 april-tests 等开发预设，不要对无测试的 release 预设执行 ctest
+
+# 2. 安装到独立、可写的 staging 前缀
+cmake --install build-release-cpack --config Release --prefix install-release
+
+# 3. 验证安装树；默认不注入 LD_LIBRARY_PATH、QT_PLUGIN_PATH 等开发环境
+python3 Tools/package_smoke_test.py --install-prefix install-release --expected-version 1.0.0
+
+# 4. 生成当前平台的 CPack 包（Windows: ZIP/NSIS64；macOS: DragNDrop/ZIP；Linux: TGZ/DEB/RPM）
+cpack --preset release-cpack
+
+# 5. 验证 ZIP/TGZ/NSIS/DMG/DEB 等实际分发包
+python3 Tools/package_smoke_test.py --installer dist/April-1.0.0-win64.zip --expected-version 1.0.0
+```
+
+Windows PowerShell 将 `python3` 换成 `python`。`April --version` 在创建 GUI、许可和数据库之前输出
+`April 1.0.0` 并退出。各平台的签名、公证、AppImage 和工具依赖见
+[打包说明](Tools/Packaging/README.md)。
 
 ---
 
