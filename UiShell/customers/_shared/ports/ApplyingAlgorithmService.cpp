@@ -60,6 +60,16 @@ namespace CadPorts
 
     void ApplyingAlgorithmService::registerAlgorithm(const QString& algorithmId, Compute compute)
     {
+        if (algorithmId.isEmpty() || !compute)
+            return;
+        registerAlgorithm(algorithmId, [compute = std::move(compute)](
+            const AA::AlgorithmRequest& request, const ComputeContext&) {
+            return compute(request);
+        });
+    }
+
+    void ApplyingAlgorithmService::registerAlgorithm(const QString& algorithmId, ContextCompute compute)
+    {
         if (algorithmId.isEmpty())
             return;
         m_algorithms.insert(algorithmId, std::move(compute));
@@ -179,7 +189,7 @@ namespace CadPorts
         if (m_activeTaskIds.contains(taskId) || m_pending.contains(taskId))
             return reject(QStringLiteral("duplicate_task_id"), QString());
 
-        Compute compute = m_algorithms.value(request.algorithmId);
+        ContextCompute compute = m_algorithms.value(request.algorithmId);
         if (!compute)
             return reject(QStringLiteral("unknown_algorithm"), QStringLiteral("algorithmId not registered"));
 
@@ -225,10 +235,24 @@ namespace CadPorts
                 if (scheduleCancelledIfCancelled())
                     return;
 
+                ComputeContext computeContext;
+                computeContext.cancelRequested = [pending]() {
+                    return pending->cancelled.load(std::memory_order_acquire);
+                };
+                computeContext.reportProgress = [serviceGuard, pending, requestCopy](int percent, const QString& stage) {
+                    if (!serviceGuard || pending->finished.load(std::memory_order_acquire))
+                        return;
+                    AA::AlgorithmProgress progress;
+                    progress.taskId = requestCopy.taskId;
+                    progress.percent = qBound(0, percent, 99);
+                    progress.stage = stage;
+                    serviceGuard->scheduleProgress(pending, progress);
+                };
+
                 AA::AlgorithmResult result;
                 try
                 {
-                    result = compute(requestCopy);
+                    result = compute(requestCopy, computeContext);
                 }
                 catch (...)
                 {
@@ -273,12 +297,13 @@ namespace CadPorts
             return;
 
         const QString taskId = pending->request.taskId;
+        AA::IResultApplier* applier = m_algorithmAppliers.value(pending->request.algorithmId, m_applier);
 
         // 取消后不再落库；最终发一次 Cancelled。
         if (pending->cancelled.load(std::memory_order_acquire))
         {
-            if (m_applier)
-                m_applier->discard(result);   // 不触碰文档；清理临时产物
+            if (applier)
+                applier->discard(result);   // 不触碰文档；清理临时产物
             finishOnce(pending, cancelledResult(taskId));
             return;
         }
@@ -286,17 +311,20 @@ namespace CadPorts
         // 非 Succeeded：清理临时产物，不修改文档；不发 Succeeded 进度。
         if (result.state != AA::AlgorithmState::Succeeded)
         {
-            if (m_applier)
-                m_applier->discard(result);
+            if (applier)
+                applier->discard(result);
             finishOnce(pending, std::move(result));
             return;
         }
 
-        // 同 taskId 重复 apply：不重复应用/入撤销栈。约定 Rejected（不再调用 applier.apply）。
+        // 同 taskId 已成功落库：拒绝再次应用，且最终结果不得伪装成 Applied。
         if (m_appliedTaskIds.contains(taskId))
         {
-            if (m_applier)
-                m_applier->discard(result);   // 不触碰文档
+            result.state = AA::AlgorithmState::Failed;
+            result.errorCode = QStringLiteral("duplicate_task_id");
+            result.errorMessage = QStringLiteral("task result was already applied");
+            if (applier)
+                applier->discard(result);   // 不再次落库，只清理本次计算产物
             finishOnce(pending, std::move(result));
             return;
         }
@@ -312,14 +340,16 @@ namespace CadPorts
         context.expectedRevision = pending->request.documentRevision;
 
         AA::ApplyOutcome outcome;
+        AA::IDocumentRevisionSource* revisionSource =
+            m_algorithmRevisionSources.value(pending->request.algorithmId, m_revisionSource);
 
-        if (!m_applier)
+        if (!applier)
         {
             // 可空 applier：只回调，不落库。仍视为 Succeeded，但不记 appliedTaskIds。
         }
-        else if (m_revisionSource)
+        else if (revisionSource)
         {
-            const quint64 current = m_revisionSource->currentRevision(context.documentId);
+            const quint64 current = revisionSource->currentRevision(context.documentId);
             const bool revisionKnown = current != ~quint64(0);
             // 文档不存在 或 文档已变 → Stale；不调用 applier.apply、不改文档；下面统一 discard 一次。
             if (!revisionKnown || current != context.expectedRevision)
@@ -330,22 +360,38 @@ namespace CadPorts
             }
             else
             {
-                outcome = m_applier->apply(result, context);   // apply 必须在 UI/service 线程
+                outcome = applier->apply(result, context);   // apply 必须在 UI/service 线程
             }
         }
         else
         {
             // 无 revision 来源：透传，applier 可自行校验（向后兼容 4a/4b/4c/4d/4e）。
-            outcome = m_applier->apply(result, context);
+            outcome = applier->apply(result, context);
         }
 
         // 不吞 outcome：Stale/Rejected/Failed 不算 applied，不记 appliedTaskIds；失败 discard。
-        if (m_applier)
+        if (applier)
         {
             if (outcome.status == AA::ApplyStatus::Applied)
+            {
                 m_appliedTaskIds.insert(taskId);
+            }
             else
-                m_applier->discard(result);   // Stale/Rejected/Failed：不修改文档；不重复触碰
+            {
+                // 计算成功不代表落库成功：最终回调必须携带真实的 Stale/Rejected/Failed。
+                result.state = AA::AlgorithmState::Failed;
+                if (!outcome.errorCode.isEmpty())
+                    result.errorCode = outcome.errorCode;
+                else if (outcome.status == AA::ApplyStatus::Stale)
+                    result.errorCode = QStringLiteral("stale");
+                else if (outcome.status == AA::ApplyStatus::Rejected)
+                    result.errorCode = QStringLiteral("apply_rejected");
+                else
+                    result.errorCode = QStringLiteral("apply_failed");
+                if (!outcome.errorMessage.isEmpty())
+                    result.errorMessage = outcome.errorMessage;
+                applier->discard(result);   // Stale/Rejected/Failed：不修改文档；不重复触碰
+            }
         }
 
         finishOnce(pending, std::move(result));

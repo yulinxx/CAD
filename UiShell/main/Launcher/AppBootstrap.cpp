@@ -129,6 +129,7 @@ int AppBootstrap::start(QMainWindow* window)
     services.statusBarFactory = module.statusBar;
     services.centerView = module.centerView;
     services.algorithmService = module.algorithmService;
+    services.algorithmCatalog = module.algorithmCatalog;
     services.cmdCatalog = module.cmdCatalog;
     services.cmdInvoker = module.cmdInvoker;
     services.cmdProfileRegistrar = module.cmdProfileRegistrar;

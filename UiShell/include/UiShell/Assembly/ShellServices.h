@@ -15,6 +15,7 @@ namespace AA
 {
     class ITranslationService;
     class IAlgorithmService;
+    class AlgorithmCatalog;
 
     // Shell事件回调接口
     class IShellListener
@@ -35,6 +36,7 @@ namespace AA
 
         // 客户注入的算法服务；Shell 只负责生命周期上下文透传，不执行算法。
         IAlgorithmService* algorithmService = nullptr;
+        const AlgorithmCatalog* algorithmCatalog = nullptr;
 
         // 功能开关来源
         IFeatureFlagStore* featureFlags = nullptr;

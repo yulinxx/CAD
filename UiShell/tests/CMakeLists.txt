@@ -478,6 +478,104 @@ if(TARGET UiApril AND TARGET UI2D)
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
+# 阵列纵切片：Schema/通用表单、命令拦截、真实场景计算与落库。
+if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
+    msUiAddTest(NAME AlgorithmSchema
+        SOURCES unit/Customers/tstAlgorithmSchema.cpp
+            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+        LIBS ${UI_SHELL_TARGET} ${UI_DIALOGS_TARGET} UI2D UICommon EngineCommon Engine2D
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstAlgorithmSchema AlgorithmSchema)
+    target_include_directories(${_tstAlgorithmSchema} PRIVATE
+        "${_UI_April_dir}"
+        "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+        "${UI_SHELL_SOURCE_DIR}/dialogs/include")
+
+    msUiAddTest(NAME ArrayCommandInterceptor
+        SOURCES unit/Customers/tstArrayCommandInterceptor.cpp
+            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
+            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+            "${_UI_April_dir}/commands/Commands.cpp"
+        LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D
+        LABELS unit)
+    msUiTestTargetName(_tstArrayCommandInterceptor ArrayCommandInterceptor)
+    target_include_directories(${_tstArrayCommandInterceptor} PRIVATE
+        "${_UI_April_dir}"
+        "${UI_SHELL_SOURCE_DIR}/customers/_shared")
+
+    msUiAddTest(NAME ArrayAlgorithmSlice
+        SOURCES unit/Customers/tstArrayAlgorithmSlice.cpp
+            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+            "${_UI_April_dir}/algorithm/ArrayCommandController.cpp"
+            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
+            "${_UI_April_dir}/commands/Commands.cpp"
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstArrayAlgorithmSlice ArrayAlgorithmSlice)
+    target_include_directories(${_tstArrayAlgorithmSlice} PRIVATE
+        "${_UI_April_dir}"
+        "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+endif()
+
+# 单次命令执行：真实 2D/3D bus 覆盖富化、结果分类、未映射和导入描述。
+if(TARGET UI2D)
+    msUiAddTest(NAME CadCommandExecution
+        SOURCES unit/Customers/tstCadCommandExecution.cpp
+            "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands/CadCommandExecution.cpp"
+        LIBS UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstCadCommandExecution CadCommandExecution)
+    target_include_directories(${_tstCadCommandExecution} PRIVATE
+        "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands")
+    if(BUILD_UI3D AND TARGET UI3D)
+        target_compile_definitions(${_tstCadCommandExecution} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstCadCommandExecution} PRIVATE UI3D Engine3D)
+    else()
+        target_compile_definitions(${_tstCadCommandExecution} PRIVATE BUILD_UI3D=0)
+    endif()
+    set_property(TEST ${_tstCadCommandExecution} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:UI2D>")
+    if(TARGET UI3D)
+        set_property(TEST ${_tstCadCommandExecution} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:UI3D>")
+    endif()
+endif()
+
+# April 命令出口：直接编译生产 sink，锁住菜单优先、3D 命中/回退和缺 handler 的旧控制流。
+if(UI_CUSTOMER STREQUAL "April" AND TARGET UI2D)
+    set(_april_command_sink_dir "${UI_SHELL_SOURCE_DIR}/customers/April/commands")
+    msUiAddTest(NAME OperationCommandSink
+        SOURCES unit/Customers/tstOperationCommandSink.cpp
+            "${_april_command_sink_dir}/OperationCommandSink.cpp"
+            "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands/CadCommandExecution.cpp"
+        LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D Log
+        LABELS unit
+        GUI)
+    msUiTestTargetName(_tstOperationCommandSink OperationCommandSink)
+    target_include_directories(${_tstOperationCommandSink} PRIVATE
+        "${_april_command_sink_dir}"
+        "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands"
+        "${UI_SHELL_SOURCE_DIR}/dialogs/include"
+        "${CMAKE_SOURCE_DIR}/Main/Src")
+    if(BUILD_UI3D AND TARGET UI3D)
+        target_compile_definitions(${_tstOperationCommandSink} PRIVATE BUILD_UI3D=1)
+        target_link_libraries(${_tstOperationCommandSink} PRIVATE UI3D Engine3D)
+    else()
+        target_compile_definitions(${_tstOperationCommandSink} PRIVATE BUILD_UI3D=0)
+    endif()
+    set_property(TEST ${_tstOperationCommandSink} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:UI2D>"
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:UiShell>")
+    if(TARGET UI3D)
+        set_property(TEST ${_tstOperationCommandSink} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:UI3D>")
+    endif()
+endif()
+
 # 4e：算法结果落库的原子事务/回滚（2D 多图元一条撤销、3D 删除整批校验）。
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME ResultApplierTransaction

@@ -649,6 +649,7 @@ namespace AA
 
         context.text = m_shellServices.text;
         context.algorithmService = m_shellServices.algorithmService;
+        context.algorithmCatalog = m_shellServices.algorithmCatalog;
         return context;
     }
 

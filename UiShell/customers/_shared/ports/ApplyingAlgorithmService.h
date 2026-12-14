@@ -44,23 +44,41 @@ namespace CadPorts
         Q_OBJECT
 
     public:
+        struct ComputeContext
+        {
+            std::function<bool()> cancelRequested;
+            std::function<void(int percent, const QString& stage)> reportProgress;
+        };
+
         // 纯计算：输入 AlgorithmRequest（值），输出 AlgorithmResult（值，可序列化 payload）。不碰 UI/场景/撤销。
         using Compute = std::function<AA::AlgorithmResult(const AA::AlgorithmRequest&)>;
+        using ContextCompute = std::function<AA::AlgorithmResult(const AA::AlgorithmRequest&, const ComputeContext&)>;
 
         explicit ApplyingAlgorithmService(AA::IResultApplier* applier = nullptr, QObject* parent = nullptr);
         ~ApplyingAlgorithmService() override;
 
         // 注册纯计算算法。algorithmId 稳定；compute 不得持有/改场景。
         void registerAlgorithm(const QString& algorithmId, Compute compute);
+        void registerAlgorithm(const QString& algorithmId, ContextCompute compute);
 
         // 设置落库端口（应用/组合层）。可空表示只回调不落库。applier 必须在 UI/service 线程使用且生命周期覆盖任务。
         void setResultApplier(AA::IResultApplier* applier) { m_applier = applier; }
+        void setResultApplier(const QString& algorithmId, AA::IResultApplier* applier)
+        {
+            if (!algorithmId.isEmpty())
+                m_algorithmAppliers.insert(algorithmId, applier);
+        }
 
         // 落库上下文来源。
         void setApplyContext(AA::ApplyContext context) { m_applyContext = std::move(context); }
 
         // 文档修订号来源（应用层）。设置后 expectedRevision 与当前 revision 比对，不匹配→Stale 且不应用。
         void setDocumentRevisionSource(AA::IDocumentRevisionSource* source) { m_revisionSource = source; }
+        void setDocumentRevisionSource(const QString& algorithmId, AA::IDocumentRevisionSource* source)
+        {
+            if (!algorithmId.isEmpty())
+                m_algorithmRevisionSources.insert(algorithmId, source);
+        }
 
         // UI 生命周期守卫：对象销毁后丢弃排队回调。默认守卫 QCoreApplication。
         void setCallbackGuard(QObject* guard) { m_callbackGuard = QPointer<QObject>(guard); }
@@ -90,7 +108,9 @@ namespace CadPorts
         QPointer<QObject> currentUiGuard() const;
 
         AA::IResultApplier* m_applier = nullptr;
-        QHash<QString, Compute> m_algorithms;
+        QHash<QString, AA::IResultApplier*> m_algorithmAppliers;
+        QHash<QString, AA::IDocumentRevisionSource*> m_algorithmRevisionSources;
+        QHash<QString, ContextCompute> m_algorithms;
         QHash<QString, std::shared_ptr<Pending>> m_pending;   // 按 taskId；已完成/取消移除
         QSet<QString> m_activeTaskIds;                         // 同一时刻不得重复
         QSet<QString> m_appliedTaskIds;                        // 已成功 apply 的 taskId；重复→Rejected，不重复入撤销栈

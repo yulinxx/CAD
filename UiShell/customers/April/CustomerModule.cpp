@@ -2,6 +2,7 @@
 
 #include "UiShell/Contract/BuildFingerprint.h"
 #include "UiShell/Contract/IRuntimeBinding.h"
+#include "UiShell/Assembly/IShellRuntime.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -29,6 +30,10 @@
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 #include "ports/ApplyingAlgorithmService.h"
+#include "algorithm/ArrayAlgorithmSlice.h"
+#include "algorithm/ArrayRevisionSource.h"
+#include "algorithm/ArrayCommandController.h"
+#include "UiDialogs/SchemaParameterDialog.h"
 #include "Startup/AprilShellStartup.h"
 #include "AppPathManager.h"
 #include "Runtime/LicensingBootstrap.h"
@@ -61,8 +66,13 @@ namespace Apr
             // 会解引用已经释放的 SceneManager/OperationBus/编辑服务。
             // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
             CompositionRootWiring wiring;
-            // 算法服务先于 UI 部件析构，保证面板销毁时其依赖端口仍有效。
-            std::unique_ptr<Apr::ApplyingAlgorithmService> algorithmService;
+            // wiring 先于算法对象析构；算法服务和 applier 必须比命令拦截器更早销毁。
+            std::unique_ptr<CadPorts::ApplyingAlgorithmService> algorithmService;
+            AA::AlgorithmCatalog algorithmCatalog;
+            std::unique_ptr<Apr::ArrayResultApplier> arrayApplier;
+            std::unique_ptr<Apr::ArrayRevisionSource> arrayRevisionSource;
+            std::unique_ptr<Apr::ArrayCommandController> arrayController;
+            bool arrayCommandActive = false;
             CenterView centerView;
             PanelFactory panels;
             Commands commands;
@@ -194,7 +204,8 @@ namespace AA
             return {};
 
         auto* parts = new Apr::ModuleParts();
-        parts->algorithmService = std::make_unique<Apr::ApplyingAlgorithmService>();
+        parts->algorithmService = std::make_unique<CadPorts::ApplyingAlgorithmService>();
+        parts->algorithmCatalog.add(Apr::createArrayAlgorithmDescriptor());
 
         CustomerModule module;
         module.owner = parts;
@@ -212,6 +223,7 @@ namespace AA
         module.cmdProfileRegistrar = &parts->commands;  // 外置 --profile 也能补齐菜单命令
         module.runtimeBinding = static_cast<AA::IRuntimeBinding*>(parts);
         module.algorithmService = parts->algorithmService.get();
+        module.algorithmCatalog = &parts->algorithmCatalog;
         module.afterBootstrap = &AprilAfterBootstrap;
         module.onApplicationShutdown = &AprilApplicationShutdown;
 
@@ -272,6 +284,8 @@ namespace AA
                     parts->panels.setThreeD(is3D);
                     parts->fileDropHandler.setCurrentWorkbenchId(is3D ? QStringLiteral("3D") : QStringLiteral("2D"));
                     parts->commandSink.setThreeD(is3D);
+                    if (parts->arrayCommandActive)
+                        parts->commands.arrayInterceptor().setEnabled(!is3D);
                 });
 
             // 3D 选择由渲染控件上报；适配层再扇出给面板订阅者。
@@ -342,6 +356,48 @@ namespace AA
                 });
             }
         }
+        if (parts->wiring.root && parts->wiring.root->isBuilt())
+        {
+            SceneEditService* edit = parts->wiring.root->sceneEditService();
+            Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
+            if (scene)
+            {
+                parts->arrayApplier = std::make_unique<Apr::ArrayResultApplier>(edit);
+                parts->arrayRevisionSource = std::make_unique<Apr::ArrayRevisionSource>(scene);
+                parts->arrayController = std::make_unique<Apr::ArrayCommandController>(
+                    parts->algorithmService.get(), scene);
+                parts->algorithmService->setResultApplier(Apr::kArrayAlgorithmId, parts->arrayApplier.get());
+                parts->algorithmService->setDocumentRevisionSource(
+                    Apr::kArrayAlgorithmId, parts->arrayRevisionSource.get());
+                parts->algorithmService->setCallbackGuard(QCoreApplication::instance());
+                parts->arrayController->setStatusSink(QCoreApplication::instance(),
+                    [parts](const QString& message, bool error) {
+                        if (parts->runtime && parts->runtime->shell())
+                            parts->runtime->showMessage(message);
+                        Q_UNUSED(error);
+                    });
+
+                auto& interceptor = parts->commands.arrayInterceptor();
+                interceptor.setDialogFactory([parts](const AA::AlgorithmDescriptor& descriptor,
+                    const QJsonObject& initial, bool* accepted) {
+                        UiDialogs::SchemaParameterDialog dialog(descriptor, initial,
+                            QApplication::activeWindow());
+                        *accepted = dialog.exec() == QDialog::Accepted;
+                        return *accepted ? dialog.values() : QJsonObject();
+                    });
+                interceptor.setSubmit([parts](const QJsonObject& values) {
+                    if (parts->arrayController)
+                        parts->arrayController->submit(values);
+                });
+                interceptor.setErrorSink([parts](const QString& message) {
+                    if (parts->runtime && parts->runtime->shell())
+                        parts->runtime->showMessage(message);
+                });
+                interceptor.setEnabled(parts->centerView.kind() == Apr::ViewportKind::TwoD);
+                parts->arrayCommandActive = true;
+            }
+        }
+
         // M3：centerView 是 Apr::CenterView（: Apr::AprilWorkbench），
         // createCenterView 返回现有 RenderViewport2D / Viewport3D；
         // 视口服务由本客户持有并注入；与 UiShell ShellServices 互转。

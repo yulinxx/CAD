@@ -68,6 +68,7 @@ private slots:
     void applyFailureNotSwallowedAndDiscard();
     void duplicateApplyRejectedNotReapplied();
     void staleRevisionNotApplied();
+    void typedPayloadSurvivesWorkerThread();
 };
 
 void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
@@ -172,9 +173,20 @@ void ApplyingAlgorithmServiceTest::duplicateApplyAfterAppliedIsNotReapplied()
     QTRY_COMPARE(calls, 1);
     QCOMPARE(applier.applyCalls, 1);
 
-    service.submit(req, {}, [&](AA::AlgorithmResult){ ++calls; });
+    int failedCalls = 0;
+    AA::AlgorithmResult secondResult;
+    service.submit(req, {}, [&](AA::AlgorithmResult result) {
+        ++calls;
+        if (result.state == AA::AlgorithmState::Failed)
+            ++failedCalls;
+        secondResult = std::move(result);
+    });
     QTRY_COMPARE(calls, 2);
+    QCOMPARE(failedCalls, 1);
+    QCOMPARE(secondResult.state, AA::AlgorithmState::Failed);
+    QCOMPARE(secondResult.errorCode, QStringLiteral("duplicate_task_id"));
     QCOMPARE(applier.applyCalls, 1);              // 没有第二次 apply
+    QCOMPARE(applier.discardCalls, 1);            // 第二次计算产物被清理
 }
 
 void ApplyingAlgorithmServiceTest::applyFailureNotSwallowedAndDiscard()
@@ -185,8 +197,16 @@ void ApplyingAlgorithmServiceTest::applyFailureNotSwallowedAndDiscard()
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     AA::AlgorithmRequest req = makeRequest(QStringLiteral("s"), QStringLiteral("x"));
 
-    service.submit(req, {}, {});
+    int failedFinished = 0;
+    AA::AlgorithmResult failedResult;
+    service.submit(req, {}, [&](AA::AlgorithmResult result) {
+        ++failedFinished;
+        failedResult = std::move(result);
+    });
     QTRY_COMPARE(applier.applyCalls, 1);
+    QTRY_COMPARE(failedFinished, 1);
+    QCOMPARE(failedResult.state, AA::AlgorithmState::Failed);
+    QCOMPARE(failedResult.errorCode, QStringLiteral("stale"));
     QCOMPARE(applier.discardCalls, 1);           // 失败 discard，不算 applied
     // 失败不记 appliedTaskIds：同 taskId 可再试（applier 决定是否 Stale）
     service.submit(req, {}, {});
@@ -267,6 +287,56 @@ void ApplyingAlgorithmServiceTest::cancelBeforeComputeProducesCancelledNoProgres
     QCOMPARE(progress, 0);                        // 取消后不再发进度
     QCOMPARE(applier.applyCalls, 0);              // 取消后不落库
     QCOMPARE(applier.discardCalls, 0);           // 取消不触碰文档
+}
+
+void ApplyingAlgorithmServiceTest::typedPayloadSurvivesWorkerThread()
+{
+    struct Payload : AA::AlgorithmPayload
+    {
+        int value = 41;
+    };
+    struct TypedApplier : AA::IResultApplier
+    {
+        int value = 0;
+        int discardCalls = 0;
+        AA::ApplyOutcome apply(const AA::AlgorithmResult& result, const AA::ApplyContext&) override
+        {
+            const auto payload = std::dynamic_pointer_cast<Payload>(result.outputPayload);
+            if (!payload)
+                return { AA::ApplyStatus::Failed, "missing_payload", {} };
+            value = payload->value;
+            return { AA::ApplyStatus::Applied, {}, {} };
+        }
+        void discard(const AA::AlgorithmResult&) override { ++discardCalls; }
+    };
+
+    TypedApplier applier;
+    Apr::ApplyingAlgorithmService service(&applier);
+    service.registerAlgorithm(QStringLiteral("typed"),
+        [](const AA::AlgorithmRequest& request, const Apr::ApplyingAlgorithmService::ComputeContext&) {
+            const auto input = std::dynamic_pointer_cast<Payload>(request.inputPayload);
+            AA::AlgorithmResult result;
+            result.state = AA::AlgorithmState::Succeeded;
+            auto output = std::make_shared<Payload>();
+            output->value = input ? input->value + 1 : -1;
+            result.outputPayload = output;
+            return result;
+        });
+
+    AA::AlgorithmRequest request = makeRequest(QStringLiteral("typed-1"), QStringLiteral("typed"));
+    auto input = std::make_shared<Payload>();
+    request.inputPayload = input;
+    int finished = 0;
+    AA::AlgorithmResult result;
+    service.submit(request, {}, [&](AA::AlgorithmResult value) {
+        ++finished;
+        result = std::move(value);
+    });
+
+    QTRY_COMPARE(finished, 1);
+    QCOMPARE(result.state, AA::AlgorithmState::Succeeded);
+    QCOMPARE(applier.value, 42);
+    QCOMPARE(applier.discardCalls, 0);
 }
 
 QTEST_MAIN(ApplyingAlgorithmServiceTest)

@@ -7,11 +7,21 @@
 #include <QStringList>
 #include <QtGlobal>
 
+#include <memory>
+
 #include "UiShell/Export.h"
 
 namespace AA
 {
     using AlgorithmTaskId = QString;
+
+    // 客户/算法专属的类型化快照。派生对象只能携带独立值、所有权或跨线程安全数据，
+    // 不得携带 SceneManager、文档、QWidget、撤销栈或原场景实体的裸指针。
+    class AlgorithmPayload
+    {
+    public:
+        virtual ~AlgorithmPayload() = default;
+    };
 
     struct AlgorithmRequest
     {
@@ -22,6 +32,7 @@ namespace AA
         QStringList inputEntityIds;     // 输入图元稳定 id；不传裸指针
         QJsonObject params;             // 已校验参数；需要读场景时由调用方先把必要数据快照进来
         quint64 documentRevision = 0;   // 提交时文档修订号，供落库做 Stale 校验
+        std::shared_ptr<AlgorithmPayload> inputPayload;  // 客户专属独立快照，跨线程共享只读
     };
 
     enum class AlgorithmState
@@ -55,6 +66,7 @@ namespace AA
         QString taskId;
         AlgorithmState state = AlgorithmState::Failed;
         QJsonObject payload;            // 可序列化结果；不持有场景对象
+        std::shared_ptr<AlgorithmPayload> outputPayload;  // 类型化计算结果，避免派生结果值切片
         QString errorCode;
         QString errorMessage;
     };
