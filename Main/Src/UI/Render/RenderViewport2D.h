@@ -22,6 +22,7 @@
 
 #include "UI/IViewportHost.h"  // P1: 2D/3D 公共视口宿主接口
 #include "Engine2D/Interaction/GridSnapManager.h"  // 网格+对象捕捉管理器（本视口持有）
+#include "UiShell/Export.h"
 
 class RenderWidget;
 class SceneDocument2D;
@@ -66,7 +67,8 @@ namespace Eg
  *
  * 输入路由委托给 ViewportInputRouter（P5 大文件收口）。
  */
-class RenderViewport2D : public QWidget, public UI::IViewportHost  // P1: 实现 2D/3D 公共视口宿主接口
+// 由客户库（UiApril）编译；E2E 测试直接使用，故类级导出。
+class UI_CUSTOMER_API RenderViewport2D : public QWidget, public UI::IViewportHost  // P1: 实现 2D/3D 公共视口宿主接口
 {
     Q_OBJECT
 

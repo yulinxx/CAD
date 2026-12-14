@@ -34,9 +34,18 @@ if(WINDEPLOYQT AND EXISTS "${WINDEPLOYQT}")
             --dir "${OUTPUT_DIR}"
             "${TARGET_FILE}"
         RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _deploy_out
+        ERROR_VARIABLE _deploy_err
     )
     if(NOT _rc EQUAL 0)
-        message(FATAL_ERROR "[AprDeployQt] windeployqt failed (${_rc}): ${TARGET_FILE}")
+        # 纯控制台目标（性能基准、引擎集成测试）不链接 Qt，windeployqt 会以
+        # “does not seem to be a Qt executable” 返回 1；这不是部署失败。
+        string(CONCAT _deploy_log "${_deploy_out}" "${_deploy_err}")
+        if(_deploy_log MATCHES "does not seem to be a Qt executable")
+            message(STATUS "[AprDeployQt] skip non-Qt binary: ${TARGET_FILE}")
+        else()
+            message(FATAL_ERROR "[AprDeployQt] windeployqt failed (${_rc}): ${TARGET_FILE}\n${_deploy_log}")
+        endif()
     endif()
 endif()
 

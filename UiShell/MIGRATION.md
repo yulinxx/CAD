@@ -20,7 +20,7 @@
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
 > **2026-12-12 当前结构补充**：`Main` 已不产出 `AprilUi` / `AprilCore` 静态库；
-> `Main/Src/UI/**` 与 `Composition` / `Startup` 源码经 `APRIL_CUSTOMER_UI_SOURCES`
+> `Main/Src/UI/**` 与 `Composition` / `Startup` 源码经 `CAD_CUSTOMER_UI_SOURCES`
 > 编入当前客户库（`Ui<客户>`），`Main` 只保留 `CadApplication` 能力库。
 > 下文 M1–M6 中出现的 `AprilUi` / `AprilCore` 名称属于迁移过程的历史记录；
 > M7–M10 仍是设计草案，见 `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md`。

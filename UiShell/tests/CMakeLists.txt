@@ -27,6 +27,22 @@ target_link_libraries(${UI_TESTHELPERS_TARGET} PUBLIC
     Qt${QT_VERSION_MAJOR}::Widgets)
 add_dependencies(${UI_TESTHELPERS_TARGET} ${UI_TRANSLATIONS_TARGET})
 
+# 测试夹具客户的翻译：Interaction 用 MantiSoft 的品牌/命令键验证
+# TranslationService 会自动装载同目录下所有 <模块>_<语言>.qm，
+# 因此把夹具 .ts 也编进 UI_QM_DIR，避免把客户键塞回 Shell 翻译。
+file(GLOB _UI_test_fixture_ts CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/customers/*/translations/*.ts")
+if(_UI_test_fixture_ts)
+    set_source_files_properties(${_UI_test_fixture_ts} PROPERTIES OUTPUT_LOCATION "${UI_QM_DIR}")
+    if(QT_VERSION_MAJOR EQUAL 6)
+        qt_add_translation(_UI_TEST_FIXTURE_QM ${_UI_test_fixture_ts})
+    else()
+        qt5_add_translation(_UI_TEST_FIXTURE_QM ${_UI_test_fixture_ts})
+    endif()
+    add_custom_target(UiTestFixtureTranslations ALL DEPENDS ${_UI_TEST_FIXTURE_QM})
+    add_dependencies(${UI_TESTHELPERS_TARGET} UiTestFixtureTranslations)
+endif()
+
 # ------------------------------------------------------------
 # 统一测试目标：一个可执行文件对应一个 ctest 条目。
 #   NAME    短名（实际目标名为 <前缀><短名>）
@@ -220,7 +236,9 @@ target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
 
 # April 3D 顶部工具栏 profile 契约（S4）：命令全部可在 CommandCatalog3D 解析、
 # 覆盖 Toolbar 表面、不含 2D-only、分隔符不悬空、勾选命令声明 checkable。
-if(BUILD_UI3D AND TARGET UI3D AND TARGET UI2D)
+# profile 中的 model.* 命令只存在于启用 GeoModelCore 的 3D 目录；
+# 关闭该特性时目录没有这些条目，测试随之不注册（避免把构建特性误报为契约失败）。
+if(BUILD_UI3D AND TARGET UI3D AND TARGET UI2D AND BUILD_GEOMODELCORE)
     msUiAddTest(NAME 3DToolbarProfile
         SOURCES unit/Customers/tst3DToolbarProfile.cpp
         LIBS UI3D UI2D
@@ -384,6 +402,9 @@ msUiTestTargetName(_tstInteraction Interaction)
 target_compile_definitions(${_tstInteraction} PRIVATE
     UI_TEST_TRANSLATIONS_DIR="${UI_QM_DIR}")
 add_dependencies(${_tstInteraction} ${UI_TRANSLATIONS_TARGET})
+if(TARGET UiTestFixtureTranslations)
+    add_dependencies(${_tstInteraction} UiTestFixtureTranslations)
+endif()
 
 # April 生产客户的图层面板接线：直接构造客户 PanelFactory，断言
 # profile 声明的 layers 面板会被建成旧 UI2D 的 RightToolBar 色块条。

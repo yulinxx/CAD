@@ -47,9 +47,9 @@ set(_forbid_win32     "windows\\.h|windowsx\\.h|HWND|WNDPROC")
 # 辅助宏
 # ============================================================
 
-# _scan_scope(<forbid_regex> <glob> [<glob> ...])
-# 逐文件读取 #include 行，命中 forbid_regex 即记为越界；仅扫描显式 glob。
-macro(_scan_scope forbid_regex)
+# _scan_scope_except(<forbid_regex> <allow_regex> <glob> [<glob> ...])
+# 与 _scan_scope 相同，但命中 allow_regex 的行视为显式放行（窄契约例外）。
+macro(_scan_scope_except forbid_regex allow_regex)
     set(_files "")
     foreach(_glob ${ARGN})
         file(GLOB_RECURSE _matched "${UI_SOURCE_DIR}/${_glob}")
@@ -64,12 +64,18 @@ macro(_scan_scope forbid_regex)
     foreach(_file IN LISTS _files)
         file(STRINGS "${_file}" _lines REGEX "^[ \t]*#include")
         foreach(_line IN LISTS _lines)
-            if(_line MATCHES "${forbid_regex}")
+            if(_line MATCHES "${forbid_regex}" AND NOT _line MATCHES "${allow_regex}")
                 file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
                 list(APPEND _violations "${_rel}: ${_line}")
             endif()
         endforeach()
     endforeach()
+endmacro()
+
+# _scan_scope(<forbid_regex> <glob> [<glob> ...])
+# 逐文件读取 #include 行，命中 forbid_regex 即记为越界；仅扫描显式 glob。
+macro(_scan_scope forbid_regex)
+    _scan_scope_except("${forbid_regex}" "^$" ${ARGN})
 endmacro()
 
 # _scan_lines(<token_regex> <glob> [<glob> ...])
@@ -183,8 +189,13 @@ _scan_scope("${_ref}(${_layer_model}|${_layer_assembly}|${_layer_titlebar}|${_la
     "${_pub_root}/${_layer_i18n}/*.h" "src/${_layer_i18n}/*.h" "src/${_layer_i18n}/*.cpp")
 
 # --- customers（客户模块） ---
-# 默认仅允许 contract：不得接触 model/TitleBar/platform 内部，也不得使用 QMainWindow/Win32。
-_scan_scope("${_ref}(${_layer_model}|${_layer_titlebar}|${_layer_platform})/|QMainWindow|${_forbid_win32}"
+# 仅允许 contract：不得接触 model/Assembly/TitleBar/platform 内部。
+# 例外：客户可见 AA::IShellRuntime / AA::ICommand* 这类 Assembly 窄契约，
+# 宿主通过 IRuntimeBinding 显式回绑运行时；只放行 IShellRuntime.h，
+# 其余 Assembly 内部头由下方逐文件白名单检查。
+_scan_scope_except(
+    "${_ref}(${_layer_model}|${_layer_assembly}|${_layer_titlebar}|${_layer_platform})/|QMainWindow|${_forbid_win32}"
+    "#include[ \t]*\"UiShell/Assembly/IShellRuntime\\.h\""
     "customers/*/CustomerModule.cpp")
 
 # 客户模块对 Assembly 的唯一例外：窄运行时/命令契约（见 MIGRATION §3 已知例外）。
@@ -252,8 +263,9 @@ _scan_lines("parentWidget\\s*\\(\\s*\\)\\s*->"
 # 公开头不得出现标准库类型：std::string、vector、function、unique_ptr 等的布局随编译器、
 # CRT 与 _ITERATOR_DEBUG_LEVEL 变化，跨 DLL 传递即内存问题（规则见 include/UiShell/Export.h）。
 # 例外：Retranslatable.h / CommandTable.h（仅在客户模块内实例化），
-# FeatureFlag.h / WindowSpec.h / WindowFrame.h / Export.h（仅传递函数对象、智能指针、optional），
-# IAlgorithmService.h（客户本地契约；外壳只前向声明指针，不跨 shell 边界调用 std 回调）。
+# FeatureFlag.h / WindowSpec.h / WindowFrame.h / Export.h（仅传递函数对象、智能指针、optional）。
+# IAlgorithmService.h 同属“仅传递函数对象/智能指针”类别：std::function 回调与
+# shared_ptr 任务句柄由客户注入、线程池实现消费；外壳只前向声明指针，不跨 shell 边界调用 std 回调。
 file(GLOB_RECURSE _UI_pub_headers "${UI_SOURCE_DIR}/${_pub_root}/*.h")
 list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export|IAlgorithmService)\\.h$")
 if(NOT _UI_pub_headers)

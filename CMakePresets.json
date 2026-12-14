@@ -9,7 +9,7 @@
     {
       "name": "default",
       "displayName": "Default Config",
-      "description": "Default build configuration",
+      "description": "Default build configuration (April customer)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
@@ -28,12 +28,63 @@
       }
     },
     {
+      "name": "april",
+      "displayName": "April Config",
+      "description": "April 客户定制 Release 构建 (显式 UI_CUSTOMER=April)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-april",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "UI_CUSTOMER": "April"
+      }
+    },
+    {
+      "name": "april-tests",
+      "displayName": "April with Tests",
+      "description": "April 客户定制 Debug + 全模块测试",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-april-tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTS": "ON",
+        "UI_CUSTOMER": "April"
+      }
+    },
+    {
+      "name": "aprilx",
+      "displayName": "AprilX Config",
+      "description": "AprilX 客户定制 Release 构建",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-aprilx",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "UI_CUSTOMER": "AprilX"
+      }
+    },
+    {
+      "name": "aprilx-tests",
+      "displayName": "AprilX with Tests",
+      "description": "AprilX 客户定制 Debug + 全模块测试",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-aprilx-tests",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTS": "ON",
+        "UI_CUSTOMER": "AprilX"
+      }
+    },
+    {
       "name": "ci-windows",
       "displayName": "CI Windows",
       "description": "CI configuration for Windows",
       "generator": "Visual Studio 17 2022",
       "architecture": "x64",
       "binaryDir": "${sourceDir}/build-ci",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTS": "ON",
@@ -51,6 +102,11 @@
       "description": "CI configuration for macOS",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-ci",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTS": "ON",
@@ -68,12 +124,56 @@
       "name": "tests-all",
       "configurePreset": "tests-all",
       "configuration": "Debug"
+    },
+    {
+      "name": "april",
+      "configurePreset": "april",
+      "configuration": "Release"
+    },
+    {
+      "name": "april-tests",
+      "configurePreset": "april-tests",
+      "configuration": "Debug"
+    },
+    {
+      "name": "aprilx",
+      "configurePreset": "aprilx",
+      "configuration": "Release"
+    },
+    {
+      "name": "aprilx-tests",
+      "configurePreset": "aprilx-tests",
+      "configuration": "Debug"
     }
   ],
   "testPresets": [
     {
       "name": "tests-all",
       "configurePreset": "tests-all",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "april-tests",
+      "configurePreset": "april-tests",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 4,
+        "noTestsAction": "error"
+      }
+    },
+    {
+      "name": "aprilx-tests",
+      "configurePreset": "aprilx-tests",
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true

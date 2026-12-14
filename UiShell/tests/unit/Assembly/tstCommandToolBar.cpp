@@ -132,7 +132,10 @@ void TstCommandToolBar::validateProps_commandEntriesNonEmptyStrings()
     QVERIFY(!f.validateProps(propsWithCommands(QJsonArray{QStringLiteral("   ")})).bValid);     // 仅空白
     QVERIFY(!f.validateProps(propsWithCommands(QJsonArray{123})).bValid);                       // 非字符串
     QVERIFY(!f.validateProps(propsWithCommands(QJsonArray{QJsonValue::Null})).bValid);
-    QVERIFY(!f.validateProps(propsWithCommands(QJsonArray{QJsonArray()})).bValid);
+    // QJsonArray{QJsonArray()} 会被编译器选成拷贝构造（外成空数组），
+    // 这里显式构造嵌套数组，钉住“数组元素不是命令 id”必须被拒绝。
+    const QJsonArray nestedArray{ QJsonValue(QJsonArray()) };
+    QVERIFY(!f.validateProps(propsWithCommands(nestedArray)).bValid);
     QVERIFY(!f.validateProps(propsWithCommands(QJsonArray{QStringLiteral("a"), 5})).bValid);    // 一项坏
 
     // 合法：命令 id + "|"

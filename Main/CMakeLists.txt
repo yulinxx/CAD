@@ -450,7 +450,10 @@ if(_main_tests AND GTest_FOUND)
     # M3 场景模型替换：SceneDocument2D 序列化格式与 id 稳定性的存档基准。
     # 替换前后跑同一批用例，比对这份 JSON（含字节哈希与逐条 id/类型/名称）。
     target_compile_definitions(MainTests PRIVATE
-        SCENE_DOC2D_CONTRACT_GOLDEN="${UI_ROOT}/Test/data/scene_document_2d_contract.json")
+        SCENE_DOC2D_CONTRACT_GOLDEN="${UI_ROOT}/Test/data/scene_document_2d_contract.json"
+        # MainTests 直接编译 UiShell 客户实现（AprilWorkbench 等）与 Main UI 源码，
+        # 客户类定义必须按“导出”编译，避免 UI_CUSTOMER_API 解析成 dllimport。
+        UI_CUSTOMER_EXPORTS)
 
     target_include_directories(MainTests
         PRIVATE

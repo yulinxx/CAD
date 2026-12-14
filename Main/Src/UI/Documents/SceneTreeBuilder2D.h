@@ -20,6 +20,7 @@
 #include <QVector>
 
 #include "SceneTreeModel2D.h"
+#include "UiShell/Export.h"
 
 namespace Eg
 {
@@ -31,7 +32,8 @@ namespace Eg
 /// LayerManager 位于全局命名空间（见 Engine2D/Interaction/LayerManager.h）
 class LayerManager;
 
-class SceneTreeBuilder2D
+// 由客户库（UiApril）编译；E2E 测试直接使用，故类级导出。
+class UI_CUSTOMER_API SceneTreeBuilder2D
 {
 public:
     /// 构建顶层拓扑索引（顶层群组 + 未入群组的图元）；O(N) 一次
