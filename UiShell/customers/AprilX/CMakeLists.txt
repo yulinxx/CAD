@@ -114,6 +114,8 @@ if(BUILD_TESTS)
             ports/CadSceneBindingPort.cpp
             ports/CadLaserProcessPort.cpp
             laser/LaserJobController.cpp
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/commands/CadCommandExecution.cpp"
+            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Services/UiFeatureGate.cpp"
             "${CMAKE_SOURCE_DIR}/Main/Src/UI/Services/SelectionService.cpp"
             "${CMAKE_SOURCE_DIR}/Main/Src/UI/Safety/EmergencyStopController.cpp"
             "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneDocument2D.cpp"
@@ -132,6 +134,7 @@ if(BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}/../_shared"
             "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/commands"
             "${CMAKE_SOURCE_DIR}/UI/3D/Include"
             "${CMAKE_SOURCE_DIR}/UI/3D/Src"
             "${CMAKE_SOURCE_DIR}/Main/Src"
@@ -148,6 +151,13 @@ if(BUILD_TESTS)
         add_test(NAME AprilXSceneDomain COMMAND AprilXSceneDomainTests)
         if(WIN32 AND UI_QT_BIN_DIR)
             set_tests_properties(AprilXSceneDomain PROPERTIES ENVIRONMENT "PATH=${UI_QT_BIN_DIR};$ENV{PATH}")
+            # 真实引擎 DLL 与 UI 库位于统一运行目录，不能只依赖 Qt 的 PATH。
+            set_property(TEST AprilXSceneDomain APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                "PATH=path_list_prepend:$<TARGET_FILE_DIR:UI2D>")
+            if(TARGET UI3D)
+                set_property(TEST AprilXSceneDomain APPEND PROPERTY ENVIRONMENT_MODIFICATION
+                    "PATH=path_list_prepend:$<TARGET_FILE_DIR:UI3D>")
+            endif()
         endif()
     endif()
 endif()

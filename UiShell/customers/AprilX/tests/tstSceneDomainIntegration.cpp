@@ -22,6 +22,7 @@
 #include "UI/Documents/SceneDocument2D.h"
 #include "UI/Algorithm/AlgorithmApplicationService.h"
 #include "UI2D/Operation/AlgorithmRunner.h"
+#include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/CadCommandPort.h"
 #include "ports/CadSceneBindingPort.h"
@@ -542,6 +543,40 @@ private slots:
         QCOMPARE(b->undoRedo2D->redoCount(), size_t(1));
     }
 
+    void commandRoutingKeepsLegacyMenuAndMissingHandlerBoundaries()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx && ctx->operationBus2D);
+
+        // 菜单映射存在但 handler 缺失时，旧行为仍在菜单路由后结束，不进入裸 operation 回退。
+        QCOMPARE(CommandCatalog::menuIdForCommandId(QStringLiteral("edit.undo")),
+            UI::MenuActionId::Edit_Undo);
+        QVERIFY(!ctx->operationBus2D->registry().has(OperationId::Edit_Undo));
+        int importCalls = 0;
+        CadCommandPort port;
+        port.setSceneStore(&store);
+        port.setImportDispatcher([&importCalls](const QString&, const QVariantMap&) {
+            ++importCalls;
+            return true;
+        });
+        const QVariantMap target{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        QVERIFY(port.dispatch(QStringLiteral("edit.undo"), target));
+        QCOMPARE(importCalls, 0);
+
+        // 2d.* 不经过菜单富化；裸 operation 缺少 handler 时必须明确返回未处理。
+        QCOMPARE(CommandCatalog::menuIdForCommandId(QStringLiteral("2d.draw_line")),
+            static_cast<UI::MenuActionId>(0));
+        QVERIFY(CommandCatalog::operationForCommandId(QStringLiteral("2d.draw_line"))
+            == OperationId::Tool_Line);
+        QVERIFY(!ctx->operationBus2D->registry().has(OperationId::Tool_Line));
+        QVERIFY(!port.dispatch(QStringLiteral("2d.draw_line"), target));
+    }
+
     void algorithmRunnerTracksValidationFallbackAndClosingRejection()
     {
         TestIdentity identity;
@@ -603,6 +638,7 @@ private slots:
         QVERIFY(a->services3D && b->services3D);
         QVERIFY(a->services3D->operationBus() && b->services3D->operationBus());
         QVERIFY(a->services3D->operationBus() != b->services3D->operationBus());
+        QVERIFY(a->operationBus2D && b->operationBus2D);
         QVERIFY(a->algorithmRunner3D && b->algorithmRunner3D);
 
         QHash<QString, bool> dirtyStates;
@@ -638,6 +674,14 @@ private slots:
             {{QStringLiteral("documentId"), QStringLiteral("missing")},
                 {QStringLiteral("kind"), QStringLiteral("3D")}}));
         QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), {}));
+
+        // 3D 未命中不得落入隐藏的 2D bus；在 2D 放置计数操作以便察觉误路由。
+        int twoDExecutions = 0;
+        QVERIFY(a && a->operationBus2D);
+        a->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+            OperationId::Edit_Align, [&twoDExecutions] { ++twoDExecutions; }));
+        QVERIFY(!port.dispatch(QStringLiteral("edit.align_left"), targetA));
+        QCOMPARE(twoDExecutions, 0);
 
         store.closeDocument(QStringLiteral("B"));
         identity.ids.remove(QStringLiteral("B"));

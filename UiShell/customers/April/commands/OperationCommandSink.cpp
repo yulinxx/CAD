@@ -1,64 +1,21 @@
 #include "OperationCommandSink.h"
 
-#include <QApplication>
-#include <QCoreApplication>
-#include <QFileDialog>
 #include <QVariantMap>
 
-#include "Import/ImportOptions.h"
-#include "Import/ImportResult.h"
-#include "Import/ImportService.h"
+#include "CadCommandExecution.h"
 #include "Log/AprLogger.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
-#include "UI2D/Operation/OperationRouting.h"
 #include "UiDialogs/AboutDialogs.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 
 #if BUILD_UI3D
 #include "UI3D/Operation/CommandCatalog3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
-#include "UI3D/Operation/OperationDispatch3D.h"
 #endif
 
 namespace
 {
-    struct ImportSpec
-    {
-        const char* command;
-        const char* title;
-        const char* filter;
-    };
-
-    const ImportSpec* findImportSpec(const QString& commandId)
-    {
-        static const ImportSpec specs[] = {
-            { "file.import_all", "Import", "All Supported (*.*)" },
-            { "file.import_model", "Import 3D Model", "3D Models (*.obj *.stl *.step *.stp *.iges *.igs)" },
-            { "file.import_dxf", "Import DXF", "DXF (*.dxf)" },
-            { "file.import_plt", "Import PLT", "PLT (*.plt *.hpgl)" },
-            { "file.import_svg", "Import SVG", "SVG (*.svg)" },
-            { "file.import_pdf", "Import PDF", "PDF (*.pdf)" },
-            { "file.import_ai", "Import AI", "AI (*.ai)" },
-            { "file.import_ug", "Import UG", "UG (*.prt)" },
-            { "file.import_image", "Import Image", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)" },
-            { "file.import_step", "Import STEP", "STEP (*.step *.stp)" },
-            { "file.import_obj", "Import OBJ", "OBJ (*.obj)" },
-            { "file.import_stl", "Import STL", "STL (*.stl)" },
-        };
-        for (const ImportSpec& s : specs)
-        {
-            if (commandId == QLatin1String(s.command))
-                return &s;
-        }
-        return nullptr;
-    }
-
-    bool isImportCommand(const QString& commandId)
-    {
-        return findImportSpec(commandId) != nullptr;
-    }
-
     bool isShellCommand(const QString& commandId)
     {
         return commandId.startsWith(QLatin1String("theme."))
@@ -84,35 +41,20 @@ namespace
         return QStringLiteral("light");  // light / default / unknown
     }
 
-    bool tryDispatchImport(const QString& commandId, ImportService* importService)
-    {
-        if (!importService)
-            return false;
-
-        const ImportSpec* spec = findImportSpec(commandId);
-        if (!spec)
-            return false;
-
-        const QString path = QFileDialog::getOpenFileName(
-            QApplication::activeWindow(), QString::fromUtf8(spec->title), QString(), QString::fromUtf8(spec->filter));
-        if (path.isEmpty())
-            return true; // 用户取消也算已处理
-
-        ImportOptions opts;
-        opts.importAsNewDocument = false;
-        opts.autoFit = true;
-        const ImportResult result = importService->importFile(path, opts);
-        if (!result.success)
-            APR_WARNF("[OperationCommandSink] Import failed: %s", result.message.toUtf8().constData());
-        return true;
-    }
 }  // namespace
 
 namespace Apr
 {
     bool OperationCommandSink::isShellHandledCommand(const QString& commandId)
     {
-        return isShellCommand(commandId) || isImportCommand(commandId);
+        return isShellCommand(commandId) || CadPorts::isImportCommand(commandId);
+    }
+
+    bool OperationCommandSink::tryDispatchImport(const QString& commandId, const QVariantMap& params)
+    {
+        if (!CadPorts::isImportCommand(commandId) || !m_importDispatcher)
+            return false;
+        return m_importDispatcher(commandId, params);
     }
 
     void OperationCommandSink::setThreeD(bool is3D)
@@ -163,18 +105,15 @@ namespace Apr
 #if BUILD_UI3D
         if (m_threeD && m_bus3D)
         {
-            const OperationId3D op3d = CommandCatalog3D::operationForCommandId(commandId);
-            if (op3d != OperationId3D::None && m_bus3D->hasOperation(op3d))
-            {
-                runOperation3D(m_bus3D, op3d, OperationSource3D::Menu, params);
+            const CadPorts::CadCommandResult result3d = CadPorts::executeSingle3D(commandId, m_bus3D, params);
+            if (result3d.mapped && result3d.handlerPresent)
                 return;
-            }
         }
 #endif
         // 3D 工作台下没有 3D 对应的命令（对齐/镜像/复制等 2D 编辑）不能落到隐藏的 2D 场景上。
         if (m_threeD)
         {
-            if (tryDispatchImport(commandId, m_importService))
+            if (tryDispatchImport(commandId, params))
                 return;
             APR_WARNF("[OperationCommandSink] Command not available in 3D: %s", qPrintable(commandId));
             return;
@@ -185,15 +124,12 @@ namespace Apr
 #if BUILD_UI3D
             if (m_bus3D)
             {
-                const OperationId3D op3d = CommandCatalog3D::operationForCommandId(commandId);
-                if (op3d != OperationId3D::None && m_bus3D->hasOperation(op3d))
-                {
-                    runOperation3D(m_bus3D, op3d, OperationSource3D::Menu, params);
+                const CadPorts::CadCommandResult result3d = CadPorts::executeSingle3D(commandId, m_bus3D, params);
+                if (result3d.mapped && result3d.handlerPresent)
                     return;
-                }
             }
 #endif
-            if (tryDispatchImport(commandId, m_importService))
+            if (tryDispatchImport(commandId, params))
                 return;
             APR_WARNF("[OperationCommandSink] Cannot dispatch command without OperationBus: %s",
                 qPrintable(commandId));
@@ -202,32 +138,26 @@ namespace Apr
 
         // 与旧 Workbench2D::dispatchCommand 同一条路径：先按 MenuActionId 路由，
         // 以便旋转/对齐等参数不被丢弃；无法定位菜单项时回退到 OperationId。
-        const UI::MenuActionId menuId = CommandCatalog::menuIdForCommandId(commandId);
-        if (menuId != static_cast<UI::MenuActionId>(0))
-        {
-            OperationRouting::dispatch(menuId, m_bus, OperationSource::Menu, params);
+        CadPorts::CadCommandResult result2d = CadPorts::executeSingle2D(commandId, m_bus, params,
+            CadPorts::BareOperationPolicy::RunMissingThroughBus);
+        if (result2d.route == CadPorts::CadCommandRoute::Menu
+            || result2d.route == CadPorts::CadCommandRoute::Dialog)
             return;
-        }
-        const OperationId operation = CommandCatalog::operationForCommandId(commandId);
-        if (operation == OperationId::None)
+        if (result2d.state == CadPorts::CadCommandState::Unmapped)
         {
 #if BUILD_UI3D
             if (m_bus3D)
             {
-                const OperationId3D op3d = CommandCatalog3D::operationForCommandId(commandId);
-                if (op3d != OperationId3D::None && m_bus3D->hasOperation(op3d))
-                {
-                    runOperation3D(m_bus3D, op3d, OperationSource3D::Menu, params);
+                const CadPorts::CadCommandResult result3d = CadPorts::executeSingle3D(commandId, m_bus3D, params);
+                if (result3d.mapped && result3d.handlerPresent)
                     return;
-                }
             }
 #endif
-            if (tryDispatchImport(commandId, m_importService))
+            if (tryDispatchImport(commandId, params))
                 return;
             APR_WARNF("[OperationCommandSink] Unknown command: %s", qPrintable(commandId));
             return;
         }
-        m_bus->run(operation, params, OperationSource::Menu);
     }
 
     bool OperationCommandSink::isRegistered(const QString& commandId) const

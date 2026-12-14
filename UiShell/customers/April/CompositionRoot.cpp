@@ -4,10 +4,15 @@
 #include "ports/CompositionRootAdapter.h"
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
+#include "CadCommandExecution.h"
 #include "ports/DrawToolSwitchRegistry.h"
 
 // ---- AprilCore ----
 #include "Composition/ApplicationCompositionRoot.h"
+#include "Import/ImportOptions.h"
+#include "Import/ImportResult.h"
+#include "Import/ImportService.h"
+#include "Log/AprLogger.h"
 #include "Engine2D/Core/EntityClipboard.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Edit/SceneEditService.h"
@@ -31,8 +36,10 @@
 #include "UiShell/Assembly/HostWindow.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 
-#include <QGuiApplication>
+#include <QApplication>
 #include <QClipboard>
+#include <QFileDialog>
+#include <QGuiApplication>
 #include <unordered_map>
 
 namespace Apr
@@ -253,7 +260,25 @@ return snapshot;
         // M6：命令不再经 WorkbenchWindow/UiWorkbench。客户侧 OperationCommandSink
         // 直接把 2D 命令交给 OperationBus，把 theme/language/help 交回 UiShell。
         sink.setBus(root.operationBus());
-        sink.setImportService(root.importService());
+        ImportService* importService = root.importService();
+        sink.setImportDispatcher([importService](const QString& commandId, const QVariantMap&) {
+            if (!importService)
+                return false;
+            const CadPorts::ImportCommandSpec* spec = CadPorts::findImportCommandSpec(commandId);
+            if (!spec)
+                return false;
+            const QString path = QFileDialog::getOpenFileName(QApplication::activeWindow(),
+                QString::fromUtf8(spec->title), QString(), QString::fromUtf8(spec->filter));
+            if (path.isEmpty())
+                return true; // 用户取消也算已处理
+            ImportOptions options;
+            options.importAsNewDocument = false;
+            options.autoFit = true;
+            const ImportResult result = importService->importFile(path, options);
+            if (!result.success)
+                APR_WARNF("[OperationCommandSink] Import failed: %s", result.message.toUtf8().constData());
+            return true;
+        });
         sink.setWorkbenchSwitch([&workbench](const QString& commandId) {
             // Customer only records the desired kind. OperationCommandSink owns the
             // command-level handoff and asks the shell to remount the center widget.

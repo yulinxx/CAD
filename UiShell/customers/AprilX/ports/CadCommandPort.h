@@ -24,8 +24,11 @@ namespace AprX
     class CadCommandPort final : public ICadCommandPort
     {
     public:
+        using ImportDispatcher = std::function<bool(const QString&, const QVariantMap&)>;
+
         void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
         void setConnected(bool connected) { m_connected = connected; }
+        void setImportDispatcher(ImportDispatcher dispatcher) { m_importDispatcher = std::move(dispatcher); }
         void setToolCommandHandler(std::function<bool(const QString&, const QString&)> handler)
         {
             m_toolCommandHandler = std::move(handler);
@@ -40,6 +43,7 @@ namespace AprX
             const QString& documentId, bool want3D);
 
         DocumentSceneStore* m_sceneStore = nullptr;
+        ImportDispatcher m_importDispatcher;
         std::function<bool(const QString&, const QString&)> m_toolCommandHandler;
         bool m_connected = false;
     };

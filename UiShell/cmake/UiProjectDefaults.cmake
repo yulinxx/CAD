@@ -154,11 +154,13 @@ function(msUiAddSharedCadPorts target)
     endif()
     file(GLOB_RECURSE _src CONFIGURE_DEPENDS
         "${_dir}/ports/*.cpp"
-        "${_dir}/ports/*.h")
+        "${_dir}/ports/*.h"
+        "${_dir}/commands/*.cpp"
+        "${_dir}/commands/*.h")
     target_sources(${target} PRIVATE ${_src})
     target_include_directories(${target}
         PUBLIC  "${_dir}"
-        PRIVATE "${_dir}/ports")
+        PRIVATE "${_dir}/ports" "${_dir}/commands")
 endfunction()
 
 # ------------------------------------------------------------

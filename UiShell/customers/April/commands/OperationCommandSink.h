@@ -6,7 +6,6 @@
 
 #include <functional>
 
-class ImportService;
 class OperationBus;
 class OperationBus3D;
 
@@ -33,11 +32,12 @@ namespace Apr
     {
     public:
         using WorkbenchSwitch = std::function<void(const QString&)>;
+        using ImportDispatcher = std::function<bool(const QString&, const QVariantMap&)>;
 
         void setBus(OperationBus* bus) { m_bus = bus; }
         void setBus3D(OperationBus3D* bus) { m_bus3D = bus; }
         void setThreeD(bool is3D);
-        void setImportService(ImportService* service) { m_importService = service; }
+        void setImportDispatcher(ImportDispatcher dispatcher) { m_importDispatcher = std::move(dispatcher); }
         // 由 CustomerModule 经 IRuntimeBinding 回绑，替代进程级全局运行时查找。
         void setShellRuntime(AA::IShellRuntime* runtime) { m_shellRuntime = runtime; }
         void setWorkbenchSwitch(WorkbenchSwitch fn) { m_workbenchSwitch = std::move(fn); }
@@ -50,7 +50,9 @@ namespace Apr
         static bool isShellHandledCommand(const QString& commandId);
 
     private:
-        ImportService* m_importService = nullptr;
+        bool tryDispatchImport(const QString& commandId, const QVariantMap& params);
+
+        ImportDispatcher m_importDispatcher;
         OperationBus* m_bus = nullptr;
         OperationBus3D* m_bus3D = nullptr;
         bool m_threeD = false;

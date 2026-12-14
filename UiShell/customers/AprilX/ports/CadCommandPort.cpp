@@ -10,55 +10,17 @@
 #include <QFileDialog>
 #include <QSet>
 
+#include "CadCommandExecution.h"
 #include "Log/AprLogger.h"
-#include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
-#include "UI2D/Operation/OperationRouting.h"
 #include "ports/DocumentSceneStore.h"
 #include "ports/DocumentExportBinding.h"
 
 #if BUILD_UI3D
 #include "ports/Viewport3DServices.h"
-#include "UI3D/Operation/CommandCatalog3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
-#include "UI3D/Operation/OperationDispatch3D.h"
 #endif
 
-
-namespace
-{
-    struct ImportSpec
-    {
-        const char* command;
-        const char* title;
-        const char* filter;
-    };
-
-    const ImportSpec* findImportSpec(const QString& commandId)
-    {
-        // 与 April OperationCommandSink 相同的导入命令表（文件服务同一入口）。
-        static const ImportSpec specs[] = {
-            { "file.import_all", "Import", "All Supported (*.*)" },
-            { "file.import_model", "Import 3D Model", "3D Models (*.obj *.stl *.step *.stp *.iges *.igs)" },
-            { "file.import_dxf", "Import DXF", "DXF (*.dxf)" },
-            { "file.import_plt", "Import PLT", "PLT (*.plt *.hpgl)" },
-            { "file.import_svg", "Import SVG", "SVG (*.svg)" },
-            { "file.import_pdf", "Import PDF", "PDF (*.pdf)" },
-            { "file.import_ai", "Import AI", "AI (*.ai)" },
-            { "file.import_ug", "Import UG", "UG (*.prt)" },
-            { "file.import_image", "Import Image", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)" },
-            { "file.import_step", "Import STEP", "STEP (*.step *.stp)" },
-            { "file.import_obj", "Import OBJ", "OBJ (*.obj)" },
-            { "file.import_stl", "Import STL", "STL (*.stl)" },
-        };
-        for (const ImportSpec& spec : specs)
-        {
-            if (commandId == QLatin1String(spec.command))
-                return &spec;
-        }
-        return nullptr;
-    }
-}  // namespace
 
 namespace AprX
 {
@@ -69,7 +31,7 @@ namespace AprX
 
     bool CadCommandPort::tryDispatchImport(const QString& commandId, const QVariantMap& params)
     {
-        const ImportSpec* spec = findImportSpec(commandId);
+        const CadPorts::ImportCommandSpec* spec = CadPorts::findImportCommandSpec(commandId);
         if (!spec)
             return false;
         const QString documentId = params.value(QStringLiteral("documentId")).toString();
@@ -77,6 +39,8 @@ namespace AprX
         DocumentSceneContext* ctx = store ? store->find(documentId) : nullptr;
         if (!ctx || !ctx->operationBindings2D || !ctx->lifecycle)
             return false;
+        if (m_importDispatcher)
+            return m_importDispatcher(commandId, params);
         const QString path = QFileDialog::getOpenFileName(
             QApplication::activeWindow(), QString::fromUtf8(spec->title), QString(), QString::fromUtf8(spec->filter));
         if (path.isEmpty())
@@ -183,12 +147,9 @@ namespace AprX
             if (!ctx || !ctx->services3D || !ctx->services3D->operationBus())
                 return false;
             OperationBus3D* bus = ctx->services3D->operationBus();
-            const OperationId3D operation = CommandCatalog3D::operationForCommandId(commandId);
-            if (operation != OperationId3D::None && bus->hasOperation(operation))
-            {
-                runOperation3D(bus, operation, OperationSource3D::Menu, params);
+            const CadPorts::CadCommandResult result3d = CadPorts::executeSingle3D(commandId, bus, params);
+            if (result3d.mapped && result3d.handlerPresent)
                 return true;
-            }
             // 3D 维度没有对应命令时，只允许明确的导入命令；不得落到隐藏的 2D bus。
             if (commandId.startsWith(QLatin1String("file.import")))
                 return tryDispatchImport(commandId, params);
@@ -204,23 +165,20 @@ namespace AprX
 
         OperationBus* bus = ctx->operationBus2D.get();
         // 与旧 Workbench2D::dispatchCommand 同一条路径：先按 MenuActionId 路由（不丢旋转/对齐参数）。
-        const UI::MenuActionId menuId = CommandCatalog::menuIdForCommandId(commandId);
-        if (menuId != static_cast<UI::MenuActionId>(0))
-        {
-            OperationRouting::dispatch(menuId, bus, OperationSource::Menu, params);
+        const CadPorts::CadCommandResult result2d = CadPorts::executeSingle2D(commandId, bus, params,
+            CadPorts::BareOperationPolicy::RequireHandler);
+        if (result2d.route == CadPorts::CadCommandRoute::Menu
+            || result2d.route == CadPorts::CadCommandRoute::Dialog)
             return true;
-        }
-        const OperationId operation = CommandCatalog::operationForCommandId(commandId);
-        if (operation == OperationId::None)
+        if (result2d.state == CadPorts::CadCommandState::Unmapped)
         {
             // 只有明确的导入命令才能进入文件选择/导入；未知命令不得误触发导入对话框。
             if (commandId.startsWith(QLatin1String("file.import")))
                 return tryDispatchImport(commandId, params);
             return false;
         }
-        if (!bus->registry().has(operation))
+        if (!result2d.handlerPresent)
             return false;
-        bus->run(operation, params, OperationSource::Menu);
         return true;
     }
 }  // namespace AprX
