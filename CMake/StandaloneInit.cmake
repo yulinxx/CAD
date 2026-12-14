@@ -30,6 +30,9 @@ macro(apr_setup_compiler_options)
             -Wno-unused-lambda-capture
             -Wno-nullability-extension
             -Wno-reorder
+            # Qt 6.9+ 的测试宏（QSKIP/QTEST_*）定义为变参宏，官方用法即省略变参；
+            # C++17 下触发 -Wvariadic-macro-arguments-omitted，属第三方宏内部形态。
+            -Wno-variadic-macro-arguments-omitted
         )
         if(APPLE)
             add_compile_options(-Wno-nonportable-include-path)

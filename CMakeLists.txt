@@ -53,6 +53,13 @@ set(APR_ROOT "${PROJECT_SOURCE_DIR}" CACHE INTERNAL "April CAD project root")
 include("${APR_ROOT}/CMake/AprPaths.cmake")
 include("${APR_ROOT}/CMake/Utils.cmake")
 
+# 编译器相关全局选项（警告级别、-Wno 抑制、MSVC /utf-8 等）。
+# 必须在 project() 之后 include（依赖 CMAKE_CXX_COMPILER_ID），且早于任何
+# add_subdirectory（add_compile_options 只作用于之后定义的 target）。
+# 2026-10-13 旧血统提交移除本 include 后，集成构建丢失全部 -Wno 抑制，
+# protobuf 生成码在 macOS 上触发 -Werror,-Wnullability-extension 编译失败。
+include("${APR_ROOT}/CMake/CompilerOptions.cmake")
+
 # ============ 必需第三方依赖预检（vcpkg）============
 # 进入各模块之前一次性检查必需 vcpkg 端口（含纯头文件端口），缺失时汇总输出
 # 安装命令并让 configure 明确失败。端口清单维护在 CMake/VcpkgPreflight.cmake。
