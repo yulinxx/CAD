@@ -225,11 +225,14 @@ set(_UI_April_dir "${UI_SHELL_SOURCE_DIR}/customers/April")
 msUiAddTest(NAME AprilMenuCatalog
     SOURCES unit/Customers/tstAprilMenuCatalog.cpp
             "${_UI_April_dir}/commands/Commands.cpp"
-    LIBS ${UI_CONTRACT_TARGET}
+            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
+            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+    LIBS ${UI_CONTRACT_TARGET} ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D
     LABELS unit)
 msUiTestTargetName(_tstAprilMenuCatalog AprilMenuCatalog)
 target_include_directories(${_tstAprilMenuCatalog} PRIVATE
     "${_UI_April_dir}"
+    "${UI_SHELL_SOURCE_DIR}/customers/_shared"
     "${CMAKE_SOURCE_DIR}/Main/Src")
 target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
     APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
@@ -701,7 +704,9 @@ set_target_properties(${_tstPropertiesDialog} PROPERTIES AUTOMOC ON)
 # ------------------------------------------------------------
 # M1 真实 GUI 回归网：真实拉起 April 客户窗口，禁止 offscreen。
 # 不使用 msUiAddTest(GUI)，避免继承 offscreen 环境；缺显示环境时测试自身失败。
+# April 客户专属：其他客户（如 AprilX）预设下不构建 UiApril，整块跳过。
 # ------------------------------------------------------------
+if(TARGET UiApril AND TARGET CadApplication)
 add_executable(UiE2E e2e/tstE2E.cpp)
 target_link_libraries(UiE2E PRIVATE
     Qt::Test
@@ -729,6 +734,7 @@ set_tests_properties(UiE2E PROPERTIES
     LABELS "e2e"
     TIMEOUT 300
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+endif()
 
 # CommandToolBarFactory：props 校验 + QToolBar 构建（GUI，offscreen）
 msUiAddTest(NAME CommandToolBar

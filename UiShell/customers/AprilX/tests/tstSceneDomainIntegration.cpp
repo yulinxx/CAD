@@ -45,7 +45,7 @@
 // 域测试不创建 RenderWidget；仅补空的刷新调度外部符号，场景写入仍走真实服务。
 void SceneRefreshCoordinator::beginRefreshSuppression() {}
 void SceneRefreshCoordinator::endRefreshSuppression() {}
-void SceneRefreshCoordinator::prepareForBulkAdd(std::uint64_t) {}
+void SceneRefreshCoordinator::prepareForBulkAdd(size_t) {}
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
