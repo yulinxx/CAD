@@ -80,7 +80,7 @@ jobs:
         shell: pwsh
         run: |
           cmake --build build-pkg --config Release --target April --parallel 4
-          cmake --install build-pkg --config Release --prefix "$env:GITHUB_WORKSPACE/install-pkg"
+          cmake --install build-pkg --config Release --component Runtime --prefix "$env:GITHUB_WORKSPACE/install-pkg"
 
       - name: Smoke test install tree
         shell: pwsh
@@ -100,7 +100,7 @@ jobs:
           if (-not $zip) { throw "ZIP package not found under dist" }
           python Tools/package_smoke_test.py --installer "$($zip.FullName)" `
             --expected-version 1.0.0 --timeout 300
-          $installer = Get-ChildItem dist -Filter "*-setup.exe" | Select-Object -First 1
+          $installer = Get-ChildItem dist -Filter "*.exe" | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer not found under dist" }
           python Tools/package_smoke_test.py --installer "$($installer.FullName)" `
             --expected-version 1.0.0 --timeout 300
@@ -182,7 +182,7 @@ jobs:
       - name: Build and install
         run: |
           cmake --build build-pkg --config Release --target April --parallel 4
-          cmake --install build-pkg --config Release --prefix "$GITHUB_WORKSPACE/install-pkg"
+          cmake --install build-pkg --config Release --component Runtime --prefix "$GITHUB_WORKSPACE/install-pkg"
 
       - name: Smoke test install tree
         run: |
@@ -286,7 +286,7 @@ jobs:
       - name: Build and install
         run: |
           cmake --build build-pkg --config Release --target April --parallel 4
-          cmake --install build-pkg --config Release --prefix "$GITHUB_WORKSPACE/install-pkg"
+          cmake --install build-pkg --config Release --component Runtime --prefix "$GITHUB_WORKSPACE/install-pkg"
 
       - name: Smoke test install tree
         run: |

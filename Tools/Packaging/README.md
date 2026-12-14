@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | macOS | `package-macos.sh` | 完整 `.app` + `.dmg`（可选 `.zip`） |
 | Linux | `package-linux.sh` | `.tar.gz`，可选 DEB/RPM/AppImage |
-| Windows | `package-windows.ps1` | `.zip`，可选 NSIS `-setup.exe` |
+| Windows | `package-windows.ps1` | `.zip`，可选 NSIS 同名 `.exe` 安装包 |
 
 公共部分：
 
@@ -21,7 +21,7 @@
 ```bash
 cmake --preset release-cpack
 cmake --build --preset release-cpack
-cmake --install build-release-cpack --config Release --prefix install-release
+cmake --install build-release-cpack --config Release --component Runtime --prefix install-release
 python3 Tools/package_smoke_test.py --install-prefix install-release --expected-version 1.0.0
 cpack --preset release-cpack
 ```
@@ -174,7 +174,7 @@ Windows 也支持 `APR_WIN_SIGN_PFX` + `APR_WIN_SIGN_PASSWORD` 的 PFX 模式；
 
 流程：`cmake --build` → `cmake --install`（包括安装期 Qt 部署）→ 可选 CPack 预构建签名钩子 → CPack 生成 ZIP 和可选 NSIS64。缺少 `makensis` 时脚本保留 ZIP 并给出警告，不再直接调用 `windeployqt` 或维护第二套 NSIS 脚本。
 
-> **验证状态：以本次发布改造的最终实测记录为准。** Windows 需验证安装期 Qt 部署完整、ZIP 解压后 `--version` 可运行；NSIS 仅在本机存在 `makensis` 时实测，代码签名需要可用证书，不能用“未执行”冒充通过。
+> **验证状态（2026-12-14）：** 已在 Windows 上完成 Release 构建、Runtime 安装及依赖校验、ZIP 解压后 `April 1.0.0` 运行和 SHA256 校验，并成功生成 NSIS64 安装包。未执行 NSIS 的提权安装/覆盖/卸载；代码签名需要可用证书，未实测。
 
 ---
 

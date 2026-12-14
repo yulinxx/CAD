@@ -158,7 +158,7 @@ log_info "Output     : $OUT_DIR"
 log_step "Installing self-contained application bundle"
 safe_remove_dir "$WORK_DIR" "$OUT_DIR"
 mkdir -p "$WORK_DIR"
-cmake --install "$BUILD_DIR" --config Release --prefix "$STAGE_DIR"
+cmake --install "$BUILD_DIR" --config Release --component Runtime --prefix "$STAGE_DIR"
 
 APP_BIN="$APP_DST/Contents/MacOS/$EXE_NAME"
 [[ -x "$APP_BIN" ]] || die "Bundle executable missing: $APP_BIN"
@@ -171,10 +171,10 @@ FRAMEWORKS="$APP_DST/Contents/Frameworks"
 if [[ "$NO_SIGN" == true ]]; then
     log_warn "Code signing skipped (--no-sign); the .app will only run on this Mac."
 elif [[ -n "$SIGN_IDENTITY" ]]; then
-    # Developer ID 路径统一交给 sign-macos.sh：它负责嵌套组件签名、公证与
-    # staple。公证凭据缺失时脚本会明确告警并跳过，不会让打包失败。
+    # Developer ID 路径统一交给 sign-macos.sh：此处只签 staging；最终归档在
+    # CPack 完成后统一公证和 staple，避免票据被重新安装覆盖。
     log_step "Signing with Developer ID: $SIGN_IDENTITY"
-    "$PACKAGING_DIR/sign-macos.sh" --app "$APP_DST" --identity "$SIGN_IDENTITY"
+    "$PACKAGING_DIR/sign-macos.sh" --app "$APP_DST" --identity "$SIGN_IDENTITY" --skip-notarize
 else
     log_step "Ad-hoc signing (no Developer ID supplied)"
     log_warn "APPLE_SIGN_IDENTITY is not set; notarization is skipped."
@@ -225,8 +225,12 @@ fi
 check_no_machine_paths() {
     local file="$1"
     local bad
+    local path_pattern="$BUILD_DIR"
+    if [[ -n "$QT_DIR" ]]; then
+        path_pattern="$path_pattern|$QT_DIR"
+    fi
     bad="$(otool -L "$file" 2>/dev/null | tail -n +2 | awk '{print $1}' \
-        | grep -E "^($BUILD_DIR|$QT_DIR)/" || true)"
+        | grep -E "^($path_pattern)/" || true)"
     if [[ -n "$bad" ]]; then
         log_error "Machine-specific dependency found in $file:"
         printf '%s\n' "$bad" >&2
@@ -264,7 +268,19 @@ elif [[ "$PACKAGE_FORMAT" == "zip" ]]; then
 else
     GENERATORS="DragNDrop;ZIP"
 fi
-cpack --config "$BUILD_DIR/CPackConfig.cmake" -C Release -G "$GENERATORS" -B "$OUT_DIR"
+# CPack 会重新安装到自己的临时目录；必须在预构建阶段对该副本再次签名，
+# 否则前面签署的 STAGE_DIR 不会进入最终 DMG/ZIP。
+cpack_args=(--config "$BUILD_DIR/CPackConfig.cmake" -C Release -G "$GENERATORS" -B "$OUT_DIR")
+if [[ "$NO_SIGN" != true ]]; then
+    export APR_MACOS_SIGN_SCRIPT="$PACKAGING_DIR/sign-macos.sh"
+    if [[ -n "$SIGN_IDENTITY" ]]; then
+        export APR_MACOS_SIGN_IDENTITY="$SIGN_IDENTITY"
+    else
+        export APR_MACOS_SIGN_IDENTITY="-"
+    fi
+    cpack_args+=(-D "CPACK_PRE_BUILD_SCRIPTS=$REPO_ROOT/CMake/SignMacOS.cmake")
+fi
+cpack "${cpack_args[@]}"
 
 if [[ "$GENERATORS" == *"DragNDrop"* ]]; then
     DMG_PATH="$OUT_DIR/$APP_NAME-$VERSION-macos-$ARCH.dmg"
@@ -278,15 +294,12 @@ fi
 # ----------------------------------------------------------------------------
 # 7.1 DMG 补签名 + 公证 + staple
 # ----------------------------------------------------------------------------
-# zip 内的 .app 在步骤 5 已经公证并 staple，不再对 zip 单独提交，避免重复排队。
+# 对 CPack 实际产出的归档签名和公证。DMG 会 staple；ZIP 由 notarytool 受理，
+# 不对压缩包内的 .app 假装已经写入票据。
 if [[ "$NO_SIGN" != true && -n "$SIGN_IDENTITY" ]]; then
-    dmg_artifacts=()
-    for archive in "${ARCHIVES[@]}"; do
-        [[ "$archive" == *.dmg ]] && dmg_artifacts+=("$archive")
-    done
-    if [[ ${#dmg_artifacts[@]} -gt 0 ]]; then
+    if [[ ${#ARCHIVES[@]} -gt 0 ]]; then
         artifact_args=()
-        for archive in "${dmg_artifacts[@]}"; do
+        for archive in "${ARCHIVES[@]}"; do
             artifact_args+=(--artifact "$archive")
         done
         "$PACKAGING_DIR/sign-macos.sh" "${artifact_args[@]}" --identity "$SIGN_IDENTITY"

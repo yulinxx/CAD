@@ -110,6 +110,10 @@ sign_nested_code() {
     local app="$1"
     local frameworks="$app/Contents/Frameworks"
     local sign_args=(--force --options runtime --timestamp --sign "$IDENTITY")
+    if [[ "$IDENTITY" == "-" ]]; then
+        # ad-hoc 签名不能使用 Developer ID 的 secure timestamp / hardened runtime 参数组合。
+        sign_args=(--force --sign -)
+    fi
 
     if [[ -d "$frameworks" ]]; then
         local fw

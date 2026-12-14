@@ -14,14 +14,17 @@ function(apr_install_qt_runtime)
 
     if(WIN32)
         set(_app_file "\${QT_DEPLOY_PREFIX}/${APR_INSTALL_BINDIR}/$<TARGET_FILE_NAME:${_apr_app_target}>")
+        set(_bin_dir "${APR_INSTALL_BINDIR}")
         set(_lib_dir "${APR_INSTALL_BINDIR}")
         set(_plugins_dir "${APR_INSTALL_PLUGINDIR}")
     elseif(APPLE)
         set(_app_file "\${QT_DEPLOY_PREFIX}/$<TARGET_BUNDLE_DIR_NAME:${_apr_app_target}>")
+        set(_bin_dir "${APR_INSTALL_MACOS_BINDIR}")
         set(_lib_dir "${APR_INSTALL_MACOS_FRAMEWORKS}")
         set(_plugins_dir "${APR_INSTALL_MACOS_PLUGINS}")
     else()
         set(_app_file "\${QT_DEPLOY_PREFIX}/${APR_INSTALL_BINDIR}/$<TARGET_FILE_NAME:${_apr_app_target}>")
+        set(_bin_dir "${APR_INSTALL_BINDIR}")
         set(_lib_dir "${APR_INSTALL_LIBDIR}")
         set(_plugins_dir "${APR_INSTALL_PLUGINDIR}")
     endif()
@@ -29,7 +32,7 @@ function(apr_install_qt_runtime)
     set(_content "
 qt_deploy_runtime_dependencies(
     EXECUTABLE \"${_app_file}\"
-    BIN_DIR \"${APR_INSTALL_BINDIR}\"
+    BIN_DIR \"${_bin_dir}\"
     LIB_DIR \"${_lib_dir}\"
     PLUGINS_DIR \"${_plugins_dir}\"
     NO_TRANSLATIONS

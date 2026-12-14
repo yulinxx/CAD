@@ -163,7 +163,7 @@ log_info "Output     : $OUT_DIR"
 log_step "Installing release runtime with CMake"
 safe_remove_dir "$WORK_DIR" "$OUT_DIR"
 mkdir -p "$WORK_DIR"
-cmake --install "$BUILD_DIR" --config Release --prefix "$STAGE_DIR"
+cmake --install "$BUILD_DIR" --config Release --component Runtime --prefix "$STAGE_DIR"
 [[ -x "$STAGE_DIR/bin/$EXE_NAME" ]] || die "Installed application not found: $STAGE_DIR/bin/$EXE_NAME"
 log_info "Staged: $STAGE_DIR"
 
@@ -249,7 +249,7 @@ ARCHIVES=()
 case "$PACKAGE_FORMAT" in
     auto|tgz)
         run_cpack "TGZ"
-        ARCHIVES+=("$OUT_DIR/$EXE_NAME-$VERSION-linux-x64.tar.gz")
+        ARCHIVES+=("$OUT_DIR/$BASE_NAME.tar.gz")
         ;;
     deb)
         run_cpack "DEB"

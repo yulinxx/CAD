@@ -344,7 +344,8 @@ def detect_project_version(build_dir: Optional[Path]) -> Optional[str]:
 def install_with_cmake(build_dir: Path, prefix: Path, config: Optional[str], timeout: int) -> None:
     if prefix.exists():
         shutil.rmtree(prefix)
-    cmd: List[object] = ["cmake", "--install", str(build_dir), "--prefix", str(prefix)]
+    cmd: List[object] = ["cmake", "--install", str(build_dir), "--component", "Runtime",
+                         "--prefix", str(prefix)]
     if config:
         cmd.extend(["--config", config])
     run(cmd, timeout=timeout, check=True)
@@ -413,10 +414,11 @@ def mode_staged(args: argparse.Namespace, context: Context, expected: Optional[s
 
 
 def find_uninstaller(install_dir: Path) -> Optional[Path]:
-    for candidate in install_dir.glob("*ninstall*.exe"):
+    # CPack 通常在安装根目录生成 Uninstall.exe；递归查找以兼容自定义布局。
+    for candidate in sorted(install_dir.glob("*ninstall*.exe")):
         if candidate.is_file():
             return candidate
-    for candidate in install_dir.glob("*ninstall*.exe"):
+    for candidate in sorted(install_dir.rglob("*ninstall*.exe")):
         if candidate.is_file():
             return candidate
     return None
@@ -581,6 +583,9 @@ def mode_zip(args: argparse.Namespace, context: Context, expected: Optional[str]
                 raise SmokeError(f"ZIP 包含越界路径: {info.filename}") from exc
         archive.extractall(install_dir)
 
+    entries = [path for path in install_dir.iterdir() if path.is_dir()]
+    if len(entries) == 1 and not find_executable(install_dir):
+        install_dir = entries[0]
     exe = check_layout(install_dir, "zip")
     run_version(exe, expected, context)
     log("ZIP 解包与运行验证完成")
@@ -623,18 +628,39 @@ def mode_targz(args: argparse.Namespace, context: Context, expected: Optional[st
             else:
                 path.unlink()
 
-    def extract(package: Path) -> None:
+    def extract(package: Path) -> Path:
         clear_install_root()
         log(f"解压: {package}")
         with tarfile.open(package, "r:gz") as archive:
+            # 即使旧版 Python 不支持 filter="data"，也先拒绝越界写入和链接逃逸。
+            root = install_dir.resolve()
+            for member in archive.getmembers():
+                target = (install_dir / member.name).resolve()
+                try:
+                    target.relative_to(root)
+                except ValueError as exc:
+                    raise SmokeError(f"TGZ 包含越界路径: {member.name}") from exc
+                if member.issym() or member.islnk():
+                    link_target = (target.parent / member.linkname).resolve()
+                    try:
+                        link_target.relative_to(root)
+                    except ValueError as exc:
+                        raise SmokeError(f"TGZ 包含越界链接: {member.name} -> {member.linkname}") from exc
             try:
                 archive.extractall(install_dir, filter="data")
             except TypeError:
-                # Python < 3.11.4 没有 filter 参数。
+                # Python < 3.11.4 没有 filter 参数；上面的路径检查仍然生效。
                 archive.extractall(install_dir)
 
-    extract(installer)
-    exe = check_layout(install_dir, "targz")
+        # CPack TGZ 通常有唯一的包名顶层目录，不能要求 bin/ 直接位于解包根。
+        entries = [path for path in install_dir.iterdir()
+                   if path.is_dir() and not path.is_symlink()]
+        if len(entries) == 1 and find_executable(install_dir) is None:
+            return entries[0]
+        return install_dir
+
+    package_root = extract(installer)
+    exe = check_layout(package_root, "targz")
     run_version(exe, expected, context)
 
     if args.previous_installer:
@@ -642,11 +668,11 @@ def mode_targz(args: argparse.Namespace, context: Context, expected: Optional[st
         previous = args.previous_installer.resolve()
         if not previous.is_file():
             raise SmokeError(f"安装包不存在: {previous}")
-        extract(previous)
-        check_layout(install_dir, "targz")
+        package_root = extract(previous)
+        exe = check_layout(package_root, "targz")
         run_version(exe, args.previous_version, context)
-        extract(installer)
-        exe = check_layout(install_dir, "targz")
+        package_root = extract(installer)
+        exe = check_layout(package_root, "targz")
         run_version(exe, expected, context)
 
     log("== 卸载（删除解压目录，模拟） ==")

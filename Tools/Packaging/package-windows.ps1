@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
     April CAD Windows orchestration script.
@@ -161,19 +161,6 @@ function Find-BuildDir {
     Stop-Package "No CMake build directory found. Pass -BuildDir <path>."
 }
 
-function Find-BinDir {
-    param([string]$Root, [string]$Config)
-
-    $dirs = @(Get-ChildItem -Path $Root -Directory -Filter "bin_Qt*" -ErrorAction SilentlyContinue |
-        Sort-Object Name -Descending)
-    foreach ($dir in $dirs) {
-        $withConfig = Join-Path $dir.FullName $Config
-        if (Test-Path $withConfig) { return $withConfig }
-        if (Test-Path (Join-Path $dir.FullName "$ExeName.exe")) { return $dir.FullName }
-    }
-    return $null
-}
-
 function Get-RepoVersion {
     $cmakeLists = Join-Path $RepoRoot "CMakeLists.txt"
     if (Test-Path $cmakeLists) {
@@ -264,7 +251,8 @@ if ($SkipBuild) {
 
     Write-Step "Building $Configuration target: $ExeName"
     if (-not (Test-Path (Join-Path $BuildRoot "CMakeCache.txt"))) {
-        & cmake -S $RepoRoot -B $BuildRoot -G "Visual Studio 17 2022" -A $Arch `
+        # 未配置的新目录使用当前 CMake 默认生成器，避免把 VS2022 写死到 VS2026 等环境。
+        & cmake -S $RepoRoot -B $BuildRoot -A $Arch `
             "-DCMAKE_BUILD_TYPE=$Configuration"
         if ($LASTEXITCODE -ne 0) { Stop-Package "CMake configure failed." }
     }
@@ -289,7 +277,7 @@ Write-Info "Output     : $OutRoot"
 Write-Step "Installing release runtime with CMake"
 Remove-Safe $WorkDir $OutRoot
 New-Item -ItemType Directory -Path $StageDir -Force | Out-Null
-& cmake --install $BuildRoot --config $Configuration --prefix $StageDir
+& cmake --install $BuildRoot --config $Configuration --component Runtime --prefix $StageDir
 if ($LASTEXITCODE -ne 0) { Stop-Package "cmake --install failed (exit code $LASTEXITCODE)." }
 $StagedExe = Join-Path $StageDir "bin\$ExeName.exe"
 if (-not (Test-Path -LiteralPath $StagedExe)) { Stop-Package "Installed application not found: $StagedExe" }
@@ -297,6 +285,23 @@ if (-not (Test-Path -LiteralPath $StagedExe)) { Stop-Package "Installed applicat
 # ----------------------------------------------------------------------------
 # 3. 可选签名
 # ----------------------------------------------------------------------------
+function Find-MakeNsis {
+    $cmd = Get-Command makensis.exe -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+
+    # 安装器通常不会把 NSIS 加入 PATH，补充检查两个标准目录。
+    $candidates = @(
+        (Join-Path $env:ProgramFiles "NSIS\makensis.exe"),
+        (Join-Path ([Environment]::GetEnvironmentVariable("ProgramFiles(x86)")) "NSIS\makensis.exe")
+    )
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate)) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
 function Find-SignTool {
     $cmd = Get-Command signtool.exe -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
@@ -349,10 +354,12 @@ if ($SignThumbprint -or $SignPfxPath) {
 # ----------------------------------------------------------------------------
 $generators = @("ZIP")
 if ($MakeInstaller) {
-    $makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+    $makensis = Find-MakeNsis
     if (-not $makensis) {
         Write-Warn "makensis.exe not found; generating ZIP only. Install NSIS to produce the installer."
     } else {
+        # CPack 通过 PATH 调用 makensis；标准安装目录默认不在 PATH 中。
+        $env:PATH = (Split-Path -Parent $makensis) + [IO.Path]::PathSeparator + $env:PATH
         $generators += "NSIS64"
     }
 }
@@ -367,7 +374,7 @@ if ($signScriptPath) {
 if ($LASTEXITCODE -ne 0) { Stop-Package "CPack failed (exit code $LASTEXITCODE)." }
 
 $ZipPath = Join-Path $OutRoot "$BaseName.zip"
-$installerPath = Join-Path $OutRoot "$BaseName-setup.exe"
+$installerPath = Join-Path $OutRoot "$BaseName.exe"
 
 # ----------------------------------------------------------------------------
 # 5. 结果

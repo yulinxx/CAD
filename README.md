@@ -412,7 +412,7 @@ cmake --build --preset release-cpack
 # 测试使用 april-tests 等开发预设，不要对无测试的 release 预设执行 ctest
 
 # 2. 安装到独立、可写的 staging 前缀
-cmake --install build-release-cpack --config Release --prefix install-release
+cmake --install build-release-cpack --config Release --component Runtime --prefix install-release
 
 # 3. 验证安装树；默认不注入 LD_LIBRARY_PATH、QT_PLUGIN_PATH 等开发环境
 python3 Tools/package_smoke_test.py --install-prefix install-release --expected-version 1.0.0

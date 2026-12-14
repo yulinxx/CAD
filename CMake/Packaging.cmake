@@ -17,7 +17,7 @@ set(CPACK_PACKAGE_INSTALL_DIRECTORY "April")
 set(CPACK_PACKAGE_CHECKSUM "SHA256")
 set(CPACK_RESOURCE_FILE_LICENSE "${APR_ROOT}/LICENSE.md")
 set(CPACK_RESOURCE_FILE_README "${APR_ROOT}/README.md")
-set(CPACK_OUTPUT_FILE_PREFIX "${APR_ROOT}/dist")
+set(CPACK_PACKAGE_DIRECTORY "${APR_ROOT}/dist" CACHE PATH "Directory for generated packages")
 
 if(WIN32)
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -57,7 +57,7 @@ else()
     else()
         set(_apr_pkg_arch "linux-${CMAKE_SYSTEM_PROCESSOR}")
     endif()
-    set(CPACK_INSTALL_PREFIX "/opt/April")
+    set(CPACK_INSTALL_PREFIX "${APR_LINUX_PACKAGE_PREFIX}")
     set(CPACK_GENERATOR "TGZ;DEB;RPM")
     set(CPACK_DEBIAN_PACKAGE_NAME "april")
     set(CPACK_DEBIAN_PACKAGE_SECTION "graphics")
@@ -75,12 +75,16 @@ endif()
 
 set(CPACK_PACKAGE_FILE_NAME
     "${_apr_app_target}-${PROJECT_VERSION}-${_apr_pkg_arch}")
-set(CPACK_NSIS_PACKAGE_FILE_NAME
-    "${_apr_app_target}-${PROJECT_VERSION}-${_apr_pkg_arch}-setup")
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 set(CPACK_SOURCE_GENERATOR "TGZ")
 set(CPACK_SOURCE_PACKAGE_FILE_NAME "april-${PROJECT_VERSION}-src")
 
-# 单组件整体交付：不能设置 CPACK_COMPONENTS_ALL，否则可能漏掉 Unspecified。
+# 应用包只包含 Runtime；导入库等 Development 组件不进入终端用户包。
+set(CPACK_COMPONENTS_ALL Runtime)
+set(CPACK_COMPONENT_RUNTIME_DISPLAY_NAME "April Application")
+set(CPACK_COMPONENT_RUNTIME_REQUIRED ON)
+# 归档生成器仍会读取 ALL；显式限定组件，避免把导入库和头文件装进终端包。
+set(CPACK_INSTALL_CMAKE_PROJECTS
+    "${CMAKE_BINARY_DIR};${CMAKE_PROJECT_NAME};Runtime;/")
 include(CPack)

@@ -46,6 +46,8 @@ project(April
 
 find_package(OpenGL REQUIRED)
 
+# 未显式指定组件的旧安装规则统一归入运行时，避免 CPack 应用包漏装。
+set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME "Runtime")
 
 set(APR_ROOT "${PROJECT_SOURCE_DIR}" CACHE INTERNAL "April CAD project root")
 include("${APR_ROOT}/CMake/AprPaths.cmake")
@@ -604,6 +606,28 @@ else()
     )
 endif()
 
+# 构建后步骤已经把 vcpkg/第三方 DLL 集中到 EXE 目录；只安装非项目目标文件，
+# 避免把旧配置或其他客户的同名项目库混入发布树。
+if(WIN32 AND TARGET ${_apr_app_target})
+    set(_apr_build_runtime_dir "$<TARGET_FILE_DIR:${_apr_app_target}>")
+    set(_apr_project_file_names "")
+    foreach(_apr_target ${_apr_app_target} ${APR_RUNTIME_PROJECT_LIBS})
+        list(APPEND _apr_project_file_names "$<TARGET_FILE_NAME:${_apr_target}>")
+    endforeach()
+    list(JOIN _apr_project_file_names "\;" _apr_project_names_escaped)
+    install(CODE "
+        file(GLOB _third_party_dlls \"${_apr_build_runtime_dir}/*.dll\" \"${_apr_build_runtime_dir}/*.pyd\")
+        set(_project_names \"${_apr_project_names_escaped}\")
+        string(REPLACE \"\\;\" \";\" _project_names \"\${_project_names}\")
+        foreach(_dll IN LISTS _third_party_dlls)
+            get_filename_component(_name \"\${_dll}\" NAME)
+            if(NOT _name IN_LIST _project_names)
+                file(INSTALL \"\${_dll}\" DESTINATION \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${APR_INSTALL_BINDIR}\")
+            endif()
+        endforeach()
+    " COMPONENT Runtime)
+endif()
+
 apr_install_customer_profile()
 
 if(APPLE)
@@ -614,7 +638,10 @@ else()
     set(_apr_resource_dir "${APR_INSTALL_DATADIR}")
 endif()
 
-foreach(_apr_qm_source "${CMAKE_BINARY_DIR}/translations" "${UI_QM_DIR}")
+foreach(_apr_qm_source
+        "${CMAKE_BINARY_DIR}/translations"
+        "${CMAKE_BINARY_DIR}/UiShell/translations"
+        "${UI_QM_DIR}")
     if(_apr_qm_source AND EXISTS "${_apr_qm_source}")
         install(DIRECTORY "${_apr_qm_source}/"
             DESTINATION "${_apr_translation_dir}"
@@ -623,15 +650,32 @@ foreach(_apr_qm_source "${CMAKE_BINARY_DIR}/translations" "${UI_QM_DIR}")
         )
     endif()
 endforeach()
+if(TARGET ${_apr_app_target})
+    install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/translations/"
+        DESTINATION "${_apr_translation_dir}"
+        COMPONENT Runtime
+        OPTIONAL
+        FILES_MATCHING PATTERN "*.qm"
+    )
+endif()
 apr_install_runtime_directory("${CMAKE_BINARY_DIR}/resources" "${_apr_resource_dir}/resources")
 
-# 客户和命令插件位于构建输出的 plugins/，不能与 Qt 平台插件混为一谈。
+# 客户和命令插件位于实际目标输出目录的 plugins/，不能与 Qt 平台插件混为一谈。
+# 使用生成器表达式覆盖多配置生成器的 Release/Debug 子目录；OPTIONAL 允许未构建插件。
 if(TARGET ${_apr_app_target})
-    get_target_property(_apr_app_output_dir ${_apr_app_target} RUNTIME_OUTPUT_DIRECTORY)
-    if(_apr_app_output_dir)
-        apr_install_runtime_directory("${_apr_app_output_dir}/plugins"
-            "${APR_INSTALL_DATADIR}/plugins")
+    if(APPLE)
+        set(_apr_command_plugin_dir "${APR_INSTALL_MACOS_PLUGINS}")
+    else()
+        set(_apr_command_plugin_dir "${APR_INSTALL_COMMAND_PLUGINDIR}")
     endif()
+    install(DIRECTORY "$<TARGET_FILE_DIR:${_apr_app_target}>/plugins/"
+        DESTINATION "${_apr_command_plugin_dir}"
+        COMPONENT Runtime
+        OPTIONAL
+        PATTERN "__pycache__" EXCLUDE
+        PATTERN "*.pyc" EXCLUDE
+        PATTERN "*.pdb" EXCLUDE
+    )
 endif()
 
 if(APR_PYTHON_HOST)
