@@ -101,6 +101,9 @@ option(BUILD_NESTING    "Nesting algorithm"                    ON)
 option(BUILD_VISION     "Vision module"                    OFF)
 option(BUILD_CAM        "CAM processing layer"                  ON)
 option(BUILD_RASTER     "Raster bitmap processing"             ON)
+# 应用发布默认携带 OpenCV 传递运行时；需要瘦身的 SDK 构建可显式设为 OFF。
+set(RASTER_INSTALL_OPENCV_RUNTIME ON CACHE BOOL
+    "Install OpenCV runtime libraries with the application")
 option(BUILD_NETWORK    "Network module"                    OFF)
 option(BUILD_HARDWARE   "Hardware control"                    OFF)
 option(BUILD_ENGRAVING  "3D laser engraving"                 OFF)
