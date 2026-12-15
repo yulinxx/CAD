@@ -96,6 +96,24 @@ namespace CadPorts
         return findImportCommandSpec(commandId) != nullptr;
     }
 
+    QString toolNameForCommandId(const QString& commandId)
+    {
+        if (const CommandEntry2D* entry = CommandCatalog::findByToolName(commandId))
+            return QString::fromUtf8(entry->toolName);
+
+        const OperationId operation = CommandCatalog::operationForCommandId(commandId);
+        if (operation == OperationId::None)
+            return {};
+        const CommandEntry2D* entry = CommandCatalog::findByOperation(operation);
+        return entry && entry->toolName ? QString::fromUtf8(entry->toolName) : QString();
+    }
+
+    QString commandIdForToolName(const QString& toolName)
+    {
+        const CommandEntry2D* entry = CommandCatalog::findByToolName(toolName);
+        return entry && entry->shortcutId ? QString::fromUtf8(entry->shortcutId) : QString();
+    }
+
     CadCommandResult executeSingle2D(const QString& commandId,
         OperationBus* bus,
         const QVariantMap& params,

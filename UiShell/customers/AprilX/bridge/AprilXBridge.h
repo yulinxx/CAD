@@ -31,10 +31,11 @@ namespace AprX
         Q_PROPERTY(QString activeKind READ activeKind NOTIFY activeDocumentChanged)
         Q_PROPERTY(bool isThreeD READ isThreeD NOTIFY activeDocumentChanged)
         Q_PROPERTY(bool hasActiveDocument READ hasActiveDocument NOTIFY activeDocumentChanged)
-        Q_PROPERTY(QString activeTool READ activeTool NOTIFY activeDocumentChanged)
+        Q_PROPERTY(QString activeTool READ activeTool NOTIFY activeToolChanged)
         Q_PROPERTY(QString activeFilePath READ activeFilePath NOTIFY activeDocumentChanged)
         Q_PROPERTY(QString statusText READ statusText WRITE setStatusText NOTIFY statusTextChanged)
         Q_PROPERTY(bool isCadConnected READ isCadConnected NOTIFY cadConnectionChanged)
+        Q_PROPERTY(bool geometricModelingAvailable READ geometricModelingAvailable CONSTANT)
         Q_PROPERTY(QString pendingCloseId READ pendingCloseId NOTIFY pendingCloseChanged)
         Q_PROPERTY(QString pendingCloseTitle READ pendingCloseTitle NOTIFY pendingCloseChanged)
         Q_PROPERTY(LaserJobController* laser READ laserController CONSTANT)
@@ -72,6 +73,7 @@ namespace AprX
         QString activeFilePath() const;
         const QString& statusText() const { return m_statusText; }
         bool isCadConnected() const;
+        bool geometricModelingAvailable() const;
         const QString& pendingCloseId() const { return m_pendingCloseId; }
         QString pendingCloseTitle() const;
         LaserJobController* laserController() const { return m_laser; }
@@ -122,6 +124,7 @@ namespace AprX
     signals:
         void documentsModelChanged();
         void activeDocumentChanged();
+        void activeToolChanged();
         void statusTextChanged();
         void statusMessage(const QString& text);   // 外抛给组合根 -> IShellRuntime::showMessage
         void cadConnectionChanged();
@@ -149,6 +152,7 @@ namespace AprX
         int m_selectedCount = 0;
         QString m_selectedTypeName;
         QString m_statusText = QStringLiteral("Ready");
+        QString m_lastActiveTool;
         QString m_pendingCloseId;
         bool m_applicationClosePending = false;
         bool m_applicationShutdownStarted = false;

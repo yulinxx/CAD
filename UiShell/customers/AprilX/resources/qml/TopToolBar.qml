@@ -32,17 +32,15 @@ Rectangle {
         }
         AprXButton {
             text: qsTr("Open")
-            commandId: "file.open"
-            enabled: aprilx.isCadConnected
+            enabled: false
             ToolTip.visible: hovered
-            ToolTip.text: enabled ? qsTr("Open file") : qsTr("File service pending (Phase 2)")
+            ToolTip.text: qsTr("Multi-document open is not available in this build")
         }
         AprXButton {
             text: qsTr("Save")
-            commandId: "file.save"
-            enabled: aprilx.isCadConnected
+            enabled: false
             ToolTip.visible: hovered
-            ToolTip.text: enabled ? qsTr("Save document") : qsTr("File service pending (Phase 2)")
+            ToolTip.text: qsTr("Multi-document save is not available in this build")
         }
 
         Rectangle {

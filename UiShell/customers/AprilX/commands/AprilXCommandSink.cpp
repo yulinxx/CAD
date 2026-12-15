@@ -10,6 +10,7 @@
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ICadCommandPort.h"
+#include "CadCommandExecution.h"
 
 namespace AprX
 {
@@ -204,12 +205,8 @@ namespace AprX
         if (dispatchLaser(commandId))
             return;
 
-        // 工具选择先落到当前文档（文档级状态），再转发引擎；转发失败不回滚选择。
-        if (commandId.startsWith(QLatin1String("tool.")) && m_documents)
-        {
-            if (DocumentSession* active = m_documents->activeDocument())
-                active->setActiveTool(commandId);
-        }
+        // 工具高亮由引擎接受后的 activeToolChanged 回执更新；
+        // 视口尚未创建等无回执路径由命令端口在派发成功后显式回写。
 
         // 引擎端口需要知道命令落在哪个文档/维度（多文档：2D 命令不能落到 3D 文档上）。
         QVariantMap cadParams = params;
@@ -227,7 +224,23 @@ namespace AprX
             }
         }
         if (m_cadPort && m_cadPort->dispatch(commandId, cadParams))
+        {
+            const QString canonicalTool = CadPorts::commandIdForToolName(
+                CadPorts::toolNameForCommandId(commandId));
+            const bool toolSelection = !canonicalTool.isEmpty()
+                || (cadParams.value(QStringLiteral("kind")).toString() == QLatin1String("3D")
+                    && commandId.startsWith(QLatin1String("edit.transform_")));
+            if (toolSelection && m_documents)
+            {
+                DocumentSession* target = m_documents->documentById(
+                    cadParams.value(QStringLiteral("documentId")).toString());
+                if (target)
+                {
+                    target->setActiveTool(canonicalTool.isEmpty() ? commandId : canonicalTool);
+                }
+            }
             return;
+        }
         static const QSet<QString> unsupportedPersistence = {
             QStringLiteral("file.new"), QStringLiteral("file.new_scene"),
             QStringLiteral("file.open"), QStringLiteral("file.save"), QStringLiteral("file.save_as"),

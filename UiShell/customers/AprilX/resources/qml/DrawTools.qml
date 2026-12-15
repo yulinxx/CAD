@@ -3,9 +3,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "components"
 
-// 左侧工具列：按当前文档维度切换工具组（2D 绘图 / 3D 建模）。
-// 勾选态绑定桥接的 activeTool（文档级状态）；点击经 dispatchCommand 进入命令链，
-// 引擎回执与否不影响工具选择本身。图标名用短标签，避免缺字形字体的问题。
+// 左侧工具列：按当前文档维度切换工具组（2D 绘图 / 3D 变换与建模）。
+// 工具命令经命令端口激活真实视口；勾选态来自文档会话的命令 ID。
 Rectangle {
     id: root
 
@@ -26,23 +25,62 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
         }
 
-        Repeater {
-            model: aprilx.isThreeD ? root.model3d : root.model2d
+        ScrollView {
+            id: toolScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-            AprXButton {
-                required property var modelData
-                text: modelData.short
-                checkable: true
-                checked: aprilx.activeTool === modelData.id
-                Layout.fillWidth: true
-                Layout.preferredHeight: 34
-                onClicked: aprilx.setActiveTool(modelData.id)
-                ToolTip.visible: hovered
-                ToolTip.text: modelData.title
+            Column {
+                width: toolScroll.availableWidth
+                spacing: 4
+
+                ButtonGroup {
+                    id: toolGroup
+                    exclusive: true
+                }
+
+                Repeater {
+                    model: aprilx.isThreeD ? root.model3d : root.model2d
+
+                    AprXButton {
+                        required property var modelData
+                        width: parent.width
+                        height: 34
+                        text: modelData.short
+                        checkable: true
+                        ButtonGroup.group: toolGroup
+                        checked: aprilx.activeTool === modelData.id
+                        enabled: modelData.available !== false && aprilx.hasActiveDocument
+                        onClicked: aprilx.setActiveTool(modelData.id)
+                        ToolTip.visible: hovered && enabled
+                        ToolTip.text: modelData.available === false
+                            ? qsTr("Requires GeoModelCore") : modelData.title
+                    }
+                }
             }
         }
 
-        Item { Layout.fillHeight: true }
+        AprXButton {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            text: qsTr("FIT")
+            enabled: aprilx.hasActiveDocument && aprilx.isCadConnected
+            commandId: aprilx.isThreeD ? "view.fit_all" : "view.zoom_fit"
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Fit all in view")
+        }
+        AprXButton {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 30
+            text: qsTr("DEL")
+            enabled: aprilx.hasActiveDocument && aprilx.isCadConnected
+            commandId: "edit.delete"
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Delete selected")
+        }
 
         Text {
             text: aprilx.isCadConnected ? "" : qsTr("Engine\npending")
@@ -55,23 +93,32 @@ Rectangle {
 
     readonly property var model2d: [
         { id: "tool.select", short: "SEL", title: qsTr("Select") },
+        { id: "tool.point", short: "PT", title: qsTr("Point") },
         { id: "tool.line", short: "LINE", title: qsTr("Line") },
         { id: "tool.polyline", short: "POLY", title: qsTr("Polyline") },
+        { id: "tool.smartline", short: "SMART", title: qsTr("Smart line") },
         { id: "tool.polygon", short: "POLG", title: qsTr("Polygon") },
+        { id: "tool.rectangle", short: "RECT", title: qsTr("Rectangle") },
+        { id: "tool.triangle", short: "TRI", title: qsTr("Triangle") },
         { id: "tool.circle", short: "CIRC", title: qsTr("Circle") },
         { id: "tool.arc", short: "ARC", title: qsTr("Arc") },
-        { id: "tool.rectangle", short: "RECT", title: qsTr("Rectangle") },
+        { id: "tool.ellipse", short: "ELL", title: qsTr("Ellipse") },
+        { id: "tool.bezier2", short: "BEZ2", title: qsTr("Quadratic Bezier") },
         { id: "tool.bezier", short: "BEZ", title: qsTr("Cubic Bezier") },
-        { id: "tool.text", short: "TEXT", title: qsTr("Text") }
+        { id: "tool.spline", short: "SPL", title: qsTr("Spline") },
+        { id: "tool.nurbs", short: "NURBS", title: qsTr("NURBS") },
+        { id: "tool.text", short: "TEXT", title: qsTr("Text") },
+        { id: "tool.bitmap", short: "IMG", title: qsTr("Image") },
+        { id: "tool.qrcode", short: "QR", title: qsTr("QR code") }
     ]
 
     readonly property var model3d: [
-        { id: "tool.select", short: "SEL", title: qsTr("Select") },
-        { id: "model.make_box", short: "BOX", title: qsTr("Box") },
-        { id: "model.make_sphere", short: "SPH", title: qsTr("Sphere") },
-        { id: "model.make_cylinder", short: "CYL", title: qsTr("Cylinder") },
-        { id: "model.boolean_fuse", short: "UNION", title: qsTr("Boolean fuse") },
-        { id: "model.boolean_cut", short: "CUT", title: qsTr("Boolean cut") },
+        { id: "tool.select", short: "SEL", title: qsTr("Select / exit transform") },
+        { id: "model.make_box", short: "BOX", title: qsTr("Box"), available: aprilx.geometricModelingAvailable },
+        { id: "model.make_sphere", short: "SPH", title: qsTr("Sphere"), available: aprilx.geometricModelingAvailable },
+        { id: "model.make_cylinder", short: "CYL", title: qsTr("Cylinder"), available: aprilx.geometricModelingAvailable },
+        { id: "model.boolean_fuse", short: "UNION", title: qsTr("Boolean fuse"), available: aprilx.geometricModelingAvailable },
+        { id: "model.boolean_cut", short: "CUT", title: qsTr("Boolean cut"), available: aprilx.geometricModelingAvailable },
         { id: "edit.transform_translate", short: "MOVE", title: qsTr("Move") },
         { id: "edit.transform_rotate", short: "ROT", title: qsTr("Rotate") },
         { id: "edit.transform_scale", short: "SCL", title: qsTr("Scale") }

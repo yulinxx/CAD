@@ -15,6 +15,7 @@
 #include "model/DocumentSession.h"
 #include "UI/Services/SelectionService.h"
 #include "UI/Services/ViewportActionHub.h"
+#include "CadCommandExecution.h"
 
 namespace AprX
 {
@@ -55,10 +56,12 @@ namespace AprX
         });
         // Esc 等操作让视口退回 SelectTool：回写到会话，桥接/工具列随之同步。
         viewport->setActiveToolCallback([this, documentId](const QString& toolName) {
-            if (m_documents)
+            if (!m_documents)
+                return;
+            if (DocumentSession* doc = m_documents->documentById(documentId))
             {
-                if (DocumentSession* doc = m_documents->documentById(documentId))
-                    doc->setActiveTool(toolName);
+                const QString commandId = CadPorts::commandIdForToolName(toolName);
+                doc->setActiveTool(commandId.isEmpty() ? toolName : commandId);
             }
         });
     }
@@ -119,7 +122,14 @@ namespace AprX
         wireCallbacks(session, viewport.get());
         entry->adapter = std::move(viewport);
         m_sceneStore.setViewportAttached(session->id(), true);
+        ICadViewport* attached = entry->adapter.get();
         m_viewports.emplace(session->id(), std::move(entry));
+        if (!session->threeD())
+        {
+            const QString toolName = CadPorts::toolNameForCommandId(session->activeTool());
+            if (!toolName.isEmpty())
+                attached->setActiveTool(toolName);
+        }
         if (m_documents && m_documents->activeDocumentId() == session->id()
             && !m_documents->isThreeD(session->id()))
         {

@@ -122,6 +122,8 @@ namespace AprX
         QWidget* parentWidget = nullptr;
         Ui::ViewCaptureService* captureService = nullptr;
         std::function<std::unique_ptr<IDocumentOperationBindings>(DocumentSceneContext&)> createOperationBindings;
+        // 工具操作由组合层转发到该文档当前视口；后台标签无视图时返回 false。
+        std::function<bool(const QString& documentId, const QString& toolName)> activateTool;
     };
 
     // 按会话保存场景对象；视口与场景端口通过会话 id 解析对应上下文。

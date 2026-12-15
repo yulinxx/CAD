@@ -31,6 +31,11 @@ namespace CadPorts
     const ImportCommandSpec* findImportCommandSpec(const QString& commandId);
     bool isImportCommand(const QString& commandId);
 
+    // 绘图命令与视口工具名的双向转换；唯一事实来源是 CommandCatalog 的 toolName 条目。
+    // 支持 tool.line 等 canonical ID、2d.draw_line 等历史别名以及 LineTool 回写名。
+    QString toolNameForCommandId(const QString& commandId);
+    QString commandIdForToolName(const QString& toolName);
+
     enum class CadCommandRoute
     {
         Unmapped,

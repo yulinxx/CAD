@@ -60,6 +60,11 @@ namespace AprX
         shared.stateCenter = root->stateCenter();
         shared.unitManager = root->unitManager();
         shared.parentWidget = root->mainWindow();
+        CadDocumentViewportFactory* documentViewports = &documents;
+        shared.activateTool = [documentViewports](const QString& documentId, const QString& toolName) {
+            CadPorts::ICadViewport* viewport = documentViewports->viewportForDocument(documentId);
+            return viewport && viewport->setActiveTool(toolName);
+        };
         ImportDispatcher* importDispatcher = root->importDispatcher();
         ExportDispatcher* exportDispatcher = root->exportDispatcher();
         DocumentSceneStore* sceneStore = &documents.sceneStore();

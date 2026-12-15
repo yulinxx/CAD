@@ -133,9 +133,12 @@ namespace AprX
         if (commandId == QStringLiteral("file.export"))
             return tryDispatchExport(commandId, params, documentId, want3D);
 
-        // 工具切换直达视口（April 的 DrawToolSwitchRegistry 同职责）：只对该文档的视口生效。
-        if (commandId.startsWith(QLatin1String("tool.")) && m_toolCommandHandler
-            && m_toolCommandHandler(documentId, commandId))
+        // 工具切换优先直达该文档视口；命令 ID 先经目录解析为 ToolManager 注册名。
+        // 视口尚未创建（后台标签）时仍允许走该文档 OperationBus 上的同名操作。
+        const QString toolName = CadPorts::toolNameForCommandId(commandId);
+        const bool isToolCommand = !toolName.isEmpty();
+        if (isToolCommand && !want3D && m_toolCommandHandler
+            && m_toolCommandHandler(documentId, toolName))
         {
             return true;
         }
@@ -147,6 +150,14 @@ namespace AprX
             if (!ctx || !ctx->services3D || !ctx->services3D->operationBus())
                 return false;
             OperationBus3D* bus = ctx->services3D->operationBus();
+            // 通用 SEL 在 3D 中只退出变换 gizmo，不清除选择集；该操作没有独立菜单命令 ID。
+            if (commandId == QLatin1String("tool.select")
+                && bus->hasOperation(OperationId3D::Edit_TransformNone))
+            {
+                const OperationResult3D result = bus->run(
+                    OperationId3D::Edit_TransformNone, OperationSource3D::Menu);
+                return result.success;
+            }
             const CadPorts::CadCommandResult result3d = CadPorts::executeSingle3D(commandId, bus, params);
             if (result3d.mapped && result3d.handlerPresent)
                 return true;
@@ -164,9 +175,13 @@ namespace AprX
             return false;
 
         OperationBus* bus = ctx->operationBus2D.get();
+        const QString routedCommandId = commandId == QLatin1String("view.fit_all")
+            ? QStringLiteral("view.zoom_fit") : commandId;
         // 与旧 Workbench2D::dispatchCommand 同一条路径：先按 MenuActionId 路由（不丢旋转/对齐参数）。
-        const CadPorts::CadCommandResult result2d = CadPorts::executeSingle2D(commandId, bus, params,
+        const CadPorts::CadCommandResult result2d = CadPorts::executeSingle2D(routedCommandId, bus, params,
             CadPorts::BareOperationPolicy::RequireHandler);
+        if (isToolCommand)
+            return result2d.handlerPresent && result2d.operationResult.success;
         if (result2d.route == CadPorts::CadCommandRoute::Menu
             || result2d.route == CadPorts::CadCommandRoute::Dialog)
             return true;

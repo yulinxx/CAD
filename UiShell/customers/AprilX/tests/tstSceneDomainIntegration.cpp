@@ -25,6 +25,9 @@
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/CadCommandPort.h"
+#include "CadCommandExecution.h"
+#include "UI2D/DrawTools/ToolManager.h"
+#include "UI2D/ViewWidget/ToolInitializer.h"
 #include "ports/CadSceneBindingPort.h"
 #include "ports/DocumentExportBinding.h"
 #include "ports/DocumentSceneStore.h"
@@ -40,6 +43,7 @@
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportService.h"
 #include "UI/Render/SceneRefreshCoordinator.h"
+#include "UI/Services/SelectionService.h"
 #include "Engine2D/AprEntity/AprLine.h"
 
 // 域测试不创建 RenderWidget；仅补空的刷新调度外部符号，场景写入仍走真实服务。
@@ -53,6 +57,7 @@ void SceneRefreshCoordinator::prepareForBulkAdd(size_t) {}
 #include "Engine3D/Selection/SelectionManager3D.h"
 #include "Engine3D/AprEntity/AprMeshEntity.h"
 #include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Operation/CommandCatalog3D.h"
 #include "UI3D/Edit/SceneEditService3D.h"
 #include "UI3D/Edit/UndoRedoManager3D.h"
 #include "UI3D/Render3D/Camera3D.h"
@@ -552,10 +557,10 @@ private slots:
         DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx && ctx->operationBus2D);
 
-        // 菜单映射存在但 handler 缺失时，旧行为仍在菜单路由后结束，不进入裸 operation 回退。
-        QCOMPARE(CommandCatalog::menuIdForCommandId(QStringLiteral("edit.undo")),
-            UI::MenuActionId::Edit_Undo);
-        QVERIFY(!ctx->operationBus2D->registry().has(OperationId::Edit_Undo));
+        // 菜单命令即使没有可执行操作，也保持既有“已路由”语义，不落入导入流程。
+        QCOMPARE(CommandCatalog::menuIdForCommandId(QStringLiteral("edit.copy")),
+            UI::MenuActionId::Edit_Copy);
+        QVERIFY(!ctx->operationBus2D->registry().has(OperationId::Edit_Copy));
         int importCalls = 0;
         CadCommandPort port;
         port.setSceneStore(&store);
@@ -565,7 +570,7 @@ private slots:
         });
         const QVariantMap target{{QStringLiteral("documentId"), QStringLiteral("A")},
             {QStringLiteral("kind"), QStringLiteral("2D")}};
-        QVERIFY(port.dispatch(QStringLiteral("edit.undo"), target));
+        QVERIFY(port.dispatch(QStringLiteral("edit.copy"), target));
         QCOMPARE(importCalls, 0);
 
         // 2d.* 不经过菜单富化；裸 operation 缺少 handler 时必须明确返回未处理。
@@ -573,8 +578,170 @@ private slots:
             static_cast<UI::MenuActionId>(0));
         QVERIFY(CommandCatalog::operationForCommandId(QStringLiteral("2d.draw_line"))
             == OperationId::Tool_Line);
-        QVERIFY(!ctx->operationBus2D->registry().has(OperationId::Tool_Line));
+        QVERIFY(ctx->operationBus2D->registry().has(OperationId::Tool_Line));
         QVERIFY(!port.dispatch(QStringLiteral("2d.draw_line"), target));
+    }
+
+    void toolCommandsResolveCatalogNamesAndStayInTargetDocument()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+
+        QCOMPARE(CadPorts::toolNameForCommandId(QStringLiteral("tool.line")), QStringLiteral("LineTool"));
+        QCOMPARE(CadPorts::toolNameForCommandId(QStringLiteral("2d.draw_line")), QStringLiteral("LineTool"));
+        QCOMPARE(CadPorts::toolNameForCommandId(QStringLiteral("tool.text")), QStringLiteral("TextInputTool"));
+        QCOMPARE(CadPorts::commandIdForToolName(QStringLiteral("LineTool")), QStringLiteral("tool.line"));
+        QCOMPARE(CadPorts::commandIdForToolName(QStringLiteral("SelectTool")), QStringLiteral("tool.select"));
+        QVERIFY(CadPorts::toolNameForCommandId(QStringLiteral("tool.unknown")).isEmpty());
+        int catalogTools = 0;
+        for (const CommandEntry2D& entry : CommandCatalog::commands())
+        {
+            if (!entry.toolName)
+                continue;
+            ++catalogTools;
+            const QString toolName = QString::fromUtf8(entry.toolName);
+            const QString commandId = QString::fromUtf8(entry.shortcutId);
+            QCOMPARE(CadPorts::toolNameForCommandId(commandId), toolName);
+            QCOMPARE(CadPorts::commandIdForToolName(toolName), commandId);
+            QVERIFY2(a->operationBus2D->registry().has(entry.operationId), qPrintable(commandId));
+        }
+        QCOMPARE(catalogTools, 18);
+
+        QStringList calls;
+        bool acceptDirectTool = true;
+        CadCommandPort port;
+        port.setSceneStore(&store);
+        port.setToolCommandHandler([&calls, &acceptDirectTool](const QString& documentId, const QString& toolName) {
+            calls.append(documentId + QLatin1Char(':') + toolName);
+            return acceptDirectTool;
+        });
+        const QVariantMap targetA{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        const QVariantMap targetB{{QStringLiteral("documentId"), QStringLiteral("B")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+
+        QVERIFY(port.dispatch(QStringLiteral("tool.line"), targetA));
+        QVERIFY(port.dispatch(QStringLiteral("2d.draw_circle"), targetB));
+        QCOMPARE(calls, QStringList({QStringLiteral("A:LineTool"), QStringLiteral("B:CircleTool")}));
+
+        // Esc 等 OperationBus 入口也必须落到所属文档，不能使用全局活动视口。
+        bool acceptBusTool = true;
+        DocumentSharedServices services;
+        services.activateTool = [&calls, &acceptBusTool](const QString& documentId, const QString& toolName) {
+            calls.append(QStringLiteral("bus:") + documentId + QLatin1Char(':') + toolName);
+            return acceptBusTool;
+        };
+        store.setSharedServices(services);
+        QVERIFY(a->operationBus2D->run(OperationId::Tool_Select).success);
+        QCOMPARE(calls.last(), QStringLiteral("bus:A:SelectTool"));
+        QVERIFY(b->operationBus2D->run(OperationId::Tool_Arc).success);
+        QCOMPARE(calls.last(), QStringLiteral("bus:B:ArcTool"));
+
+        acceptDirectTool = false;
+        acceptBusTool = false;
+        QVERIFY(!port.dispatch(QStringLiteral("tool.line"), targetA));
+        QVERIFY(!a->operationBus2D->run(OperationId::Tool_Line).success);
+    }
+
+    void deleteCommandUsesTargetDocumentAndSupportsUndo()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        for (DocumentSceneContext* ctx : {a, b})
+        {
+            ctx->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+                OperationId::Edit_Undo, [ctx] { ctx->undoRedo2D->undo(); }));
+            ctx->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+                OperationId::Edit_Redo, [ctx] { ctx->undoRedo2D->redo(); }));
+            ctx->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
+                OperationId::Edit_Delete, [ctx] { ctx->sceneEdit2D->deleteSelected("Delete"); }));
+        }
+
+        auto lineA = std::make_unique<Eg::AprLine>(std::vector<Ut::Vec2d>{
+            Ut::Vec2d(0.0, 0.0), Ut::Vec2d(10.0, 0.0)});
+        auto lineB = std::make_unique<Eg::AprLine>(std::vector<Ut::Vec2d>{
+            Ut::Vec2d(0.0, 10.0), Ut::Vec2d(10.0, 10.0)});
+        a->sceneEdit2D->addEntityFromPointer(lineA.get(), "test-line-a");
+        b->sceneEdit2D->addEntityFromPointer(lineB.get(), "test-line-b");
+        const auto entitiesA = a->scene2D->getAllEntities();
+        const auto entitiesB = b->scene2D->getAllEntities();
+        QCOMPARE(entitiesA.size(), size_t(1));
+        QCOMPARE(entitiesB.size(), size_t(1));
+        Eg::AprEntity* rawA = entitiesA.front();
+        Eg::AprEntity* rawB = entitiesB.front();
+        QVERIFY(rawA && rawB);
+        a->scene2D->selectEntity(rawA);
+        b->scene2D->selectEntity(rawB);
+
+        CadCommandPort port;
+        port.setSceneStore(&store);
+        QVERIFY(port.dispatch(QStringLiteral("edit.delete"),
+            {{QStringLiteral("documentId"), QStringLiteral("A")},
+                {QStringLiteral("kind"), QStringLiteral("2D")}}));
+        QCOMPARE(a->scene2D->getEntityCount(), size_t(0));
+        QCOMPARE(b->scene2D->getEntityCount(), size_t(1));
+        QVERIFY(a->undoRedo2D->canUndo());
+        QVERIFY(b->undoRedo2D->canUndo());
+
+        QVERIFY(port.dispatch(QStringLiteral("edit.undo"),
+            {{QStringLiteral("documentId"), QStringLiteral("A")},
+                {QStringLiteral("kind"), QStringLiteral("2D")}}));
+        QCOMPARE(a->scene2D->getEntityCount(), size_t(1));
+        QCOMPARE(b->scene2D->getEntityCount(), size_t(1));
+    }
+
+    void catalogToolNamesAreAcceptedByRealToolManager()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx);
+
+        ToolManager manager;
+        ToolContext2D toolContext;
+        toolContext.sceneContext = ctx->scene2D.get();
+        toolContext.sceneEditService = ctx->sceneEdit2D.get();
+        toolContext.layerManager = ctx->layerManager2D.get();
+        toolContext.operationBus = ctx->operationBus2D.get();
+        ToolInitializer::registerAllTools(manager, toolContext);
+        const QSet<QString> dialogTools = {
+            QStringLiteral("TextInputTool"), QStringLiteral("BitmapInputTool"),
+            QStringLiteral("QRCodeInputTool")
+        };
+        int activated = 0;
+        for (const CommandEntry2D& entry : CommandCatalog::commands())
+        {
+            if (!entry.toolName)
+                continue;
+            const QString toolName = QString::fromUtf8(entry.toolName);
+            if (dialogTools.contains(toolName))
+            {
+                QVERIFY(manager.getTool(toolName));
+                continue;
+            }
+            QVERIFY2(manager.setActiveTool(toolName), qPrintable(toolName));
+            QCOMPARE(manager.getActiveToolName(), toolName);
+            QVERIFY(manager.setActiveTool(QStringLiteral("SelectTool")));
+            ++activated;
+        }
+        QCOMPARE(activated, 15);
+        QVERIFY(!manager.setActiveTool(QStringLiteral("NoSuchTool")));
     }
 
     void algorithmRunnerTracksValidationFallbackAndClosingRejection()
@@ -663,13 +830,31 @@ private slots:
         QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
         QVERIFY(!dirtyStates.contains(QStringLiteral("B")));
 
+        QStringList directToolCalls;
         CadCommandPort port;
         port.setSceneStore(&store);
+        port.setToolCommandHandler([&directToolCalls](const QString& id, const QString& tool) {
+            directToolCalls.append(id + QLatin1Char(':') + tool);
+            return true;
+        });
         QVariantMap targetA{{QStringLiteral("documentId"), QStringLiteral("A")},
             {QStringLiteral("kind"), QStringLiteral("3D")}};
         QVariantMap targetB = targetA;
         targetB.insert(QStringLiteral("documentId"), QStringLiteral("B"));
         QVERIFY(port.dispatch(QStringLiteral("edit.undo"), targetA));
+        for (const QString& commandId : {QStringLiteral("edit.transform_translate"),
+                 QStringLiteral("edit.transform_rotate"), QStringLiteral("edit.transform_scale")})
+        {
+            QVERIFY2(port.dispatch(commandId, targetA), qPrintable(commandId));
+            QVERIFY(a->services3D->operationBus()->hasOperation(
+                CommandCatalog3D::operationForCommandId(commandId)));
+        }
+        QVERIFY(a->services3D->operationBus()->hasOperation(OperationId3D::Edit_TransformNone));
+        QVERIFY(port.dispatch(QStringLiteral("tool.select"), targetA));
+        QVERIFY(directToolCalls.isEmpty());
+        QVERIFY(!port.dispatch(QStringLiteral("edit.transform_translate"),
+            {{QStringLiteral("documentId"), QStringLiteral("missing")},
+                {QStringLiteral("kind"), QStringLiteral("3D")}}));
         QVERIFY(!port.dispatch(QStringLiteral("edit.undo"),
             {{QStringLiteral("documentId"), QStringLiteral("missing")},
                 {QStringLiteral("kind"), QStringLiteral("3D")}}));
