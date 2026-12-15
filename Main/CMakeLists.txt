@@ -466,7 +466,7 @@ set(_test_project_include_dirs
     "${PROJECT_ROOT}/UiShell/include"
     "${PROJECT_ROOT}/UiShell/customers/April"
     # AprilWorkbench 等客户源直接编进 MainTests，端口实现在 UiCad。
-    "${PROJECT_ROOT}/UiCad"
+    "${PROJECT_ROOT}/UiCad/include"
     "${PROJECT_ROOT}/UiCad/src"
     "${PROJECT_ROOT}/UiCad/ports"
     "${PROJECT_ROOT}/UiCad/commands"
@@ -648,7 +648,8 @@ if(_viewport_tests AND GTest_FOUND)
     # SceneRefreshCoordinator 有 Q_OBJECT：moc 产物必须为这个目标单独生成一次
     set_target_properties(ViewportRefreshTests PROPERTIES AUTOMOC ON)
     target_include_directories(ViewportRefreshTests PRIVATE
-        "${SRC_ROOT}"                    # "UI/Render/SceneRefreshCoordinator.h"
+        "${SRC_ROOT}"
+        "${UICAD_SRC_ROOT}"              # "UI/Render/SceneRefreshCoordinator.h"（已迁入 UiCad）
         "${CMAKE_CURRENT_SOURCE_DIR}/../UI/2D/Include"    # "RenderWidget.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/../UI/Common/Include"
         "${CMAKE_CURRENT_SOURCE_DIR}/../Engine/Common/Include"

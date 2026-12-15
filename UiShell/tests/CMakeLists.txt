@@ -1,5 +1,11 @@
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets Test)
 
+# 共享 CAD UI 已迁入 UiCad：测试统一可见其公共头（UiCad/...）与内部 UI 头
+# （UI/...）。过渡期集中在这里，避免每个测试目标重复拼接旧 Main/Src 路径。
+include_directories(
+    "${CMAKE_SOURCE_DIR}/UiCad/include"
+    "${CMAKE_SOURCE_DIR}/UiCad/src")
+
 # ------------------------------------------------------------
 # 目标名：测试目标一律由"前缀 + 短名"生成，改名只动前缀。
 # 调用处只写短名（如 Jsonc），完整目标名用 msUiTestTargetName 取。
