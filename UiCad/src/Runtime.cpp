@@ -11,6 +11,7 @@
 #include "Services/CadServices.h"
 #include "Services/NullServices.h"
 #include "Services/ProductInfoStore.h"
+#include "UI/Settings/SettingsService.h"
 
 namespace CadUi
 {
@@ -77,6 +78,15 @@ public:
 
     void shutdown() override
     {
+        // Runtime 是组合根的唯一 owner，退出保存必须发生在 root 销毁之前。
+        // （历史上由 ProductStartup 的 aboutToQuit 钩子经进程级单例完成。）
+        if (m_root)
+        {
+            if (auto* settings = m_root->settingsService())
+                settings->saveCurrentCommonSettings();
+            m_root->saveCurrentWorkbenchSettings();
+        }
+
         // 先释放依赖组合根的服务，再销毁组合根。
         m_services.reset();
         m_root.reset();

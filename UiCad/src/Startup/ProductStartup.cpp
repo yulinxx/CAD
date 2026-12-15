@@ -9,37 +9,11 @@
 #include "AppPathManager.h"
 #include "Common/AppInitializer.h"
 #include "Common/CrashHandlerBootstrap.h"
-#include "Composition/ApplicationCompositionRoot.h"
 #include "Log/AprLogger.h"
 #include "Platform/MacMenuCleanup.h"
-#include "UI/Settings/SettingsService.h"
 #include "Ut/BundleResources.h"
 #include "Ut/FileUtils.h"
 #include "VersionInfo.h"
-
-namespace
-{
-    bool g_quitHookInstalled = false;
-
-    void installQuitHook()
-    {
-        if (g_quitHookInstalled)
-            return;
-        QCoreApplication* app = QCoreApplication::instance();
-        if (!app)
-            return;
-
-        g_quitHookInstalled = true;
-        QObject::connect(app, &QCoreApplication::aboutToQuit, app, []() {
-            auto* root = ApplicationCompositionRoot::instance();
-            if (!root || !root->isBuilt())
-                return;
-            if (auto* settings = root->settingsService())
-                settings->saveCurrentCommonSettings();
-            root->saveCurrentWorkbenchSettings();
-        });
-    }
-}  // namespace
 
 int productPostAppInit(int argc, char** argv)
 {
@@ -79,7 +53,7 @@ int productPostAppInit(int argc, char** argv)
 
 void productAfterBootstrap()
 {
-    installQuitHook();
+    // 退出保存由 CadUi::Runtime::shutdown() 在组合根销毁前完成。
 
     // 原生菜单栏由 UiShell 构建后，Qt 只把 QIcon 同步到 NSMenuItem.image；
     // macOS 27+ 默认隐藏该图片，生产客户必须在这里补回，否则菜单没有图标。
