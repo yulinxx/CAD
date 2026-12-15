@@ -22,6 +22,10 @@ if(TARGET UICommon)
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UICommon)
 endif()
 
+# UiCad 公共头（命令执行/端口契约）在 OFF/ON 模式都需要。
+target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+    "${CMAKE_SOURCE_DIR}/UiCad/include")
+
 # ---------------------------------------------------------------------------
 # Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 完全相同的装配方式：
 # CAD UI 与共享端口层由 UiCad 持有，客户库只链接 UiCad；关闭时回退 Phase 1 的
@@ -72,6 +76,11 @@ if(APRILX_WITH_CAD_APPLICATION)
     endif()
 else()
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=0)
+    # OFF 模式不链接 UiCad，但命令分发仍复用共享命令执行器。
+    target_sources(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp")
+    target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}/UiCad/commands")
 endif()
 
 # 纯逻辑单测：直接编译 model/laser/bridge/commands 源文件（端口分离的收益之一：

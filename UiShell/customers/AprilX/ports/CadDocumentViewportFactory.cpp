@@ -15,7 +15,7 @@
 #include "UiCad/Services.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
-#include "CadCommandExecution.h"
+#include "UiCad/CadCommandExecution.h"
 
 namespace AprX
 {

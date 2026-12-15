@@ -19,6 +19,7 @@
 #include <QUuid>
 
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Algorithm/FillGeometryUpdater.h"
 #include "Engine2D/Edit/LayerEditService.h"
 #include "Engine2D/Edit/UndoRedoManager.h"
@@ -29,7 +30,7 @@
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/CadCommandPort.h"
-#include "CadCommandExecution.h"
+#include "UiCad/CadCommandExecution.h"
 #include "UI2D/DrawTools/ToolManager.h"
 #include "UI2D/ViewWidget/ToolInitializer.h"
 #include "ports/CadSceneBindingPort.h"
