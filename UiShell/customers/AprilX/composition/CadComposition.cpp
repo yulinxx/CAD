@@ -27,12 +27,11 @@ namespace AprX
 
     bool buildAndWireCad(CadWiring& wiring, CadCommandPort& port, CadDocumentViewportFactory& documents)
     {
-        ApplicationCompositionRoot* root = ApplicationCompositionRoot::instance();
-        if (!root)
-        {
+        // 组合根只有一个 owner：本客户的 CadWiring。不再查进程级单例，
+        // 避免隐式共享或与 April 的组合根出现两份状态。
+        if (!wiring.ownedRoot)
             wiring.ownedRoot = std::make_unique<ApplicationCompositionRoot>();
-            root = wiring.ownedRoot.get();
-        }
+        ApplicationCompositionRoot* root = wiring.ownedRoot.get();
 
         // 主窗口由 UiShell 在 createCustomerModule() 之前发布；组合根只借用指针。
         root->setMainWindow(AA::hostMainWindow());

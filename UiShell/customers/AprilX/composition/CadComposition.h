@@ -17,7 +17,7 @@ namespace AprX
     class CadCommandPort;
     class CadDocumentViewportFactory;
 
-    // CAD 组合根持有者：ApplicationCompositionRoot（单例场景）+ 视口工厂同寿命。
+    // CAD 组合根持有者：ApplicationCompositionRoot（唯一 owner）+ 视口工厂同寿命。
     // 【声明顺序】ownedRoot 在前、viewportFactory 在后：成员逆序析构，
     // 工厂（借用根服务）先销毁、根最后销毁，与 April 的 CompositionRootWiring 同一约定。
     struct CadWiring
@@ -28,7 +28,7 @@ namespace AprX
         CadWiring& operator=(const CadWiring&) = delete;
 
         std::unique_ptr<ApplicationCompositionRoot> ownedRoot;
-        ApplicationCompositionRoot* root = nullptr;   // ownedRoot 或既存单例
+        ApplicationCompositionRoot* root = nullptr;   // 始终指向 ownedRoot
         DefaultViewportFactory viewportFactory;
         bool built = false;
     };

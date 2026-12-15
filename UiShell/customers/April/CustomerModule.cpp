@@ -5,6 +5,7 @@
 #include "UiShell/Assembly/IShellRuntime.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFile>
 #include <QApplication>
 #include <QString>
@@ -244,8 +245,10 @@ namespace AA
         // 不抛；build()/接线失败返回 built/wired=false（见 CompositionRoot.h）。
         // 状态栏 sink 由面板工厂注册到 workbench，后续每次视口刷新都会自动带上。
         parts->panels.setWorkbench(&parts->centerView);
-        attachCompositionRoot(parts->centerView, parts->commands, parts->wiring,
-            parts->commandSink, parts->toolSwitchRegistry);
+        const bool compositionAttached = attachCompositionRoot(parts->centerView,
+            parts->commands, parts->wiring, parts->commandSink, parts->toolSwitchRegistry);
+        if (!compositionAttached)
+            qWarning("[April] CAD composition root wiring failed; UI degrades to unwired state");
         // 属性面板走窄接口：适配层从组合根产出的 PropertyModel / 编辑目标注入面板。
         // 图层面板走窄接口：色块数据源与切层/选中/移动动作由组合根适配层提供。
         // 选择模型走窄接口：属性面板订阅统一选择通知，场景树点选写回同一选择集。

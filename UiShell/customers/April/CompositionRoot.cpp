@@ -307,9 +307,9 @@ return snapshot;
                                DrawToolSwitchRegistry& toolSwitchRegistry,
                                ApplicationCompositionRoot* existing)
     {
+        // 组合根只有一个 owner：显式传入的 existing，或本客户自建并由 wiring 持有。
+        // 不再查 ApplicationCompositionRoot::instance()，避免隐式共享/双份状态。
         ApplicationCompositionRoot* root = existing;
-        if (!root)
-            root = ApplicationCompositionRoot::instance();
         if (!root)
         {
             wiring.ownedRoot = std::make_unique<ApplicationCompositionRoot>();

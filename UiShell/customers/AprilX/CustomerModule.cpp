@@ -6,6 +6,7 @@
 
 #include <QCloseEvent>
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFile>
 #include <QPointer>
 #include <QWidget>
@@ -335,12 +336,16 @@ namespace AA
 
 #if APRILX_WITH_CAD_APPLICATION
         // 构建 CadApplication 组合根并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
-        AprX::buildAndWireCad(parts->cadWiring, parts->cadPort, parts->cadViewportFactory);
+        const bool cadBuilt = AprX::buildAndWireCad(parts->cadWiring, parts->cadPort,
+            parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
         parts->bridge.setCloseGuard(&parts->cadViewportFactory.sceneStore().lifecycleHost());
         parts->cadViewportFactory.setBridge(&parts->bridge);
         parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
-        parts->cadPort.setConnected(true);
+        // 装配失败时必须保持占位视口/Null 端口的“未连接”语义，不能对 QML 谎报已连接。
+        parts->cadPort.setConnected(cadBuilt);
+        if (!cadBuilt)
+            qWarning("[AprilX] CAD composition failed; falling back to placeholder/Null ports");
         parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
             const QString& documentId, const QString& commandId) {
             CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);
