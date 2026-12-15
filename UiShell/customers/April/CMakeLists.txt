@@ -1,20 +1,11 @@
 # 客户库：源文件与 qrc 递归自动收集，新增文件无需改动本文件。
 msUiAddCustomerLibrary(${UI_CUSTOMER_TARGET})
 
-# 共享 CAD 端口层：视口适配器/算法结果落库等与“客户 UI 风格”无关的实现
-# 只保留一份（customers/_shared/ports），April 与 AprilX 共同编译。
-msUiAddSharedCadPorts(${UI_CUSTOMER_TARGET})
+# 共享 CAD UI（场景/选择/属性/命令/撤销/导入导出/视口适配/标准组合根）
+# 与共享端口由 UiCad 单一持有；客户库只保留本客户的 UI 差异并链接它。
+# 过渡期 PUBLIC：客户测试仍直接 include _shared 端口头，保持既有可见性。
+target_link_libraries(${UI_CUSTOMER_TARGET} PUBLIC UiCad)
 
-# ---------------------------------------------------------------------------
-# CAD 客户实现：Main/Src/UI/** 与 Main/Src/Composition/** 由客户库自己持有。
-# 这一步是从旧 Main 宿主迁移到“主机 + 客户模块”模型的关键：
-# UiShell/main 不再知道 CAD 视图、组合根或启动实现。
-#
-# CadApplication 只提供领域/应用服务；客户模块负责把它们接到端口。
-# ---------------------------------------------------------------------------
-if(CAD_CUSTOMER_UI_SOURCES)
-    target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${CAD_CUSTOMER_UI_SOURCES})
-endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
     target_sources(${UI_CUSTOMER_TARGET} PRIVATE "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
 endif()

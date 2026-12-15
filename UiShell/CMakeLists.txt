@@ -31,6 +31,9 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/UiVsSourceGroup.cmake")
 add_subdirectory(src)
 # 共享对话框库（静态）：算法与业务对话框的默认实现，链进客户库。
 add_subdirectory(dialogs)
+# 共享 CAD UI（静态）：场景/选择/属性/命令/撤销/导入导出/视口适配/标准组合根。
+# 必须在 customers 之前定义，客户库只负责链接它。
+add_subdirectory("${PROJECT_SOURCE_DIR}/UiCad" "${PROJECT_BINARY_DIR}/UiCad")
 add_subdirectory("customers/${_UI_customer_dir}")
 add_subdirectory(main)
 

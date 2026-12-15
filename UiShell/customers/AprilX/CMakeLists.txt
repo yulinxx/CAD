@@ -23,19 +23,16 @@ if(TARGET UICommon)
 endif()
 
 # ---------------------------------------------------------------------------
-# Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 完全相同的装配方式：
-# Main 客户侧 UI/组合源码（CAD_CUSTOMER_UI_SOURCES）编进本客户库，链接
-# CadApplication（+ UI3D/GeoModelCore 跟随总开关）；关闭时回退 Phase 1 的
-# 占位视口 + Null 端口（同一批端口接口，行为差异只有“是否连接”）。
+# Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 共用 UiCad 中的
+# CAD UI、组合根和端口实现，并链接 CadApplication（+ UI3D/GeoModelCore 跟随
+# 总开关）；关闭时回退 Phase 1 的占位视口 + Null 端口，不链接 UiCad。
 # ---------------------------------------------------------------------------
 option(APRILX_WITH_CAD_APPLICATION "AprilX: wire CadApplication (real viewport and CAD commands)" ON)
 if(APRILX_WITH_CAD_APPLICATION)
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=1)
-    # 与 April 共用同一份 CAD 端口实现（customers/_shared/ports）。
-    msUiAddSharedCadPorts(${UI_CUSTOMER_TARGET})
-    if(CAD_CUSTOMER_UI_SOURCES)
-        target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${CAD_CUSTOMER_UI_SOURCES})
-    endif()
+    # 与 April 共用同一份共享 CAD UI 与端口实现（UiCad）。
+    # 过渡期 PUBLIC：客户测试仍直接 include _shared 端口头，保持既有可见性。
+    target_link_libraries(${UI_CUSTOMER_TARGET} PUBLIC UiCad)
     if(EXISTS "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
         target_sources(${UI_CUSTOMER_TARGET} PRIVATE "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
     endif()

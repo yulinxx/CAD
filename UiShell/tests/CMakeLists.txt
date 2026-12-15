@@ -420,11 +420,11 @@ endif()
 
 # 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
 if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
+    # 端口实现已由 UiCad 单一编译，并随客户库传递链接；
+    # 测试不再重复编译同一批源，避免同一进程出现两份单例。
     msUiAddTest(NAME ViewportContract
         SOURCES unit/Customers/tstViewportContract.cpp
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/ports/DefaultViewportFactory.cpp"
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/ports/Viewport3DServices.cpp"
-        LIBS ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_CUSTOMER_TARGET} CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstViewportContract ViewportContract)
