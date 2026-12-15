@@ -130,7 +130,7 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
 2. **CAD 命令与文件**：`CadCommandPort` 包装 OperationBus/OperationBus3D/ImportService，
    与 April 的 OperationCommandSink 共用 CommandCatalog 映射；`tool.*` 直达对应文档的
    视口适配器切换活动工具。桥接 `isCadConnected` 为真时菜单/工具栏的引擎命令自动解除置灰。
-3. **启动策略**：复用 `aprilShell*` 启动三段（PostAppInit/AfterBootstrap 含许可闸门/Shutdown），
+3. **启动策略**：复用共享 `ProductStartup` 启动三段（PostAppInit/AfterBootstrap 含许可闸门/Shutdown），
    与 April 相同入口。开发机跳过开关：`APRILX_SKIP_LICENSE_GATE=1`（默认关；AprilX 正式发布
    必须为本产品名签发许可证，April 的许可按应用名隔离不可复用）。
 4. **两个实测坑（已修，勿回退）**：

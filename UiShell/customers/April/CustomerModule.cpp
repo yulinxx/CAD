@@ -35,7 +35,7 @@
 #include "algorithm/ArrayRevisionSource.h"
 #include "algorithm/ArrayCommandController.h"
 #include "UiDialogs/SchemaParameterDialog.h"
-#include "Startup/AprilShellStartup.h"
+#include "Startup/ProductStartup.h"
 #include "AppPathManager.h"
 #include "Runtime/LicensingBootstrap.h"
 #include "Ut/FileUtils.h"
@@ -169,7 +169,7 @@ namespace
     // 客户模块拥有产品级启动策略；UiShell/main 只知道调用时机。
     void AprilAfterBootstrap()
     {
-        aprilShellAfterBootstrap();
+        productAfterBootstrap();
 
         // 许可闸门必须在主事件循环启动后执行，避免 macOS 上 QDialog
         // 在 QApplication 创建阶段无法真正创建窗口。
@@ -184,7 +184,7 @@ namespace
 
     void AprilApplicationShutdown()
     {
-        aprilShellShutdown();
+        productShutdown();
     }
 }
 
@@ -200,8 +200,8 @@ namespace AA
         UiInitAprilResources();
 
         // 旧 Main 入口的产品初始化迁移到客户组合阶段；宿主不再 include
-        // AprilShellStartup，也不再通过 APR_PRODUCT_STARTUP 分支耦合客户。
-        if (aprilShellPostAppInit(0, nullptr) != 0)
+        // 产品启动策略由客户显式调用，入口不再通过编译期产品分支耦合客户。
+        if (productPostAppInit(0, nullptr) != 0)
             return {};
 
         auto* parts = new Apr::ModuleParts();

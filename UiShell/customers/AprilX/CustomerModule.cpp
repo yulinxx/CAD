@@ -37,7 +37,7 @@
 
 #include "AppPathManager.h"
 #include "Runtime/LicensingBootstrap.h"
-#include "Startup/AprilShellStartup.h"
+#include "Startup/ProductStartup.h"
 #include "Ut/FileUtils.h"
 #include "composition/CadComposition.h"
 #include "ports/CadCommandPort.h"
@@ -258,10 +258,10 @@ namespace AprX
 #if APRILX_WITH_CAD_APPLICATION
 namespace
 {
-    // 与 April 相同的产品启动策略（复用 Main 的 aprilShell*，客户只决定调用时机）。
+    // 与 April 相同的产品启动策略（复用共享 ProductStartup，客户只决定调用时机）。
     void AprilXAfterBootstrap()
     {
-        aprilShellAfterBootstrap();
+        productAfterBootstrap();
         QTimer::singleShot(0, []() {
             // 开发机跳过开关（与 APR_DISABLE_CRASH_HANDLER 同模式，默认关）：
             // AprilX 尚无以本产品名签发的许可证（April 的许可按应用名隔离），
@@ -278,7 +278,7 @@ namespace
 
     void AprilXShutdown()
     {
-        aprilShellShutdown();
+        productShutdown();
     }
 }  // namespace
 #endif
@@ -306,7 +306,7 @@ namespace AA
 
 #if APRILX_WITH_CAD_APPLICATION
         // 产品级初始化（路径/日志/崩溃捕获）与 April 共用同一入口；失败则不创建模块。
-        if (aprilShellPostAppInit(0, nullptr) != 0)
+        if (productPostAppInit(0, nullptr) != 0)
             return {};
 #endif
 
