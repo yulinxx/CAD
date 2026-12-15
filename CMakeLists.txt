@@ -729,15 +729,14 @@ include("${APR_ROOT}/CMake/Packaging.cmake")
 # GUI 测试 offscreen 说明
 #
 # 当前 offscreen 注入在两处：
-#   1. 各 Test/CMakeLists.txt 里 gtest_discover_tests(... PROPERTIES ENVIRONMENT ...)
+#   1. 各 Test/CMakeLists.txt 里 apr_register_gtest(... PROPERTIES ENVIRONMENT ...)
 #      UI2DCoreTests 已有 PATH 设置；其他 GUI 测试（TextEditService/FillDialog/
 #      BooleanRouting 等）在独立构建/CI 上通过 workflow 层全局设 QT_QPA_PLATFORM。
 #   2. apr_add_test(... GUI) 封装函数（Utils.cmake）——新模块用这个函数写测试，
 #      自动注入 offscreen + Qt 组件 + DLL 部署。
 #
-# 为什么不在根 CMakeLists.txt 用 set_tests_properties 批量打：
-#   gtest_discover_tests(PRE_TEST) 模式下，测试条目在 configure 阶段还不存在
-#   （推迟到 ctest 运行时发现）。configure 阶段 set_tests_properties 找不到它们。
+# 每个测试程序在 configure 阶段注册一个 CTest 入口，标签、环境变量和超时由
+# apr_register_gtest 统一设置；不再使用 PRE_TEST 逐用例发现。
 # ============================================================================
 
 # ============================================================================

@@ -539,6 +539,104 @@ endfunction()
 include("${CMAKE_CURRENT_LIST_DIR}/QualityGates.cmake")
 
 # ============================================================================
+# apr_register_gtest —— 将一个 GoogleTest 可执行文件注册为单个 CTest 测试
+#
+# 用法兼容现有 gtest_discover_tests 调用中的以下子集：
+#   apr_register_gtest(Target
+#       [WORKING_DIRECTORY dir]
+#       [DISCOVERY_MODE PRE_TEST]       # 兼容参数，不改变注册方式
+#       [DISCOVERY_TIMEOUT seconds]     # 兼容参数，不限制整个测试程序
+#       [PROPERTIES
+#           [LABELS "core engine2d"]
+#           [ENVIRONMENT "QT_QPA_PLATFORM=offscreen"]
+#           [ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:/qt/bin"]
+#           [TIMEOUT seconds]])
+#
+# PATH 等使用平台路径分隔符的变量应通过 ENVIRONMENT_MODIFICATION 修改，
+# 不要把 Windows 的分号 PATH 放进 ENVIRONMENT 列表。
+#
+# CTest 条目名与目标名一致。需要运行单个 GoogleTest 用例时，直接执行：
+#   <Target> --gtest_filter=Suite.Case
+# 或使用 ctest -R '^Target$' 运行该程序的全部用例。
+# ============================================================================
+function(apr_register_gtest _tgt)
+    cmake_parse_arguments(APR_GT
+        ""
+        "WORKING_DIRECTORY;DISCOVERY_MODE;DISCOVERY_TIMEOUT"
+        "PROPERTIES"
+        ${ARGN})
+
+    if(APR_GT_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR
+            "apr_register_gtest(${_tgt}): unsupported arguments: "
+            "${APR_GT_UNPARSED_ARGUMENTS}")
+    endif()
+    if(NOT TARGET ${_tgt})
+        message(FATAL_ERROR "apr_register_gtest: unknown target ${_tgt}")
+    endif()
+
+    add_test(NAME ${_tgt} COMMAND "$<TARGET_FILE:${_tgt}>")
+    if(APR_GT_WORKING_DIRECTORY)
+        set_tests_properties(${_tgt} PROPERTIES
+            WORKING_DIRECTORY "${APR_GT_WORKING_DIRECTORY}")
+    endif()
+
+    set(_labels "")
+    set(_environment "")
+    set(_environment_modification "")
+    set(_timeout "")
+    set(_property_name "")
+    foreach(_arg IN LISTS APR_GT_PROPERTIES)
+        if(_arg MATCHES "^(LABELS|ENVIRONMENT|ENVIRONMENT_MODIFICATION|TIMEOUT)$")
+            set(_property_name "${_arg}")
+        elseif(_property_name STREQUAL "LABELS")
+            if(_labels STREQUAL "")
+                set(_labels "${_arg}")
+            else()
+                string(APPEND _labels " ${_arg}")
+            endif()
+        elseif(_property_name STREQUAL "ENVIRONMENT")
+            if(_environment STREQUAL "")
+                set(_environment "${_arg}")
+            else()
+                string(APPEND _environment ";${_arg}")
+            endif()
+        elseif(_property_name STREQUAL "ENVIRONMENT_MODIFICATION")
+            if(_environment_modification STREQUAL "")
+                set(_environment_modification "${_arg}")
+            else()
+                string(APPEND _environment_modification ";${_arg}")
+            endif()
+        elseif(_property_name STREQUAL "TIMEOUT")
+            if(NOT _timeout STREQUAL "")
+                message(FATAL_ERROR
+                    "apr_register_gtest(${_tgt}): duplicate TIMEOUT")
+            endif()
+            set(_timeout "${_arg}")
+        else()
+            message(FATAL_ERROR
+                "apr_register_gtest(${_tgt}): unsupported PROPERTIES token "
+                "'${_arg}' (expected LABELS, ENVIRONMENT, "
+                "ENVIRONMENT_MODIFICATION or TIMEOUT)")
+        endif()
+    endforeach()
+
+    if(_labels)
+        set_tests_properties(${_tgt} PROPERTIES LABELS "${_labels}")
+    endif()
+    if(_environment)
+        set_tests_properties(${_tgt} PROPERTIES ENVIRONMENT "${_environment}")
+    endif()
+    if(_environment_modification)
+        set_tests_properties(${_tgt} PROPERTIES
+            ENVIRONMENT_MODIFICATION "${_environment_modification}")
+    endif()
+    if(_timeout)
+        set_tests_properties(${_tgt} PROPERTIES TIMEOUT "${_timeout}")
+    endif()
+endfunction()
+
+# ============================================================================
 # apr_add_test —— 一行注册一个测试目标
 #
 # 用法：
@@ -549,12 +647,12 @@ include("${CMAKE_CURRENT_LIST_DIR}/QualityGates.cmake")
 #       FOLDER Tests/Engine/2D
 #       MOCK                          # 需要 gmock
 #       GUI                           # 需要 QApplication，自动 offscreen
-#       TIMEOUT 30                    # 单测试超时（秒）
+#       TIMEOUT 30                    # 整个测试程序的 CTest 超时（秒）
 #       EXTRA_COMPILE_DEFS UI2D_EXPORTS
 #       EXTRA_INCLUDE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/Stub")
 #
 # 设计原则：
-#   - 吸收 80% 重复样板：gtest 注入、MSVC /OPT:NOREF、PRE_TEST 发现、FOLDER
+#   - 吸收 80% 重复样板：gtest 注入、MSVC /OPT:NOREF、程序级 CTest 注册、FOLDER
 #   - 不强行统一 include 路径 / compile defs —— 各模块差异过大（Stub 拦截、
 #     非导出源码直接编译、条件宏），留给调用方自己 target_include_directories
 #   - GUI 模式只注入 offscreen + Qt DLL 部署；macOS/Linux CI 上 QT_QPA_PLATFORM
@@ -634,18 +732,10 @@ function(apr_add_test)
         set_target_properties(${_tgt} PROPERTIES FOLDER "${APR_AT_FOLDER}")
     endif()
 
-    # --- gtest_discover_tests ---
-    #
-    # PRE_TEST 模式：推迟到 ctest 运行时发现，避免 Windows 上 DLL 部署时序
-    # 造成 "NOT_BUILT"。
-    #
-    # PROPERTIES 传参陷阱（CMake 4.4+）：
-    #   "先 list(APPEND ...) 再 ${list} 展开" 会把带空格的值拆成多个参数
-    #   （"core utility" → LABELS=core, utility 丢）。根因是 CMake 列表展开不保留
-    #   内部引号。${var:+keyword} 条件展开语法在函数调用参数里也会解析失败。
-    #
-    #   正确做法：按"有 PROPERTIES / 没 PROPERTIES"两个分支，在调用里直接 inline
-    #   所有 value。用 cmake_parse_arguments 接收 + 内部变量引用 → 引号保护空格。
+    # --- CTest registration ---
+    # 每个测试可执行文件只注册一个 CTest 入口，避免逐用例启动 CTest/CMake
+    # 造成数千个注册项和额外进程开销。GoogleTest 用例仍可用 --gtest_filter
+    # 或 ctest -R <Target> 后配合测试程序参数进行筛选。
 
     # WORKING_DIR 兜底
     if(APR_AT_WORKING_DIR)
@@ -654,61 +744,20 @@ function(apr_add_test)
         set(_wd "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     endif()
 
-    if(APR_AT_GUI OR APR_AT_LABELS OR APR_AT_TIMEOUT)
-        # 有 PROPERTIES → 走辅助函数。所有 value 都是函数变量，引号保护 → 不会拆。
-        _apr_gdt_with_props(${_tgt} "${_wd}"
-            GUI_PROPS "${APR_AT_GUI}"
-            LABELS_PROPS "${APR_AT_LABELS}"
-            TIMEOUT_PROPS "${APR_AT_TIMEOUT}")
-    else()
-        gtest_discover_tests(${_tgt}
-            DISCOVERY_MODE PRE_TEST
-            WORKING_DIRECTORY "${_wd}")
-    endif()
-
-endfunction()
-
-# ============================================================================
-# _apr_gdt_with_props —— 内部辅助函数，专门处理 gtest_discover_tests 的 PROPERTIES
-#
-# 为什么单独一个函数？
-#   cmake_parse_arguments 把每个参数当作独立值接收。LABELS_PROPS="core utility"
-#   进来出去都是一个变量值，不会被拆分。然后在 gtest_discover_tests 调用里直接
-#   用 "${_AGP_LABELS_PROPS}" 作为参数 → cmake_parse_arguments 再正确收进去。
-# ============================================================================
-function(_apr_gdt_with_props _tgt _wd)
-    cmake_parse_arguments(_AGP "" "GUI_PROPS;LABELS_PROPS;TIMEOUT_PROPS" "" ${ARGN})
-
-    set(_has_env OFF)
-    if(_AGP_GUI_PROPS)
+    set(_env_val "")
+    if(APR_AT_GUI)
         find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets)
         # QT_QPA_PLATFORM 强制 offscreen；QT_QUICK_BACKEND 在无 GPU 环境走软件渲染
         set(_env_val "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
-        set(_has_env ON)
     endif()
 
-    # 按 PROPERTIES 的组合分 8 个小分支（GUI × LABELS × TIMEOUT）
-    if(_AGP_LABELS_PROPS AND _AGP_TIMEOUT_PROPS AND _has_env)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES LABELS "${_AGP_LABELS_PROPS}" TIMEOUT "${_AGP_TIMEOUT_PROPS}" ENVIRONMENT "${_env_val}")
-    elseif(_AGP_LABELS_PROPS AND _AGP_TIMEOUT_PROPS)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES LABELS "${_AGP_LABELS_PROPS}" TIMEOUT "${_AGP_TIMEOUT_PROPS}")
-    elseif(_AGP_LABELS_PROPS AND _has_env)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES LABELS "${_AGP_LABELS_PROPS}" ENVIRONMENT "${_env_val}")
-    elseif(_AGP_TIMEOUT_PROPS AND _has_env)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES TIMEOUT "${_AGP_TIMEOUT_PROPS}" ENVIRONMENT "${_env_val}")
-    elseif(_AGP_LABELS_PROPS)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES LABELS "${_AGP_LABELS_PROPS}")
-    elseif(_AGP_TIMEOUT_PROPS)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES TIMEOUT "${_AGP_TIMEOUT_PROPS}")
-    elseif(_has_env)
-        gtest_discover_tests(${_tgt} DISCOVERY_MODE PRE_TEST WORKING_DIRECTORY "${_wd}"
-            PROPERTIES ENVIRONMENT "${_env_val}")
-    endif()
+    apr_register_gtest(${_tgt}
+        WORKING_DIRECTORY "${_wd}"
+        PROPERTIES
+            LABELS "${APR_AT_LABELS}"
+            TIMEOUT "${APR_AT_TIMEOUT}"
+            ENVIRONMENT "${_env_val}"
+    )
+
 endfunction()
 

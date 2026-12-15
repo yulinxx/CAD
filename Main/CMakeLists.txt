@@ -366,6 +366,9 @@ set(CAD_APPLICATION_TARGET "CadApplication" CACHE INTERNAL
 # 下面是 MainTests / 专项测试目标；它们继续使用 MAIN_ALL_SOURCES，
 # 不参与生产入口装配。
 apr_module_tests_enabled(MAIN _main_tests)
+apr_module_tests_enabled(VIEWPORT_REFRESH _viewport_tests)
+apr_module_tests_enabled(SCENE_EDIT _scene_edit_tests)
+
 if(_main_tests AND GTest_FOUND)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     file(GLOB MAIN_TEST_SOURCES CONFIGURE_DEPENDS
@@ -375,6 +378,25 @@ if(_main_tests AND GTest_FOUND)
     # ViewportRefreshTestsMain.cpp 是下方 ViewportRefreshTests 目标的专用入口
     # （自带 QApplication），进了 MainTests 会多出一个 main
     list(FILTER MAIN_TEST_SOURCES EXCLUDE REGEX ".*ViewportRefreshTestsMain\\.cpp$")
+
+    # 下方独立目标始终构建数据库结构测试，MainTests 不再重复编译同一源码。
+    list(REMOVE_ITEM MAIN_TEST_SOURCES
+        "${UI_ROOT}/Test/DatabaseSchemaTests.cpp"
+    )
+
+    # 专项测试目标启用时，对应源码仅编入该目标；专项模块关闭时仍由 MainTests
+    # 保留相同覆盖，避免因测试归属调整而漏跑。
+    if(_viewport_tests)
+        list(REMOVE_ITEM MAIN_TEST_SOURCES
+            "${UI_ROOT}/Test/ViewportRefreshRegressionTests.cpp"
+            "${UI_ROOT}/Test/EntityIdLabelReconcilerTests.cpp"
+        )
+    endif()
+    if(_scene_edit_tests)
+        list(REMOVE_ITEM MAIN_TEST_SOURCES
+            "${UI_ROOT}/Test/SceneEditIntegrationTests.cpp"
+        )
+    endif()
 
     # 排除使用过时 API 的测试文件
     # （历史遗留：这两个文件曾因 API 变更不再编译而被排除，实际等于测试被悄悄关掉。
@@ -416,9 +438,13 @@ if(_main_tests AND GTest_FOUND)
         list(FILTER MAIN_TEST_SOURCES EXCLUDE REGEX ".*CrossImageRttiTests\\.cpp$")
     endif()
 
-        # 测试目标编译当前全部源码（含 UI）+ 现有测试，因此使用拆分前的完整列表；
-        # 它不链接客户模块目标，避免同一批 UI 符号在同一个测试程序里出现两份。
-        set(MAIN_TEST_DEP_SOURCES ${MAIN_ALL_SOURCES})
+        # UiCad 存在时（BUILD_UI_SHELL=ON），共享 CAD UI 只由 UiCad 编译一次，
+        # 测试目标链接它而不是重编同一批源码；否则退回拆分前的完整列表。
+        if(BUILD_UI_SHELL)
+            set(MAIN_TEST_DEP_SOURCES ${CAD_APPLICATION_SOURCES})
+        else()
+            set(MAIN_TEST_DEP_SOURCES ${MAIN_ALL_SOURCES})
+        endif()
         # 测试目标必须使用 gtest_main 作为入口，而不能复用应用本身的 main.cpp
         # （否则 gtest 发现阶段会真正启动 GUI 应用并卡死，导致构建超时失败）。
         list(FILTER MAIN_TEST_DEP_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
@@ -485,6 +511,11 @@ target_include_directories(MainTests PRIVATE ${_test_project_include_dirs})
             License
             EngineCommon
 )
+
+    # 共享 CAD UI / 组合根 / 启动实现在 UiCad 中；由 UiShell 子目录创建。
+    if(BUILD_UI_SHELL)
+        target_link_libraries(MainTests PRIVATE UiCad)
+    endif()
 if(BUILD_CRASHHANDLER)
     target_link_libraries(MainTests PRIVATE CrashHandler)
 endif()
@@ -582,7 +613,7 @@ target_link_libraries(MainTests
         target_compile_options(MainTests PRIVATE /utf-8 /FS)
     endif()
 
-    gtest_discover_tests(MainTests DISCOVERY_TIMEOUT 120)
+    apr_register_gtest(MainTests)
 
     message(STATUS "[Main Tests]")
     message(STATUS "")
@@ -618,8 +649,7 @@ if(_main_tests AND GTest_FOUND)
     if(MSVC)
         target_compile_options(DatabaseSchemaTests PRIVATE /utf-8 /FS)
     endif()
-    gtest_discover_tests(DatabaseSchemaTests
-        DISCOVERY_MODE PRE_TEST
+    apr_register_gtest(DatabaseSchemaTests
         WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     )
     set_property(TARGET DatabaseSchemaTests PROPERTY FOLDER "Tests/Main")
@@ -632,8 +662,7 @@ endif()
 # ============================================================================
 # 单独开一个目标的原因：MainTests 会把整个 Main 应用源码拖进编译，而这批刷新
 # 契约用例只依赖 SceneRefreshCoordinator 等几个实现文件。
-# 由唯一总开关 BUILD_TESTS 与 VIEWPORT_REFRESH 模块键控制。
-apr_module_tests_enabled(VIEWPORT_REFRESH _viewport_tests)
+# 启用后相关源码仅编入本目标；未启用时由 MAIN 模块的 MainTests 保留覆盖。
 if(_viewport_tests AND GTest_FOUND)
     add_executable(ViewportRefreshTests
         "${UI_ROOT}/Test/ViewportRefreshRegressionTests.cpp"
@@ -671,8 +700,7 @@ if(_viewport_tests AND GTest_FOUND)
         target_compile_options(ViewportRefreshTests PRIVATE /utf-8 /FS)
     endif()
     apr_deploy_qt_dlls(ViewportRefreshTests)
-    gtest_discover_tests(ViewportRefreshTests
-        DISCOVERY_MODE PRE_TEST
+    apr_register_gtest(ViewportRefreshTests
         WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     )
     set_property(TARGET ViewportRefreshTests PROPERTY FOLDER "Tests/Main")
@@ -685,9 +713,7 @@ endif()
 # UndoRedoManager / DocumentTransaction），完全不依赖 Qt，而 MainTests 会把整个
 # Main 应用源码拖进编译。独立目标既能秒级迭代，又不引入 Qt 依赖。
 # 由唯一总开关 BUILD_TESTS 与 SCENE_EDIT 模块键控制。
-# 注：本文件同样会被 MainTests 的 Test/*.cpp 通配收录，MAIN 模块键放行时
-#     两处都会跑到，这是本工程既有约定（ViewportRefreshRegressionTests.cpp 亦然）。
-apr_module_tests_enabled(SCENE_EDIT _scene_edit_tests)
+# 启用后该源码仅编入本目标；未启用时由 MAIN 模块的 MainTests 保留覆盖。
 if(_scene_edit_tests AND GTest_FOUND)
     add_executable(SceneEditIntegrationTests
         "${UI_ROOT}/Test/SceneEditIntegrationTests.cpp"
@@ -711,8 +737,7 @@ if(_scene_edit_tests AND GTest_FOUND)
         target_compile_options(SceneEditIntegrationTests PRIVATE /utf-8 /FS)
     endif()
     apr_deploy_qt_dlls(SceneEditIntegrationTests)
-    gtest_discover_tests(SceneEditIntegrationTests
-        DISCOVERY_MODE PRE_TEST
+    apr_register_gtest(SceneEditIntegrationTests
         WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     )
     set_property(TARGET SceneEditIntegrationTests PROPERTY FOLDER "Tests/Main")
