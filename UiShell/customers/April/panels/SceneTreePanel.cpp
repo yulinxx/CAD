@@ -5,9 +5,7 @@
  * 显示文档中的图元层次结构。
  */
 #include "SceneTreePanel.h"
-#include "../../_compat/CadPortsAliases.h"
 
-#include "../../_compat/CadPortsAliases.h"
 
 #include "UiCad/Kit/SceneTree.h"
 #include "UiCad/Kit/Widgets.h"

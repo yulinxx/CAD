@@ -7,7 +7,6 @@
 #include "UiCad/CadCommandExecution.h"
 #include "ports/DrawToolSwitchRegistry.h"
 
-#include "../_compat/CadPortsAliases.h"
 
 // ---- UiCad ----
 #include "UiCad/Ports/CompositionPorts.h"
@@ -140,7 +139,7 @@ return snapshot;
                     if (!entry)
                         return;
 
-                    auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory());
+                    auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(adapter.viewportFactory());
                     auto* bus3d = dvf ? dvf->services3D().operationBus() : nullptr;
                     // 3D 目录里有 id 不代表 bus 上真的注册了 handler。Shell 自处理命令
                     // 的判定与分派口共用一份实现；bus 还没建立时也置灰，避免点出
@@ -241,8 +240,8 @@ return snapshot;
         auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
 
         // adapter 由调用方（customer 的模块部件）持有，函数返回后不能留下悬空指针。
-        // 低耦合转发：UiCad -> Apr::DefaultViewportFactory -> Apr::RenderViewport2DAdapter -> RenderViewport2D；不暴露 raw 给 UiShell。
-        if (auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory()))
+        // 低耦合转发：UiCad -> CadPorts::DefaultViewportFactory -> Apr::RenderViewport2DAdapter -> RenderViewport2D；不暴露 raw 给 UiShell。
+        if (auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(adapter.viewportFactory()))
         {
             if (ports)
             {
@@ -261,7 +260,7 @@ return snapshot;
             sink.setBus3D(dvf->services3D().operationBus());
 #endif
         }
-        workbench.setViewportFactory(adapter.viewportFactory()); // Apr::IViewportFactory -> Apr::DefaultViewportFactory
+        workbench.setViewportFactory(adapter.viewportFactory()); // CadPorts::IViewportFactory -> CadPorts::DefaultViewportFactory
         const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus() || adapter.hasUiServices();
 
         // M6：命令不再经 WorkbenchWindow/UiWorkbench。客户侧 OperationCommandSink
@@ -331,7 +330,7 @@ return snapshot;
         wiring.ports = dynamic_cast<CadUi::CompositionPorts*>(wiring.services);
         wiring.built = wiring.ports != nullptr;
 
-        // adapter 与它内部的 DefaultViewportFactory 必须和 workbench 同寿命：
+        // adapter 与它内部的 CadPorts::DefaultViewportFactory 必须和 workbench 同寿命：
         // 它们由 customer 的 ModuleParts 持有（wiring 成员），不是本函数栈对象。
         // 即使 Services 未装配也构造 adapter：面板拿到的空实现引用始终有效。
         if (!wiring.adapter)

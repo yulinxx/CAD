@@ -1,5 +1,4 @@
 #include "ArrayCommandController.h"
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QObject>
 #include <QUuid>

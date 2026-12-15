@@ -470,7 +470,6 @@ set(_test_project_include_dirs
     "${PROJECT_ROOT}/UiCad/src"
     "${PROJECT_ROOT}/UiCad/ports"
     "${PROJECT_ROOT}/UiCad/commands"
-    "${PROJECT_ROOT}/UiShell/customers/_compat"
 )
 
 target_include_directories(MainTests PRIVATE ${_test_project_include_dirs})

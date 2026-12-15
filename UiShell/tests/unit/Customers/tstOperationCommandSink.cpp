@@ -1,5 +1,4 @@
 #include <QtTest/QtTest>
-#include "../../../customers/_compat/CadPortsAliases.h"
 
 #include <memory>
 

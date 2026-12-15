@@ -1,5 +1,4 @@
 #include <QtTest/QtTest>
-#include "../../_compat/CadPortsAliases.h"
 
 #include <memory>
 #include <atomic>
@@ -40,7 +39,6 @@
 #include "UiCad/Ports/DrawnEntity2DResultApplier.h"
 #include "UiCad/Ports/SceneCommand3DResultApplier.h"
 #include "ports/CadLaserProcessPort.h"
-#include "../../_compat/CadPortsAliases.h"   // 兼容别名，仅客户层使用
 #include "laser/LaserJobController.h"
 #include "UiCad/Ports/LaserProcess.h"
 #include "UiCad/ProductInfo.h"

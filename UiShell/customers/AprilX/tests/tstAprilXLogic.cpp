@@ -1,5 +1,4 @@
 #include <QtTest/QtTest>
-#include "../../_compat/CadPortsAliases.h"
 
 #include "bridge/AprilXBridge.h"
 #include "commands/Commands.h"
@@ -11,7 +10,6 @@
 #include "ports/ISceneBindingPort.h"
 #include "ports/NullLaserProcessPort.h"
 #include "ports/ICommandSink.h"
-#include "../../_compat/CadPortsAliases.h"   // 兼容别名，仅客户层使用
 
 namespace
 {

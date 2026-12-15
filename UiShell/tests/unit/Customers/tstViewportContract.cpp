@@ -1,5 +1,4 @@
 #include <QtTest/QtTest>
-#include "../../../customers/_compat/CadPortsAliases.h"
 
 #include <QAction>
 #include <QPointer>
@@ -28,7 +27,7 @@ using namespace Apr;
 
 namespace
 {
-    // ICadViewport 替身：记录每次注册，便于验证视口重建后回调是否重挂到新实例。
+    // CadPorts::ICadViewport 替身：记录每次注册，便于验证视口重建后回调是否重挂到新实例。
     struct FakeViewportState
     {
         bool threeD = false;
@@ -37,10 +36,10 @@ namespace
         int activeToolBindings = 0;
         int selectionCountBindings = 0;
         int selectionChangedBindings = 0;
-        ICadViewport::PositionCallback position;
-        ICadViewport::ActiveToolCallback activeTool;
-        ICadViewport::SelectionCountCallback selectionCount;
-        ICadViewport::SelectionChangedCallback selectionChanged;
+        CadPorts::ICadViewport::PositionCallback position;
+        CadPorts::ICadViewport::ActiveToolCallback activeTool;
+        CadPorts::ICadViewport::SelectionCountCallback selectionCount;
+        CadPorts::ICadViewport::SelectionChangedCallback selectionChanged;
 
         void emitPosition(double x, double y)
         {
@@ -59,7 +58,7 @@ namespace
         }
     };
 
-    class FakeViewport final : public ICadViewport
+    class FakeViewport final : public CadPorts::ICadViewport
     {
     public:
         FakeViewport(bool threeD, QWidget* parent, FakeViewportState* state)
@@ -116,11 +115,11 @@ namespace
         QPointer<QWidget> m_widget;
     };
 
-    class FakeViewportFactory final : public IViewportFactory
+    class FakeViewportFactory final : public CadPorts::IViewportFactory
     {
     public:
-        std::unique_ptr<ICadViewport> create2D(QWidget* parent) override { return create(false, parent); }
-        std::unique_ptr<ICadViewport> create3D(QWidget* parent) override { return create(true, parent); }
+        std::unique_ptr<CadPorts::ICadViewport> create2D(QWidget* parent) override { return create(false, parent); }
+        std::unique_ptr<CadPorts::ICadViewport> create3D(QWidget* parent) override { return create(true, parent); }
 
         FakeViewportState& last() { return *m_states.back(); }
 
@@ -133,7 +132,7 @@ namespace
         }
 
     private:
-        std::unique_ptr<ICadViewport> create(bool threeD, QWidget* parent)
+        std::unique_ptr<CadPorts::ICadViewport> create(bool threeD, QWidget* parent)
         {
             auto state = std::make_unique<FakeViewportState>();
             m_states.push_back(std::move(state));
@@ -160,7 +159,7 @@ private slots:
 void UiViewportContractTest::realAdaptersReportCapabilities()
 {
     {
-        RenderViewport2DAdapter adapter(nullptr);
+        CadPorts::RenderViewport2DAdapter adapter(nullptr);
         QVERIFY(adapter.supportsDrawing());
         QVERIFY(adapter.supportsMeasure());
         QVERIFY(adapter.supportsActiveTool());
@@ -190,7 +189,7 @@ void UiViewportContractTest::realAdaptersReportCapabilities()
 
 #if BUILD_UI3D
     {
-        Viewport3DAdapter adapter(nullptr);
+        CadPorts::Viewport3DAdapter adapter(nullptr);
         QVERIFY(!adapter.supportsDrawing());
         QVERIFY(!adapter.supportsMeasure());
         QVERIFY(!adapter.supportsActiveTool());

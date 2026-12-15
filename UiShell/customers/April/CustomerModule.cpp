@@ -32,7 +32,6 @@
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
-#include "../_compat/CadPortsAliases.h"
 #include "algorithm/ArrayAlgorithmSlice.h"
 #include "algorithm/ArrayRevisionSource.h"
 #include "algorithm/ArrayCommandController.h"
@@ -131,7 +130,7 @@ namespace Apr
                     {
                         sources.selection = wiring.adapter->selectionServices();
 #if BUILD_UI3D
-                        if (auto* dvf = dynamic_cast<DefaultViewportFactory*>(wiring.adapter->viewportFactory()))
+                        if (auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(wiring.adapter->viewportFactory()))
                         {
                             sources.bus3D = dvf->services3D().operationBus();
                             sources.monitor3D = dvf->services3D().sceneMonitor();
@@ -268,7 +267,7 @@ namespace AA
             parts->panels.setLayerServices(parts->wiring.adapter->layerPanelServices());
             parts->panels.setSelectionServices(parts->wiring.adapter->selectionServices());
 
-            if (auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(parts->wiring.adapter->viewportFactory()))
+            if (auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(parts->wiring.adapter->viewportFactory()))
             {
                 auto alive = parts->alive;
                 dvf->setContextMenuHandler2D([parts, alive](const QPoint& globalPos) {
@@ -344,7 +343,7 @@ namespace AA
                     // 视口适配：2D 无选中时回退为全图，3D 即整场景 fitAll。
                     if (fit)
                     {
-                        if (Apr::ICadViewport* viewport = parts->centerView.cadViewport())
+                        if (CadPorts::ICadViewport* viewport = parts->centerView.cadViewport())
                             viewport->zoomToSelection();
                     }
                 };

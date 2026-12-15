@@ -12,7 +12,6 @@
  *   - 侧栏宿主复用统一清单
  */
 #include <QtTest/QtTest>
-#include "../../../customers/_compat/CadPortsAliases.h"
 
 #include <QDoubleSpinBox>
 #include <QLabel>

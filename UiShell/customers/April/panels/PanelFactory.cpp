@@ -1,7 +1,5 @@
 #include "PanelFactory.h"
-#include "../../_compat/CadPortsAliases.h"
 
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QAction>
 #include <QActionGroup>

@@ -4,7 +4,6 @@
 // 公共 Shell 只认识 AlgorithmRequest/Result；本头允许依赖真实 Engine 类型。
 
 #include <QJsonObject>
-#include "../../_compat/CadPortsAliases.h"
 #include <QString>
 
 #include <memory>

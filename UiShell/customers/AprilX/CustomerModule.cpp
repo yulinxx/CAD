@@ -30,7 +30,6 @@
 #include "ports/NullSceneBindingPort.h"
 #include "ports/PlaceholderViewportFactory.h"
 #include "qml/QmlPanelFactory.h"
-#include "../_compat/CadPortsAliases.h"   // 兼容别名，仅客户层使用
 
 #if APRILX_WITH_CAD_APPLICATION
 #include <QApplication>

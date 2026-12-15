@@ -5,7 +5,6 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "CadDocumentViewportFactory.h"
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QWidget>
 
@@ -36,13 +35,13 @@ namespace AprX
         m_fallback.setThemeId(themeId);
     }
 
-    ICadViewport* CadDocumentViewportFactory::viewportForDocument(const QString& documentId) const
+    CadPorts::ICadViewport* CadDocumentViewportFactory::viewportForDocument(const QString& documentId) const
     {
         const auto it = m_viewports.find(documentId);
         return it == m_viewports.end() ? nullptr : it->second->adapter.get();
     }
 
-    void CadDocumentViewportFactory::wireCallbacks(DocumentSession* session, ICadViewport* viewport)
+    void CadDocumentViewportFactory::wireCallbacks(DocumentSession* session, CadPorts::ICadViewport* viewport)
     {
         const QString documentId = session->id();
         // 坐标回写只进桥接（状态栏 X/Y/Z）；仅当前活动文档的光标才更新，避免后台标签串扰。
@@ -96,7 +95,7 @@ namespace AprX
         }
 
         auto entry = std::make_unique<ViewportEntry>();
-        std::unique_ptr<ICadViewport> viewport;
+        std::unique_ptr<CadPorts::ICadViewport> viewport;
 #if BUILD_UI3D
         if (session->threeD())
         {
@@ -122,7 +121,7 @@ namespace AprX
         wireCallbacks(session, viewport.get());
         entry->adapter = std::move(viewport);
         m_sceneStore.setViewportAttached(session->id(), true);
-        ICadViewport* attached = entry->adapter.get();
+        CadPorts::ICadViewport* attached = entry->adapter.get();
         m_viewports.emplace(session->id(), std::move(entry));
         if (!session->threeD())
         {

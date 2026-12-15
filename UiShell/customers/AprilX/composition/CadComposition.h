@@ -7,7 +7,6 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "UiCad/Ports/DefaultViewportFactory.h"
-#include "../../_compat/CadPortsAliases.h"   // 兼容别名，仅客户层使用
 
 namespace CadUi
 {
@@ -34,7 +33,7 @@ namespace AprX
 
         CadUi::Services* services = nullptr;         // Runtime::services()（未装配时是 NullServices）
         CadUi::CompositionPorts* ports = nullptr;    // 迁移期窄口；NullServices 时为 nullptr
-        DefaultViewportFactory viewportFactory;
+        CadPorts::DefaultViewportFactory viewportFactory;
         bool built = false;
     };
 

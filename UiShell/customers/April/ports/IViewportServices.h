@@ -1,7 +1,5 @@
 #pragma once
-#include "../../_compat/CadPortsAliases.h"
 
-#include "../../_compat/CadPortsAliases.h"   // 兼容别名，仅客户层使用
 
 namespace Apr
 {

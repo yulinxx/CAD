@@ -68,7 +68,7 @@ namespace Apr
         SceneEditService3D* sceneEditService3D() const;
         SceneMonitor3D* sceneMonitor3D() const;
 
-        IViewportFactory* viewportFactory() { return &m_viewportFactory; }
+        CadPorts::IViewportFactory* viewportFactory() { return &m_viewportFactory; }
         IPropertyPanelServices* propertyPanelServices() { return this; }
         ILayerPanelServices* layerPanelServices() { return this; }
         ISelectionServices* selectionServices() { return this; }
@@ -84,7 +84,7 @@ namespace Apr
 
         CadUi::Services* m_services = nullptr;
         CadUi::CompositionPorts* m_ports = nullptr;
-        DefaultViewportFactory m_viewportFactory;
+        CadPorts::DefaultViewportFactory m_viewportFactory;
         std::shared_ptr<SelectionRegistry> m_selectionRegistry;
         std::unique_ptr<SelectionObserver> m_selectionObserver;
         Eg::SceneManager* m_observedScene = nullptr;

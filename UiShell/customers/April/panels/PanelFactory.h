@@ -1,12 +1,10 @@
 #pragma once
 
 #include <QPointer>
-#include "../../_compat/CadPortsAliases.h"
 #include <QToolBar>
 #include <QVector>
 
 #include "AprilWorkbench.h"
-#include "../../_compat/CadPortsAliases.h"                     // 兼容别名，仅客户层使用
 
 #include "UiShell/Contract/WidgetFactory.h"   // AA::IWidgetFactory / AA::PanelCreateRequest
 #include "PropertiesPanelWidget.h"           // UiShell 原生属性面板（面板只消费数据模型）

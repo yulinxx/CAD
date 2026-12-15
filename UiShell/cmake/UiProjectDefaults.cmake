@@ -128,9 +128,7 @@ function(msUiAddCustomerLibrary target)
     set_target_properties(${target} PROPERTIES UNITY_BUILD OFF)
 
     target_include_directories(${target} PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}"
-        # 兼容别名（Apr::/AprX:: → CadPorts::）只服务客户层。
-        "${UI_SHELL_SOURCE_DIR}/customers/_compat")
+        "${CMAKE_CURRENT_SOURCE_DIR}")
     set(_finalize_args)
     if(ARG_QML_DIR)
         list(APPEND _finalize_args QML_DIR "${ARG_QML_DIR}")

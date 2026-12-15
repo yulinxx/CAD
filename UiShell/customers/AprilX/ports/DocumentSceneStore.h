@@ -7,7 +7,6 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include <QString>
-#include "../../_compat/CadPortsAliases.h"
 
 #include <functional>
 #include <memory>

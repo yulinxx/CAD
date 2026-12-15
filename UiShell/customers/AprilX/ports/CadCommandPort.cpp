@@ -5,7 +5,6 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "CadCommandPort.h"
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QApplication>
 #include <QFileDialog>

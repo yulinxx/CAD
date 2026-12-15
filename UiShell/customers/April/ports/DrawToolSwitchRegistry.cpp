@@ -32,7 +32,7 @@ namespace Apr
                 // The workbench may currently host a 3D viewport or no viewport at all.
                 // Reading the current port at execution time avoids dangling pointers
                 // across workbench switches.
-                if (ICadViewport* viewport = workbench->cadViewport())
+                if (CadPorts::ICadViewport* viewport = workbench->cadViewport())
                     viewport->setActiveTool(toolName);
             }));
         }

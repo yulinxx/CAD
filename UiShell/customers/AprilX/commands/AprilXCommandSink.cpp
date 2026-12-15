@@ -1,5 +1,4 @@
 #include "AprilXCommandSink.h"
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QSet>
 

@@ -1,5 +1,4 @@
 #include "OperationCommandSink.h"
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QVariantMap>
 

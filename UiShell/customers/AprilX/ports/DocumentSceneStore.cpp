@@ -5,7 +5,6 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "DocumentSceneStore.h"
-#include "../../_compat/CadPortsAliases.h"
 
 #include <QCoreApplication>
 #include <QTimer>

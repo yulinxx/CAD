@@ -1,7 +1,5 @@
 #include "AprilWorkbench.h"
-#include "../../_compat/CadPortsAliases.h"
 
-#include "../../_compat/CadPortsAliases.h"
 
 #include <utility>
 
@@ -49,7 +47,7 @@ namespace Apr
     }
 
     // ---------------- 低耦合 port ----------------
-    void AprilWorkbench::setViewportFactory(IViewportFactory* factory) { m_viewportFactory = factory; }
+    void AprilWorkbench::setViewportFactory(CadPorts::IViewportFactory* factory) { m_viewportFactory = factory; }
 
     void AprilWorkbench::setPositionSink(PositionSink sink)
     {
@@ -63,13 +61,13 @@ namespace Apr
         attachViewportCallbacks();
     }
 
-    void AprilWorkbench::setActiveToolCallback(ICadViewport::ActiveToolCallback callback)
+    void AprilWorkbench::setActiveToolCallback(CadPorts::ICadViewport::ActiveToolCallback callback)
     {
         m_activeToolCallback = std::move(callback);
         attachViewportCallbacks();
     }
 
-    void AprilWorkbench::setPanModeChangedCallback(ICadViewport::PanModeChangedCallback callback)
+    void AprilWorkbench::setPanModeChangedCallback(CadPorts::ICadViewport::PanModeChangedCallback callback)
     {
         m_panModeChangedCallback = std::move(callback);
         attachViewportCallbacks();
@@ -107,9 +105,9 @@ namespace Apr
         if (m_selectionChangedSink)
             m_cadViewport->setSelectionChangedCallback(m_selectionChangedSink);
     }
-    ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport.get(); }
+    CadPorts::ICadViewport* AprilWorkbench::cadViewport() const { return m_cadViewport.get(); }
 
-    // ---------------- 2D 视口：Apr::IViewportFactory + Apr::ICadViewport port ----------------
+    // ---------------- 2D 视口：CadPorts::IViewportFactory + CadPorts::ICadViewport port ----------------
     QWidget* AprilWorkbench::createCenterView2D(QWidget* parent)
     {
         // 低耦合：UI 只拿 QWidget；旧 RenderViewport2D 藏在 adapter（Apr::RenderViewport2DAdapter）里。
@@ -130,7 +128,7 @@ namespace Apr
         return placeholder;
     }
 
-    // ---------------- 3D 视口：Apr::IViewportFactory + Apr::ICadViewport port ----------------
+    // ---------------- 3D 视口：CadPorts::IViewportFactory + CadPorts::ICadViewport port ----------------
     QWidget* AprilWorkbench::createCenterView3D(QWidget* parent)
     {
 #if BUILD_UI3D

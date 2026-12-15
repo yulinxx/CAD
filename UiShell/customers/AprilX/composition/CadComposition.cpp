@@ -45,7 +45,7 @@ namespace AprX
         if (!ports)
             return false;
 
-        DefaultViewportFactory& factory = wiring.viewportFactory;
+        CadPorts::DefaultViewportFactory& factory = wiring.viewportFactory;
         factory.setSceneDocument2D(ports->document2D());
         factory.setOperationBus(ports->operationBus2D());
         factory.setSelectionService(ports->selectionService());

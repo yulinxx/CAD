@@ -3,9 +3,7 @@
  * @brief 侧栏属性面板：转接模型/编辑目标到统一的 PropertyInspectorWidget
  */
 #include "PropertiesPanelWidget.h"
-#include "../../_compat/CadPortsAliases.h"
 
-#include "../../_compat/CadPortsAliases.h"
 
 #include <utility>
 
