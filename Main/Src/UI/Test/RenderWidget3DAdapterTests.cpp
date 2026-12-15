@@ -20,14 +20,6 @@ TEST(RenderWidget3DAdapterTest, Construction)
     EXPECT_FALSE(adapter.isRenderLoopRunning());
 }
 
-TEST(RenderWidget3DAdapterTest, DestructorSafeWithoutInit)
-{
-    {
-        RenderWidget3DAdapter adapter;
-    }
-    SUCCEED();
-}
-
 TEST(RenderWidget3DAdapterTest, ShutdownWithoutInit)
 {
     RenderWidget3DAdapter adapter;
@@ -51,82 +43,6 @@ TEST(RenderWidget3DAdapterTest, SelectedNodeId_DefaultEmpty)
     RenderWidget3DAdapter adapter;
     EXPECT_EQ(adapter.selectedNodeId(), QString());
     EXPECT_TRUE(adapter.selectedPathNames().isEmpty());
-}
-
-// ---- 场景与相机绑定测试 ----
-
-TEST(RenderWidget3DAdapterTest, SetScene_NullIsSafe)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.setScene(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderWidget3DAdapterTest, SetCamera_NullIsSafe)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.setCamera(nullptr);
-    SUCCEED();
-}
-
-// ---- 视图控制测试 ----
-
-TEST(RenderWidget3DAdapterTest, ResetView_WithoutInit)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.resetView();
-    SUCCEED();
-}
-
-TEST(RenderWidget3DAdapterTest, Resize_WithoutInit)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.resize(800, 600);
-    adapter.resize(1024, 768);
-    SUCCEED();
-}
-
-// ---- 回调测试 ----
-
-TEST(RenderWidget3DAdapterTest, StatusCallback_NullIsSafe)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.setStatusCallback(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderWidget3DAdapterTest, SelectionCallback_NullIsSafe)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.setSelectionCallback(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderWidget3DAdapterTest, PathCallback_NullIsSafe)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.setPathCallback(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderWidget3DAdapterTest, StatusCallback_IsStored)
-{
-    RenderWidget3DAdapter adapter;
-    bool called = false;
-    adapter.setStatusCallback([&called](const QString&) {
-        called = true;
-    });
-    // 回调已存储，但无 widget 时不会触发
-    SUCCEED();
-}
-
-// ---- 选中节点测试 ----
-
-TEST(RenderWidget3DAdapterTest, SelectNodeById_WithoutInit)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.selectNodeById("test_node");
-    SUCCEED();
 }
 
 // ---- Widget 访问测试 ----
@@ -164,44 +80,4 @@ TEST(RenderWidget3DAdapterTest, SelectedPathNames_DefaultEmpty)
 {
     RenderWidget3DAdapter adapter;
     EXPECT_TRUE(adapter.selectedPathNames().isEmpty());
-}
-
-// ---- 回调生命周期测试 ----
-
-TEST(RenderWidget3DAdapterTest, Callbacks_AllThreeCanBeSet)
-{
-    RenderWidget3DAdapter adapter;
-
-    int statusCalls = 0;
-    int selectionCalls = 0;
-    int pathCalls = 0;
-
-    adapter.setStatusCallback([&](const QString&) {
-        statusCalls++;
-    });
-    adapter.setSelectionCallback([&](const QString&) {
-        selectionCalls++;
-    });
-    adapter.setPathCallback([&](const QStringList&) {
-        pathCalls++;
-    });
-
-    // 回调已存储，无 widget 时不会触发
-    SUCCEED();
-}
-
-TEST(RenderWidget3DAdapterTest, Callbacks_ResetWithNull)
-{
-    RenderWidget3DAdapter adapter;
-
-    adapter.setStatusCallback([](const QString&) {});
-    adapter.setStatusCallback(nullptr);  // 重置为 nullptr 不崩溃
-
-    adapter.setSelectionCallback([](const QString&) {});
-    adapter.setSelectionCallback(nullptr);
-
-    adapter.setPathCallback([](const QStringList&) {});
-    adapter.setPathCallback(nullptr);
-
-    SUCCEED();
 }

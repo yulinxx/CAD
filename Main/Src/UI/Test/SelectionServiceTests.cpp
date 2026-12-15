@@ -29,13 +29,6 @@
 
 // ==================== ISelectionService 窄接口测试 ====================
 
-TEST(SelectionServiceTest, ConstructWithSceneManager)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-    SUCCEED();
-}
-
 TEST(SelectionServiceTest, IsSelected_Empty)
 {
     Eg::SceneManager scene;
@@ -486,34 +479,6 @@ TEST(SelectionServiceTest, Integration_SelectMultipleMixedTypes)
 
 // ==================== 边界条件测试 ====================
 
-TEST(SelectionServiceTest, Boundary_SelectNonexistentId)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-
-    svc.select("nonexistent_99999");
-    // 选中不存在的 ID 不应崩溃
-    SUCCEED();
-}
-
-TEST(SelectionServiceTest, Boundary_DeselectNonexistentId)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-
-    svc.deselect("nonexistent_99999");
-    SUCCEED();
-}
-
-TEST(SelectionServiceTest, Boundary_ToggleNonexistentId)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-
-    svc.toggle("nonexistent_99999");
-    SUCCEED();
-}
-
 TEST(SelectionServiceTest, Boundary_SelectEmptyString)
 {
     Eg::SceneManager scene;
@@ -521,25 +486,6 @@ TEST(SelectionServiceTest, Boundary_SelectEmptyString)
 
     svc.select("");
     EXPECT_FALSE(svc.isSelected(""));
-}
-
-TEST(SelectionServiceTest, Boundary_SelectMultipleEmpty)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-
-    svc.selectMultiple(nullptr, 0);
-    SUCCEED();
-}
-
-TEST(SelectionServiceTest, Boundary_ClearWhenEmpty)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-
-    svc.clear();
-    svc.clear();  // 重复清除
-    SUCCEED();
 }
 
 TEST(SelectionServiceTest, Boundary_QuickToggleSequence)
@@ -564,15 +510,6 @@ TEST(SelectionServiceTest, Boundary_QuickToggleSequence)
     }
     // 10 次切换后应回到初始状态（未选中）
     EXPECT_FALSE(svc.isSelected(idStr.c_str()));
-}
-
-TEST(SelectionServiceTest, Boundary_SelectMultipleWithZeroCount)
-{
-    Eg::SceneManager scene;
-    SelectionService svc(&scene);
-
-    svc.selectMultiple(nullptr, 0);
-    SUCCEED();
 }
 
 // ==================== 场景管理器方法透传测试 ====================

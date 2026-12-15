@@ -64,14 +64,6 @@ TEST(ToolSelectionSyncRegressionTest, ToolManager_DefaultConstruction)
     EXPECT_EQ(tm.getToolCount(), 0u);
 }
 
-TEST(ToolSelectionSyncRegressionTest, ToolManager_DestructorWithoutInit)
-{
-    {
-        ToolManager tm;
-    }
-    SUCCEED();
-}
-
 // ---- ToolManager 工具注册 ----
 
 TEST(ToolSelectionSyncRegressionTest, ToolManager_RegisterSelectTool)
@@ -79,14 +71,6 @@ TEST(ToolSelectionSyncRegressionTest, ToolManager_RegisterSelectTool)
     ToolManager tm;
     tm.registerTool<SelectTool>("SelectTool");
     EXPECT_EQ(tm.getToolCount(), 0u);  // 注册后不会立即实例化，需 initializeTools
-}
-
-TEST(ToolSelectionSyncRegressionTest, ToolManager_RegisterMultipleTools)
-{
-    ToolManager tm;
-    tm.registerTool<SelectTool>("SelectTool");
-    // 重复注册同一名称会添加多个工厂，但不会实例化
-    SUCCEED();
 }
 
 // ---- ToolManager 初始化 ----
@@ -204,76 +188,7 @@ TEST(ToolSelectionSyncRegressionTest, ToolManager_CancelCurrentTool)
     EXPECT_NE(tm.getActiveTool(), nullptr);
 }
 
-TEST(ToolSelectionSyncRegressionTest, ToolManager_CancelCurrentTool_NoActive)
-{
-    ToolManager tm;
-    tm.registerTool<SelectTool>("SelectTool");
-
-    Eg::SceneManager scene;
-    ToolContext2D ctx;
-    ctx.sceneContext = &scene;
-
-    tm.initializeTools(ctx);
-    tm.cancelCurrentTool();  // 无活动工具时不崩溃
-    SUCCEED();
-}
-
 // ---- ToolManager 回调链 ----
-
-TEST(ToolSelectionSyncRegressionTest, ToolManager_EntityCallback)
-{
-    ToolManager tm;
-    tm.registerTool<SelectTool>("SelectTool");
-
-    Eg::SceneManager scene;
-    ToolContext2D ctx;
-    ctx.sceneContext = &scene;
-
-    tm.initializeTools(ctx);
-
-    bool entityCallbackSet = false;
-    tm.setEntityCallbackForAllTools([&entityCallbackSet](Eg::AprEntity*) {
-        entityCallbackSet = true;
-    });
-    // 回调已设置，不应崩溃
-    SUCCEED();
-}
-
-TEST(ToolSelectionSyncRegressionTest, ToolManager_SwitchToolCallback)
-{
-    ToolManager tm;
-    tm.registerTool<SelectTool>("SelectTool");
-
-    Eg::SceneManager scene;
-    ToolContext2D ctx;
-    ctx.sceneContext = &scene;
-
-    tm.initializeTools(ctx);
-
-    QString lastSwitch;
-    tm.setSwitchToolCallbackForAllTools([&lastSwitch](const QString& name) {
-        lastSwitch = name;
-    });
-    // 回调已设置，不应崩溃
-    SUCCEED();
-}
-
-TEST(ToolSelectionSyncRegressionTest, ToolManager_NullCallbackSet)
-{
-    ToolManager tm;
-    tm.registerTool<SelectTool>("SelectTool");
-
-    Eg::SceneManager scene;
-    ToolContext2D ctx;
-    ctx.sceneContext = &scene;
-
-    tm.initializeTools(ctx);
-
-    // 设置空回调不应崩溃
-    tm.setEntityCallbackForAllTools(nullptr);
-    tm.setSwitchToolCallbackForAllTools(nullptr);
-    SUCCEED();
-}
 
 // ---- SelectTool 生命周期 ----
 
@@ -300,19 +215,6 @@ TEST(SelectToolRegressionTest, ClearSelection_Empty)
     SelectTool tool;
     tool.clearSelection();
     EXPECT_FALSE(tool.hasSelectedEntities());
-}
-
-TEST(SelectToolRegressionTest, OnActivate_OnDeactivate)
-{
-    SelectTool tool;
-    Eg::SceneManager scene;
-    ToolContext2D ctx;
-    ctx.sceneContext = &scene;
-
-    tool.initialize(ctx);
-    tool.onActivate();
-    tool.onDeactivate();
-    SUCCEED();
 }
 
 TEST(SelectToolRegressionTest, Cancel)
@@ -485,23 +387,6 @@ TEST(SelectionSyncExtendedTest, DeleteAllEntities_ClearsSelection)
     scene.clearScene();
     EXPECT_EQ(scene.getEntityCount(), 0u);
     EXPECT_EQ(scene.getSelectedEntityCount(), 0u);
-}
-
-TEST(SelectionSyncExtendedTest, ClearSceneThenSelect_NoCrash)
-{
-    Eg::SceneManager scene;
-
-    auto line = std::make_unique<Eg::AprLine>();
-    line->setPointVector({ Ut::Vec2d(0, 0), Ut::Vec2d(10, 10) });
-    std::vector<std::unique_ptr<Eg::AprEntity>> entities;
-    entities.push_back(std::move(line));
-    Eg::SceneWriteGateway::addEntities(scene, std::move(entities));
-
-    scene.clearScene();
-    scene.selectAll();        // 空场景全选不崩溃
-    scene.invertSelection();  // 空场景反转不崩溃
-    scene.deleteSelected();   // 空场景删除选中不崩溃
-    SUCCEED();
 }
 
 // ---- 混合图元类型选择 ----

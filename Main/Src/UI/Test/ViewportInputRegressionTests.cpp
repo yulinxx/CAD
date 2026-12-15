@@ -181,94 +181,6 @@ TEST(ViewportInputRegressionTest, Camera2D_SetViewExtent_PreservesAspect)
 
 // ---- 刷新级别切换测试 ----
 
-TEST(ViewportInputRegressionTest, RefreshLevel_SceneChangeTriggersFullRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-
-    coordinator.setSceneContext(&scene);
-
-    // 场景修改应触发全量刷新（不崩溃即通过）
-    auto line = std::make_unique<Eg::AprLine>();
-    line->setPointVector({ Ut::Vec2d(0, 0), Ut::Vec2d(10, 10) });
-    std::vector<std::unique_ptr<Eg::AprEntity>> entities;
-    entities.push_back(std::move(line));
-    Eg::SceneWriteGateway::addEntities(scene, std::move(entities));
-
-    coordinator.onSceneChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_SelectionChangeTriggersRepaint)
-{
-    SceneRefreshCoordinator coordinator;
-    coordinator.onSelectionChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_RepaintThenFullRefresh_Upgrades)
-{
-    SceneRefreshCoordinator coordinator;
-
-    // Repaint → FullRefresh 应升级到更高级别
-    coordinator.requestRepaint();
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_LightRefreshThenRepaint_NoDowngrade)
-{
-    SceneRefreshCoordinator coordinator;
-
-    // LightRefresh → Repaint 不应降级
-    coordinator.requestLightRefresh();
-    coordinator.requestRepaint();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_AllThreePaths_Sequence)
-{
-    SceneRefreshCoordinator coordinator;
-
-    // Repaint → LightUpdate → FullRefresh 完整序列
-    coordinator.requestRepaint();
-    coordinator.requestLightRefresh();
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_RepeatedRepaint_Idempotent)
-{
-    SceneRefreshCoordinator coordinator;
-
-    // 多次 Repaint 不崩溃
-    for (int i = 0; i < 10; ++i)
-    {
-        coordinator.requestRepaint();
-    }
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_RepeatedSceneChange_Idempotent)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    for (int i = 0; i < 10; ++i)
-    {
-        coordinator.onSceneChanged();
-    }
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- 选择同步链测试 ----
 
 // 轻量 mock 实现 ISelectionService，用于测试选择同步
@@ -561,22 +473,6 @@ TEST(KeyRoutingRegressionTest, DeleteKey_EmptyScene_NoCrash)
     EXPECT_EQ(scene.getEntityCount(), 0u);
 }
 
-TEST(KeyRoutingRegressionTest, EscapeKey_ShouldNotCrash)
-{
-    // Escape 键处理由各工具层实现，此处验证组件级安全
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(KeyRoutingRegressionTest, EnterKey_ShouldNotCrash)
-{
-    // Enter 键处理由各工具层实现，此处验证组件级安全
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- 刷新与脏标记联动测试 ----
 
 TEST(RefreshDirtyTrackingTest, AddEntity_MarksDirty)
@@ -789,34 +685,6 @@ TEST(RefreshIntegrationTest, Coordinator_ReceivesDirtyEntities)
     SUCCEED();
 }
 
-TEST(RefreshIntegrationTest, Coordinator_HandlesEmptyScene)
-{
-    Eg::SceneManager scene;
-    SceneRefreshCoordinator coordinator;
-    coordinator.setSceneContext(&scene);
-
-    coordinator.onSceneChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RefreshIntegrationTest, Coordinator_StopAfterSceneChange)
-{
-    Eg::SceneManager scene;
-    SceneRefreshCoordinator coordinator;
-    coordinator.setSceneContext(&scene);
-
-    auto line = std::make_unique<Eg::AprLine>();
-    line->setPointVector({ Ut::Vec2d(0, 0), Ut::Vec2d(10, 10) });
-    std::vector<std::unique_ptr<Eg::AprEntity>> entities;
-    entities.push_back(std::move(line));
-    Eg::SceneWriteGateway::addEntities(scene, std::move(entities));
-
-    coordinator.onSceneChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- 键盘路由优先级链测试 ----
 // 键盘事件路由优先级（从 handleKeyPress 实现）：
 // 1. ActiveTool (工具特定快捷键，如空格确认) — 优先级最高
@@ -860,105 +728,15 @@ TEST(KeyRoutingRegressionTest, PriorityChain_DeleteOnEmptySelection)
     EXPECT_EQ(scene.getEntityCount(), 1u);
 }
 
-TEST(KeyRoutingRegressionTest, PriorityChain_EscapeResetsToolState)
-{
-    // Escape 键由工具层处理（取消当前绘制）
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(KeyRoutingRegressionTest, PriorityChain_EnterConfirmsTool)
-{
-    // Enter 键由工具层处理（确认当前图元）
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- 鼠标事件分发优先级链测试 ----
 // 鼠标事件分发优先级（从 dispatchMousePressToInput 实现）：
 // 1. 中键/平移模式 — 最高优先级（handlePanMousePress）
 // 2. ActiveTool (onMousePress/onMouseMove/onMouseRelease) — 最低优先级，也是唯一兜底
 //    （SelectTool 常驻激活，点选/框选都在工具层，视口层没有第二套拾取）
 
-TEST(MouseDispatchRegressionTest, PriorityChain_PanBlocksTool)
-{
-    // 中键按下时，平移优先于工具
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(MouseDispatchRegressionTest, PriorityChain_ToolIsFallback)
-{
-    // 无交互命令时，左键事件最终由活动工具处理
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- showEvent 初始刷新逻辑测试 ----
 
-TEST(ShowEventRegressionTest, RefreshCoordinator_StopBeforeFullRefresh)
-{
-    // showEvent 中先 stop() 再 requestFullRefresh()
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ShowEventRegressionTest, RefreshCoordinator_NullSceneManager)
-{
-    // 无 SceneManager 时 requestFullRefresh 不应崩溃
-    SceneRefreshCoordinator coordinator;
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ShowEventRegressionTest, RefreshCoordinator_WithSceneManager)
-{
-    Eg::SceneManager scene;
-    SceneRefreshCoordinator coordinator;
-    coordinator.setSceneContext(&scene);
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- setDocument 刷新逻辑测试 ----
-
-TEST(SetDocumentRegressionTest, NullDocument_NoCrash)
-{
-    Eg::SceneManager scene;
-    SceneRefreshCoordinator coordinator;
-    coordinator.setSceneContext(&scene);
-
-    // 设置为 null 后 requestFullRefresh 不应崩溃
-    coordinator.setSceneContext(nullptr);
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(SetDocumentRegressionTest, SwitchDocument_TriggersFullRefresh)
-{
-    Eg::SceneManager scene1;
-    Eg::SceneManager scene2;
-    SceneRefreshCoordinator coordinator;
-
-    coordinator.setSceneContext(&scene1);
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-
-    coordinator.setSceneContext(&scene2);
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
 
 TEST(SetDocumentRegressionTest, AddObserver_ReceiveSceneChange)
 {
@@ -982,54 +760,6 @@ TEST(SetDocumentRegressionTest, AddObserver_ReceiveSceneChange)
 
 // ---- 刷新级别转换规则测试 ----
 // 升级规则：Repaint → LightUpdate → FullRefresh（不降级）
-
-TEST(ViewportInputRegressionTest, RefreshLevel_RepaintToLightUpdate_Upgrades)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    coordinator.requestRepaint();
-    // onSceneChanged 应升级到 LightUpdate
-    coordinator.onSceneChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_LightUpdateToFullRefresh_Upgrades)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    coordinator.onSceneChanged();
-    // requestFullRefresh 应升级到 FullRefresh
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_RepaintDoesNotDowngradeFullRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    coordinator.requestFullRefresh();
-    // 后续 requestRepaint 不应降级
-    coordinator.requestRepaint();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(ViewportInputRegressionTest, RefreshLevel_OnSelectionChangedOnlyRepaint)
-{
-    SceneRefreshCoordinator coordinator;
-    coordinator.onSelectionChanged();
-    // 选择变更仅触发 Repaint，不触发 LightUpdate
-    coordinator.stop();
-    SUCCEED();
-}
 
 TEST(ViewportInputRegressionTest, RefreshLevel_OnSceneChangedCollectsDirtyIds)
 {

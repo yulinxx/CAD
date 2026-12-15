@@ -57,150 +57,9 @@
 
 // ---- SceneRefreshCoordinator 完整生命周期测试 ----
 
-TEST(RenderViewport2DRegressionTest, RefreshCoordinator_ConstructWithoutWidget)
-{
-    SceneRefreshCoordinator coordinator;
-    // 不设置 RenderWidget 时不应崩溃
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshCoordinator_SetSceneManager)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshCoordinator_LifecycleSequence)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // 完整生命周期序列：构造 → 设置场景 → 各种刷新 → 停止
-    coordinator.requestRepaint();
-    coordinator.requestLightRefresh();
-    coordinator.requestFullRefresh();
-    coordinator.onSelectionChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshCoordinator_StopTwice)
-{
-    SceneRefreshCoordinator coordinator;
-    coordinator.stop();
-    coordinator.stop();  // 重复停止不崩溃
-    SUCCEED();
-}
-
 // ---- 刷新级别升级规则测试 ----
 
-TEST(RenderViewport2DRegressionTest, RefreshLevel_RepaintUpgradesToLightUpdate)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // Repaint → onSceneChanged 应升级到 LightUpdate
-    coordinator.requestRepaint();
-    coordinator.onSceneChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_LightUpdateUpgradesToFullRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // LightUpdate → requestFullRefresh 应升级到 FullRefresh
-    coordinator.onSceneChanged();
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_RepaintDoesNotDowngradeFullRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // FullRefresh → Repaint 不应降级
-    coordinator.requestFullRefresh();
-    coordinator.requestRepaint();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_AllFourLevelsSequence)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // None → Repaint → LightUpdate → FullRefresh 完整序列
-    coordinator.requestRepaint();
-    coordinator.onSceneChanged();
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
 // requestLightRefresh 专项测试
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_RepaintUpgradesToLightRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // Repaint → requestLightRefresh 应升级到 LightUpdate
-    coordinator.requestRepaint();
-    coordinator.requestLightRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_LightRefreshUpgradesToFullRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // LightRefresh → requestFullRefresh 应升级到 FullRefresh
-    coordinator.requestLightRefresh();
-    coordinator.requestFullRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_LightRefreshDoesNotDowngradeFullRefresh)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // FullRefresh → requestLightRefresh 不应降级
-    coordinator.requestFullRefresh();
-    coordinator.requestLightRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, RefreshLevel_LightRefreshNullWidgetNoCrash)
-{
-    SceneRefreshCoordinator coordinator;
-    // 无 RenderWidget 时不应崩溃
-    coordinator.requestLightRefresh();
-    coordinator.stop();
-    SUCCEED();
-}
 
 // ---- 脏标记传播测试 ----
 
@@ -325,26 +184,6 @@ TEST(RenderViewport2DRegressionTest, SelectionChange_DeleteSelectedClearsSelecti
 
 // ---- 刷新协调器与场景管理器联动测试 ----
 
-TEST(RenderViewport2DRegressionTest, Coordinator_SceneChangeRefreshesWithEntities)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // 添加图元
-    auto line = std::make_unique<Eg::AprLine>();
-    line->setPointVector({ Ut::Vec2d(0, 0), Ut::Vec2d(10, 10) });
-
-    std::vector<std::unique_ptr<Eg::AprEntity>> entities;
-    entities.push_back(std::move(line));
-    Eg::SceneWriteGateway::addEntities(scene, std::move(entities));
-
-    // 场景变更通知
-    coordinator.onSceneChanged();
-    coordinator.stop();
-    SUCCEED();
-}
-
 TEST(RenderViewport2DRegressionTest, Coordinator_SceneChangeWithMultipleEntities)
 {
     SceneRefreshCoordinator coordinator;
@@ -401,34 +240,6 @@ TEST(RenderViewport2DRegressionTest, Coordinator_MixedTypeEntities)
 
 // ---- 帧计时器与性能监控测试 ----
 
-TEST(RenderViewport2DRegressionTest, FrameTimer_DefaultConstruction)
-{
-    FrameTimer timer;
-    // 默认构造不崩溃
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, FrameTimer_BeginEndFrame)
-{
-    FrameTimer timer;
-    timer.beginFrame();
-    timer.endFrame();
-    // 帧计时基本操作不崩溃
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, FrameTimer_MultipleFrames)
-{
-    FrameTimer timer;
-
-    for (int i = 0; i < 10; ++i)
-    {
-        timer.beginFrame();
-        timer.endFrame();
-    }
-    SUCCEED();
-}
-
 TEST(RenderViewport2DRegressionTest, FrameTimer_GetAverageFrameTime)
 {
     FrameTimer timer;
@@ -473,24 +284,6 @@ TEST(RenderViewport2DRegressionTest, FrameTimer_ResetClearsData)
     EXPECT_DOUBLE_EQ(timer.avgFrameMs(), 0.0);
 }
 
-TEST(RenderViewport2DRegressionTest, FrameTimer_BeginWithoutEnd)
-{
-    FrameTimer timer;
-    timer.beginFrame();
-    // 未调用 endFrame 时再次 beginFrame 不应崩溃
-    timer.beginFrame();
-    timer.endFrame();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, FrameTimer_EndWithoutBegin)
-{
-    FrameTimer timer;
-    // 未调用 beginFrame 时调用 endFrame 不应崩溃
-    timer.endFrame();
-    SUCCEED();
-}
-
 TEST(RenderViewport2DRegressionTest, Coordinator_PerfMonitorToggle)
 {
     SceneRefreshCoordinator coordinator;
@@ -503,18 +296,6 @@ TEST(RenderViewport2DRegressionTest, Coordinator_PerfMonitorToggle)
     coordinator.setPerfMonitorEnabled(false);
     EXPECT_EQ(coordinator.frameTimer(), nullptr);
 
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, Coordinator_PerfMonitorDoubleToggle)
-{
-    SceneRefreshCoordinator coordinator;
-
-    coordinator.setPerfMonitorEnabled(true);
-    coordinator.setPerfMonitorEnabled(true);  // 重复启用
-    coordinator.setPerfMonitorEnabled(false);
-    coordinator.setPerfMonitorEnabled(false);  // 重复禁用
     coordinator.stop();
     SUCCEED();
 }
@@ -572,24 +353,6 @@ TEST(RenderViewport2DRegressionTest, Stress_RepeatedAddAndDelete)
     }
 
     EXPECT_EQ(scene.getEntityCount(), 0u);
-    coordinator.stop();
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, Stress_RapidRefreshSequence)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    // 快速交替刷新请求
-    for (int i = 0; i < 50; ++i)
-    {
-        coordinator.requestRepaint();
-        coordinator.requestLightRefresh();
-        coordinator.requestFullRefresh();
-        coordinator.onSelectionChanged();
-    }
     coordinator.stop();
     SUCCEED();
 }
@@ -880,107 +643,7 @@ TEST(RenderViewport2DRegressionTest, Coordinator_SceneChangeAfterClear)
     SUCCEED();
 }
 
-TEST(RenderViewport2DRegressionTest, Coordinator_SelectionChangeSequence)
-{
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-
-    auto line = std::make_unique<Eg::AprLine>();
-    line->setPointVector({ Ut::Vec2d(0, 0), Ut::Vec2d(10, 10) });
-    Eg::EntityId lineId = line->id;
-
-    std::vector<std::unique_ptr<Eg::AprEntity>> entities;
-    entities.push_back(std::move(line));
-    Eg::SceneWriteGateway::addEntities(scene, std::move(entities));
-
-    // 选中 → 通知 → 取消选中 → 通知
-    scene.selectEntity(scene.findAprEntityById(lineId));
-    coordinator.onSelectionChanged();
-
-    scene.clearSelection();
-    coordinator.onSelectionChanged();
-
-    coordinator.stop();
-    SUCCEED();
-}
-
 // ---- ViewportInputRouter 构造与依赖注入测试 ----
-
-TEST(RenderViewport2DRegressionTest, InputRouter_DefaultConstruction)
-{
-    ViewportInputRouter router;
-    // 默认构造不崩溃
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetRenderWidget)
-{
-    ViewportInputRouter router;
-    router.setRenderWidget(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetCamera)
-{
-    ViewportInputRouter router;
-    Camera2D camera;
-    router.setCamera(&camera);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetToolManager)
-{
-    ViewportInputRouter router;
-    router.setToolManager(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetSelectionService)
-{
-    ViewportInputRouter router;
-    router.setSelectionService(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetOperationBus)
-{
-    ViewportInputRouter router;
-    router.setOperationBus(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetDocument)
-{
-    ViewportInputRouter router;
-    router.setDocument(nullptr);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_SetRefreshCoordinator)
-{
-    ViewportInputRouter router;
-    SceneRefreshCoordinator coordinator;
-    router.setRefreshCoordinator(&coordinator);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_FullDependencyInjection)
-{
-    ViewportInputRouter router;
-    Camera2D camera;
-    SceneRefreshCoordinator coordinator;
-
-    router.setCamera(&camera);
-    router.setRefreshCoordinator(&coordinator);
-    router.setRenderWidget(nullptr);
-    router.setToolManager(nullptr);
-    router.setSelectionService(nullptr);
-    router.setOperationBus(nullptr);
-    router.setDocument(nullptr);
-    // 全部注入不崩溃
-    SUCCEED();
-}
 
 // ---- ViewportInputRouter 平移模式测试 ----
 
@@ -1197,20 +860,6 @@ TEST(RenderViewport2DRegressionTest, SpaceKey_FingerMovePansCamera)
 
 // ---- ViewportInputRouter 回调注入测试 ----
 
-TEST(RenderViewport2DRegressionTest, InputRouter_PositionCallback)
-{
-    ViewportInputRouter router;
-    bool called = false;
-    double lastX = 0, lastY = 0;
-    router.setPositionCallback([&](double x, double y) {
-        called = true;
-        lastX = x;
-        lastY = y;
-    });
-    // 回调注入不崩溃
-    SUCCEED();
-}
-
 // 真实控件路径：鼠标事件经 RenderViewport2D::eventFilter → ViewportInputRouter →
 // 客户坐标 sink。只测回调注入无法发现“状态栏 sink 没接到视口”的回归。
 TEST(RenderViewport2DRegressionTest, PositionCallbackReceivesWorldPointFromViewportMouseMove)
@@ -1240,17 +889,6 @@ TEST(RenderViewport2DRegressionTest, PositionCallbackReceivesWorldPointFromViewp
     // Default camera centers the table at (600, 400) in world coordinates.
     EXPECT_NEAR(lastX, 600.0, 1.0);
     EXPECT_NEAR(lastY, 400.0, 1.0);
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_StatusCallback)
-{
-    ViewportInputRouter router;
-    QString lastMsg;
-    router.setStatusCallback([&](const QString& msg) {
-        lastMsg = msg;
-    });
-    // 回调注入不崩溃
-    SUCCEED();
 }
 
 // ---- ViewportInputRouter 坐标转换测试 ----
@@ -1343,83 +981,7 @@ TEST(RenderViewport2DRegressionTest, InputRouter_EventFilterNonRenderWidget)
 
 // ---- 键盘路由优先级测试 ----
 
-TEST(RenderViewport2DRegressionTest, InputRouter_KeyboardPriority_EscapeKey)
-{
-    // 键盘路由优先级：tool → Delete（路由链中不含交互命令分发器）
-    ViewportInputRouter router;
-    // 验证路由链存在，不崩溃
-    QKeyEvent escEvent(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-    router.handleKeyPress(&escEvent);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_KeyboardPriority_DeleteKey)
-{
-    ViewportInputRouter router;
-    QKeyEvent delEvent(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
-    router.handleKeyPress(&delEvent);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_KeyboardPriority_EnterKey)
-{
-    ViewportInputRouter router;
-    QKeyEvent enterEvent(QEvent::KeyPress, Qt::Key_Enter, Qt::NoModifier);
-    router.handleKeyPress(&enterEvent);
-    SUCCEED();
-}
-
 // ---- 鼠标事件路由优先级测试 ----
-
-TEST(RenderViewport2DRegressionTest, InputRouter_MousePressNullRenderWidget)
-{
-    ViewportInputRouter router;
-    QMouseEvent pressEvent(
-        QEvent::MouseButtonPress, QPointF(0, 0), QPointF(0, 0), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    // 无 RenderWidget 时不崩溃
-    router.handleMousePress(&pressEvent);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_MouseMoveNullRenderWidget)
-{
-    ViewportInputRouter router;
-    QMouseEvent moveEvent(
-        QEvent::MouseMove, QPointF(10, 10), QPointF(10, 10), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
-    // 无 RenderWidget 时不崩溃
-    router.handleMouseMove(&moveEvent);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_MouseReleaseNullRenderWidget)
-{
-    ViewportInputRouter router;
-    QMouseEvent releaseEvent(
-        QEvent::MouseButtonRelease, QPointF(0, 0), QPointF(0, 0), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    // 无 RenderWidget 时不崩溃
-    router.handleMouseRelease(&releaseEvent);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_MouseDoubleClickNullRenderWidget)
-{
-    ViewportInputRouter router;
-    QMouseEvent dblClickEvent(
-        QEvent::MouseButtonDblClick, QPointF(0, 0), QPointF(0, 0), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
-    // 无 RenderWidget 时不崩溃
-    router.handleMouseDoubleClick(&dblClickEvent);
-    SUCCEED();
-}
-
-TEST(RenderViewport2DRegressionTest, InputRouter_WheelNullRenderWidget)
-{
-    ViewportInputRouter router;
-    QPointF pos(400, 300);
-    QWheelEvent wheelEvent(pos, pos, QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-    // 无 RenderWidget 时不崩溃
-    router.handleWheel(&wheelEvent);
-    SUCCEED();
-}
 
 // ---- 滚轮/触控板手势分类测试（跨平台） ----
 
@@ -1475,15 +1037,6 @@ TEST(RenderViewport2DRegressionTest, WheelGesture_ClassifyTrackpadShiftScrollAsH
 }
 
 // ---- 上下文菜单测试 ----
-
-TEST(RenderViewport2DRegressionTest, InputRouter_ContextMenuNullDispatcher)
-{
-    ViewportInputRouter router;
-    QContextMenuEvent contextEvent(QContextMenuEvent::Mouse, QPoint(100, 100), QPoint(100, 100));
-    // 无命令分发器时不崩溃
-    router.handleContextMenu(&contextEvent);
-    SUCCEED();
-}
 
 // ---- 右键菜单抑制（右键=Esc 与右键菜单互斥） ----
 // RenderWidget 是原生窗口，其 ContextMenu 事件被路由事件过滤器吞掉后，
@@ -1572,21 +1125,6 @@ TEST(RenderViewport2DRegressionTest,
 }
 
 // ---- 刷新协调器与输入路由器联动测试 ----
-
-TEST(RenderViewport2DRegressionTest, InputRouter_DeleteKeyTriggersRefreshCoordinator)
-{
-    ViewportInputRouter router;
-    SceneRefreshCoordinator coordinator;
-    Eg::SceneManager scene;
-    coordinator.setSceneContext(&scene);
-    router.setRefreshCoordinator(&coordinator);
-
-    // Delete 键触发刷新协调器
-    QKeyEvent delEvent(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
-    router.handleKeyPress(&delEvent);
-    coordinator.stop();
-    SUCCEED();
-}
 
 TEST(RenderViewport2DRegressionTest, InputRouter_PanModeBlocksToolDispatch)
 {

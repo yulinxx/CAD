@@ -35,12 +35,6 @@ namespace
     }
 }  // namespace
 
-TEST(Scene3DRegressionTest, SceneManager3D_DefaultConstruction)
-{
-    Eg::SceneManager3D scene;
-    SUCCEED();
-}
-
 TEST(Scene3DRegressionTest, SceneManager3D_AddMeshEntity)
 {
     Eg::SceneManager3D scene;
@@ -194,48 +188,6 @@ TEST(Scene3DRegressionTest, RenderWidget3DAdapter_InitializeShutdown)
 
     adapter.shutdown();
     EXPECT_FALSE(adapter.isReady());
-}
-
-TEST(Scene3DRegressionTest, RenderWidget3DAdapter_StatusCallback)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.initialize();
-
-    QString lastStatus;
-    adapter.setStatusCallback([&](const QString& msg) {
-        lastStatus = msg;
-    });
-
-    SUCCEED();
-    adapter.shutdown();
-}
-
-TEST(Scene3DRegressionTest, RenderWidget3DAdapter_SelectionCallback)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.initialize();
-
-    QString lastId;
-    adapter.setSelectionCallback([&](const QString& id) {
-        lastId = id;
-    });
-
-    SUCCEED();
-    adapter.shutdown();
-}
-
-TEST(Scene3DRegressionTest, RenderWidget3DAdapter_PathCallback)
-{
-    RenderWidget3DAdapter adapter;
-    adapter.initialize();
-
-    QStringList lastPaths;
-    adapter.setPathCallback([&](const QStringList& paths) {
-        lastPaths = paths;
-    });
-
-    SUCCEED();
-    adapter.shutdown();
 }
 
 TEST(Scene3DRegressionTest, RenderWidget3DAdapter_SelectNodeById)

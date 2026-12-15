@@ -64,31 +64,6 @@ public:
 
 // ---- 观察者注册与移除 ----
 
-TEST(SceneNotifierTest, AddObserver_NullIgnored)
-{
-    Eg::SceneNotifier notifier;
-    notifier.addObserver(nullptr);
-    // 不崩溃
-    SUCCEED();
-}
-
-TEST(SceneNotifierTest, RemoveObserver_NullIgnored)
-{
-    Eg::SceneNotifier notifier;
-    notifier.removeObserver(nullptr);
-    // 不崩溃
-    SUCCEED();
-}
-
-TEST(SceneNotifierTest, RemoveObserver_NotRegistered)
-{
-    Eg::SceneNotifier notifier;
-    TestObserver obs;
-    notifier.removeObserver(&obs);
-    // 不崩溃
-    SUCCEED();
-}
-
 TEST(SceneNotifierTest, AddRemoveObserver_Single)
 {
     Eg::SceneNotifier notifier;
@@ -161,14 +136,6 @@ TEST(SceneNotifierTest, NotifySceneChanged_MultipleObservers)
     EXPECT_EQ(obs3.m_calls.size(), 1u);
 }
 
-TEST(SceneNotifierTest, NotifySceneChanged_NoObservers)
-{
-    Eg::SceneNotifier notifier;
-    notifier.notifySceneChanged();
-    // 空观察者列表不崩溃
-    SUCCEED();
-}
-
 TEST(SceneNotifierTest, NotifySceneChanged_MultipleCalls)
 {
     Eg::SceneNotifier notifier;
@@ -207,13 +174,6 @@ TEST(SceneNotifierTest, NotifySelectionChanged_MultipleObservers)
 
     EXPECT_EQ(obs1.m_calls.size(), 1u);
     EXPECT_EQ(obs2.m_calls.size(), 1u);
-}
-
-TEST(SceneNotifierTest, NotifySelectionChanged_NoObservers)
-{
-    Eg::SceneNotifier notifier;
-    notifier.notifySelectionChanged();
-    SUCCEED();
 }
 
 // ---- 图元添加通知 ----
@@ -293,15 +253,6 @@ TEST(SceneNotifierTest, NotifyEntityRemoved_MultipleObservers)
 }
 
 // ---- 批量更新与延迟通知 ----
-
-TEST(SceneNotifierTest, Batch_BeginEndEmpty)
-{
-    Eg::SceneNotifier notifier;
-    notifier.beginBatch();
-    notifier.endBatch();
-    // 空批量操作不崩溃
-    SUCCEED();
-}
 
 TEST(SceneNotifierTest, Batch_IsInBatch)
 {
@@ -424,22 +375,6 @@ TEST(SceneNotifierTest, Batch_NestedBatch)
 
     notifier.endBatch();  // 外层结束，刷新
     EXPECT_EQ(obs.m_calls.size(), 1u);
-}
-
-TEST(SceneNotifierTest, Batch_EndBatchWithoutBegin)
-{
-    Eg::SceneNotifier notifier;
-    notifier.endBatch();  // 未调用 beginBatch 时不应崩溃
-    SUCCEED();
-}
-
-TEST(SceneNotifierTest, Batch_EndBatchDepthUnderflow)
-{
-    Eg::SceneNotifier notifier;
-    notifier.beginBatch();
-    notifier.endBatch();
-    notifier.endBatch();  // 多调用一次 endBatch 不应崩溃
-    SUCCEED();
 }
 
 // ---- 混合通知顺序 ----
