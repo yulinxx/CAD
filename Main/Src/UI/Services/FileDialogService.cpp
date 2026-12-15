@@ -6,6 +6,7 @@
  */
 #include "UI/Services/FileDialogService.h"
 
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QWidget>
 
@@ -87,15 +88,26 @@ QString FileDialogService::exportFilterForFormat(Fio::FileFormat fmt)
     return filter ? QString::fromUtf8(filter) : QObject::tr("All Files (*.*)");
 }
 
+namespace
+{
+    /// 产品名唯一来源：入口 main.cpp 在创建客户模块前设置 QCoreApplication 身份。
+    QString productName()
+    {
+        const QString name = QCoreApplication::applicationName();
+        return name.isEmpty() ? QStringLiteral("CAD") : name;
+    }
+}  // namespace
+
 QString FileDialogService::openFileFilter()
 {
     // 2D 的“打开”只允许自定义 2D 文档（.apr），其它格式走“导入”
-    return QObject::tr("April 2D File (*.apr);;All Files (*.*)");
+    return QObject::tr("%1 2D File (*.apr);;All Files (*.*)").arg(productName());
 }
 
 QString FileDialogService::saveFileFilter()
 {
-    return QObject::tr("April Files (*.apr);;DXF Files (*.dxf);;SVG Files (*.svg);;All Files (*.*)");
+    return QObject::tr("%1 Files (*.apr);;DXF Files (*.dxf);;SVG Files (*.svg);;All Files (*.*)")
+        .arg(productName());
 }
 
 QString FileDialogService::imageImportFilter()

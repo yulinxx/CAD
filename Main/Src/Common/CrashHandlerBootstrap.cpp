@@ -388,8 +388,9 @@ int onCrashCallback(const char* dumpPath, int succeeded, void* /*userData*/)
     std::fprintf(stderr,
         "\n"
         "==========================================================================\n"
-        "  *** April CRASH ***  The application has crashed!\n"
-        "==========================================================================\n");
+        "  *** %s CRASH ***  The application has crashed!\n"
+        "==========================================================================\n",
+        g_appName.empty() ? "Application" : g_appName.c_str());
     if (succeeded && dumpPath && dumpPath[0] != '\0')
     {
         std::fprintf(stderr, "  [CrashHandler] minidump saved: %s\n", dumpPath);
@@ -514,7 +515,8 @@ void CrashHandlerBootstrap::logPendingDumps()
     }
 
     APR_CRITICAL("==========================================================================");
-    APR_CRITICAL("  *** April CRASH REPORT ***  A previous crash was detected");
+    APR_CRITICALF("  *** %s CRASH REPORT ***  A previous crash was detected",
+        g_appName.empty() ? "Application" : g_appName.c_str());
     APR_CRITICALF("[CrashHandler] found %d previous crash dump(s) in: %s", count, g_dumpPath.c_str());
 
     for (int i = 0; i < count; ++i)

@@ -32,6 +32,7 @@
 #include "FileIO/ImageUtils.h"
 #include "Log/AprLogger.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QFile>
 #include <QDateTime>
@@ -557,10 +558,14 @@ void FileOperationRegistry::registerFileOpenOps()
         // 2D 的“打开”仅允许自定义 2D 文档（.apr），其它格式走“导入”
         if (!filePath.toLower().endsWith(QStringLiteral(".apr")))
         {
+            const QString product = QCoreApplication::applicationName().isEmpty()
+                ? QStringLiteral("CAD")
+                : QCoreApplication::applicationName();
             QMessageBox::warning(m_parentWidget,
                 QObject::tr("Open Error"),
-                QObject::tr("Only April 2D files (*.apr) can be opened here.\n"
-                            "Use File ▸ Import for other formats."));
+                QObject::tr("Only %1 2D files (*.apr) can be opened here.\n"
+                            "Use File ▸ Import for other formats.")
+                    .arg(product));
             return;
         }
         doOpenFile(filePath);

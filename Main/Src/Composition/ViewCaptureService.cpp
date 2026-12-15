@@ -16,6 +16,7 @@
 #include "Engine3D/AprEntity/AprMeshEntity.h"
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QDir>
 #include <QDateTime>
 #include <QFileDialog>
@@ -32,7 +33,10 @@ namespace Ui
     {
         // 使用 HHmmss (24小时制) 避免午夜时段文件名排序问题
         const QString ts = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss_zzz");
-        return QString("April_%1_%2.png").arg(is3D ? "3D" : "2D").arg(ts);
+        const QString product = QCoreApplication::applicationName().isEmpty()
+            ? QStringLiteral("CAD")
+            : QCoreApplication::applicationName();
+        return QString("%1_%2_%3.png").arg(product, is3D ? "3D" : "2D", ts);
     }
 
     QString ViewCaptureService::screenshotsDir() const
@@ -43,7 +47,10 @@ namespace Ui
         {
             base = QDir::homePath();
         }
-        QString dir = QDir(base).filePath("April/Screenshots");
+        const QString product = QCoreApplication::applicationName().isEmpty()
+            ? QStringLiteral("CAD")
+            : QCoreApplication::applicationName();
+        QString dir = QDir(base).filePath(product + QStringLiteral("/Screenshots"));
         QDir().mkpath(dir);
         return dir;
     }

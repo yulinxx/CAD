@@ -52,10 +52,17 @@ void AppInitializer::initialize()
 {
     AprLogger::SetLogPathCallback(&appLogPathThunk, nullptr);
 
-    AprLogger::GetInstance().Initialize(MainApp::appName().c_str(), AprLogLevel::Info, true, true);
+    // 运行期产品身份以 QCoreApplication 为准（入口按 UI_CUSTOMER 设置），
+    // MainApp::appName() 只是编译期兜底，避免 AprilX 进程的日志仍显示 April。
+    const QString runtimeProduct = QCoreApplication::applicationName();
+    const std::string productName = runtimeProduct.isEmpty()
+        ? MainApp::appName()
+        : runtimeProduct.toStdString();
+
+    AprLogger::GetInstance().Initialize(productName.c_str(), AprLogLevel::Info, true, true);
 
     // 检测应用名称是否正确配置（CMake 模板替换失败时 appName() 为空）
-    if (MainApp::appName().empty())
+    if (productName.empty())
     {
         APR_WARN("[AppInitializer] APP_NAME is empty! Please check CMake configuration: "
                 "VersionInfo.h.in and Info.plist.in templates must use @APP_NAME@ (not @app_name@)");
@@ -63,7 +70,7 @@ void AppInitializer::initialize()
 
     APR_INFO("==============================================================");
     APR_INFOF("================== Starting %s v%s ==================",
-        MainApp::appName().c_str(),
+        productName.c_str(),
         MainApp::appVersion().c_str());
     APR_INFO("==============================================================\n\n");
 
