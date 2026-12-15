@@ -7,8 +7,8 @@
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QFile>
-#include <QMainWindow>
 #include <QPointer>
+#include <QWidget>
 
 #include <memory>
 
@@ -80,7 +80,7 @@ namespace AprX
         protected:
             bool eventFilter(QObject* watched, QEvent* event) override
             {
-                if (event->type() == QEvent::Close && qobject_cast<QMainWindow*>(watched))
+                if (event->type() == QEvent::Close && qobject_cast<QWidget*>(watched))
                 {
                     auto* closeEvent = static_cast<QCloseEvent*>(event);
                     const bool alreadyAllowed = m_bridge->applicationCloseAllowed();

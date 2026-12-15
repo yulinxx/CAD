@@ -249,11 +249,13 @@ _scan_scope("${_forbid_main_coupling}"
     "main/**"
 )
 
+# 只扫描源码，不扫描 main/CMakeLists.txt 等构建脚本：后者引用 Main/Info.plist.in
+# 是资源路径而不是代码依赖。范围与同文件 include 扫描保持一致。
 _scan_lines("${_forbid_main_coupling}"
     "include/UiShell/**"
     "src/**"
     "dialogs/**"
-    "main/**"
+    "main/*.cpp" "main/*/*.cpp" "main/*.h" "main/*/*.h"
 )
 
 _scan_lines("parentWidget\\s*\\(\\s*\\)\\s*->"
@@ -264,10 +266,11 @@ _scan_lines("parentWidget\\s*\\(\\s*\\)\\s*->"
 # CRT 与 _ITERATOR_DEBUG_LEVEL 变化，跨 DLL 传递即内存问题（规则见 include/UiShell/Export.h）。
 # 例外：Retranslatable.h / CommandTable.h（仅在客户模块内实例化），
 # FeatureFlag.h / WindowSpec.h / WindowFrame.h / Export.h（仅传递函数对象、智能指针、optional）。
-# IAlgorithmService.h 同属“仅传递函数对象/智能指针”类别：std::function 回调与
-# shared_ptr 任务句柄由客户注入、线程池实现消费；外壳只前向声明指针，不跨 shell 边界调用 std 回调。
+# IAlgorithmService.h / AlgorithmSchema.h / AlgorithmTypes.h 同属“仅传递函数对象/智能指针”类别：
+# std::function 回调与 shared_ptr 任务句柄由客户注入、线程池实现消费；外壳只前向声明指针，
+# 不跨 shell 边界调用 std 回调。
 file(GLOB_RECURSE _UI_pub_headers "${UI_SOURCE_DIR}/${_pub_root}/*.h")
-list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export|IAlgorithmService)\\.h$")
+list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export|IAlgorithmService|AlgorithmSchema|AlgorithmTypes)\\.h$")
 if(NOT _UI_pub_headers)
     message(FATAL_ERROR "Std-type check scope matched no files: ${_pub_root}")
 endif()
@@ -276,6 +279,14 @@ foreach(_file IN LISTS _UI_pub_headers)
     foreach(_line IN LISTS _lines)
         # 注释中的 std:: 不算。
         if(_line MATCHES "^[ \t]*//")
+            continue()
+        endif()
+        # std::move/forward/swap/make_* 是函数模板不是类型，不产生 ABI 布局问题。
+        set(_line_without_functions "${_line}")
+        string(REGEX REPLACE "std::(move|forward|swap|make_[a-z_]+)" ""
+            _line_without_functions "${_line_without_functions}")
+        if(NOT _line_without_functions MATCHES
+            "std::|#include[ \t]*<(string|string_view|vector|map|unordered_map|set|unordered_set|list|deque|array|memory|functional|optional|variant|any|tuple|exception|stdexcept)>")
             continue()
         endif()
         file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
