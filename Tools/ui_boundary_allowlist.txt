@@ -34,8 +34,6 @@ UiShell/main/Launcher/StartupSession.cpp|direct_dialog|ui-shell|keep|启动失�
 
 # --- April 客户 ---
 UiShell/customers/April/CustomerModule.cpp|drop_event_filter|april-customer|S9|拖放导入暂以应用级事件过滤器兜底（违规 #10）
-UiShell/customers/April/commands/OperationCommandSink.cpp|direct_dialog|april-customer|S9|导入命令直接 QFileDialog（违规 #9）
-UiShell/customers/April/commands/OperationCommandSink.cpp|active_window|april-customer|S9|导入命令用 activeWindow 猜父窗口（违规 #9）
 UiShell/customers/April/panels/PropertiesPanelWidget.cpp|old_widget|april-customer|S8|属性面板仍复用旧 PropertyInspectorWidget（违规 #14）
 UiShell/customers/April/ports/CompositionRootAdapter.cpp|direct_dialog|april-customer|S9|图层管理器直连 showDialog（违规 #7）
 UiShell/customers/April/ports/FileDropHandler.cpp|drop_event_filter|april-customer|S9|拖放导入安装应用级事件过滤器（违规 #10）

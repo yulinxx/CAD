@@ -20,6 +20,7 @@
 #include "Engine/Edit/IUndoRedoManager.h"
 #include "UI/Command/CommandActionHubBase.h"
 #include "UI/Command/CommandUiSnapshotBase.h"
+#include "UI/Services/FileDialogService.h"
 #include "UI2D/Operation/CommandCatalog.h"
 
 #if BUILD_UI3D
@@ -38,8 +39,8 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QFileDialog>
 #include <QGuiApplication>
+#include <QMainWindow>
 #include <unordered_map>
 
 namespace Apr
@@ -261,14 +262,16 @@ return snapshot;
         // 直接把 2D 命令交给 OperationBus，把 theme/language/help 交回 UiShell。
         sink.setBus(root.operationBus());
         ImportService* importService = root.importService();
-        sink.setImportDispatcher([importService](const QString& commandId, const QVariantMap&) {
+        // 对话框父窗口来自宿主主窗口，不用 QApplication::activeWindow() 猜。
+        QWidget* const importParent = root.mainWindow();
+        sink.setImportDispatcher([importService, importParent](const QString& commandId, const QVariantMap&) {
             if (!importService)
                 return false;
             const CadPorts::ImportCommandSpec* spec = CadPorts::findImportCommandSpec(commandId);
             if (!spec)
                 return false;
-            const QString path = QFileDialog::getOpenFileName(QApplication::activeWindow(),
-                QString::fromUtf8(spec->title), QString(), QString::fromUtf8(spec->filter));
+            const QString path = FileDialogService::getOpenFileName(importParent,
+                QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
             if (path.isEmpty())
                 return true; // 用户取消也算已处理
             ImportOptions options;

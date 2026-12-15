@@ -380,8 +380,10 @@ namespace AA
                 auto& interceptor = parts->commands.arrayInterceptor();
                 interceptor.setDialogFactory([parts](const AA::AlgorithmDescriptor& descriptor,
                     const QJsonObject& initial, bool* accepted) {
-                        UiDialogs::SchemaParameterDialog dialog(descriptor, initial,
-                            QApplication::activeWindow());
+                        QWidget* const dialogParent = parts->runtime
+                            ? parts->runtime->shell()
+                            : nullptr;
+                        UiDialogs::SchemaParameterDialog dialog(descriptor, initial, dialogParent);
                         *accepted = dialog.exec() == QDialog::Accepted;
                         return *accepted ? dialog.values() : QJsonObject();
                     });
