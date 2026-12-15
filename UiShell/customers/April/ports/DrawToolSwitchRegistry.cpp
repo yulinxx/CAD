@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "UI/Command/CommandSurfaceFlags.h"
+#include "UiCad/Commands.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/IOperation.h"
 #include "UI2D/Operation/OperationBus.h"

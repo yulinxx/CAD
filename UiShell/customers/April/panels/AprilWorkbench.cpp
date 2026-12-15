@@ -1,4 +1,7 @@
 #include "AprilWorkbench.h"
+#include "../../_compat/CadPortsAliases.h"
+
+#include "../../_compat/CadPortsAliases.h"
 
 #include <utility>
 

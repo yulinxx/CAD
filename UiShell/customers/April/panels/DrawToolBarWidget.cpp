@@ -11,6 +11,9 @@
  * 点击主体在选择/移动之间切换，点击小切换按钮弹出选择/移动菜单。
  */
 #include "DrawToolBarWidget.h"
+#include "../../_compat/CadPortsAliases.h"
+
+#include "../../_compat/CadPortsAliases.h"
 
 #include <QAction>
 #include <QEvent>
@@ -24,8 +27,7 @@
 #include <QVariant>
 
 #include "UI2D/Operation/OperationId.h"
-#include "UI/UiMetrics.h"
-#include "UI/IconHelper.h"
+#include "UiCad/Kit/Widgets.h"
 
 namespace
 {

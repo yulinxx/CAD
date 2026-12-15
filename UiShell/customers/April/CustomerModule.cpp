@@ -5,7 +5,6 @@
 #include "UiShell/Assembly/IShellRuntime.h"
 
 #include <QCoreApplication>
-#include <QDebug>
 #include <QFile>
 #include <QApplication>
 #include <QString>
@@ -16,26 +15,29 @@
 // April 只注册共享默认关于框工厂；非本客户的对话框仅存在于测试夹具。
 #include "UiDialogs/AboutDialogs.h"
 
+#include "UiCad/ProductInfo.h"
+#include "UiCad/Runtime.h"
+#include "UiCad/Ports/CompositionPorts.h"
+
 #include "panels/PanelFactory.h"
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"   // CompositionRootWiring：adapter/viewportFactory 的持有者
-#include "Engine2D/Edit/SceneEditService.h"
-#include "Import/ImportService.h"
-#include "ports/DefaultViewportFactory.h"
-#include "ports/ICadViewport.h"
+#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "UiCad/Ports/ICadViewport.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
 #include "ports/EmergencyStopShellBinding.h"  // 急停浮层 → UiShell 宿主窗口
 #include "ports/CommandStateBridge.h"       // 编辑状态 → 菜单/工具栏命令启用态
 #include "ports/CommandStateBridgeRuntime.h"  // 外壳运行时 → 命令态刷新回调（层隔离胶水）
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
-#include "ports/ApplyingAlgorithmService.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "../_compat/CadPortsAliases.h"
 #include "algorithm/ArrayAlgorithmSlice.h"
 #include "algorithm/ArrayRevisionSource.h"
 #include "algorithm/ArrayCommandController.h"
 #include "UiDialogs/SchemaParameterDialog.h"
-#include "Startup/ProductStartup.h"
+#include "UiCad/ProductStartup.h"
 #include "AppPathManager.h"
 #include "Runtime/LicensingBootstrap.h"
 #include "Ut/FileUtils.h"
@@ -62,10 +64,11 @@ namespace Apr
         class ModuleParts final : public AA::IApiObject, public AA::IRuntimeBinding
         {
         public:
-            // 【声明顺序约束】组合根/adapter/viewportFactory 必须比视图与面板晚析构：
-            // 成员按声明逆序析构，所以 wiring 放在最前面。否则中心视口/属性面板销毁时
-            // 会解引用已经释放的 SceneManager/OperationBus/编辑服务。
-            // 早期把 adapter 放在栈上，导致 AprilShell 一加载 profile 就悬空崩溃。
+            // 【声明顺序约束】Runtime/adapter/viewportFactory 必须比视图与面板晚析构：
+            // 成员按声明逆序析构，所以 runtime、wiring 放在最前面。否则中心视口/属性面板
+            // 销毁时会解引用已经释放的 SceneManager/OperationBus/编辑服务。
+            // Runtime 拥有唯一组合根，wiring 只借用它的 Services。
+            std::unique_ptr<CadUi::Runtime> cadRuntime;
             CompositionRootWiring wiring;
             // wiring 先于算法对象析构；算法服务和 applier 必须比命令拦截器更早销毁。
             std::unique_ptr<CadPorts::ApplyingAlgorithmService> algorithmService;
@@ -109,16 +112,20 @@ namespace Apr
             {
                 runtime = shellRuntime;
                 commandSink.setShellRuntime(shellRuntime);
+                // 外壳运行时可能先于客户模块销毁：解绑（nullptr）时也必须清空，
+                // 否则 Runtime 会留下悬空的 shell host 指针（与 AprilX 同一约定）。
+                if (cadRuntime)
+                    cadRuntime->setShellHost(shellRuntime);
                 if (shellRuntime)
                 {
                     if (!commandStateBridge)
                         commandStateBridge = std::make_unique<CommandStateBridge>();
                     CommandStateSources sources;
-                    if (wiring.root)
+                    if (wiring.ports)
                     {
-                        sources.bus2D = wiring.root->operationBus();
-                        sources.layerBridge = wiring.root->layerManagerBridge();
-                        sources.scene2D = wiring.root->sceneManager();
+                        sources.bus2D = wiring.ports->operationBus2D();
+                        sources.layerBridge = wiring.ports->layerManagerBridge();
+                        sources.scene2D = wiring.ports->sceneManager2D();
                     }
                     if (wiring.adapter)
                     {
@@ -132,7 +139,7 @@ namespace Apr
 #endif
                     }
                     commandStateBridge->attach(makeRefreshCommandsCallback(shellRuntime), sources);
-                    sceneTree.attach(wiring.root, wiring.adapter.get(), shellRuntime);
+                    sceneTree.attach(wiring.services, wiring.adapter.get(), shellRuntime);
                     bindEmergencyStop(shellRuntime);
                     // 通过视口形态回调统一同步工作台 id/面板/场景树；回调会设置 runtime workbench id。
                     centerView.setViewportKind(centerView.kind());
@@ -155,9 +162,9 @@ namespace Apr
                 if (!emergencyStop)
                     emergencyStop = std::make_unique<EmergencyStopShellBinding>();
 
-                EmergencyStopController* safety = wiring.root
-                    ? wiring.root->emergencyStopController() : nullptr;
-                OperationBus* bus = wiring.root ? wiring.root->operationBus() : nullptr;
+                EmergencyStopController* safety = wiring.ports
+                    ? wiring.ports->emergencyStopController() : nullptr;
+                OperationBus* bus = wiring.ports ? wiring.ports->operationBus2D() : nullptr;
                 emergencyStop->attach(shellRuntime, safety, bus);
             }
         };
@@ -200,7 +207,7 @@ namespace AA
         UiInitAprilResources();
 
         // 旧 Main 入口的产品初始化迁移到客户组合阶段；宿主不再 include
-        // 产品启动策略由客户显式调用，入口不再通过编译期产品分支耦合客户。
+        // 共用 ProductStartup，不再通过 APR_PRODUCT_STARTUP 分支耦合客户。
         if (productPostAppInit(0, nullptr) != 0)
             return {};
 
@@ -240,15 +247,18 @@ namespace AA
         // April 只注册自有关于框工厂；不注册非本客户的对话框或命令。
         module.listDlgFactoriesBind.append({ QString::fromLatin1(AA::about::kAboutDlgId), &parts->aboutDialog });
 
-        // #2 组合根接线：April -> ApplicationCompositionRoot::build()
-        //   -> viewport factory 注入 + Commands::setSink(OperationCommandSink)
-        // 不抛；build()/接线失败返回 built/wired=false（见 CompositionRoot.h）。
+        // 组合根的唯一 owner 是 CadUi::Runtime：客户只创建/持有 Runtime，
+        // 再从它的 Services 取 CAD 能力，不再自建或查找进程级组合根。
+        parts->cadRuntime.reset(CadUi::createRuntime());
+
+        // 组合根接线：CadUi::Runtime -> Services -> viewport factory 注入
+        //   + Commands::setSink(OperationCommandSink)
+        // 不抛；未装配时返回 built/wired=false（见 CompositionRoot.h）。
         // 状态栏 sink 由面板工厂注册到 workbench，后续每次视口刷新都会自动带上。
         parts->panels.setWorkbench(&parts->centerView);
-        const bool compositionAttached = attachCompositionRoot(parts->centerView,
-            parts->commands, parts->wiring, parts->commandSink, parts->toolSwitchRegistry);
-        if (!compositionAttached)
-            qWarning("[April] CAD composition root wiring failed; UI degrades to unwired state");
+        if (parts->cadRuntime)
+            attachCompositionRoot(*parts->cadRuntime, parts->centerView, parts->commands, parts->wiring,
+                parts->commandSink, parts->toolSwitchRegistry);
         // 属性面板走窄接口：适配层从组合根产出的 PropertyModel / 编辑目标注入面板。
         // 图层面板走窄接口：色块数据源与切层/选中/移动动作由组合根适配层提供。
         // 选择模型走窄接口：属性面板订阅统一选择通知，场景树点选写回同一选择集。
@@ -302,21 +312,17 @@ namespace AA
 
         // 文件拖放导入：UiShell 主窗口没有拖放链路，这里安装应用级过滤器兜底。
         // 3D OBJ/STL/STEP 由 ImportService 按扩展名和当前 workbenchId 路由。
-        if (parts->wiring.root && parts->wiring.root->isBuilt())
+        if (parts->wiring.services)
         {
-            auto* root = parts->wiring.root;
-            parts->fileDropHandler.setImportService(root->importService());
-            if (auto* sceneEdit = root->sceneEditService())
-                parts->fileDropHandler.setSceneManager(sceneEdit->sceneManager());
-            parts->fileDropHandler.setLayerManager(root->layerManager());
+            parts->fileDropHandler.setServices(parts->wiring.services);
             parts->fileDropHandler.setCurrentWorkbenchId(
                 parts->centerView.kind() == Apr::ViewportKind::ThreeD ? QStringLiteral("3D") : QStringLiteral("2D"));
             parts->fileDropHandler.installAppEventFilter();
 
-            // 导入后切换到目标工作台并适配视图。ImportService 在导入流程中同步回调，
+            // 导入后切换到目标工作台并适配视图。导入服务在流程中同步回调，
             // 而切换会销毁当前视口控件（拖放时它正处于 drop 事件中），因此两项都延后到事件循环执行。
             // 切换与适配各自会回调一次，待切换的工作台用共享变量合并，重复执行无副作用。
-            if (ImportService* importService = root->importService())
+            if (parts->wiring.ports)
             {
                 auto alive = parts->alive;
                 auto pendingWorkbench = std::make_shared<QString>();
@@ -343,7 +349,7 @@ namespace AA
                     }
                 };
 
-                importService->setWorkbenchSwitchCallback(
+                parts->wiring.ports->setImportWorkbenchSwitchCallback(
                     [alive, pendingWorkbench, runAfterImport](const QString& workbenchId) {
                         if (!*alive)
                             return;
@@ -351,7 +357,7 @@ namespace AA
                         QTimer::singleShot(0, QCoreApplication::instance(),
                             [runAfterImport]() { runAfterImport(false); });
                     });
-                importService->setViewportFitCallback([alive, runAfterImport]() {
+                parts->wiring.ports->setImportViewportFitCallback([alive, runAfterImport]() {
                     if (!*alive)
                         return;
                     QTimer::singleShot(0, QCoreApplication::instance(),
@@ -359,9 +365,9 @@ namespace AA
                 });
             }
         }
-        if (parts->wiring.root && parts->wiring.root->isBuilt())
+        if (parts->wiring.ports)
         {
-            SceneEditService* edit = parts->wiring.root->sceneEditService();
+            SceneEditService* edit = parts->wiring.ports->sceneEditService2D();
             Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
             if (scene)
             {
@@ -383,10 +389,8 @@ namespace AA
                 auto& interceptor = parts->commands.arrayInterceptor();
                 interceptor.setDialogFactory([parts](const AA::AlgorithmDescriptor& descriptor,
                     const QJsonObject& initial, bool* accepted) {
-                        QWidget* const dialogParent = parts->runtime
-                            ? parts->runtime->shell()
-                            : nullptr;
-                        UiDialogs::SchemaParameterDialog dialog(descriptor, initial, dialogParent);
+                        UiDialogs::SchemaParameterDialog dialog(descriptor, initial,
+                            parts->runtime ? parts->runtime->overlayHost() : nullptr);
                         *accepted = dialog.exec() == QDialog::Accepted;
                         return *accepted ? dialog.values() : QJsonObject();
                     });

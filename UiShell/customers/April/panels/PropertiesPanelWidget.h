@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <QWidget>
 
-#include "UI/Dlg/PropertyModel.h"
+#include "UiCad/Kit/Properties.h"
 
 class IPropertyEditTarget;
 class PropertyInspectorWidget;

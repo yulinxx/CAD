@@ -1,4 +1,5 @@
 #include "ArrayAlgorithmSlice.h"
+#include "../../_compat/CadPortsAliases.h"
 
 #include "Engine2D/Algorithm/ArrayAlgorithm.h"
 #include "Engine2D/Core/DocumentTransaction.h"

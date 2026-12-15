@@ -1,9 +1,9 @@
 #include "OperationCommandSink.h"
+#include "../../_compat/CadPortsAliases.h"
 
 #include <QVariantMap>
 
-#include "CadCommandExecution.h"
-#include "Log/AprLogger.h"
+#include "UiCad/CadCommandExecution.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UiDialogs/AboutDialogs.h"
@@ -90,7 +90,7 @@ namespace Apr
         {
             if (!m_workbenchSwitch)
             {
-                APR_WARNF("[OperationCommandSink] Workbench switch has no host: %s", qPrintable(commandId));
+                qWarning().noquote() << "[OperationCommandSink] Workbench switch has no host:" << commandId;
                 return;
             }
             setThreeD(commandId == QLatin1String("view.switch_to_3d"));
@@ -115,7 +115,7 @@ namespace Apr
         {
             if (tryDispatchImport(commandId, params))
                 return;
-            APR_WARNF("[OperationCommandSink] Command not available in 3D: %s", qPrintable(commandId));
+            qWarning().noquote() << "[OperationCommandSink] Command not available in 3D:" << commandId;
             return;
         }
 
@@ -131,8 +131,7 @@ namespace Apr
 #endif
             if (tryDispatchImport(commandId, params))
                 return;
-            APR_WARNF("[OperationCommandSink] Cannot dispatch command without OperationBus: %s",
-                qPrintable(commandId));
+            qWarning().noquote() << "[OperationCommandSink] Cannot dispatch command without OperationBus:" << commandId;
             return;
         }
 
@@ -155,7 +154,7 @@ namespace Apr
 #endif
             if (tryDispatchImport(commandId, params))
                 return;
-            APR_WARNF("[OperationCommandSink] Unknown command: %s", qPrintable(commandId));
+            qWarning().noquote() << "[OperationCommandSink] Unknown command:" << commandId;
             return;
         }
     }

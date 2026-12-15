@@ -1,12 +1,16 @@
 #pragma once
 
 #include "IViewportServices.h"
-#include "DefaultViewportFactory.h"
+#include "UiCad/Ports/DefaultViewportFactory.h"
 #include "IPropertyPanelServices.h"
 #include "ILayerPanelServices.h"
 #include "ISelectionServices.h"
 
-class ApplicationCompositionRoot;   // AprilCore；只在 .cpp include
+namespace CadUi
+{
+    class Services;
+    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
+}
 
 namespace Eg
 {
@@ -19,7 +23,7 @@ class SceneMonitor3D;
 
 namespace Apr
 {
-    // 低耦合 adapter：把 AprilCore::ApplicationCompositionRoot 适配到客户层窄端口。
+    // 低耦合 adapter：把 CadUi::Services 适配到客户层窄端口。
     // 组合根只见布尔就绪查询；属性面板只见 PropertyModel / IPropertyEditTarget；
     // 图层面板只见 LayerManager 快照与图层激活动作；
     // 面板选择刷新只见统一的选择变更订阅与选择集读写。
@@ -29,7 +33,7 @@ namespace Apr
                                    public ISelectionServices
     {
     public:
-        explicit CompositionRootAdapter(ApplicationCompositionRoot& root);
+        explicit CompositionRootAdapter(CadUi::Services& services);
         ~CompositionRootAdapter() override;
 
         bool hasSceneDocument2D() const override;
@@ -78,7 +82,8 @@ namespace Apr
         void notifySelectionHandlers();
         ISelectionService* currentSelectionService() const;
 
-        ApplicationCompositionRoot* m_root = nullptr;
+        CadUi::Services* m_services = nullptr;
+        CadUi::CompositionPorts* m_ports = nullptr;
         DefaultViewportFactory m_viewportFactory;
         std::shared_ptr<SelectionRegistry> m_selectionRegistry;
         std::unique_ptr<SelectionObserver> m_selectionObserver;

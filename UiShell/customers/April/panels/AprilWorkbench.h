@@ -1,11 +1,13 @@
 #pragma once
 
 #include <functional>
+#include "../../_compat/CadPortsAliases.h"
 #include <memory>
 
 #include "UiShell/Contract/WidgetFactory.h"        // AA::ICenterViewProvider
 #include "UiShell/Export.h"
-#include "ports/ICadViewport.h"                    // Apr::ICadViewport + Apr::IViewportFactory
+#include "UiCad/Ports/ICadViewport.h"                    // Apr::ICadViewport + Apr::IViewportFactory
+#include "../../_compat/CadPortsAliases.h"                      // 兼容别名，仅客户层使用
 
 namespace Apr
 {

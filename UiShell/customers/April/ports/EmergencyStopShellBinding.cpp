@@ -2,9 +2,7 @@
 
 #include "UiShell/Assembly/IShellRuntime.h"
 
-#include "Log/AprLogger.h"
-#include "UI/Safety/EmergencyStopController.h"
-#include "UI/Safety/EmergencyStopFeature.h"
+#include "UiCad/Safety.h"
 #include "EmergencyStopOverlay.h"
 #include "UI2D/Operation/OperationBus.h"
 
@@ -33,7 +31,7 @@ namespace Apr
 
         if (!runtime || !safety || !bus)
         {
-            APR_ERROR("[April] Emergency stop overlay not created: runtime, controller or OperationBus is not ready");
+            qCritical().noquote() << "[April] Emergency stop overlay not created: runtime, controller or OperationBus is not ready";
             return;
         }
 
@@ -87,7 +85,7 @@ namespace Apr
 
         m_overlay->attachToWindow(host);
         m_attached = true;
-        APR_INFO("[April] Emergency stop overlay attached to UiShell host window");
+        qInfo().noquote() << "[April] Emergency stop overlay attached to UiShell host window";
         return true;
     }
 

@@ -127,8 +127,10 @@ function(msUiAddCustomerLibrary target)
     add_library(${target} ${UI_LIBRARY_TYPE} ${_UI_customer_src})
     set_target_properties(${target} PROPERTIES UNITY_BUILD OFF)
 
-    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-
+    target_include_directories(${target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        # 兼容别名（Apr::/AprX:: → CadPorts::）只服务客户层。
+        "${UI_SHELL_SOURCE_DIR}/customers/_compat")
     set(_finalize_args)
     if(ARG_QML_DIR)
         list(APPEND _finalize_args QML_DIR "${ARG_QML_DIR}")
@@ -137,30 +139,6 @@ function(msUiAddCustomerLibrary target)
         list(APPEND _finalize_args QML_LIBS ${ARG_QML_LIBS})
     endif()
     msUiFinalizeCustomer(${target} ${_finalize_args})
-endfunction()
-
-# ------------------------------------------------------------
-# 共享 CAD 端口层：customers/_shared/ports 只维护一份实现，由需要真实
-# CAD 视口的客户共同编译（April，以及打开 Phase 2a 的 AprilX）。
-#
-# 端口层使用 CadPorts 命名空间；客户继续按 Apr:: / AprX:: 引用（见
-# _shared/ports/CadPortsAliases.h 的兼容别名）。客户目录只保留自己的
-# 面板/组合根/桥接接线，不复制视口适配器与算法结果落库实现。
-# ------------------------------------------------------------
-function(msUiAddSharedCadPorts target)
-    set(_dir "${UI_SHELL_SOURCE_DIR}/customers/_shared")
-    if(NOT EXISTS "${_dir}/ports")
-        message(FATAL_ERROR "msUiAddSharedCadPorts: missing ${_dir}/ports")
-    endif()
-    file(GLOB_RECURSE _src CONFIGURE_DEPENDS
-        "${_dir}/ports/*.cpp"
-        "${_dir}/ports/*.h"
-        "${_dir}/commands/*.cpp"
-        "${_dir}/commands/*.h")
-    target_sources(${target} PRIVATE ${_src})
-    target_include_directories(${target}
-        PUBLIC  "${_dir}"
-        PRIVATE "${_dir}/ports" "${_dir}/commands")
 endfunction()
 
 # ------------------------------------------------------------

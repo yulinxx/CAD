@@ -9,6 +9,7 @@
  */
 
 #include <QtTest/QtTest>
+#include "../../../customers/_compat/CadPortsAliases.h"
 
 #include <QAbstractItemModel>
 #include <QJsonArray>

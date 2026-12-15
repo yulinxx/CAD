@@ -5,12 +5,18 @@
 #include <QPoint>
 
 // 需要完整类型（unique_ptr 成员）
-#include "Composition/ApplicationCompositionRoot.h"
 #include "ports/CompositionRootAdapter.h"
 
 namespace AA
 {
     class IShellRuntime;
+}
+
+namespace CadUi
+{
+    class Runtime;
+    class Services;
+    class CompositionPorts;   // 过渡期窄口（公共头 UiCad/Ports/CompositionPorts.h）；此处仅前向声明
 }
 
 namespace Apr
@@ -21,24 +27,23 @@ namespace Apr
     class ICommandSink;
     class OperationCommandSink;
 
-    // #2 组合根接线结果
+    // #2 组合根接线结果：Runtime 由客户模块持有，wiring 只借用它产出的 Services。
     struct CompositionRootWiring
     {
-        std::unique_ptr<ApplicationCompositionRoot> ownedRoot;  // 我们创建时持有；外部传入/单例为 nullptr
-        ApplicationCompositionRoot* root = nullptr;             // 有效 root（ownedRoot 或 existing/instance）
+        CadUi::Services* services = nullptr;         // Runtime::services()（未 build 时是 NullServices）
+        CadUi::CompositionPorts* ports = nullptr;    // 迁移期窄口；NullServices 时为 nullptr
 
         // 关键：adapter 及其 viewportFactory 必须长期存活。
         // 早期版本在 wireCompositionRoot() 栈上构造 adapter，函数返回后
         // AprilWorkbench 持有的是悬空指针（AprilShell 启动即崩）。
         std::unique_ptr<CompositionRootAdapter> adapter;
 
-        bool built = false;                                     // root->isBuilt()
+        bool built = false;                                     // 组合根已装配（Services 非空实现）
         bool wired = false;                                     // viewport factory + command sink 已接线
     };
 
-    // 对已 build() 的 root 接线：视口服务 + 客户侧 OperationCommandSink。
-    // 不再读取 WorkbenchWindow/UiWorkbench（M6 起它们只存在于测试专用目录）。
-    bool wireCompositionRoot(ApplicationCompositionRoot& root,
+    // 对 Runtime 产出的 Services 接线：视口服务 + 客户侧 OperationCommandSink。
+    bool wireCompositionRoot(CadUi::Services& services,
                              AprilWorkbench& workbench,
                              Commands& commands,
                              CompositionRootAdapter& adapter,
@@ -46,19 +51,17 @@ namespace Apr
                              DrawToolSwitchRegistry& toolSwitchRegistry);
 
     // 低耦合：UiShell 不知道 Main。customers/April 自己提供命令出口并注入 Commands。
-    // 传 nullptr 可清空。不依赖进程级 ApplicationCompositionRoot 单例。
+    // 传 nullptr 可清空。
     void attachCommandSink(Commands& commands, ICommandSink* sink);
 
-    // #2 全链路：April/AprilShell -> ApplicationCompositionRoot::build() -> viewport factory + sink 接线。
-    //   existing 非空用它；否则自建一个并由 wiring.ownedRoot 持有。
-    //   若 root 尚未 build()，尝试 root->build()（需 UiShell 已发布宿主主窗口；持久化服务允许为空）。
-    //   build()/接线失败不抛，返回 built/wired=false，调用方自行决定。
-    bool attachCompositionRoot(AprilWorkbench& workbench,
+    // #2 全链路：客户持有 CadUi::Runtime（唯一组合根 owner），这里只做接线。
+    // 不创建/查找任何组合根；未装配时 built/wired=false，adapter 仍可安全使用空服务。
+    bool attachCompositionRoot(CadUi::Runtime& runtime,
+                               AprilWorkbench& workbench,
                                Commands& commands,
                                CompositionRootWiring& wiring,
                                OperationCommandSink& sink,
-                               DrawToolSwitchRegistry& toolSwitchRegistry,
-                               ApplicationCompositionRoot* existing = nullptr);
+                               DrawToolSwitchRegistry& toolSwitchRegistry);
 
     void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos);
 }  // namespace Apr

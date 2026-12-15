@@ -7,6 +7,7 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include <QString>
+#include "../../_compat/CadPortsAliases.h"
 
 #include <functional>
 #include <memory>
@@ -34,6 +35,7 @@ class AlgorithmApplicationService;
 class AlgorithmRunner;
 class ImportService;
 class ImportDispatcher;
+class ExportDispatcher;
 class ViewportActionHub;
 class UiStateCenter;
 class UnitManager;
@@ -112,7 +114,7 @@ namespace AprX
 #endif
     };
 
-    // 只打包跨文档共享的非场景服务；禁止传入 ApplicationCompositionRoot 或 root 场景。
+    // 只打包跨文档共享的非场景服务；不得传入组合根或 root 场景。
     struct DocumentSharedServices
     {
         Eg::EntityClipboard* clipboard = nullptr;
@@ -121,6 +123,8 @@ namespace AprX
         UnitManager* unitManager = nullptr;
         QWidget* parentWidget = nullptr;
         Ui::ViewCaptureService* captureService = nullptr;
+        ImportDispatcher* importDispatcher = nullptr;
+        ExportDispatcher* exportDispatcher = nullptr;
         std::function<std::unique_ptr<IDocumentOperationBindings>(DocumentSceneContext&)> createOperationBindings;
         // 工具操作由组合层转发到该文档当前视口；后台标签无视图时返回 false。
         std::function<bool(const QString& documentId, const QString& toolName)> activateTool;
@@ -143,6 +147,7 @@ namespace AprX
         QString activeDocumentId() const { return m_identity ? m_identity->activeDocumentId() : QString(); }
         bool isClosing(const QString& sessionId) const { return m_lifecycle.isClosing(sessionId); }
         void setSharedServices(const DocumentSharedServices& services) { m_shared = services; }
+        const DocumentSharedServices& sharedServices() const { return m_shared; }
         // 场景服务首次就绪后通知端口挂观察者；context 析构前再通知解绑。
         std::function<void(const QString&)> contextCreated;
         std::function<void(const QString&)> contextReleasing;

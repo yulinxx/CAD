@@ -1,16 +1,23 @@
 #include <QtTest/QtTest>
+#include "../../../customers/_compat/CadPortsAliases.h"
 
+#include <QAction>
 #include <QPointer>
 #include <QWidget>
 
 #include <memory>
 #include <vector>
 
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
+
+#include "Services/EditHistory.h"
 #include "panels/AprilWorkbench.h"
-#include "ports/DefaultViewportFactory.h"
-#include "ports/ICadViewport.h"
-#include "ports/RenderViewport2DAdapter.h"
-#include "ports/Viewport3DAdapter.h"
+#include "ports/CompositionRootAdapter.h"
+#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "UiCad/Ports/ICadViewport.h"
+#include "UiCad/Ports/RenderViewport2DAdapter.h"
+#include "UiCad/Ports/Viewport3DAdapter.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
@@ -147,6 +154,7 @@ private slots:
     void realAdaptersReportCapabilities();
     void borrowedThreeDServicesReachCreatedViewport();
     void workbenchRebindsCallbacksAcrossKindSwitches();
+    void nullServicesKeepAprilPortsSafe();
 };
 
 void UiViewportContractTest::realAdaptersReportCapabilities()
@@ -336,6 +344,56 @@ void UiViewportContractTest::workbenchRebindsCallbacksAcrossKindSwitches()
 #else
     QSKIP("BUILD_UI3D=OFF: 3D viewport is not compiled; skip the 2D/3D lifecycle case");
 #endif
+}
+
+// 未装配的 Runtime 返回 NullServices：April 的端口适配层必须容忍空服务，
+// 且 IEditHistory 的状态必须驱动菜单动作的可用性。
+void UiViewportContractTest::nullServicesKeepAprilPortsSafe()
+{
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+
+    // build() 之前 services() 是 NullServices：引用始终有效。
+    CadUi::Services& services = runtime->services();
+    {
+        CompositionRootAdapter adapter(services);
+        AprilWorkbench workbench;
+        workbench.setViewportFactory(adapter.viewportFactory());
+
+        QVERIFY(!adapter.hasSceneDocument2D());
+        QVERIFY(!adapter.hasOperationBus());
+        QVERIFY(!adapter.hasUiServices());
+
+        const PropertyModel model = adapter.buildPropertyModel({});
+        QVERIFY(!model.hasSelection);
+        QVERIFY(!adapter.createEditTarget({}));
+        std::unique_ptr<ISelectionSubscription> subscription = adapter.subscribeSelectionChanged([] {});
+        Q_UNUSED(subscription);
+        QVERIFY(adapter.selectedEntityIds().isEmpty());
+        adapter.setSelectedEntityIds({});
+        QVERIFY(adapter.layerManager() == nullptr);
+        adapter.setCurrentLayer(0);
+        adapter.applyLayerActivation(0);
+        adapter.notifySelectionChanged();
+    }
+    CadUi::destroyRuntime(runtime);
+
+    // history().canUndo() 与菜单动作可用性一一对应（QAction 状态由历史状态同步）。
+    bool canUndo = false;
+    CadUi::EditHistory history(
+        [&] { return canUndo; },
+        [] { return false; },
+        [] {},
+        [] {},
+        nullptr);
+
+    QAction undoAction;
+    const auto syncAction = [&] { undoAction.setEnabled(history.canUndo()); };
+    syncAction();
+    QVERIFY(!undoAction.isEnabled());
+    canUndo = true;
+    syncAction();
+    QVERIFY(undoAction.isEnabled());
 }
 
 QTEST_MAIN(UiViewportContractTest)

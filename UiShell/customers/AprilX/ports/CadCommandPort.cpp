@@ -5,19 +5,19 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "CadCommandPort.h"
+#include "../../_compat/CadPortsAliases.h"
 
 #include <QApplication>
 #include <QFileDialog>
 #include <QSet>
 
-#include "CadCommandExecution.h"
-#include "Log/AprLogger.h"
+#include "UiCad/CadCommandExecution.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/DocumentSceneStore.h"
 #include "ports/DocumentExportBinding.h"
 
 #if BUILD_UI3D
-#include "ports/Viewport3DServices.h"
+#include "UiCad/Ports/Viewport3DServices.h"
 #include "UI3D/Operation/OperationBus3D.h"
 #endif
 
@@ -54,7 +54,7 @@ namespace AprX
         } closeGuard{ctx->lifecycle};
         QString error;
         if (!ctx->operationBindings2D->importFile(path, &error) && !error.isEmpty())
-            APR_WARNF("[AprilX/CadCommandPort] Import failed: %s", error.toUtf8().constData());
+            qWarning().noquote() << "[AprilX/CadCommandPort] Import failed:" << error;
         return true;
     }
 
@@ -90,7 +90,7 @@ namespace AprX
 
         ctx->exportBinding->exportFile(request, [](bool success, const QString& message) {
             if (!success)
-                APR_WARNF("[AprilX/CadCommandPort] Export failed: %s", message.toUtf8().constData());
+                qWarning().noquote() << "[AprilX/CadCommandPort] Export failed:" << message;
         });
         return true;
     }
@@ -104,8 +104,7 @@ namespace AprX
         };
         if (unsupportedPersistence.contains(commandId))
         {
-            APR_WARNF("[AprilX/CadCommandPort] Persistence command is unavailable in this batch: %s",
-                commandId.toUtf8().constData());
+            qWarning().noquote() << "[AprilX/CadCommandPort] Persistence command is unavailable in this batch:" << commandId;
             return false;
         }
 

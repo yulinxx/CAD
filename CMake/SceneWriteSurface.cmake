@@ -26,6 +26,7 @@ function(apr_check_scene_write_surface)
         "${_root}/UI/Common/Src"
         "${_root}/Main/Src"
         "${_root}/PyBindCore/PyBindCore/Src"
+        "${_root}/UiCad/src"
     )
 
     set(_files "")
@@ -121,6 +122,7 @@ function(apr_check_scene_write_surface_3d)
     set(_root "${APR_ROOT}")
     set(_scan_dirs
         "${_root}/UI/3D/Src"
+        "${_root}/UiCad/src"
         "${_root}/Main/Src"
     )
 
@@ -140,7 +142,7 @@ function(apr_check_scene_write_surface_3d)
         "UI/3D/Src/Operation/ModelOperations3D.cpp"
         "UI/3D/Src/Operation/ModelSplit3D.cpp"
         "UI/3D/Src/Operation/FileOperations3D.cpp"
-        "Main/Src/UI/Workbench/Workbench3D.cpp"
+        "UiCad/src/UI/Workbench/Workbench3D.cpp"
         "Main/Src/Import/ImportService.cpp"
     )
 

@@ -1,0 +1,31 @@
+// 最小客户 profile：一个窗口、一个区域、一个面板。
+// 面板使用 shell 自带的通用工具栏工厂，不注册任何客户工厂；
+// 命令列表为空，因此不依赖命令目录或 CAD 服务。
+{
+  "version": 2,
+  "profileId": "minimal",
+
+  "window": {
+    "minWidth": 480,
+    "minHeight": 320
+  },
+
+  "regions": [
+    {
+      "id": "center",
+      "type": "CenterView"
+    }
+  ],
+
+  "panels": [
+    {
+      "id": "toolbar",
+      "factory": "msui.toolbar",
+      "area": "center.main",
+      "order": 10,
+      "props": {
+        "commands": []
+      }
+    }
+  ]
+}

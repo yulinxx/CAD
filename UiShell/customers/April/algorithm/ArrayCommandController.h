@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPointer>
+#include "../../_compat/CadPortsAliases.h"
 #include <QString>
 
 #include <functional>

@@ -5,10 +5,12 @@
  * 显示文档中的图元层次结构。
  */
 #include "SceneTreePanel.h"
+#include "../../_compat/CadPortsAliases.h"
 
-#include "UI/Documents/SceneTreeModel2D.h"
-#include "UI/Documents/SceneTreeModel3D.h"
-#include "UI/LanguageManager.h"
+#include "../../_compat/CadPortsAliases.h"
+
+#include "UiCad/Kit/SceneTree.h"
+#include "UiCad/Kit/Widgets.h"
 
 #include <QAbstractItemModel>
 #include <QAction>

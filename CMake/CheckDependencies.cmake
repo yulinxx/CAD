@@ -79,7 +79,7 @@ endfunction()
 function(apr_check_dependency_directions)
     set(_engine_targets  EngineCommon Engine2D Engine3D EnginePersistence)
     set(_render_targets  RenderX RenderBridge)
-    set(_ui_targets      UICommon UI2D UI3D)
+    set(_ui_targets      UICommon UI2D UI3D UiCad)
     set(_app_targets     April)
     set(_abstraction_targets RenderAbstraction)
 
@@ -134,7 +134,7 @@ function(apr_check_dependency_directions)
     endif()
 
     # 规则 1：Engine 不得依赖上层
-    set(_engine_forbidden "^(UICommon|UI2D|UI3D|RenderX|RenderBridge|April|UiEngineAccess)$")
+    set(_engine_forbidden "^(UICommon|UI2D|UI3D|UiCad|RenderX|RenderBridge|April|UiEngineAccess)$")
     foreach(_t IN LISTS _engine_targets)
         if(TARGET ${_t})
             get_target_property(_libs ${_t} LINK_LIBRARIES)
@@ -148,7 +148,7 @@ function(apr_check_dependency_directions)
     endforeach()
 
     # 规则 2：Render 不得依赖 UI / Main
-    set(_render_forbidden "^(UICommon|UI2D|UI3D|April)$")
+    set(_render_forbidden "^(UICommon|UI2D|UI3D|UiCad|April)$")
     foreach(_t IN LISTS _render_targets)
         if(TARGET ${_t})
             get_target_property(_libs ${_t} LINK_LIBRARIES)

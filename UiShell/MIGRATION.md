@@ -6,7 +6,7 @@
 > `UiDialogs`、客户库、ports & adapters、命令适配）已落地；M3 修掉了栈上 adapter 悬空导致的
 > 启动崩溃；M5 数据化已完成（profile 驱动品牌/关于框/六套主题/默认语言/外置资源）；
 > M6 已把 `April` 生产入口切到 UiShell `AppBootstrap`，旧 UI 生产路径已移除；
-> 当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
+> 当前树未保留 `UiCad/src/UI/Test/LegacyUI/`.
 > 2026-12-01 在真实窗口环境（macOS / cocoa / Metal Apple M5）跑通完整 Step 0 baseline：
 > 全目标构建 + `UiTst|UiLayerCheck` **28/28** + `UiE2E` + 冒烟，详见 §0.5.1；
 > **M3/M4 自动化交互级验收已覆盖**：`UiE2E` 包含 2D 绘图、选择、变换、撤销，
@@ -19,9 +19,12 @@
 > **1535 passed + 1 skipped**。全量 `UiShell` 迁移范围仍是 M0–M6；M7–M10 为独立设计草案。
 > `SampleFrame/` 是只读参考工程，任何改动都不落到该目录。
 >
-> **2026-12-12 当前结构补充**：`Main` 已不产出 `AprilUi` / `AprilCore` 静态库；
-> `Main/Src/UI/**` 与 `Composition` / `Startup` 源码经 `CAD_CUSTOMER_UI_SOURCES`
-> 编入当前客户库（`Ui<客户>`），`Main` 只保留 `CadApplication` 能力库。
+> **2026-12-15 当前结构**：共享 CAD UI 由 `UiCad` 静态库持有（原 `Main/Src/UI` +
+> `UiCad/src/Composition` + `UiCad/ports` / `UiCad/commands`），客户库（`Ui<客户>`）
+> 只链接一份 `UiCad`；`UiShell` 是产品无关宿主，`Main` 只保留 `CadApplication` 能力库。
+> 三层：`UiShell`（宿主）→ `UiCad`（共享 CAD UI）→ `customers/<id>`（UI 差异）。
+> 公共头入口在 `UiCad/include/UiCad/`（`ProductInfo.h`、`Edit.h`、`Services.h`、`Runtime.h`、
+> 领域头与 `Kit/*`、`Ports/*`）；新增客户 = `customers/<id>` + `ui.json` + 面板。
 > 下文 M1–M6 中出现的 `AprilUi` / `AprilCore` 名称属于迁移过程的历史记录；
 > M7–M10 仍是设计草案，见 `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md`。
 >
@@ -50,7 +53,7 @@
 1. 新外壳 `UiShell/` 先作为根工程子目录存在，旧 `April` 应用保持可运行；
 2. 每迁移一块，就在新外壳里替换掉一块旧实现；
 3. 全部功能对齐后，`April` 入口改为链接新外壳（M6 已完成）；旧 UI 生产副本已移除。
-   当前树未保留 `Main/Src/UI/Test/LegacyUI/`；`MainTests` 编译当前生产源与现有测试。
+   当前树未保留 `UiCad/src/UI/Test/LegacyUI/`；`MainTests` 编译当前生产源与现有测试。
 
 回滚方式：`-DBUILD_UI_SHELL=OFF` 回到未启用新外壳的构建形态；M6 后的完整生产回退需要恢复
    旧入口源文件与旧 UI 生产路径（均已删除，需从版本历史恢复）。
@@ -152,13 +155,13 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 | 旧实现 | 新实现 | 备注 |
 | --- | --- | --- |
 | `Main/main.cpp` + `Runtime/CADApplicationEntry` | `UiShell/main/main.cpp` + `AppBootstrap` | 薄入口 |
-| `Main/Src/UI/Workbench/WorkbenchWindow` | `customers/April` 的 `ICenterViewProvider` | 中央视图 |
-| `Main/Src/UI/Workbench/Workbench2D/3D` | `customers/April` 的中央视图实现 | 逐步搬迁 |
-| `Main/Src/UI/Services/UiServices` | `UiShell` 的 `ShellServices` + 客户持有 | 服务注入 |
-| `Main/Src/UI/ClientConfig/*.json` | `customers/April/ui.json` | profile 流水线 |
-| `Main/Src/UI/ClientConfig/UiBrandManager` | `ui.json` 的 `titleBar`/主题/资源 | 品牌数据化 |
-| `Main/Src/Composition/*Registry` | 客户 `ICommandCatalog` / `ICommandInvoker` | 命令表 |
-| `Main/Src/UI/Workbench/WorkbenchMenuManager` | `UiShell` 的 `MenuController` | 菜单 |
+| `UiCad/src/UI/Workbench/WorkbenchWindow` | `customers/April` 的 `ICenterViewProvider` | 中央视图 |
+| `UiCad/src/UI/Workbench/Workbench2D/3D` | `customers/April` 的中央视图实现 | 逐步搬迁 |
+| `UiCad/src/UI/Services/UiServices` | `UiShell` 的 `ShellServices` + 客户持有 | 服务注入 |
+| `UiCad/src/UI/ClientConfig/*.json` | `customers/April/ui.json` | profile 流水线 |
+| `UiCad/src/UI/ClientConfig/UiBrandManager` | `ui.json` 的 `titleBar`/主题/资源 | 品牌数据化 |
+| `UiCad/src/Composition/*Registry` | 客户 `ICommandCatalog` / `ICommandInvoker` | 命令表 |
+| `UiCad/src/UI/Workbench/WorkbenchMenuManager` | `UiShell` 的 `MenuController` | 菜单 |
 | `UI/Common/Src/Dlg/*` | `UiDialogs` 或客户对话框工厂 | 对话框 |
 | `UI/Common/Src/ThemeManager` | `UiShell` 的 `ThemeController` + QSS | 主题 |
 | `Main/Src/Runtime/LicensingBootstrap` | 客户模块 `createCustomerModule()` 前 | 授权 |
@@ -172,9 +175,9 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 **做法**（`Main/CMakeLists.txt`）：
 
 - 从收集到的 `MAIN_APP_SOURCES`（已做 Test/Raster/CAM 过滤）里把
-  `Main/Src/UI/**` 切出 `APRIL_UI_SOURCES`，其余保留 `MAIN_APP_SOURCES`；
+  `UiCad/src/UI/**` 切出 `APRIL_UI_SOURCES`，其余保留 `MAIN_APP_SOURCES`；
   切分前的完整列表保存为 `MAIN_ALL_SOURCES`，供 `MainTests` 仍然整体编译。
-- 新增 `AprilUi` **STATIC** 库，源码为 `Main/Src/UI/**`（已排除 `Test/`）。
+- 新增 `AprilUi` **STATIC** 库，源码为 `UiCad/src/UI/**`（已排除 `Test/`）。
 - `April` 可执行目标改为：非 UI 源码 + 链接 `AprilUi`；`main.cpp` 不变。
 - `April` 与 `AprilUi` 共用 `april_apply_app_target_settings()`，include、宏、
   链接依赖完全一致，避免编出 ABI 不一致的实现。
@@ -246,10 +249,10 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 - 新增 `panels/AprilWorkbench.{h,cpp}`：
   - `AprilWorkbench : AA::ICenterViewProvider`；
   - `createCenterView()` → `createCenterView2D` / `createCenterView3D`：
-    - **2D**：返回现有 `RenderViewport2D`（`Main/Src/UI/Render/RenderViewport2D.h`，`AprilUi`），
+    - **2D**：返回现有 `RenderViewport2D`（`UiCad/src/UI/Render/RenderViewport2D.h`，`AprilUi`），
       注入 `setDocument` / `setSelectionService` / `setOperationBus` / `setLayerManager`，
       再 `initializeTools()`；`objectName=center.view`；
-    - **3D**：返回现有 `Viewport3D`（`Main/Src/UI/Render/UiViewport3D.h`，**类名是 `Viewport3D`，不是 `UiViewport3D`**），
+    - **3D**：返回现有 `Viewport3D`（`UiCad/src/UI/Render/UiViewport3D.h`，**类名是 `Viewport3D`，不是 `UiViewport3D`**），
       `setRenderer(std::make_unique<RenderWidget3DAdapter>())`、`setSceneDocument`、`setCameraController`、`initialize()`；
       未开 `BUILD_UI3D` 时保留调用点、退回空中央视图；
   - `ViewportKind { TwoD, ThreeD }`；
@@ -270,7 +273,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 
 - **编译**：Step 0 已在当前 `Engine` 工作区状态下实测 `ninja AprilShell UiApril AprilUi AprilCore April` 通过；此项从“未验证”关闭。
 - **启动崩溃**：已修复（adapter 生命周期，见 §0.5）；最小 profile 冒烟进入事件循环。
-- **组合根**：`ApplicationCompositionRoot` 在 `Main/Src/Composition`（不在 `AprilUi` 内）。
+- **组合根**：`ApplicationCompositionRoot` 在 `UiCad/src/Composition`（不在 `AprilUi` 内）。
   `attachCompositionRoot()` 现在把 adapter / viewportFactory 交给 `ModuleParts.wiring` 持有，
   `wireCompositionRoot()` 经 `IViewportServices` 就绪查询并把 `SceneDocument2D` /
   `OperationBus` / `ISelectionService` / `LayerManager` 转发给 `DefaultViewportFactory`；
@@ -358,9 +361,9 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
   使独立菜单目录测试仍只需编译 `Commands.cpp`。当时的
   `CompositionRootAdapter::dispatchOperation()` 也委托给该 sink（方法已在 port 收敛时删除）。
 - **旧 UI 下线**：`UI/ClientConfig`、`UI/Workbench`、`UiShellHost`、`DevicePanel` 等旧实现/头文件
-  已从生产路径移除；当前树未保留 `Main/Src/UI/Test/LegacyUI/`. 生产源集合和 qrc 过滤 `/Test/`；
+  已从生产路径移除；当前树未保留 `UiCad/src/UI/Test/LegacyUI/`. 生产源集合和 qrc 过滤 `/Test/`；
   `MainTests` 使用当前 `MAIN_ALL_SOURCES` + 现有测试，不加入 LegacyUI 源码。
-- **服务边界**：生产 `UiFeatureGate` 移到 `Main/Src/UI/Services/`，测试侧保留兼容头；
+- **服务边界**：生产 `UiFeatureGate` 移到 `UiCad/src/UI/Services/`，测试侧保留兼容头；
   `LicensingBootstrap.cpp` 改用新 include。
 - **部署**：根 CMake 的部署调用因目标目录限制改由 `UiShell/CMakeLists.txt` 的
   `AprilRuntimeDeploy ALL` 承接，随 `April` 部署 profile/translations/运行时资源；安装规则
@@ -505,11 +508,11 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 
 ## 5.1 低耦合 + 算法/UI 分离（当前状态）
 
-- `UiShell` core + `UiLayerCheck`：不依赖 `Main/April*`；customer 唯一差异 `customers/<X>`。
-- `UiContract` 纯接口；`UiShell` 不知道 customer。
+- `UiShell` core + `UiLayerCheck`：产品无关宿主，不依赖 `Main/April*`；共享 CAD UI 在 `UiCad`，customer 只承载 UI 差异 `customers/<X>`。
+- `UiContract` 纯接口；`UiShell` 不知道 customer；`UiCad` 已按共享层收口，但仍保留旧 April 设置的迁移逻辑（如急停的 QSettings）。
 - `AprilCore`(算法) 不链 `UiShell`；UI 经 `AA::ICommand*` + `Apr::ICadViewport` + `Apr::IViewportServices` + `OperationBus`/`SceneDocument2D` 契约，不直接改 `SceneManager`。
 - `Apr::IViewportFactory` + `Apr::RenderViewport2DAdapter`(2D) + `Apr::Viewport3DAdapter`(3D) + `Apr::CompositionRootAdapter`；旧 `RenderViewport2D`/`Viewport3D`/`ApplicationCompositionRoot` 关进 adapter。
-- `customers/April` 唯一耦合 `AprilUi`/`AprilCore`；`UiShell` 不见。
+- `customers/April` 仍持有 ports/wiring，并直接 include Engine 头（如 `ports/SceneTreeBinding.cpp`、`CompositionRoot.cpp`），`CMakeLists.txt` 仍加 `UiCad/src/UI/*` 内部 include 根；共享 CAD UI 在 `UiCad`，其公共头的 Engine/FileIO/CAM/Hardware include 为零并受 `UiCadPublicHeaders` 门禁约束。`UiShell` 不见具体客户。
 - `AprilShell` 与 M6 后的 `April` 都不依赖 `Main::AppBootstrapper`（已删除）。
 - `AprilWorkbench` customer 层持有服务用于适配；M3/M4 自动化**交互级**验收已由 `UiE2E` 覆盖，
   真实窗口验证启动 + Metal + 绘图/选择/变换/撤销 + 命令入口（2026-12-08 当前复验）。

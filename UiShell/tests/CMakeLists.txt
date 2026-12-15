@@ -232,7 +232,7 @@ msUiAddTest(NAME AprilMenuCatalog
 msUiTestTargetName(_tstAprilMenuCatalog AprilMenuCatalog)
 target_include_directories(${_tstAprilMenuCatalog} PRIVATE
     "${_UI_April_dir}"
-    "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+    "${CMAKE_SOURCE_DIR}/UiCad"
     "${CMAKE_SOURCE_DIR}/Main/Src")
 target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
     APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
@@ -492,7 +492,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstAlgorithmSchema AlgorithmSchema)
     target_include_directories(${_tstAlgorithmSchema} PRIVATE
         "${_UI_April_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+        "${CMAKE_SOURCE_DIR}/UiCad"
         "${UI_SHELL_SOURCE_DIR}/dialogs/include")
 
     msUiAddTest(NAME ArrayCommandInterceptor
@@ -505,7 +505,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstArrayCommandInterceptor ArrayCommandInterceptor)
     target_include_directories(${_tstArrayCommandInterceptor} PRIVATE
         "${_UI_April_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared")
+        "${CMAKE_SOURCE_DIR}/UiCad")
 
     msUiAddTest(NAME ArrayAlgorithmSlice
         SOURCES unit/Customers/tstArrayAlgorithmSlice.cpp
@@ -519,7 +519,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstArrayAlgorithmSlice ArrayAlgorithmSlice)
     target_include_directories(${_tstArrayAlgorithmSlice} PRIVATE
         "${_UI_April_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+        "${CMAKE_SOURCE_DIR}/UiCad"
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
@@ -527,13 +527,13 @@ endif()
 if(TARGET UI2D)
     msUiAddTest(NAME CadCommandExecution
         SOURCES unit/Customers/tstCadCommandExecution.cpp
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands/CadCommandExecution.cpp"
+            "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp"
         LIBS UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstCadCommandExecution CadCommandExecution)
     target_include_directories(${_tstCadCommandExecution} PRIVATE
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands")
+        "${CMAKE_SOURCE_DIR}/UiCad/commands")
     if(BUILD_UI3D AND TARGET UI3D)
         target_compile_definitions(${_tstCadCommandExecution} PRIVATE BUILD_UI3D=1)
         target_link_libraries(${_tstCadCommandExecution} PRIVATE UI3D Engine3D)
@@ -554,14 +554,14 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UI2D)
     msUiAddTest(NAME OperationCommandSink
         SOURCES unit/Customers/tstOperationCommandSink.cpp
             "${_april_command_sink_dir}/OperationCommandSink.cpp"
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands/CadCommandExecution.cpp"
+            "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp"
         LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstOperationCommandSink OperationCommandSink)
     target_include_directories(${_tstOperationCommandSink} PRIVATE
         "${_april_command_sink_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands"
+        "${CMAKE_SOURCE_DIR}/UiCad/commands"
         "${UI_SHELL_SOURCE_DIR}/dialogs/include"
         "${CMAKE_SOURCE_DIR}/Main/Src")
     if(BUILD_UI3D AND TARGET UI3D)
@@ -675,8 +675,8 @@ set_target_properties(${_tstSceneTreePanel} PROPERTIES AUTOMOC ON)
 target_compile_definitions(${_tstSceneTreePanel} PRIVATE UI_CUSTOMER_EXPORTS)
 target_include_directories(${_tstSceneTreePanel} PRIVATE
     "${UI_SHELL_SOURCE_DIR}/include"
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src"
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Documents"
+    "${CMAKE_SOURCE_DIR}/Main/Src"
+    "${CMAKE_SOURCE_DIR}/UiCad/src/UI/Documents"
     "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
 
 # 属性面板：侧栏宿主复用 UICommon 的统一属性清单。
@@ -689,7 +689,7 @@ msUiAddTest(NAME PropertiesPanel
 msUiTestTargetName(_tstPropertiesPanel PropertiesPanel)
 set_target_properties(${_tstPropertiesPanel} PROPERTIES AUTOMOC ON)
 target_include_directories(${_tstPropertiesPanel} PRIVATE
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src"
+    "${CMAKE_SOURCE_DIR}/Main/Src"
     "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
 
 # 双击属性对话框：单栏清单 + 就地编辑；不再保留批量 Apply。

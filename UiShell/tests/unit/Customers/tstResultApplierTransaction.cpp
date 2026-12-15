@@ -12,6 +12,7 @@
  */
 
 #include <QtTest/QtTest>
+#include "../../../customers/_compat/CadPortsAliases.h"
 
 #include <memory>
 #include <vector>
@@ -32,9 +33,10 @@
 #endif
 
 #include "UiShell/Contract/IResultApplier.h"
-#include "ports/DeleteSelected3DResultApplier.h"
-#include "ports/DrawnEntity2DResultApplier.h"
-#include "ports/SceneCommand3DResultApplier.h"
+#include "../../../customers/_compat/CadPortsAliases.h"
+#include "UiCad/Ports/DeleteSelected3DResultApplier.h"
+#include "UiCad/Ports/DrawnEntity2DResultApplier.h"
+#include "UiCad/Ports/SceneCommand3DResultApplier.h"
 
 namespace
 {

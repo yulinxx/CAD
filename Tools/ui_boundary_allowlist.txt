@@ -12,29 +12,28 @@
 # 设计依据：Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md §4.2/§4.3。
 
 # --- Main/Composition：应用层仍直接弹框/选文件 ---
-Main/Src/Composition/DocumentRecoveryController.cpp|direct_dialog|app-composition|S9|恢复文档确认框，待接 UiShell 对话框端口
-Main/Src/Composition/EditOperationRegistry.cpp|direct_dialog|app-composition|S9|粘贴/文字命令的提示框，待接对话框端口
-Main/Src/Composition/EditOperationRegistry.cpp|ui_mutates_scene|app-composition|S9|命令处理层调用 deleteSelected，评估是否统一走 IResultApplier
-Main/Src/Composition/FileOperationRegistry.cpp|direct_dialog|app-composition|S9|打开/保存提示框，待接文件对话框端口
-Main/Src/Composition/OperationRegistrar.cpp|direct_dialog|app-composition|S9|加工前警告框，待接对话框端口
-Main/Src/Composition/ViewCaptureService.cpp|direct_dialog|app-composition|S9|截图保存用 QFileDialog，待接文件对话框端口
-Main/Src/Composition/ViewOperationRegistry.cpp|direct_dialog|app-composition|S9|图层/测量对话框直连，待接 shell 对话框注册表
+UiCad/src/Composition/DocumentRecoveryController.cpp|direct_dialog|app-composition|S9|恢复文档确认框，待接 UiShell 对话框端口
+UiCad/src/Composition/EditOperationRegistry.cpp|direct_dialog|app-composition|S9|粘贴/文字命令的提示框，待接对话框端口
+UiCad/src/Composition/EditOperationRegistry.cpp|ui_mutates_scene|app-composition|S9|命令处理层调用 deleteSelected，评估是否统一走 IResultApplier
+UiCad/src/Composition/FileOperationRegistry.cpp|direct_dialog|app-composition|S9|打开/保存提示框，待接文件对话框端口
+UiCad/src/Composition/OperationRegistrar.cpp|direct_dialog|app-composition|S9|加工前警告框，待接对话框端口
+UiCad/src/Composition/ViewCaptureService.cpp|direct_dialog|app-composition|S9|截图保存用 QFileDialog，待接文件对话框端口
+UiCad/src/Composition/ViewOperationRegistry.cpp|direct_dialog|app-composition|S9|图层/测量对话框直连，待接 shell 对话框注册表
 
 # --- Main/License、Runtime：启动期校验先于 shell 装配 ---
 Main/Src/License/LicenseDialog.cpp|direct_dialog|licensing|keep|许可证激活对话框在 shell 之前运行，独立于 UI 框架
 Main/Src/Runtime/LicensingBootstrap.cpp|direct_dialog|licensing|keep|启动期试用/过期提示先于 UiShell 装配
 
-# --- Main/Src/UI：已编进客户库的生产 UI 实现 ---
-Main/Src/UI/Documents/SceneDocument2D.cpp|ui_mutates_scene|ui-documents|S9|文档门面转发到 SceneEditService，保留事务语义
-Main/Src/UI/Render/RenderViewport2D.cpp|direct_dialog|ui-render|S9|实体属性对话框直连（M7–M10 违规 #8），待走 shell 对话框端口
-Main/Src/UI/Services/FileDialogService.cpp|direct_dialog|ui-services|S9|文件对话框服务封装 QFileDialog，后续改为 shell 端口实现
+# --- UiCad/src/UI：共享 CAD UI 生产实现 ---
+UiCad/src/UI/Documents/SceneDocument2D.cpp|ui_mutates_scene|ui-documents|S9|文档门面转发到 SceneEditService，保留事务语义
+UiCad/src/UI/Render/RenderViewport2D.cpp|direct_dialog|ui-render|S9|实体属性对话框直连（M7–M10 违规 #8），待走 shell 对话框端口
+UiCad/src/UI/Services/FileDialogService.cpp|direct_dialog|ui-services|S9|文件对话框服务封装 QFileDialog，后续改为 shell 端口实现
 
 # --- UiShell：入口允许的最小例外 ---
 UiShell/main/Launcher/StartupSession.cpp|direct_dialog|ui-shell|keep|启动失败诊断框，设计 §4.2 明确允许
 
 # --- April 客户 ---
 UiShell/customers/April/CustomerModule.cpp|drop_event_filter|april-customer|S9|拖放导入暂以应用级事件过滤器兜底（违规 #10）
-UiShell/customers/April/panels/PropertiesPanelWidget.cpp|old_widget|april-customer|S8|属性面板仍复用旧 PropertyInspectorWidget（违规 #14）
 UiShell/customers/April/ports/CompositionRootAdapter.cpp|direct_dialog|april-customer|S9|图层管理器直连 showDialog（违规 #7）
 UiShell/customers/April/ports/FileDropHandler.cpp|drop_event_filter|april-customer|S9|拖放导入安装应用级事件过滤器（违规 #10）
 UiShell/customers/April/ports/FileDropHandler.cpp|active_window|april-customer|S9|导入进度用 activeWindow 作父窗口（违规 #11）
@@ -46,5 +45,5 @@ UiShell/customers/AprilX/ports/CadCommandPort.cpp|direct_dialog|aprilx-customer|
 UiShell/customers/AprilX/ports/CadCommandPort.cpp|active_window|aprilx-customer|S9|同上，待由 shell 传入父窗口
 
 # --- 共享端口层 ---
-UiShell/customers/_shared/ports/DeleteSelected3DResultApplier.cpp|ui_mutates_scene|ui-shared-ports|S4|IResultApplier 是设计 §4.2 允许的统一落库点
+UiCad/ports/DeleteSelected3DResultApplier.cpp|ui_mutates_scene|ui-shared-ports|S4|IResultApplier 是设计 §4.2 允许的统一落库点
 UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp|ui_mutates_scene|aprilx-customer|S10|AprilX 场景面板显隐/锁定走 SceneEditService（与 April SceneTreeBinding 同类债务，待命令化）

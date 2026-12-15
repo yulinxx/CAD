@@ -359,12 +359,23 @@ jobs:
             UI3DStorageTests UI3DEditTests UI3DChangeStreamTests \
             UI3DUndoRedoVisibilityTests UI3DCameraTests UI3DViewportMathTests \
             UI3DRenderPipelineTests \
-            MainTests
+            MainTests \
+            Ui${{ matrix.customer }} ${{ matrix.customer }}
 
       - name: Test
         run: |
           ctest --test-dir build-ci -C "${{ matrix.build_type }}" \
             --output-on-failure --no-tests=error --parallel
+
+      # Ui 门禁单独显式跑一遍并按名字匹配：全量 ctest 加了 --no-tests=error，
+      # 但若门禁用例因配置漂移根本没注册，它仍可能整体通过而掩盖缺失。
+      # 这里点名要求门禁用例存在并且通过；AprilX 专属用例只在 AprilX 客户作业跑。
+      - name: UiShell gates
+        run: |
+          ctest --test-dir build-ci -R "UiTst|UiLayerCheck|UiBoundaryCheck|UiProfile.*Check" --output-on-failure --no-tests=error
+          if [[ "${{ matrix.customer }}" == "AprilX" ]]; then
+            ctest --test-dir build-ci -R "AprilX(Logic|SceneDomain)" --output-on-failure --no-tests=error
+          fi
 
       # ABI 消费者链接闭环（P0 防线）：只用公开头实例化 SceneManager 的 inline 模板，
       # 再链接 Engine2D 的 Debug 产物。Debug 下这些模板会引用 Detail::assertSceneThread，

@@ -13,6 +13,11 @@ namespace Eg
 class LayerManager;
 class SceneMonitor3D;
 
+namespace CadUi
+{
+    class Services;
+}
+
 namespace Apr
 {
 class SceneTreePanel;
@@ -56,8 +61,8 @@ class SceneTreePanel;
         std::function<void()> m_onChanged;
     };
 
-    UI_CUSTOMER_API std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource2D(Eg::SceneManager* scene,
-                                                                                   LayerManager* layers);
+    // 2D 数据源从 CadUi::Services 取场景与图层出口；未装配时返回无效数据源。
+    UI_CUSTOMER_API std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource2D(CadUi::Services& services);
     UI_CUSTOMER_API std::unique_ptr<SceneTreeDataSource> makeSceneTreeDataSource3D(Eg::SceneManager3D* scene,
                                                                                    SceneMonitor3D* monitor);
 }  // namespace Apr

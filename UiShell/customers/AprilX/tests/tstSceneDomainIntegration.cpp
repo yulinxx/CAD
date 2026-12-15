@@ -1,4 +1,5 @@
 #include <QtTest/QtTest>
+#include "../../_compat/CadPortsAliases.h"
 
 #include <memory>
 #include <atomic>
@@ -11,7 +12,10 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QJsonObject>
+#include <QMainWindow>
+#include <QPointer>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QUuid>
 
 #include "Engine2D/Core/SceneManager.h"
@@ -19,8 +23,8 @@
 #include "Engine2D/Edit/LayerEditService.h"
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "UI/Documents/SceneDocument2D.h"
-#include "UI/Algorithm/AlgorithmApplicationService.h"
+#include "UiCad/Document.h"
+#include "UiCad/Services.h"
 #include "UI2D/Operation/AlgorithmRunner.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
@@ -30,26 +34,25 @@
 #include "UI2D/ViewWidget/ToolInitializer.h"
 #include "ports/CadSceneBindingPort.h"
 #include "ports/DocumentExportBinding.h"
+#include "ports/DocumentOperationBindings.h"
 #include "ports/DocumentSceneStore.h"
-#include "ports/DrawnEntity2DResultApplier.h"
-#include "ports/SceneCommand3DResultApplier.h"
+#include "UiCad/Ports/DrawnEntity2DResultApplier.h"
+#include "UiCad/Ports/SceneCommand3DResultApplier.h"
 #include "ports/CadLaserProcessPort.h"
+#include "../../_compat/CadPortsAliases.h"   // 兼容别名，仅客户层使用
 #include "laser/LaserJobController.h"
-#include "Hardware/ToolpathJobSpec.h"
-#include "Composition/ApplicationCompositionRoot.h"
+#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/ProductInfo.h"
 #include "Export/ExportDispatcher.h"
 #include "Export/ExportService.h"
 #include "Export/IExportWriter.h"
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportService.h"
-#include "UI/Render/SceneRefreshCoordinator.h"
-#include "UI/Services/SelectionService.h"
+#include "UiCad/Kit/Render.h"
+#include "UiCad/View.h"
+#include "UI2D/Manager/UnitManager.h"
+#include "UiCad/Runtime.h"
 #include "Engine2D/AprEntity/AprLine.h"
-
-// 域测试不创建 RenderWidget；仅补空的刷新调度外部符号，场景写入仍走真实服务。
-void SceneRefreshCoordinator::beginRefreshSuppression() {}
-void SceneRefreshCoordinator::endRefreshSuppression() {}
-void SceneRefreshCoordinator::prepareForBulkAdd(size_t) {}
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
@@ -62,7 +65,7 @@ void SceneRefreshCoordinator::prepareForBulkAdd(size_t) {}
 #include "UI3D/Edit/UndoRedoManager3D.h"
 #include "UI3D/Render3D/Camera3D.h"
 #include "UI3D/Service/CameraController3D.h"
-#include "ports/Viewport3DServices.h"
+#include "UiCad/Ports/Viewport3DServices.h"
 #endif
 
 using namespace AprX;
@@ -285,7 +288,7 @@ namespace
         };
 
         bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
-                      const ToolpathJobSpec& spec, QString&) override
+                      const CadUi::LaserJobSpec& spec, QString&) override
         {
             starts.push_back({ &scene, layers, scene.entityCount(), spec.jobId });
             activeScene = &scene;
@@ -327,10 +330,8 @@ namespace
     };
 }
 
-// 该测试目标不装配真实组合根；激光用例注入 transport，以下访问器不会被调用。
-DeviceHost* ApplicationCompositionRoot::deviceHost() { return nullptr; }
-ProcessingJobService* ApplicationCompositionRoot::processingJobService() { return nullptr; }
-EmergencyStopController* ApplicationCompositionRoot::emergencyStopController() { return nullptr; }
+// 组合根访问器由 UiCad 提供（本目标链接 UiCad）；测试不装配真实组合根，
+// 激光用例注入 transport，这些访问器不会被调用。
 
 class TstSceneDomainIntegration final : public QObject
 {
@@ -1009,6 +1010,86 @@ private slots:
 #endif
     }
 
+    void operationBindingsReceivePerDocumentServices()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+
+        UiStateCenter stateCenter;
+        UnitManager unitManager;
+        Ui::ViewCaptureService captureService;
+        ImportDispatcher importDispatcher;
+        importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
+        ExportDispatcher exportDispatcher;
+        auto writerOwner = std::make_unique<CaptureExportWriter>();
+        CaptureExportWriter* writer = writerOwner.get();
+        exportDispatcher.registerWriter(std::move(writerOwner));
+
+        DocumentSharedServices shared;
+        shared.stateCenter = &stateCenter;
+        shared.unitManager = &unitManager;
+        shared.captureService = &captureService;
+        shared.importDispatcher = &importDispatcher;
+        shared.exportDispatcher = &exportDispatcher;
+
+        auto bindings = createDocumentOperationBindings(*a, shared, store);
+        QVERIFY(bindings);
+        QVERIFY(a->exportBinding);
+
+        // state center：网格开关真正落到共享状态，而不是空操作。
+        QCOMPARE(stateCenter.metadata().value(QStringLiteral("gridVisible")).toBool(), false);
+        a->operationBus2D->run(OperationId::View_GridVisible);
+        QCOMPARE(stateCenter.metadata().value(QStringLiteral("gridVisible")).toBool(), true);
+
+        // unit manager：显示单位命令真正改变单位管理器。
+        QCOMPARE(unitManager.displayUnit(), UnitManager::Unit::Millimeter);
+        a->operationBus2D->run(OperationId::View_SetDisplayUnit,
+            QVariantMap{{QStringLiteral("unit"), static_cast<int>(UnitManager::Unit::Inch)}});
+        QCOMPARE(unitManager.displayUnit(), UnitManager::Unit::Inch);
+
+        // 每文档导入：读入的目标是 A 的场景，B 不受影响。
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString importPath = dir.filePath(QStringLiteral("input.dxf"));
+        QFile importFile(importPath);
+        QVERIFY(importFile.open(QIODevice::WriteOnly));
+        importFile.write("test reader container");
+        importFile.close();
+        QString error;
+        QVERIFY2(bindings->importFile(importPath, &error), qPrintable(error));
+        QCOMPARE(a->scene2D->entityCount(), size_t(3));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+
+        // 每文档导出：源文档 ID 与场景都是 A，包含 A 的全部 3 个图元。
+        DocumentExportRequest request;
+        request.filePath = QStringLiteral("memory://document-a.dxf");
+        request.overwrite = true;
+        int completions = 0;
+        bool lastSuccess = false;
+        a->exportBinding->exportFile(request, [&completions, &lastSuccess](bool success, const QString&) {
+            ++completions;
+            lastSuccess = success;
+        });
+        QElapsedTimer timer;
+        timer.start();
+        while (completions == 0 && timer.elapsed() < 15000)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QCOMPARE(completions, 1);
+        QVERIFY(lastSuccess);
+        QCOMPARE(writer->lastSourceId, QStringLiteral("A"));
+        QCOMPARE(writer->lastCount, 3);
+    }
+
     void asynchronousExportSurvivesDocumentReleaseAndCompletesOnce()
     {
         TestIdentity identity;
@@ -1249,7 +1330,7 @@ private slots:
         QString previewJobId;
         int previewCalls = 0;
         port.setPreviewCompiler([&](const Eg::SceneManager& scene, const LayerManager* layers,
-                                    const ToolpathJobSpec& spec, QString&) {
+                                    const CadUi::LaserJobSpec& spec, QString&) {
             previewScene = &scene;
             previewLayers = layers;
             previewJobId = spec.jobId;
@@ -1806,6 +1887,99 @@ private slots:
         a->scene2D->notifySceneChanged();
         QCoreApplication::processEvents();
         QCOMPARE(changes, 1);
+    }
+
+    void closingFirstDocumentKeepsSecondDocumentServicesAndReleasesFirst()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+        const QString aEntityId = a->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
+        const QString bEntityId = b->document2D->createLine(QPointF(5, 5), QPointF(6, 6));
+        QVERIFY(!aEntityId.isEmpty() && !bEntityId.isEmpty());
+
+        // Runtime 由客户拥有；本用例不装配真实组合根，只验证端口依赖的 Services 聚合
+        // 不绑死任何一份文档的寿命。
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+
+        CadSceneBindingPort port;
+        port.setSceneStore(&store);
+        port.attach(*runtime);
+        // 生产接线（CustomerModule）：context 释放前让端口先解绑旧文档的场景。
+        store.contextReleasing = [&port](const QString&) { port.refreshActiveContext(); };
+        QCOMPARE(port.sceneItems().size(), 1);
+        QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), aEntityId);
+
+        // QPointer 监视文档内 QObject：上下文释放后必须为空，之后的任何访问都是 UAF。
+        QPointer<OperationBus> busA(a->operationBus2D.get());
+        QPointer<OperationBus> busB(b->operationBus2D.get());
+        QVERIFY(!busA.isNull());
+        QVERIFY(!busB.isNull());
+
+        // 关闭 A：身份先移除（与 DocumentManager 一致），释放仍走生命周期闸门。
+        identity.activeId = QStringLiteral("B");
+        identity.ids.remove(QStringLiteral("A"));
+        store.closeDocument(QStringLiteral("A"));
+        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        QCoreApplication::processEvents();
+        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+
+        QVERIFY(busA.isNull());
+        QVERIFY(!busB.isNull());
+
+        // 第二个文档的视口/选择服务仍可用：场景树、选择写入都落在 B。
+        port.refreshActiveContext();
+        QCOMPARE(port.sceneItems().size(), 1);
+        QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), bEntityId);
+        QCOMPARE(b->scene2D->entityCount(), size_t(1));
+        QVERIFY(b->selectionService2D != nullptr);
+        port.select(bEntityId, false);
+        QCOMPARE(port.selectedCount(), 1);
+        QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
+
+        // B 的生命周期不受 A 关闭影响；A 也不会被隐式重建。
+        QVERIFY(store.find(QStringLiteral("B")) == b);
+        QVERIFY(store.ensure2D(QStringLiteral("A")) == nullptr);
+    }
+
+    // 生产接线：Runtime 装配后，激光端口必须经 Services 的加工作业域判定为已连接。
+    // 只注入记录桩的旧测试无法发现“生产路径没有 transport”的回归。
+    void productionLaserTransportIsConnected()
+    {
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        CadLaserProcessPort port;
+        port.attach(*runtime);
+        QVERIFY2(port.isConnected(), "attached Runtime must connect the laser port through Services");
+
+        // CustomerModule 注入的生产 transport 与端口直连 Services 必须给出同一结论。
+        CadLaserJobTransport transport;
+        transport.attach(runtime->services());
+        QVERIFY(transport.isConnected());
+        port.setJobTransport(&transport);
+        QVERIFY(port.isConnected());
+        port.setJobTransport(nullptr);
+
+        runtime->shutdown();
     }
 
     void unknownAndClosingIdsCannotCreateContext()

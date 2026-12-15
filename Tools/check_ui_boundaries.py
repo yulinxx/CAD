@@ -52,9 +52,13 @@ RULES: tuple[Rule, ...] = (
 # 测试夹具、样例客户与只读参考也不参与。
 SCAN_ROOTS: tuple[str, ...] = (
     "UiShell",
-    "Main/Src/UI",
-    "Main/Src/Composition",
-    "Main/Src/Startup",
+    "UiCad/src/UI",
+    "UiCad/src/Composition",
+    "UiCad/src/Startup",
+    "UiCad/src/Common",
+    "UiCad/ports",
+    "UiCad/commands",
+    "UiCad/src/Services",
     "Main/Src/Runtime",
     "Main/Src/License",
     "Main/Src/Common",

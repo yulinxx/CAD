@@ -3,14 +3,17 @@
  * @brief 侧栏属性面板：转接模型/编辑目标到统一的 PropertyInspectorWidget
  */
 #include "PropertiesPanelWidget.h"
+#include "../../_compat/CadPortsAliases.h"
+
+#include "../../_compat/CadPortsAliases.h"
 
 #include <utility>
 
 #include <QEvent>
 #include <QVBoxLayout>
 
-#include "UI/Dlg/IPropertyEditTarget.h"
-#include "UI/Widgets/PropertyInspectorWidget.h"
+#include "UiCad/Kit/Properties.h"
+#include "UiCad/Kit/Widgets.h"
 
 Apr::PropertiesPanelWidget::PropertiesPanelWidget(QWidget* parent)
     : QWidget(parent)

@@ -13,11 +13,12 @@
 
 #include "IDocumentViewportFactory.h"
 #include "PlaceholderViewportFactory.h"
-// 这两个类型属于共享 CAD 端口层（customers/_shared/ports），不是 AprilX 私有类型。
+// 这两个类型属于共享 CAD 端口层（UiCad/ports），不是 AprilX 私有类型。
 // 直接包含而不是在 AprX 里前置声明，避免声明出同名的另一套不完整类型。
-#include "ports/DefaultViewportFactory.h"
+#include "../../_compat/CadPortsAliases.h"
+#include "UiCad/Ports/DefaultViewportFactory.h"
 #include "ports/DocumentSceneStore.h"
-#include "ports/ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
 
 namespace AprX
 {

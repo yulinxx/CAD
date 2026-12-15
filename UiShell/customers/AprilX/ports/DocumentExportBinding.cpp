@@ -1,3 +1,8 @@
+#ifndef APRILX_WITH_CAD_APPLICATION
+#define APRILX_WITH_CAD_APPLICATION 0
+#endif
+
+#if APRILX_WITH_CAD_APPLICATION
 #include "ports/DocumentExportBinding.h"
 
 #include <utility>
@@ -61,3 +66,5 @@ namespace AprX
         });
     }
 }
+
+#endif  // APRILX_WITH_CAD_APPLICATION

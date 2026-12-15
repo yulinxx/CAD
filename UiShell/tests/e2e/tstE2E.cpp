@@ -12,6 +12,7 @@
  */
 
 #include <QtTest/QtTest>
+#include "../../customers/_compat/CadPortsAliases.h"
 
 #include <QAction>
 #include <QToolBar>
@@ -81,8 +82,8 @@
 #include "Log/AprLogger.h"
 
 #include "panels/AprilWorkbench.h"
-#include "ports/RenderViewport2DAdapter.h"
-#include "ports/Viewport3DAdapter.h"
+#include "UiCad/Ports/RenderViewport2DAdapter.h"
+#include "UiCad/Ports/Viewport3DAdapter.h"
 
 #if BUILD_UI3D
 #include "UI/Render/UiViewport3D.h"

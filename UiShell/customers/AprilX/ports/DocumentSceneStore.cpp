@@ -5,6 +5,7 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "DocumentSceneStore.h"
+#include "../../_compat/CadPortsAliases.h"
 
 #include <QCoreApplication>
 #include <QTimer>
@@ -18,19 +19,19 @@
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/HardwareProfileManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "UI/Algorithm/AlgorithmApplicationService.h"
-#include "UI/Services/SelectionService.h"
+#include "UiCad/Document.h"
+#include "UiCad/Selection.h"
+#include "UiCad/Services.h"
 #include "UI2D/AlgorithmTaskRegistration2D.h"
 #include "UI2D/Operation/AlgorithmRunner.h"
-#include "UI/Documents/SceneDocument2D.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UI2D/Operation/CommandCatalog.h"
-#include "Composition/OpRegistryTypes.h"
+#include "UiCad/Composition/OpRegistryTypes.h"
 #include "UI2D/Edit/QtLayerManagerBridge.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
-#include "ports/Viewport3DServices.h"
+#include "UiCad/Ports/Viewport3DServices.h"
 #include "UI3D/Algorithm/AlgorithmTaskRegistration3D.h"
 #include "UI3D/Operation/AlgorithmRunner3D.h"
 #include "UI3D/Operation/IOperation3D.h"

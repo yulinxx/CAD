@@ -1,0 +1,102 @@
+#include "UiCad/Runtime.h"
+
+#include <memory>
+#include <utility>
+
+#include <QMainWindow>
+#include <QWidget>
+
+#include "Composition/ApplicationCompositionRoot.h"
+#include "Log/AprLogger.h"
+#include "Services/CadServices.h"
+#include "Services/NullServices.h"
+#include "Services/ProductInfoStore.h"
+
+namespace CadUi
+{
+namespace
+{
+class RuntimeImpl final : public Runtime
+{
+public:
+    ~RuntimeImpl() override
+    {
+        shutdown();
+    }
+
+    bool build(QWidget* hostWindow, const ProductInfo& productInfo) override
+    {
+        // 幂等：装配完成后重复调用直接返回当前状态。
+        if (m_root)
+            return m_root->isBuilt();
+
+        auto* window = qobject_cast<QMainWindow*>(hostWindow);
+        if (!window)
+            return false;
+
+        // 进程内只允许一个组合根：若已有别的组合根装配完成，不能再建一个，
+        // 否则两者会争抢 ApplicationCompositionRoot::instance()，旧调用者可能拿到空指针。
+        if (ApplicationCompositionRoot::instance() != nullptr)
+        {
+            APR_ERROR("[CadUi::Runtime] a foreign composition root already exists; refusing to build a second one");
+            return false;
+        }
+
+        // 组合根构造的服务（急停设置身份、截图目录、文件过滤器）在装配期就会读取产品标识，
+        // 因此必须在创建 ApplicationCompositionRoot 之前注入。
+        const ProductInfo previousInfo = CadUi::productInfo();
+        CadUi::setProductInfo(productInfo);
+
+        auto root = std::make_unique<ApplicationCompositionRoot>();
+        root->setMainWindow(window);
+        if (!root->build())
+        {
+            CadUi::setProductInfo(previousInfo);
+            return false;
+        }
+
+        auto services = std::make_unique<CadServices>(*root);
+        services->setShellHost(m_shellHost);
+
+        m_root = std::move(root);
+        m_services = std::move(services);
+        return true;
+    }
+
+    void setShellHost(AA::IShellHost* shellHost) override
+    {
+        m_shellHost = shellHost;
+        if (m_services)
+            m_services->setShellHost(shellHost);
+    }
+
+    Services& services() override
+    {
+        return m_services ? static_cast<Services&>(*m_services) : static_cast<Services&>(m_fallback);
+    }
+
+    void shutdown() override
+    {
+        // 先释放依赖组合根的服务，再销毁组合根。
+        m_services.reset();
+        m_root.reset();
+    }
+
+private:
+    std::unique_ptr<ApplicationCompositionRoot> m_root;
+    std::unique_ptr<CadServices> m_services;
+    NullServices m_fallback;
+    AA::IShellHost* m_shellHost{ nullptr };
+};
+} // namespace
+
+Runtime* createRuntime()
+{
+    return new RuntimeImpl();
+}
+
+void destroyRuntime(Runtime* runtime)
+{
+    delete runtime;
+}
+} // namespace CadUi

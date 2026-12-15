@@ -7,130 +7,77 @@
 #include "CadComposition.h"
 
 #include <QMainWindow>
+#include <QWidget>
 
-#include "Composition/AlgorithmOperationRegistry.h"
-#include "Composition/ApplicationCompositionRoot.h"
-#include "Composition/EditOperationRegistry.h"
-#include "Composition/ViewOperationRegistry.h"
-#include "Import/ImportService.h"
-#include "Import/ImportOptions.h"
 #include "UiShell/Assembly/HostWindow.h"
 #include "ports/CadCommandPort.h"
-#include "ports/DocumentExportBinding.h"
-#include "Composition/ImportExportServiceSetup.h"
 #include "ports/CadDocumentViewportFactory.h"
+#include "ports/DocumentOperationBindings.h"
+#include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/Ports/DocumentOperations.h"
+#include "UiCad/ProductInfo.h"
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
 
 namespace AprX
 {
     CadWiring::CadWiring() = default;
     CadWiring::~CadWiring() = default;
 
-    bool buildAndWireCad(CadWiring& wiring, CadCommandPort& port, CadDocumentViewportFactory& documents)
+    bool buildAndWireCad(CadWiring& wiring, CadUi::Runtime& runtime,
+                         CadCommandPort& port, CadDocumentViewportFactory& documents)
     {
-        // 组合根只有一个 owner：本客户的 CadWiring。不再查进程级单例，
-        // 避免隐式共享或与 April 的组合根出现两份状态。
-        if (!wiring.ownedRoot)
-            wiring.ownedRoot = std::make_unique<ApplicationCompositionRoot>();
-        ApplicationCompositionRoot* root = wiring.ownedRoot.get();
+        Q_UNUSED(port);
 
-        // 主窗口由 UiShell 在 createCustomerModule() 之前发布；组合根只借用指针。
-        root->setMainWindow(AA::hostMainWindow());
-        if (!root->isBuilt())
-            root->build();
+        // 主窗口由 UiShell 在 createCustomerModule() 之前发布；Runtime 是组合根的唯一 owner。
+        CadUi::ProductInfo productInfo;
+        productInfo.applicationName = QStringLiteral("AprilX");
+        productInfo.organizationName = QStringLiteral("AprilX");
+        productInfo.fileFilterName = QStringLiteral("AprilX CAD File");
+        productInfo.screenshotsSubdir = QStringLiteral("AprilX/Screenshots");
+        runtime.build(AA::hostMainWindow(), productInfo);
 
-        wiring.root = root;
-        wiring.built = root->isBuilt();
-        if (!wiring.built)
+        CadUi::Services& services = runtime.services();
+        auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
+        wiring.services = &services;
+        wiring.ports = ports;
+        wiring.built = ports != nullptr;
+        if (!ports)
             return false;
 
         DefaultViewportFactory& factory = wiring.viewportFactory;
-        factory.setSceneDocument2D(root->document2D());
-        factory.setOperationBus(root->operationBus());
-        factory.setSelectionService(root->selectionService());
-        factory.setLayerManager(root->layerManager());
-        factory.setLayerManagerBridge(root->layerManagerBridge());
+        factory.setSceneDocument2D(ports->document2D());
+        factory.setOperationBus(ports->operationBus2D());
+        factory.setSelectionService(ports->selectionService());
+        factory.setLayerManager(ports->layerManager());
+        factory.setLayerManagerBridge(ports->layerManagerBridge());
         // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根动作中枢，必须注入。
-        factory.setViewportActionHub(root->viewportActionHub());
+        factory.setViewportActionHub(ports->viewportActionHub());
         // AprilX 的 3D 场景只能来自文档 Context，禁止把 root 3D 作为隐式回退。
 
+        auto* clipboard = ports->clipboard2D();
+        auto* viewportActionHub = ports->viewportActionHub();
+        QWidget* parentWidget = AA::hostMainWindow();
+
+        // 共享服务全部经 UiCad 端口取得；客户不再接触组合根。
+        const CadUi::DocumentOperationServices operations =
+            CadUi::documentOperationServices(services);
+
         DocumentSharedServices shared;
-        shared.clipboard = root->clipboard();
-        shared.viewportActionHub = root->viewportActionHub();
-        shared.stateCenter = root->stateCenter();
-        shared.unitManager = root->unitManager();
-        shared.parentWidget = root->mainWindow();
-        CadDocumentViewportFactory* documentViewports = &documents;
-        shared.activateTool = [documentViewports](const QString& documentId, const QString& toolName) {
-            CadPorts::ICadViewport* viewport = documentViewports->viewportForDocument(documentId);
-            return viewport && viewport->setActiveTool(toolName);
-        };
-        ImportDispatcher* importDispatcher = root->importDispatcher();
-        ExportDispatcher* exportDispatcher = root->exportDispatcher();
+        shared.clipboard = clipboard;
+        shared.viewportActionHub = viewportActionHub;
+        shared.parentWidget = parentWidget;
+        shared.stateCenter = operations.stateCenter;
+        shared.unitManager = operations.unitManager;
+        shared.captureService = operations.captureService;
+        shared.importDispatcher = operations.importDispatcher;
+        shared.exportDispatcher = operations.exportDispatcher;
         DocumentSceneStore* sceneStore = &documents.sceneStore();
-        shared.createOperationBindings = [shared, importDispatcher, exportDispatcher, sceneStore](DocumentSceneContext& context)
+        shared.createOperationBindings = [sceneStore](DocumentSceneContext& context)
             -> std::unique_ptr<IDocumentOperationBindings>
         {
-            struct Bindings final : IDocumentOperationBindings
-            {
-                std::unique_ptr<EditOperationRegistry> edit;
-                std::unique_ptr<ViewOperationRegistry> view;
-                std::unique_ptr<AlgorithmOperationRegistry> algorithm;
-                std::unique_ptr<ImportService> importService;
-
-                bool importFile(const QString& path, QString* error) override
-                {
-                    ImportOptions options;
-                    options.importAsNewDocument = false;
-                    options.autoFit = true;
-                    const ImportResult result = importService->importFile(path, options);
-                    if (!result.success && error)
-                        *error = result.message;
-                    return result.success;
-                }
-            };
-            auto bindings = std::make_unique<Bindings>();
-            bindings->importService = std::make_unique<ImportService>();
-            bindings->importService->setDispatcher(importDispatcher);
-            bindings->importService->setSceneManager(context.scene2D.get());
-            bindings->importService->setEditService(context.sceneEdit2D.get());
-            bindings->importService->setLayerManager(context.layerManager2D.get());
-            bindings->importService->setAllowMeshFallbackTo2D(false);
-            const QString documentId = context.documentId;
-            ImportService* importService = bindings->importService.get();
-            bindings->importService->setEnsureScene3DCallback(
-                [sceneStore, documentId, importService]() -> Eg::SceneManager3D* {
-#if BUILD_UI3D
-                    DocumentSceneContext* current = sceneStore->ensure3D(documentId);
-                    if (!current)
-                        return nullptr;
-                    // 3D 子域按需创建；同时补齐可撤销写入服务，避免 mesh 导入退化为无历史直写。
-                    importService->setSceneManager3D(current->scene3D.get());
-                    importService->setSceneEditService3D(current->services3D->sceneEditService());
-                    return current->scene3D.get();
-#else
-                    return nullptr;
-#endif
-                });
-            context.exportBinding = std::make_unique<DocumentExportBinding>(context, exportDispatcher,
-                [layerManager = context.layerManager2D.get()]() {
-                    return aprSetupCaptureMachiningSnapshot(layerManager);
-                });
-            bindings->edit = std::make_unique<EditOperationRegistry>(
-                context.operationBus2D.get(), context.sceneEdit2D.get(), context.undoRedo2D.get(),
-                shared.clipboard, nullptr, shared.viewportActionHub, shared.stateCenter,
-                context.layerEdit2D.get(), shared.unitManager, shared.parentWidget,
-                shared.captureService);
-            bindings->view = std::make_unique<ViewOperationRegistry>(
-                context.operationBus2D.get(), shared.viewportActionHub, shared.stateCenter,
-                context.layerEdit2D.get(), shared.unitManager, shared.captureService,
-                shared.parentWidget);
-            bindings->algorithm = std::make_unique<AlgorithmOperationRegistry>(
-                context.operationBus2D.get(), context.algorithmRunner2D.get(),
-                context.sceneEdit2D.get(), shared.parentWidget);
-            bindings->edit->registerAll();
-            bindings->view->registerAll();
-            bindings->algorithm->registerAll();
-            return bindings;
+            const DocumentSharedServices shared = sceneStore->sharedServices();
+            return createDocumentOperationBindings(context, shared, *sceneStore);
         };
         documents.sceneStore().setSharedServices(shared);
         documents.setViewportFactory(&factory);

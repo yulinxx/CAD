@@ -1,10 +1,12 @@
 #include <QtTest/QtTest>
+#include "../../../customers/_compat/CadPortsAliases.h"
 
 #include <QJsonObject>
 
 #include "UiShell/Contract/IResultApplier.h"
 #include "UiShell/Contract/IDocumentRevisionSource.h"
-#include "ports/ApplyingAlgorithmService.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "../../../customers/_compat/CadPortsAliases.h"
 
 namespace
 {

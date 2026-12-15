@@ -5,16 +5,16 @@
 #if APRILX_WITH_CAD_APPLICATION
 
 #include "CadDocumentViewportFactory.h"
+#include "../../_compat/CadPortsAliases.h"
 
 #include <QWidget>
 
 #include "DefaultViewportFactory.h"
 #include "ICadViewport.h"
 #include "bridge/AprilXBridge.h"
+#include "UiCad/Services.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
-#include "UI/Services/SelectionService.h"
-#include "UI/Services/ViewportActionHub.h"
 #include "CadCommandExecution.h"
 
 namespace AprX

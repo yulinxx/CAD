@@ -1,6 +1,6 @@
 #pragma once
 
-// UiShell 原生急停浮层（原 Main/Src/UI/Widgets/EmergencyStopOverlay 迁入）。
+// UiShell 原生急停浮层（原 UiCad/src/UI/Widgets/EmergencyStopOverlay 迁入）。
 // 纯 Qt + EmergencyStopController；不依赖 Main 旧控件目录、不依赖日志宏。
 // 安全策略不变：硬回路负责安全；本浮层只请求 + 展示，不作为唯一安全防线。
 

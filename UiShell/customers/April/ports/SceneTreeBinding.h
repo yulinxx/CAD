@@ -9,12 +9,17 @@
 
 class QTimer;
 class QWidget;
-class ApplicationCompositionRoot;
 
 namespace AA
 {
     class IShellRuntime;
 }  // namespace AA
+
+namespace CadUi
+{
+    class Services;
+    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
+}  // namespace CadUi
 
 namespace Eg
 {
@@ -39,9 +44,9 @@ class SceneTreePanel;
         explicit SceneTreeBinding(QObject* parent = nullptr);
         ~SceneTreeBinding() override;
 
-        // 生产装配：按可用性创建 2D/3D 数据源。
+        // 生产装配：按 Services 的可用性创建 2D/3D 数据源。
         // 2D 场景缺失时仍可 attach（3D-only），只要 3D 数据源可用。
-        void attach(ApplicationCompositionRoot* root,
+        void attach(CadUi::Services* services,
                     CompositionRootAdapter* adapter,
                     AA::IShellRuntime* runtime);
 
@@ -63,7 +68,7 @@ class SceneTreePanel;
         void scheduleRefresh();
         SceneTreePanel* findPanel(AA::IShellRuntime* runtime) const;
 
-        ApplicationCompositionRoot* m_root = nullptr;
+        CadUi::CompositionPorts* m_ports = nullptr;
         CompositionRootAdapter* m_adapter = nullptr;
         QPointer<SceneTreePanel> m_panel;
         QTimer* m_refreshTimer = nullptr;

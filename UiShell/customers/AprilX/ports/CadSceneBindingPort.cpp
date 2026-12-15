@@ -15,26 +15,24 @@
 #include <string>
 #include <vector>
 
-#include "Composition/ApplicationCompositionRoot.h"
-#include "Engine/EntityIdUtils.h"
+#include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
+#include "UiCad/Ports/EntityId.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Core/SceneNotifier.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "UI/Documents/SceneTreeBuilder2D.h"
-#include "UI/Documents/SceneTreeModel2D.h"
-#include "UI/Services/ISelectionService.h"
-#include "UI/Services/SelectionService.h"
+#include "UiCad/Kit/Properties.h"
+#include "UiCad/Kit/SceneTree.h"
+#include "UiCad/Selection.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 #include "UI2D/Service/EntityPropertyModel2D.h"
-#include "UI/Dlg/PropertyItem.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
 #include "Engine3D/Selection/SelectionManager3D.h"
-#include "UI/Documents/SceneTreeBuilder3D.h"
-#include "UI/Documents/SceneTreeModel3D.h"
-#include "ports/Viewport3DServices.h"
+#include "UiCad/Ports/Viewport3DServices.h"
 #include "UI3D/Edit/SceneEditService3D.h"
 #include "UI3D/Service/EntityPropertyEditSession3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
@@ -71,22 +69,22 @@ namespace AprX
             return m;
         }
 
-        std::vector<Eg::EntityId> parseIds(const QString& id)
+        std::vector<CadUi::EntityId> parseIds(const QString& id)
         {
-            std::vector<Eg::EntityId> out;
+            std::vector<CadUi::EntityId> out;
             bool ok = false;
             const qlonglong v = id.toLongLong(&ok);
             if (ok)
-                out.push_back(static_cast<Eg::EntityId>(v));
+                out.push_back(static_cast<CadUi::EntityId>(v));
             return out;
         }
 
         void collectSelectedId2D(const char* id, void* context)
         {
-            auto* ids = static_cast<std::vector<Eg::EntityId>*>(context);
+            auto* ids = static_cast<std::vector<CadUi::EntityId>*>(context);
             if (!id)
                 return;
-            auto parsed = Eg::parseEntityId(std::string(id));
+            auto parsed = CadUi::parseEntityId(std::string(id));
             if (parsed)
                 ids->push_back(*parsed);
         }
@@ -116,15 +114,16 @@ namespace AprX
         unhook3D();
     }
 
-    void CadSceneBindingPort::attach(ApplicationCompositionRoot* root)
+    void CadSceneBindingPort::attach(CadUi::Runtime& runtime)
     {
-        m_root = root;
+        m_services = &runtime.services();
         refreshActiveContext();
     }
 
     bool CadSceneBindingPort::isConnected() const
     {
-        return m_root != nullptr && m_root->isBuilt();
+        // NullServices 也满足 Services 接口：只有真实装配的聚合才提供组合根出口。
+        return m_services != nullptr && dynamic_cast<CadUi::CompositionPorts*>(m_services) != nullptr;
     }
 
     void CadSceneBindingPort::refreshActiveContext()
@@ -195,9 +194,9 @@ namespace AprX
 #endif
     }
 
-    std::vector<Eg::EntityId> CadSceneBindingPort::selectedIds2D() const
+    std::vector<CadUi::EntityId> CadSceneBindingPort::selectedIds2D() const
     {
-        std::vector<Eg::EntityId> ids;
+        std::vector<CadUi::EntityId> ids;
         DocumentSceneContext* ctx = m_store ? m_store->activeContext() : nullptr;
         if (!ctx || !ctx->selectionService2D)
             return ids;
@@ -205,14 +204,14 @@ namespace AprX
         return ids;
     }
 
-    std::vector<Eg::EntityId> CadSceneBindingPort::selectedIds3D() const
+    std::vector<CadUi::EntityId> CadSceneBindingPort::selectedIds3D() const
     {
-        std::vector<Eg::EntityId> ids;
+        std::vector<CadUi::EntityId> ids;
 #if BUILD_UI3D
         if (!m_scene3D)
             return ids;
-        m_scene3D->forEachSelectedEntityId([](Eg::EntityId id, void* ctx) {
-            static_cast<std::vector<Eg::EntityId>*>(ctx)->push_back(id);
+        m_scene3D->forEachSelectedEntityId([](CadUi::EntityId id, void* ctx) {
+            static_cast<std::vector<CadUi::EntityId>*>(ctx)->push_back(id);
             return true;
         }, &ids);
 #else
@@ -362,7 +361,7 @@ namespace AprX
                 return;
             if (!additive)
                 m_scene3D->clearSelection();
-            for (Eg::EntityId eid : ids)
+            for (CadUi::EntityId eid : ids)
             {
                 if (auto* mesh = m_scene3D->findMeshById(eid))
                     m_scene3D->selectionManager().select(mesh);
@@ -442,7 +441,7 @@ namespace AprX
             if (!edit3D)
                 return;
             const std::string utf8Name = name.toStdString();
-            for (Eg::EntityId eid : ids)
+            for (CadUi::EntityId eid : ids)
                 edit3D->renameEntity(eid, utf8Name);
 #endif
             return;
@@ -451,7 +450,7 @@ namespace AprX
         SceneEditService* edit = ctx ? ctx->sceneEdit2D.get() : nullptr;
         if (!edit)
             return;
-        for (Eg::EntityId eid : ids)
+        for (CadUi::EntityId eid : ids)
             edit->renameEntity(eid, name.toStdString());
     }
 

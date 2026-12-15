@@ -24,10 +24,13 @@
 #   - 反过来，换一个从未被依赖的 Engine 头（真正的依赖面扩张）一定会被抓到。
 #
 # 统计口径（与白名单必须一致）
-#   - 路径：UI/Common、UI/2D、UI/3D 下所有 .cpp/.h/.mm；
+#   - 路径：UI/Common、UI/2D、UI/3D、UiCad 下所有 .cpp/.h/.mm，以及
+#           UiShell/customers/{April,AprilX}；
 #   - 排除：任意名为 Test 的目录（测试用例不计入门面约束）；
 #   - 模式：#include "Engine2D/..." | "Engine3D/..." | "EngineCommon/..." |
-#           "Engine/..."（后两者分别是 EngineCommon 与 Engine 兼容层的 include 前缀）。
+#           "Engine/..."（后两者分别是 EngineCommon 与 Engine 兼容层的 include 前缀）；
+#           UiCad 另外统计 FileIO/CAM/Hardware（它本来就是 Engine 的组合层），
+#           客户目录只统计 Engine/EngineCommon/FileIO/CAM/Hardware（零容忍）。
 #
 # 与规则 3 的分工
 #   - 规则 3（CheckDependencies.cmake）：禁止 UI 直接**链接** Engine，查 CMake 依赖图；
@@ -205,22 +208,117 @@ function(apr_check_ui_engine_include_ratchet)
         "Engine3D/Transform/ITransformer.h"
     )
 
+    # UiCad 是共享 CAD UI，也是 Engine 的唯一组合层：在这里冻结 include/src/ports/
+    # commands 的去重头集合（Test 目录不计入），只减不增。
+    set(_allow_UiCad
+        "CAM/CamCore.h"
+        "CAM/CamInputBridge.h"
+        "Engine/AprEntity/AprEntity.h"
+        "Engine/AprEntity/AprEntity2D.h"
+        "Engine/AprEntity/EType.h"
+        "Engine/Edit/IUndoRedoManager.h"
+        "Engine/EntityIdGenerator.h"
+        "Engine/EntityIdUtils.h"
+        "Engine/FrameworkSingletonRegistry.h"
+        "Engine/ISceneManager.h"
+        "Engine/Layer/AprLayer.h"
+        "Engine/Parallel/EngineParallel.h"
+        "Engine/Process/ProcessParams.h"
+        "Engine/Render/TessParams.h"
+        "Engine/Scene/ISceneContext.h"
+        "Engine/Scene/MachiningDataBridge.h"
+        "Engine/Scene/RenderSnapshot.h"
+        "Engine/Scene/SceneChangeSet.h"
+        "Engine/Scene/SceneRenderContract.h"
+        "Engine/Text/FontManager.h"
+        "Engine/Text/FontParameters.h"
+        "Engine2D/Algorithm/Discretizer/EntityDiscretizer.h"
+        "Engine2D/Algorithm/EntityTransform.h"
+        "Engine2D/Algorithm/FillGeometryUpdater.h"
+        "Engine2D/Algorithm/Geo2DEdit.h"
+        "Engine2D/AprEntity/AprArc.h"
+        "Engine2D/AprEntity/AprBezier.h"
+        "Engine2D/AprEntity/AprBezier2.h"
+        "Engine2D/AprEntity/AprCircle.h"
+        "Engine2D/AprEntity/AprEllipse.h"
+        "Engine2D/AprEntity/AprGroup.h"
+        "Engine2D/AprEntity/AprImage.h"
+        "Engine2D/AprEntity/AprLine.h"
+        "Engine2D/AprEntity/AprNurbs.h"
+        "Engine2D/AprEntity/AprPath.h"
+        "Engine2D/AprEntity/AprPoint.h"
+        "Engine2D/AprEntity/AprPolygon.h"
+        "Engine2D/AprEntity/AprSmartLine.h"
+        "Engine2D/AprEntity/AprText.h"
+        "Engine2D/Core/DocumentTransaction.h"
+        "Engine2D/Core/EntityClipboard.h"
+        "Engine2D/Core/GroupManager.h"
+        "Engine2D/Core/SceneEditBatch.h"
+        "Engine2D/Core/SceneManager.h"
+        "Engine2D/Core/SceneNotifier.h"
+        "Engine2D/Edit/FilletChamfer.h"
+        "Engine2D/Edit/LayerEditService.h"
+        "Engine2D/Edit/SceneEditService.h"
+        "Engine2D/Edit/UndoRedoManager.h"
+        "Engine2D/Environment/SceneEnvironment.h"
+        "Engine2D/Geo/GeometryContext.h"
+        "Engine2D/Geometry/BezierAlgorithms.h"
+        "Engine2D/Geometry/EntityGeometryEmitter.h"
+        "Engine2D/Geometry/Geo2DPath.h"
+        "Engine2D/Geometry/Geo2DQuery.h"
+        "Engine2D/Import/Fio2DEntityConverter.h"
+        "Engine2D/Interaction/GridSnapManager.h"
+        "Engine2D/Interaction/HardwareProfileManager.h"
+        "Engine2D/Interaction/LayerManager.h"
+        "Engine2D/Machine/MachineFrame.h"
+        "Engine2D/Render/SelectionOutlineBuilder.h"
+        "Engine2D/Text/TextConverter.h"
+        "Engine3D/AprEntity/AprMeshEntity.h"
+        "Engine3D/Import/FioEntityConverter.h"
+        "Engine3D/SceneManager3D.h"
+        "Engine3D/Selection/SelectionManager3D.h"
+        "FileIO/DocumentRecovery.h"
+        "FileIO/FileFormat.h"
+        "FileIO/FileIOManager.h"
+        "FileIO/FormatRegistry.h"
+        "FileIO/ImageUtils.h"
+        "Hardware/DeviceHost.h"
+        "Hardware/MachineProfile.h"
+        "Hardware/ProcessingJobService.h"
+        "Hardware/ToolpathJobSpec.h"
+    )
+
+    # 客户只经 UiCad 使用 CAD 能力：Engine/EngineCommon/FileIO/CAM/Hardware 零容忍，
+    # 白名单必须为空。Engine2D/Engine3D 的存量债务按 R19 由
+    # UiShell/cmake/CheckLayers.cmake 的 _customer_engine_debt 文件白名单冻结
+    # （本棘轮是头文件级，无法表达逐文件豁免，故不重复登记）。
+    set(_allow_Customer_April)
+    set(_allow_Customer_AprilX)
+
+    # 模块扫描表：路径@白名单变量@Engine 头前缀（正则片段）。
+    set(_ratchet_modules
+        "UI/Common@_allow_UI_Common@Engine2D|Engine3D|EngineCommon|Engine"
+        "UI/2D@_allow_UI_2D@Engine2D|Engine3D|EngineCommon|Engine"
+        "UI/3D@_allow_UI_3D@Engine2D|Engine3D|EngineCommon|Engine"
+        "UiCad@_allow_UiCad@Engine2D|Engine3D|EngineCommon|Engine|FileIO|CAM|Hardware"
+        "UiShell/customers/April@_allow_Customer_April@Engine|EngineCommon|FileIO|CAM|Hardware"
+        "UiShell/customers/AprilX@_allow_Customer_AprilX@Engine|EngineCommon|FileIO|CAM|Hardware"
+    )
+
     set(_violations "")
     set(_summary "")
 
-    foreach(_module IN ITEMS "UI/Common" "UI/2D" "UI/3D")
+    foreach(_spec IN LISTS _ratchet_modules)
+        string(REPLACE "@" ";" _spec_parts "${_spec}")
+        list(GET _spec_parts 0 _module)
+        list(GET _spec_parts 1 _allow_var)
+        list(GET _spec_parts 2 _prefixes)
+        set(_allowed ${${_allow_var}})
+
         if(NOT IS_DIRECTORY "${_root}/${_module}")
             # 模块未检出（子模块/裁剪构建）时跳过，并在汇总里注明
             list(APPEND _summary "${_module}=skipped")
             continue()
-        endif()
-
-        if(_module STREQUAL "UI/Common")
-            set(_allowed ${_allow_UI_Common})
-        elseif(_module STREQUAL "UI/2D")
-            set(_allowed ${_allow_UI_2D})
-        else()
-            set(_allowed ${_allow_UI_3D})
         endif()
 
         file(GLOB_RECURSE _files
@@ -236,7 +334,7 @@ function(apr_check_ui_engine_include_ratchet)
             # 注释与 #if 0 里的 include 不算真实依赖；尖括号与引号两种写法都识别
             _apr_strip_dead_code("${_content}" _live_content)
             string(REGEX MATCHALL
-                "#include[ \t]*[\"<](Engine2D|Engine3D|EngineCommon|Engine)/[^\">]+[\">]"
+                "#include[ \t]*[\"<](${_prefixes})/[^\">]+[\">]"
                 _hits "${_live_content}")
             if(NOT _hits)
                 continue()
