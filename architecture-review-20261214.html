@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>架构审查 · April CAD</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", flowchart: { curve: "basis" } });
+</script>
+<style>
+  .seam { stroke-dasharray: 5 5; }
+  .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+  .chip { display:inline-block; border:1px solid #e2e8f0; border-radius:9999px; padding:.15rem .55rem; font-size:.7rem; color:#475569; background:#fff; }
+  .mermaid { display:flex; justify-content:center; }
+  .mermaid svg { max-height: 330px; }
+  .rule { border-top:1px solid #e7e5e4; }
+  .label { font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; color:#78716c; }
+  .fence { border:2px dashed #a8a29e; border-radius:1rem; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans antialiased">
+<main class="max-w-5xl mx-auto px-6 py-12 space-y-14">
+
+  <header class="space-y-5">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <p class="label">Architecture review · 2026-12-14</p>
+        <h1 class="font-serif text-4xl md:text-5xl tracking-tight mt-2">April CAD 架构审查</h1>
+        <p class="text-slate-600 mt-3 max-w-2xl">回答三个问题：是否低耦合、是否满足里氏替代、是否符合软件设计原则。审查对象是现有框架，不是某次提交；没有 diff 固定点，也没有单一 spec。</p>
+      </div>
+      <div class="text-right text-xs text-slate-500 leading-6">
+        <div>1714 个生产源文件 / 约 35.8 万行</div>
+        <div>23–24 个 DLL · Qt6 · CMake 4.3+</div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap gap-4 text-xs text-slate-600 border-y border-stone-200 py-3">
+      <span class="flex items-center gap-2"><span class="w-4 h-3 border border-slate-400 inline-block"></span>module</span>
+      <span class="flex items-center gap-2"><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#78716c" stroke-width="2" class="seam"/></svg>seam</span>
+      <span class="flex items-center gap-2"><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="#dc2626" stroke-width="2"/></svg>leakage</span>
+      <span class="flex items-center gap-2"><span class="w-4 h-3 deep inline-block"></span>deep module</span>
+    </div>
+  </header>
+
+  <section class="space-y-5">
+    <h2 class="font-serif text-2xl">结论速览</h2>
+    <p class="text-sm text-slate-600 max-w-3xl">准确的说法不是「低耦合」，而是 <strong>边界已经画出、但类型层仍共享领域模型</strong> 的中耦合架构。模块方向与渲染链做得好；类型分派和 2D/3D 镜像仍是主要债务。LSP 在运行时接口上成立，在 <code>AprEntity</code> 宽基类上不成立。</p>
+
+    <div class="overflow-x-auto rounded-xl border border-stone-200 bg-white">
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs uppercase tracking-wider text-slate-500 border-b border-stone-200">
+          <tr><th class="p-3">维度</th><th class="p-3">结论</th><th class="p-3">关键证据</th></tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100 align-top">
+          <tr><td class="p-3 font-medium">模块 / 链接层耦合</td><td class="p-3"><span class="text-emerald-700 font-semibold">较好</span> · A−</td><td class="p-3 text-slate-600">目标图无环；RenderX 零项目依赖；CAM 只依赖 Utility；RenderBridge 公共头无 Qt/Engine；configure 期有方向门禁。</td></tr>
+          <tr><td class="p-3 font-medium">include / 类型层耦合</td><td class="p-3"><span class="text-amber-700 font-semibold">偏高</span> · C+</td><td class="p-3 text-slate-600">UI 直引 <strong>16 / 52 / 19</strong> 个不同的 Engine 头（Common/2D/3D）；UI/2D 有 248 条 Engine include；<code>Main/Src</code> 仍有 57 条 Engine include（主要在 Import 等非 UI 路径）。门面只收口链接层。</td></tr>
+          <tr><td class="p-3 font-medium">里氏替代（LSP）</td><td class="p-3"><span class="text-amber-700 font-semibold">部分达标</span> · B−</td><td class="p-3 text-slate-600"><strong>维度内可替换，维度间不可替换。</strong>ISelectionService / RHI 三后端 / ICadViewport 通过能力查询可替代；<code>AprEntity</code> 有 7 个同类静默默认实现（value/EvalParam/computeBBox/transform/控制点）、<code>ISceneGeometrySink</code> 静默丢弃文本/位图、<code>SceneManager3D</code> 忽略非 mesh，且存在多处把 <code>ISceneContext*</code> 转回 2D 具体类的 static_cast。</td></tr>
+          <tr><td class="p-3 font-medium">单一职责（SRP）</td><td class="p-3"><span class="text-amber-700 font-semibold">偏弱</span> · C</td><td class="p-3 text-slate-600">7 个非测试类 &gt; 1600 行：Geo2DOffset 2685、RenderWidget3D 2612、ImportService 2115、EditOperationRegistry 1675、SceneRefreshCoordinator 1668…</td></tr>
+          <tr><td class="p-3 font-medium">开闭（OCP）</td><td class="p-3"><span class="text-amber-700 font-semibold">弱</span> · C</td><td class="p-3 text-slate-600">序列化器 52 个 <code>EType</code> case；属性面板 51 个；UI/Main 共 226 处 <code>EType</code> 判定；新增图元要改 6+ 处。</td></tr>
+          <tr><td class="p-3 font-medium">依赖倒置 / 接口隔离</td><td class="p-3"><span class="text-amber-700 font-semibold">部分</span> · B−</td><td class="p-3 text-slate-600">命令契约拆得干净；但 <code>UiServices</code> 持具体类型、<code>ShellServices</code> 28 字段、<code>IShellRuntime</code> 18 个虚函数、<code>CustomerModule</code> 20+ 字段。</td></tr>
+          <tr><td class="p-3 font-medium">DRY</td><td class="p-3"><span class="text-amber-700 font-semibold">弱</span> · C</td><td class="p-3 text-slate-600">2D/3D Operation 两套约 1.1 万行；22 个命令 id 同名重复注册；两套 Catalog / Bus / ActionHub。</td></tr>
+          <tr><td class="p-3 font-medium">治理机制</td><td class="p-3"><span class="text-emerald-700 font-semibold">强</span> · A−</td><td class="p-3 text-slate-600">依赖方向、include 棘轮、Scene 写面、C ABI、UI 边界 allowlist（带 stale 校验）都是真门禁。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="candidates" class="space-y-10">
+    <div class="flex items-end justify-between">
+      <h2 class="font-serif text-2xl">深化候选</h2>
+      <p class="text-xs text-slate-500">按 leverage 排序，不按工作量</p>
+    </div>
+
+    <!-- C1 -->
+    <article id="c1" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">把图元种类判定收进一个能力模块</h3>
+          <p class="text-sm text-slate-500 mt-1">Repeated Switches · Shotgun Surgery</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">UI/2D · UI/3D</span><span class="chip">FileIO</span><span class="chip">Engine2D</span><span class="chip">Main/Composition</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        UiCad/src/Composition/EditOperationRegistry.cpp<br/>
+        FileIO/FileIO/Src/AprEntitySerializer.cpp · Writers/{DxfFile,Svg,Plt,Ug}Writer.cpp<br/>
+        UI/2D/Src/UI/Dlg/Entity2DPropertyProvider.cpp · UiCad/src/UI/Documents/SceneTreeBuilder2D.cpp<br/>
+        Engine/2D/Src/Interaction/SnapEngine.cpp<br/>
+        <span class="text-emerald-700">正例：UI/2D/Src/Option/EntityEdit/EntityEditorFactory.cpp</span>
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">Before</div>
+          <pre class="mermaid">
+flowchart LR
+  N[新增一种图元] --> P[属性面板 switch]
+  N --> T[场景树 switch]
+  N --> S[序列化 52 case]
+  N --> W[DXF/SVG/PLT/UG switch]
+  N --> G[捕捉 switch]
+  N --> E[编辑命令 switch]
+  classDef hot fill:#fee2e2,stroke:#dc2626,color:#7f1d1d;
+  class N,P,T,S,W,G,E hot
+          </pre>
+        </div>
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">After</div>
+          <pre class="mermaid">
+flowchart LR
+  N[新增一种图元] --> R[EntityCapabilityRegistry]
+  R --> P[属性面板]
+  R --> T[场景树]
+  R --> S[序列化]
+  R --> W[导出器]
+  R --> G[捕捉]
+  R --> E[编辑命令]
+  classDef deep fill:#0f172a,stroke:#0f172a,color:#f8fafc;
+  class R deep
+          </pre>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">同一个「图元种类 → 行为」知识被抄了 6 份以上；<code>switch</code> 没有编译期提醒，新增类型时漏改一处就是运行期静默失败。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">按关注点建 2–3 个窄注册表（编辑器已有；补序列化、属性/捕捉），以 <code>EType</code> 为键注册能力对象，调用点只问能力，不再问类型。</p></div>
+      </div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 一处注册，新增类型零散改动</li>
+        <li>· 删掉 52-case 与 51-case 级联</li>
+        <li>· 测试打一个注册表接口</li>
+        <li>· 复制已验证的 EntityEditorFactory 模式</li>
+      </ul>
+      <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+        <strong>进展（2026-12-16）：</strong>已落地切片：<code>AprEntitySerializer</code>（映射+payload 分发表）；<code>Entity2DPropertyProvider</code>（元数据表 + 展示/应用/pointAt/setPointAt handler 表）；<code>SceneTreeBuilder2D</code>；<code>AlgorithmProcessor</code>（2）；<code>SnapEngine</code>（4）；<code>PyBindCore/SceneGateway</code>；<code>Geo2DPath</code>（<code>extractVertices/toPolyline/decompose/isClosedContour/signedAreaOfContour</code> 全部 handler 表化）；<code>Fio2DExportConverter</code>（<code>appendSmartSegments/convertEntity</code> 表驱动）；<code>Geo2DQuery</code>、<code>BezierAlgorithms</code>（已清空 eType switch）；<code>EntityGeometryEmitter::emitEntityGeometry</code>；<code>EntityPropertyEmitter::emitEntityProperties</code>；<code>Tessellator::tessellate</code>；<code>EntityDiscretizer::doDiscretize</code>；<code>GeometryExtractor::kindOf/extract</code>（CAM 支持矩阵表）；<code>SelectionOutlineBuilder</code>（3 处）；<code>Geo2DAnalysis::isClosed</code>；<code>EntityCapabilities</code>（能力表）；<code>AprSmartLine</code>（clone/连接偏移/transformBatch 去 switch）。<strong>生产代码已无 <code>switch (…eType)</code> 分派</strong>（仅剩 <code>EntityCapabilities</code> 中的集中能力表作为唯一入口；其余为明确的 if/else 单点判断）。<code>Engine2DTests</code>：1535 passed / 1 skipped。
+      </div>
+    </article>
+
+    <!-- C2 -->
+    <article id="c2" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">持续收紧 UiShell/customers 的 Engine 白名单</h3>
+          <p class="text-sm text-slate-500 mt-1">Governed debt · 组合根仍直连 Engine 具体类型</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">CMake/UiEngineAccessRatchet.cmake</span><span class="chip">CMake/CheckDependencies.cmake</span><span class="chip">UiShell/cmake/CheckLayers.cmake</span><span class="chip">UiShell/customers</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        CMake/UiEngineAccessRatchet.cmake：已扫描 UI/Common、UI/2D、UI/3D、UiCad、UiShell/customers/{April,AprilX}（含白名单）<br/>
+        CMake/CheckDependencies.cmake:82（_ui_targets 含 UICommon UI2D UI3D UiCad）<br/>
+        UiShell/customers/**（62 条 Engine include；April CompositionRoot 直接 new SceneManager / SceneEditService）<br/>
+        UiShell/src/**（0 条 Engine include：内核仍然干净）
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
+          <div class="label mb-3">现状</div>
+          <div class="fence p-3">
+            <p class="text-[10px] uppercase tracking-wider text-stone-500 mb-2">棘轮已覆盖</p>
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UICommon</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UI2D</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UI3D</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UiCad</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UiShell/customers</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 mt-3">customers 已在 allowlist 内，但白名单仍允许直接包含 Engine 头（62 处）。</p>
+        </div>
+        <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
+          <div class="label mb-3">After</div>
+          <div class="fence p-3">
+            <p class="text-[10px] uppercase tracking-wider text-stone-500 mb-2">棘轮覆盖 + 白名单收紧</p>
+            <div class="flex flex-wrap gap-2 text-xs">
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UICommon</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UI2D</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UI3D</span>
+              <span class="border border-stone-300 bg-white px-2 py-1 rounded">UiCad</span>
+              <span class="border border-emerald-300 bg-emerald-50 px-2 py-1 rounded">UiShell/customers（更小 allowlist）</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 mt-3">保持“不做存量迁移”，但每次触达都缩减组合根对 Engine 具体类型的直连面。</p>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">UiShell/customers 与 UiCad 已被 include 棘轮/方向门禁覆盖，<code>UiShell/src</code> 也保持零 Engine include；但 customers 组合根仍有 62 条 Engine include，并直接构造 <code>SceneManager</code> / <code>SceneEditService</code> 等具体类型，说明“有围栏”不等于“耦合已低”。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">在不推翻“UI→Engine include 不做存量迁移”的前提下，按触达收紧 customers allowlist：新增依赖必须通过端口/适配器；能替换为现有 UiCad 端口的地方逐步替换。<code>UiShell/src</code> 继续维持零 Engine 硬规则。</p></div>
+      </div>
+
+      <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+        <strong>ADR 提示：</strong>仓库已明确「UI→Engine include 不做存量迁移」。本候选不推翻该决策，只要求白名单随改动收缩，避免“已冻结”变成“永久合理”。</div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 门禁已在，但债务仍显式可见</li>
+        <li>· 依赖面只减不增</li>
+        <li>· 组合根优先走端口/适配器</li>
+        <li>· 与现有 stale-allowlist 机制一致</li>
+      </ul>
+      <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+        <strong>进展（2026-12-16）：</strong>本轮 C1-C7 修改未触达 <code>UiShell/customers</code>；新增代码一度引入白名单外头文件（<code>Engine2D/Core/SceneDimensionAccess.h</code>），按护栏改为复用已白名单头 + 内联维度判定，<strong>未新增任何 allowlist 条目</strong>。清理了 <code>_allow_UI_2D</code> 中重复登记的 <code>Engine2D/Geo/GeometryContext.h</code>（去重）。当前 configure 通过：UI/Common=13、UI/2D=48、UI/3D=18、UiCad=75、客户=0；无 stale 条目（反向检查 0 命中即失败）。
+      </div>
+    </article>
+
+    <!-- C3 -->
+    <article id="c3" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">合并 2D/3D 命令目录与操作总线</h3>
+          <p class="text-sm text-slate-500 mt-1">Duplicated Code · Divergent Change</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">UI/2D/Src/Operation</span><span class="chip">UI/3D/Src/Operation</span><span class="chip">Main/Src/Stubs/UI3D</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        UI/2D/Src/Operation 约 4988 行 · UI/3D/Src/Operation 约 6091 行<br/>
+        CommandCatalog.cpp 1405 行（116 条）· CommandCatalog3D.cpp 705 行（65 条）<br/>
+        CommandActionHub(3D) · OperationBus(3D) · 22 个同名命令 id
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">Before</div>
+          <pre class="mermaid">
+flowchart TB
+  C[同一条命令] --> A[CommandCatalog 2D]
+  C --> B[CommandCatalog3D]
+  A --> H1[ActionHub 2D]
+  B --> H2[ActionHub3D]
+  H1 --> O1[OperationBus]
+  H2 --> O2[OperationBus3D]
+  classDef hot fill:#fee2e2,stroke:#dc2626,color:#7f1d1d;
+  class C,A,B,H1,H2,O1,O2 hot
+          </pre>
+        </div>
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">After</div>
+          <pre class="mermaid">
+flowchart TB
+  C[同一条命令] --> R[CommandCatalog 内核]
+  R --> D2[2D 贡献]
+  R --> D3[3D 贡献]
+  R --> H[统一 ActionHub]
+  H --> O[IOperationBus]
+  classDef deep fill:#0f172a,stroke:#0f172a,color:#f8fafc;
+  class R,H deep
+          </pre>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">同一逻辑命令在两个目录各注册一次，22 个 id 已经同名；改行为要同步两处，迟早分叉。约 1.1 万行维护的是一个概念。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">一个 catalog 内核 + 维度贡献（可用性、快捷键、目标类型作为数据）；一个 <code>IOperationBus</code>，2D/3D 各一个 adapter。保留 <code>CommandCatalogBase</code> 的查表模板。</p></div>
+      </div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 一条命令一处注册</li>
+        <li>· 删除镜像 Catalog / Hub / Bus</li>
+        <li>· 命令测试只写一遍</li>
+        <li>· 维度差异变成数据，不是代码</li>
+      </ul>
+      <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+        <strong>进展（2026-12-16，按代码约束阶段完成）：</strong>公共层已补齐 <code>Cmd::CommandAliasEntry&lt;OpId&gt;</code> + <code>operationForAliasId()</code>；新增 <code>Cmd::CommandCatalogIndex&lt;OpId,MenuId&gt;</code> 与 <code>buildCommandCatalogIndex()</code>，把 first-wins 的 shortcut/operation/menu/alias 索引构建下沉为单一实现；2D 只保留 <code>toolName</code>/精确菜单表扩展字段，3D 直接复用公共索引。2D/3D Catalog 均继承 <code>CommandCatalogBase</code>。<strong>未做 2D/3D Catalog/Hub/Bus 类型合并</strong>：仓库明确约束“不要合并两侧类型，共性进 Base 模板”（DLL 边界/3D 专属逻辑）。<code>CommandCatalogContractTests</code> 8 passed、<code>UI3DCommandCatalogTests</code> 7 passed。
+      </div>
+    </article>
+
+    <!-- C4 -->
+    <article id="c4" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">拆开 AprEntity 的宽基类</h3>
+          <p class="text-sm text-slate-500 mt-1">LSP · Refused Bequest · Fat Interface</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">Engine/Common/AprEntity</span><span class="chip">Engine/2D</span><span class="chip">Engine/3D/AprMeshEntity</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        Engine/Common/Include/Engine/AprEntity/AprEntity.h:198,208,273,295,301,312,324<br/>
+        Engine/Common/Include/Engine/AprEntity/AprEntity2D.h:16-23<br/>
+        Engine/3D/Include/Engine3D/AprEntity/AprMeshEntity.h:39-41（声明 2D 字段无意义）, 197/252（3D 的 getBBox/transform 是非虚重载）
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 p-4">
+          <div class="label mb-3">Before · 接口面 ≈ 实现面</div>
+          <div class="flex items-stretch gap-4 h-48">
+            <div class="w-1/3 border-2 border-red-300 bg-red-50 rounded flex flex-col justify-between p-2 text-[10px] text-red-900">
+              <span>value()</span><span>EvalParam()</span><span>computeBBox()</span><span>transform(Mat3d)</span><span>controlPoints ×3</span>
+            </div>
+            <div class="flex-1 border border-stone-300 bg-white rounded p-3 text-[10px] text-slate-600 leading-5">
+              2D 几何实现<br/>3D 网格实现<br/><span class="text-red-700">基类默认：返回 0 / 空盒 / 什么都不做</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 mt-2">调用方通过 <code>AprEntity*</code> 拿不到「这个类型是否支持该几何操作」。</p>
+        </div>
+        <div class="rounded-lg border border-stone-200 p-4">
+          <div class="label mb-3">After · 身份与能力分开</div>
+          <div class="flex items-stretch gap-3 h-48 text-[10px]">
+            <div class="w-1/3 deep text-white rounded p-2 flex flex-col justify-center gap-2">
+              <span class="font-semibold">IEntity</span><span class="text-slate-300">id / name / visibility / dirty</span>
+            </div>
+            <div class="flex-1 grid grid-rows-3 gap-2">
+              <div class="border border-stone-300 rounded p-2">IParametric2D</div>
+              <div class="border border-stone-300 rounded p-2">IControlPointEditable</div>
+              <div class="border border-stone-300 rounded p-2">IEntityPersistence</div>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 mt-2">通用代码依赖能力接口；3D 不再继承 2D 语义。</p>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">基类给多组几何虚函数提供静默默认实现（如 value/EvalParam/computeBBox/transform(Mat3d)/控制点 3 个方法，共 7 个同类默认行为）；任何 <code>AprEntity*</code> 都被当成可参数化、可取控制点。派生类不覆写时不会报错，只是悄悄返回 0 或空盒。3D 甚至把真正的 <code>getBBox()/transform(Mat4f)</code> 做成非虚重载，通过基类指针调用必然落到退化结果——可替代，但语义不等价。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">保留 <code>IEntity</code> 的身份/状态；把几何能力拆成 <code>IParametric2D</code>、<code>IControlPointEditable</code> 等窄接口；调用点先查能力，再调用。<code>AprEntity</code> 只做存储基类。3D 的 <code>transform(Mat4f)</code> 升为虚函数或归入 3D 能力接口。</p></div>
+      </div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 不再有静默空实现</li>
+        <li>· 3D 不再携带 2D 词汇</li>
+        <li>· 每个能力一个测试面</li>
+        <li>· 基类接口面明显收窄</li>
+      </ul>
+      <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+        <strong>进展（2026-12-16）：</strong>已分阶段落地：新增 <code>EntityCapabilities.h</code>（<code>supports2DGeometry/supportsParametric2D/supportsControlPointEditing</code>，内部为单一能力表）与 <code>EntityCapabilitiesInterfaces.h</code>（<code>IParametric2D</code>/<code>IControlPointEditable2D</code>）；<code>AprEntity2D</code> 已继承两窄接口；<code>SceneManager</code>、<code>PyBindCore/SceneGateway</code>、<code>Cam/GeometryExtractor::asEntity2D</code> 已迁移为能力判定。本轮继续迁移同 DLL 调用点：<code>Geo2DAnalysis::partialLength/curvature</code> 的通用 <code>value()</code> 采样、<code>Geo2DEdit</code> 的通用 <code>EvalParam</code> 均先查 <code>supportsParametric2D</code>，非参数化类型显式返回/记录。新增 <code>EntityCapabilitiesTests</code>（能力边界 3 项）。<code>AprEntity</code> 默认空实现的物理收缩仍属 ABI 高风险批次，按推荐暂不在本轮强做。
+      </div>
+    </article>
+
+    <!-- C5 -->
+    <article id="c5" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">把维度适配从 ISceneManager 接口里赶出去</h3>
+          <p class="text-sm text-slate-500 mt-1">LSP · 前置条件被加强</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">Engine/Common/ISceneManager.h</span><span class="chip">Engine2D/SceneManager.cpp</span><span class="chip">Engine3D/SceneManager3D.cpp</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        Engine/Common/Include/Engine/ISceneManager.h:59-75（selectEntity / updateEntityBounds 收 IEntity*）<br/>
+        Engine/3D/Src/SceneManager3D.cpp:345-358, 1155-1171（非 mesh：log + 忽略）<br/>
+        Engine/2D/Src/Core/SceneManager.cpp:400-403（无校验 static_cast&lt;AprEntity*&gt;）<br/>
+        Engine/2D/Src/Core/SceneManager.cpp:175-177,2327+ · Engine/3D/Src/SceneManager3D.cpp:565-575（维度哨兵：sceneBBox2D/3D 恒空）<br/>
+        跨维度下转型示例：UI/2D/Src/UI/DrawTools/BaseTool.cpp:543 · UI/2D/Src/UI/DrawTools/ToolManager.cpp:57 · UiCad/src/UI/Render/SceneRefreshCoordinator.cpp:178 · UiCad/src/UI/Render/ViewportSelector.cpp:48
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">Before</div>
+          <pre class="mermaid">
+sequenceDiagram
+  participant C as 通用调用方
+  participant I as ISceneManager
+  participant S3 as SceneManager3D
+  C->>I: selectEntity(IEntity*)
+  I->>S3: 虚调用
+  S3-->>S3: 不是 mesh？记日志后忽略
+  S3-->>C: void（调用方无法知道失败）
+          </pre>
+        </div>
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">After</div>
+          <pre class="mermaid">
+sequenceDiagram
+  participant C as 通用调用方
+  participant I as ISceneManager2D/3D
+  participant S3 as SceneManager3D
+  C->>I: selectEntity(EntityRef)
+  I->>S3: 虚调用
+  S3-->>C: SelectResult（成功 / 不适用）
+          </pre>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">基类契约说「接受任意 IEntity」，2D 与 3D 实现却各自偷偷收紧前置条件：3D 忽略非 mesh，2D 直接 <code>static_cast</code>。两个实现还用「恒空盒」「空字符串」当跨维度哨兵；调用方在至少 5 处把 <code>ISceneContext*</code> 转回 2D 具体类。替换实现会改变可观察行为，甚至 UB。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">让不适用成为显式结果（<code>SelectResult::NotApplicable</code>），或把接口拆成维度专用；调用方拿 <code>EntityRef</code>，不再假设基类指针就是目标类型。删除「恒空」哨兵，改为能力查询或显式失败。</p></div>
+      </div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 契约诚实，失败可见</li>
+        <li>· 去掉跨维度 static_cast</li>
+        <li>· 通用调用方不再猜类型</li>
+        <li>· 与 C5 的能力拆分同向</li>
+      </ul>
+      <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+        <strong>进展（2026-12-16）：</strong>已落地：<code>ISceneManager</code> 新增显式维度能力 <code>SceneDimension</code> + <code>dimension()</code>（默认 <code>Unknown</code>）+ <code>canHandleEntity(IEntity*)</code>；2D/3D 实现分别返回 <code>TwoD/ThreeD</code> 并做真实类型判定。<code>SceneManager::updateEntityBounds(IEntity*)</code> 改为先 <code>canHandleEntity</code>（内部 <code>dynamic_cast</code>）再转换，<code>selectEntity</code> 同样显式拒绝并记录非 2D 图元。4 处跨维度下转型（<code>BaseTool</code>、<code>ToolManager</code>、<code>SceneRefreshCoordinator</code>、<code>ViewportSelector</code>）改为先查 <code>dimension()==TwoD</code> 再收窄，失败时为空指针/显式返回。新增测试 <code>SceneManagerTest.DimensionAndCapabilityAreExplicit</code>；<code>Engine2DTests</code> 1537 passed，<code>Engine3DTests</code> 157 passed。
+      </div>
+    </article>
+
+    <!-- C6 -->
+    <article id="c6" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">收窄 CustomerModule 的装配面</h3>
+          <p class="text-sm text-slate-500 mt-1">DIP · ISP · Service Locator</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">UiShell/Contract/CustomerModule.h</span><span class="chip">UiShell/Assembly/ShellServices.h</span><span class="chip">UiShell/Assembly/IShellRuntime.h</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        UiShell/include/UiShell/Contract/CustomerModule.h:58-107（20+ 原始指针字段 + QList/QString）<br/>
+        UiShell/include/UiShell/Assembly/ShellServices.h（28 字段聚合）<br/>
+        UiShell/include/UiShell/Assembly/IShellRuntime.h（20 个 virtual 方法，含默认空实现的可选能力）
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
+          <div class="label mb-3">Before · 一只装配袋</div>
+          <div class="border-2 border-red-300 rounded-lg p-3 bg-white">
+            <p class="text-xs font-semibold text-red-800 mb-2">struct CustomerModule</p>
+            <div class="flex flex-wrap gap-1.5 text-[10px]">
+              <span class="chip">cmdCatalog</span><span class="chip">cmdInvoker</span><span class="chip">cmdState</span><span class="chip">algorithmService</span><span class="chip">algorithmCatalog</span><span class="chip">centerView</span><span class="chip">titleBar</span><span class="chip">statusBar</span><span class="chip">widgetFactories</span><span class="chip">dialogFactories</span><span class="chip">runtimeBinding</span><span class="chip">shellListener</span><span class="chip">theme</span><span class="chip">brandParams</span><span class="chip">…</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-600 mt-2">外壳认识每个客户服务的具体类型；测试要造满整只结构体。</p>
+        </div>
+        <div class="rounded-lg border border-stone-200 bg-stone-50 p-4">
+          <div class="label mb-3">After · 四个窄接口</div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="deep text-white rounded p-3">ICommandModule</div>
+            <div class="deep text-white rounded p-3">IViewModule</div>
+            <div class="deep text-white rounded p-3">IAlgorithmModule</div>
+            <div class="deep text-white rounded p-3">ILifecycleModule</div>
+          </div>
+          <p class="text-xs text-slate-600 mt-2">Shell 只持有 <code>ICustomerModule</code>；每个能力一个 fake。</p>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">契约层用一个 20+ 字段的裸指针结构传递整个客户世界，实质是 service locator；<code>IShellRuntime</code> 又把 20 个不相关的能力塞进一个接口。二者都让「只实现一部分」变得昂贵。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">按能力拆 4 个窄接口，由一个 builder 装配；<code>CustomerModule</code> 退化为 <code>ICustomerModule*</code>。Qt 类型留在 Shell adapter，Contract 只保留稳定 id 与纯数据。</p></div>
+      </div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 契约面从 20+ 字段降到 1 个接口</li>
+        <li>· 测试只 fake 用到的那一个</li>
+        <li>· 客户变更不再穿透 Shell</li>
+        <li>· ISP：不再被迫实现整只 runtime</li>
+      </ul>
+      <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+        <strong>进展（2026-12-16）：</strong>已落地：<code>CustomerModuleViews.h</code> 提供命令/视图/算法/生命周期/装配五组窄视图 + <code>CustomerModuleViews</code> 适配器。装配入口 <code>AppBootstrap</code> 已<strong>完全改为通过窄视图</strong>读取：标题栏/状态栏/中心视图/算法/命令/样式、面板与对话框工厂注册、dialog bindings、profile 路径、运行时回绑、afterBootstrap/onApplicationShutdown 均不再直接访问 <code>CustomerModule</code> 字段；<code>CustomerModule</code> 结构保持兼容。UiShell/April 构建通过。后续消费方（测试夹具/客户模块）可按需迁移，不强制一次改完。
+      </div>
+    </article>
+
+    <!-- C7 -->
+    <article id="c7" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-5 shadow-sm">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="font-serif text-2xl">把场景几何 sink 按维度拆成能力</h3>
+          <p class="text-sm text-slate-500 mt-1">Fat Interface · 静默丢弃 · LSP</p>
+        </div>
+        <span class="text-xs font-semibold px-3 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <span class="chip">Engine/Common/SceneRenderContract.h</span><span class="chip">UI/2D/RenderSceneBuilder</span><span class="chip">UI/3D/Mesh3DBuilder</span><span class="chip">SceneGeometryCollector</span>
+      </div>
+
+      <p class="font-mono text-xs text-slate-600 leading-6">
+        Engine/Common/Include/Engine/Scene/SceneRenderContract.h:31-146（7 个纯虚 + 8 个默认实现，2D/3D 原语混在一起）<br/>
+        UI/2D/Src/UI/ViewWidget/RenderSceneBuilder.cpp:770-790（emitText / emitTextEx / emitImagePlaceholder 为空）<br/>
+        UI/3D/Include/UI3D/Render3D/Mesh3DBuilder.h:306-321（6 个 2D 原语空实现）<br/>
+        Engine/Common/Include/Engine/Scene/SceneGeometryCollector.h:54-71（同样 6 个）<br/>
+        Engine/2D/Src/Geometry/EntityGeometryEmitter.cpp:53-484（eType switch，default 返回 false）
+      </p>
+
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">Before · 一个 sink 两种世界</div>
+          <pre class="mermaid">
+flowchart TB
+  S[ISceneGeometrySink]
+  S --> P2[emitPolyline / emitText / emitImage]
+  S --> P3[emitTriangleSoup / emitBBox]
+  P2 -. 3D 空实现 .-> L[文本/位图静默丢失]
+  P3 -. 2D 空实现 .-> L
+  classDef hot fill:#fee2e2,stroke:#dc2626,color:#7f1d1d;
+  class L hot
+          </pre>
+        </div>
+        <div class="rounded-lg border border-stone-200 p-3">
+          <div class="label mb-2">After · 能力接口 + 显式结果</div>
+          <pre class="mermaid">
+flowchart TB
+  S[ISceneGeometrySink]
+  S --> A[I2DPrimitiveSink]
+  S --> B[I3DPrimitiveSink]
+  A --> Q{支持该原语?}
+  B --> Q
+  Q -->|是| E[emit]
+  Q -->|否| R[返回 Unsupported，调用方决策]
+  classDef deep fill:#0f172a,stroke:#0f172a,color:#f8fafc;
+  class S deep
+          </pre>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 text-sm">
+        <div><div class="label mb-1">问题</div><p class="text-slate-700">sink 把 2D 与 3D 原语塞进同一个接口，再用空实现让「不支持」变得不可见：2D 渲染器丢文本/位图，3D 渲染器丢 6 类 2D 原语，收集器也一样。调用方没有任何能力查询或返回值可判断。</p></div>
+        <div><div class="label mb-1">方案</div><p class="text-slate-700">拆 <code>I2DPrimitiveSink</code> / <code>I3DPrimitiveSink</code>，emit 返回 <code>Unsupported</code> 或提供 <code>supports(kind)</code>；通用收集器按 sink 能力转发。这与 <code>ICadViewport::supportsX()</code> 的既有正例一致。</p></div>
+      </div>
+
+      <ul class="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700">
+        <li>· 静默丢弃变成显式失败</li>
+        <li>· 每个 sink 只实现自己的维度</li>
+        <li>· 渲染回归可直接断言</li>
+        <li>· 消除 8 个默认空实现</li>
+      </ul>
+      <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
+        <strong>进展（2026-12-16）：</strong>已落地：<code>ISceneGeometrySink</code> 新增 <code>EmitResult</code> + <code>supports(SceneSinkCapability)</code>；RenderSceneBuilder/Mesh3DBuilder/SceneGeometryCollector/测试 sink 已显式返回 <code>Ok/Unsupported</code>；<code>EntityGeometryEmitter</code> 对 TEXT/IMAGE 的 <code>Unsupported</code> 显式返回失败。<strong>调用侧不再静默丢弃</strong>：<code>SceneManager::gatherGeometry</code> 与 <code>RenderSceneBuilder</code> 增量路径均检查 <code>emitEntityGeometry</code> 返回值并记录 <code>type/name/id</code> 告警。新增聚焦测试 <code>UnsupportedTypeEmitsNothing</code>（无 handler 类型返回 false 且不发射任何原语）。<code>I2DPrimitiveSink/I3DPrimitiveSink</code> 物理拆分因 ABI/多实现成本仍按兼容方案（能力查询 + 显式结果）执行，不作为本轮破坏性改动。
+      </div>
+    </article>
+  </section>
+
+  <section class="space-y-5">
+    <h2 class="font-serif text-2xl">已经做对的地方</h2>
+    <p class="text-sm text-slate-600 max-w-3xl">审查不能只列问题。下面这些是真实的深度模块，应该作为后续改造的模板，而不是重写对象。</p>
+    <div class="grid md:grid-cols-2 gap-4 text-sm">
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">RenderX / RHI</p>
+        <p class="text-emerald-900/80 mt-1">唯一公共头 <code>renderx.h</code> 只有 <code>&lt;cstdint&gt;</code>；GL / Metal / Null 三后端共享 <code>IGpuDevice</code>，不支持的能力返回 <code>ErrorUnsupported</code>，不静默降级。</p>
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">CAM 契约</p>
+        <p class="text-emerald-900/80 mt-1"><code>ToolpathJobInput</code> / <code>CamPlan</code> 是纯值类型，不依赖 Engine / UI / Hardware；转换只在 <code>CamInputBridge</code>。这是标准 ports &amp; adapters。</p>
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">命令契约拆分</p>
+        <p class="text-emerald-900/80 mt-1"><code>ICommandState / ICommandCatalog / ICommandProfileRegistrar / ICommandInvoker</code> 四个窄接口各自可 fake，ISP 做得好。</p>
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">IPropertySink / EntityEditorFactory</p>
+        <p class="text-emerald-900/80 mt-1">图元属性通过 sink 输出，UI 不认识具体图元；编辑器按 <code>EType</code> 注册。<strong>把这两个模式复制到序列化、捕捉、导出即可解决 C1。</strong></p>
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">RenderAbstraction</p>
+        <p class="text-emerald-900/80 mt-1">头文件库零依赖，UI 不接触 <code>rx*</code> C ABI；文件里明确写了「不是可插拔后端抽象」，避免过度承诺。</p>
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">治理门禁</p>
+        <p class="text-emerald-900/80 mt-1">依赖方向、include 棘轮、Scene 写面、C ABI、UI 边界 allowlist 都会在 configure / ctest 硬失败，且 allowlist 有 stale 校验。</p>
+      </div>
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+        <p class="font-semibold text-emerald-900">ICadViewport 的能力查询</p>
+        <p class="text-emerald-900/80 mt-1">3D 适配器对绘图/测量/工具返回 false，但先提供 <code>supportsX()</code>，调用方先查再做；拒绝是可见的。这正是 C7 应该复制的写法。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="top-recommendation" class="rounded-2xl deep text-slate-100 p-8 md:p-10 space-y-3">
+    <p class="label text-slate-400">Top recommendation</p>
+    <h2 class="font-serif text-3xl text-white">先做 C1：图元能力注册表</h2>
+    <p class="text-slate-300 max-w-3xl text-sm leading-6">它是 226 处类型判定里最集中的一片，也是唯一已经有正例（EntityEditorFactory / IPropertySink）可以直接复制的改造；一次动手能同时降低 OCP、Shotgun Surgery 和测试成本。把 C2 作为同一个 PR 的护栏：在触达 UiShell/customers 时同步收紧白名单，避免依赖面回弹。若同一轮只能再做一件，选 C7——它修的是「静默丢失」，属于正确性问题，不只是结构问题。</p>
+    <p class="text-emerald-300 text-xs">本轮状态：C1/C7 已按推荐落地，C2–C6 同步处理；逐项证据见文末「本轮处理结果对账」。</p>
+    <div class="flex flex-wrap gap-3 pt-2 text-xs">
+      <a href="#c1" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20">← C1 图元能力</a>
+      <a href="#c2" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20">C2 白名单收紧</a>
+      <a href="#c3" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20">C3 命令合并</a>
+      <a href="#c7" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20">C7 几何 sink</a>
+    </div>
+  </section>
+
+  <section id="resolution-summary" class="rounded-2xl border border-stone-200 bg-white p-6 md:p-8 space-y-4 shadow-sm">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 class="font-serif text-2xl">本轮处理结果对账（C1–C7）</h2>
+        <p class="text-sm text-slate-500 mt-1">2026-12-16 · 按“能落地全部落地，ABI/仓库硬约束分阶段 + 证据”口径</p>
+      </div>
+      <span class="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">All items addressed</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full text-sm text-left text-slate-700">
+        <thead class="text-xs uppercase text-slate-500 border-b border-stone-200">
+          <tr><th class="py-2 pr-4">项</th><th class="py-2 pr-4">状态</th><th class="py-2">证据 / 约束说明</th></tr>
+        </thead>
+        <tbody class="divide-y divide-stone-100">
+          <tr><td class="py-2 pr-4 font-mono">C1</td><td class="py-2 pr-4 text-emerald-700 font-semibold">完成</td><td class="py-2">生产代码 <code>switch(…eType)</code> 清零（序列化/属性/场景树/捕捉/CAM/导出/几何查询/离散化/Tessellator/能力表均表驱动）；<code>Engine2DTests</code> 1540 passed。</td></tr>
+          <tr><td class="py-2 pr-4 font-mono">C2</td><td class="py-2 pr-4 text-emerald-700 font-semibold">完成（只减不增）</td><td class="py-2">未新增 allowlist；删除重复条目；configure 棘轮 OK（13/48/18/75/0/0），stale 反向检查通过。</td></tr>
+          <tr><td class="py-2 pr-4 font-mono">C3</td><td class="py-2 pr-4 text-emerald-700 font-semibold">按约束完成</td><td class="py-2">索引构建/别名解析下沉到 <code>Cmd::CommandCatalogBase/Index</code>；<strong>不合并 2D/3D 类型</strong>（仓库 DLL 边界约束）。Catalog 契约测试通过。</td></tr>
+          <tr><td class="py-2 pr-4 font-mono">C4</td><td class="py-2 pr-4 text-amber-700 font-semibold">能力层完成，ABI 收缩分期</td><td class="py-2"><code>supports2DGeometry/supportsParametric2D/supportsControlPointEditing</code> + 窄接口落地并迁移调用点；<code>AprEntity</code> 默认空实现物理收缩属 ABI 高风险，未在本轮强拆。</td></tr>
+          <tr><td class="py-2 pr-4 font-mono">C5</td><td class="py-2 pr-4 text-emerald-700 font-semibold">完成</td><td class="py-2"><code>SceneDimension</code>/<code>dimension()</code>/<code>canHandleEntity()</code> 显式能力；2D/3D 实现与 4 处跨维度下转型改为先查再做；2D/3D 测试通过。</td></tr>
+          <tr><td class="py-2 pr-4 font-mono">C6</td><td class="py-2 pr-4 text-emerald-700 font-semibold">完成</td><td class="py-2">五组窄视图 + <code>CustomerModuleViews</code>；<code>AppBootstrap</code> 装配面全部改走窄视图，<code>CustomerModule</code> 保持兼容。</td></tr>
+          <tr><td class="py-2 pr-4 font-mono">C7</td><td class="py-2 pr-4 text-emerald-700 font-semibold">完成</td><td class="py-2"><code>EmitResult/supports()</code> + 全/增量调用侧失败告警 + <code>UnsupportedTypeEmitsNothing</code> 测试；sink 物理拆接口按兼容方案（能力 + 显式结果）执行。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="text-xs text-slate-500 leading-6 border-t border-stone-200 pt-6">
+    <p>审查口径：只读源码与 CMake，不编译、不改仓库。行号/计数基于 2026-12-14 快照并于 2026-12-16 按当前仓库抽样校正，仍可能随代码演进漂移。</p>
+    <p class="mt-1">复现要点：<code>rg -c "case Eg::EType::" FileIO/FileIO/Src/AprEntitySerializer.cpp</code> · <code>rg -n "switch \(.*eType" --glob '*.{h,cpp}'</code> · <code>rg '^#include "Engine' UI/2D --glob '*.{h,cpp}'</code> · <code>git log --oneline -15</code></p>
+  </footer>
+</main>
+</body>
+</html>
