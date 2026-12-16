@@ -25,8 +25,11 @@ public:
         return m_viewport;
     }
 
-    /// 按动作名分发：zoom_in / zoom_out / zoom_fit / zoom_selection / reset / pan
+    /// 按动作名分发视图与捕捉开关。
     void handle(const QString& action);
+
+    /// 开关命令的实际状态；无视口时返回 false。
+    bool isEnabled(const QString& action) const;
 
 private:
     RenderViewport2D* m_viewport{ nullptr };

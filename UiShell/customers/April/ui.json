@@ -1116,6 +1116,7 @@
               "commandId": "view.grid_visible",
               "titleKey": "Show Grid",
               "iconKey": ":/ui/common/Icons/View3D/grid.svg",
+              "checkable": true,
               "workbenches": [
                 "2D"
               ]
@@ -1126,6 +1127,7 @@
               "commandId": "view.snap_enabled",
               "titleKey": "Snap Enabled",
               "iconKey": ":/ui/common/Icons/View/snap.svg",
+              "checkable": true,
               "workbenches": [
                 "2D"
               ]
@@ -1136,6 +1138,7 @@
               "commandId": "view.ortho_mode",
               "titleKey": "Ortho Mode",
               "iconKey": ":/ui/common/Icons/View/ortho.svg",
+              "checkable": true,
               "workbenches": [
                 "2D"
               ]
@@ -1146,6 +1149,7 @@
               "commandId": "view.angle_snap",
               "titleKey": "Angle Snap",
               "iconKey": ":/ui/common/Icons/View/angle_snap.svg",
+              "checkable": true,
               "workbenches": [
                 "2D"
               ]

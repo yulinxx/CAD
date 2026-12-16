@@ -105,7 +105,6 @@ namespace
                 return;
             if (auto* settings = root->settingsService())
                 settings->saveCurrentCommonSettings();
-            root->saveCurrentWorkbenchSettings();
         });
     }
 }  // namespace

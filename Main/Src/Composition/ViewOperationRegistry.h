@@ -4,7 +4,6 @@
 
 class OperationBus;
 class ViewportActionHub;
-class UiStateCenter;
 class LayerEditService;
 class UnitManager;
 namespace Ui { class ViewCaptureService; }
@@ -21,7 +20,6 @@ class ViewOperationRegistry
 public:
     ViewOperationRegistry(OperationBus* bus,
         ViewportActionHub* viewportActionHub,
-        UiStateCenter* stateCenter,
         LayerEditService* layerEditService,
         UnitManager* unitManager,
         Ui::ViewCaptureService* captureService = nullptr,
@@ -32,7 +30,6 @@ public:
 private:
     OperationBus* m_bus;
     ViewportActionHub* m_viewportActionHub;
-    UiStateCenter* m_stateCenter;
     LayerEditService* m_layerEditService;
     UnitManager* m_unitManager;
     Ui::ViewCaptureService* m_captureService;

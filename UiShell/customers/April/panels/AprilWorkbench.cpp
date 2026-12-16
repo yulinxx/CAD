@@ -113,6 +113,9 @@ namespace Apr
         if (m_viewportFactory)
         {
             m_cadViewport = m_viewportFactory->create2D(parent);
+            // April 只有一个中央视口，创建后即为活动视图；AprilX 多文档则在标签激活时调用。
+            if (m_cadViewport)
+                m_cadViewport->makeActive();
             attachViewportCallbacks();
             QWidget* w = m_cadViewport ? m_cadViewport->widget() : nullptr;
             if (w)

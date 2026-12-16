@@ -9,7 +9,6 @@
 #include <functional>
 
 class OperationBus;
-class UiStateCenter;
 class LayerManager;
 class PersistenceService;
 class ImportService;
@@ -41,7 +40,7 @@ struct FileOperationConfig
     ExportService* exportService = nullptr;
     IRecentFileService* recentFiles = nullptr;
     HelpDialogService* helpDialog = nullptr;
-    UiStateCenter* stateCenter = nullptr;
+    std::function<QString()> workbenchIdProvider;
     PersistenceService* persistence = nullptr;
     QWidget* parentWidget = nullptr;
 
@@ -103,7 +102,7 @@ private:
     /**
      * @brief 新建/打开前的未保存处置：提示保存，返回是否可以继续替换当前文档
      *
-     * 只问当前工作台的脏标记（activeDocDirty）。返回值语义：
+     * 只问本注册表绑定的 2D 场景脏标记。返回值语义：
      *   - true  文档干净，或用户选择"不保存" → 调用方可以继续清空/替换；
      *   - false 用户取消，或保存失败/取消另存，或保存后文档仍脏 → 调用方必须中止，
      *           否则 clearScene() 会把未保存内容直接抹掉（数据丢失）。
@@ -138,7 +137,7 @@ private:
     ExportService* m_exportService;
     IRecentFileService* m_recentFiles;
     HelpDialogService* m_helpDialog;
-    UiStateCenter* m_stateCenter;
+    std::function<QString()> m_workbenchIdProvider;
     PersistenceService* m_persistence;
     QWidget* m_parentWidget;
     IUndoRedoManager* m_undoRedoManager;

@@ -13,7 +13,6 @@
 #include "UI2D/Operation/IOperation.h"
 
 #include "UI/FileOperationUtils.h"
-#include "UI/Services/UiStateCenter.h"
 #include "UI/Services/FileDialogService.h"
 #include "UI/Services/IRecentFileService.h"
 #include "UI/Services/HelpDialogService.h"
@@ -92,7 +91,7 @@ FileOperationRegistry::FileOperationRegistry(const FileOperationConfig& config)
     , m_exportService(config.exportService)
     , m_recentFiles(config.recentFiles)
     , m_helpDialog(config.helpDialog)
-    , m_stateCenter(config.stateCenter)
+    , m_workbenchIdProvider(std::move(config.workbenchIdProvider))
     , m_persistence(config.persistence)
     , m_parentWidget(config.parentWidget)
     , m_undoRedoManager(config.undoRedoManager)
@@ -134,7 +133,7 @@ bool FileOperationRegistry::confirmDiscardCurrentDocument()
 {
     // 只问当前工作台的脏标记：另一工作台的未存改动不该在打开/新建时被顺手保存
     // （关闭提示才用 dirty=任一，见 WorkbenchWindow::closeEvent）
-    if (!m_stateCenter || !m_stateCenter->activeDocDirty())
+    if (!m_sceneManager || !m_sceneManager->isDirty())
     {
         return true;
     }
@@ -157,9 +156,9 @@ bool FileOperationRegistry::confirmDiscardCurrentDocument()
     {
         return false;
     }
-    // 保存后复查脏标记（doExport 成功路径会 refreshDirty）：
-    // 仍脏说明没真存上，按失败处理，杜绝数据丢失
-    return !m_stateCenter->activeDocDirty();
+    // 保存成功路径会清除引擎脏标记；保存后复查：仍脏说明没真存上，
+    // 按失败处理，杜绝数据丢失。
+    return !m_sceneManager || !m_sceneManager->isDirty();
 }
 
 // ==================== 公共模板方法 ====================
@@ -195,10 +194,6 @@ void FileOperationRegistry::resetDocumentState()
         m_layerManager->resetToDefaultDocument();
     }
 
-    if (m_stateCenter)
-    {
-        m_stateCenter->setCurrentDocumentId(QString());
-    }
 }
 
 bool FileOperationRegistry::doExport(const std::string& filePath)
@@ -226,13 +221,6 @@ bool FileOperationRegistry::doExport(const std::string& filePath)
         m_sceneManager->clearDirty();
     }
 
-    if (m_stateCenter)
-    {
-        // 引擎脏标记已清，探针重算：2D 变干净 → 标题 "*" 消失；
-        // 若另一工作台仍有未存文档，dirty(任一) 保持 true，关闭提示不丢
-        m_stateCenter->refreshDirty();
-        m_stateCenter->setCurrentDocumentId(QString::fromStdString(filePath));
-    }
     if (m_recentFiles)
     {
         m_recentFiles->addRecentFile(QString::fromStdString(filePath), QStringLiteral("2D"));
@@ -312,15 +300,6 @@ bool FileOperationRegistry::doOpenFile(const QString& filePath)
         m_sceneManager->clearDirty();
     }
 
-    // 引擎脏标记清完之后再写状态中心（顺序不能反，探针读的是引擎脏标记）：
-    // 不写 docId，标题文件名会停在上一个文件名（Save/SaveAs 已由 doExport 写入）；
-    // 不 refreshDirty，打开干净文件后标题会挂着上一份文档的 "*"
-    if (m_stateCenter)
-    {
-        m_stateCenter->setCurrentDocumentId(filePath);
-        m_stateCenter->refreshDirty();
-    }
-
     return true;
 }
 
@@ -362,7 +341,7 @@ void FileOperationRegistry::doImportFilePath(const QString& filePath)
     }
 
     // 菜单入口此前不带工作台，2D 下能选到 3D 格式：这里用与拖拽相同的判据校验维度
-    const QString workbenchId = m_stateCenter ? m_stateCenter->currentWorkbenchId() : QString();
+    const QString workbenchId = m_workbenchIdProvider ? m_workbenchIdProvider() : QString();
     const bool knownWorkbench = (workbenchId == QStringLiteral("2D") || workbenchId == QStringLiteral("3D"));
     if (knownWorkbench)
     {
@@ -536,10 +515,6 @@ void FileOperationRegistry::registerFileNewOps()
             // 标题 "*" 不消失
             scene->clearDirty();
         }
-        if (m_stateCenter)
-        {
-            m_stateCenter->refreshDirty();
-        }
     });
 }
 
@@ -650,7 +625,7 @@ void FileOperationRegistry::registerImportOps()
     // 要替换当前文档请用 File ▸ Open（仅 .apr）
     Ops::declare(reg, OperationId::File_ImportAll, [this] {
         // 过滤器与拖拽共用一份判据，并按当前工作台过滤维度
-        const QString workbenchId = m_stateCenter ? m_stateCenter->currentWorkbenchId() : QString();
+        const QString workbenchId = m_workbenchIdProvider ? m_workbenchIdProvider() : QString();
         const QStringList extensions =
             m_importService ? m_importService->importableExtensions(workbenchId) : QStringList();
         QString filePath = FileDialogService::getOpenFileName(
@@ -790,11 +765,6 @@ bool FileOperationRegistry::restoreRecoveryFile(
     if (m_sceneManager)
     {
         m_sceneManager->markDirty();
-    }
-    if (m_stateCenter)
-    {
-        m_stateCenter->setCurrentDocumentId(untitled ? QString() : originalPath);
-        m_stateCenter->refreshDirty();
     }
     APR_INFOF("[FileOperation] Restored autosaved content from: %s", recoveryPath.toUtf8().constData());
     return true;

@@ -1,10 +1,11 @@
 #pragma once
 
+#include <QString>
+
+#include <functional>
 #include <memory>
 #include <vector>
 
-#include "UI/Services/UiServices.h"
-#include "UI/Services/UiStateCenter.h"
 #include "UI/Documents/SceneDocument2D.h"
 #include "UI2D/Operation/OperationBus.h"
 
@@ -30,12 +31,10 @@ class ImportService;
 class ImportDispatcher;
 class ExportService;
 class ExportDispatcher;
-class FileDialogService;
 class RecentFileService;
+class IRecentFileService;
 class HelpDialogService;
 class PersistenceService;
-
-class MachiningDataBridgeService;  // 3D → 2D 加工数据桥（数据模型 C）
 
 class SelectionService;
 class ISelectionService;
@@ -108,9 +107,6 @@ public:
     /// 获取 ApplicationCompositionRoot 单例实例（由 AppBootstrapper 创建时设置）
     static ApplicationCompositionRoot* instance();
 
-    /// 保存当前工作台的运行时设置到数据库（退出时兜底；由 CADApplicationRuntime 在 aboutToQuit 经根指针调用）
-    void saveCurrentWorkbenchSettings();
-
 public:
     /// 注入宿主主窗口（M6：由 UiShell 的 QMainWindow 提供，不再是旧 WorkbenchWindow）。
     /// 组合根只借用指针，不拥有窗口；必须在 build() 前设置。
@@ -121,9 +117,6 @@ public:
 
     /// 获取设置服务（运行期设置保存 / 主题 / 语言同步的唯一入口，生命周期随组合根）
     SettingsService* settingsService();
-
-    /// 获取状态中心
-    UiStateCenter* stateCenter();
 
     /// 获取操作总线
     OperationBus* operationBus();
@@ -167,28 +160,20 @@ public:
         return m_document2D.get();
     }
 
-    /// 获取算法应用服务
-    AlgorithmApplicationService* algorithmService()
-    {
-        return m_algorithmService.get();
-    }
-
     /// 获取导出分发器
     ExportDispatcher* exportDispatcher()
     {
         return m_exportDispatcher.get();
     }
 
-    /// 获取文件对话框服务
-    FileDialogService* fileDialogService()
-    {
-        return m_fileDialogService.get();
-    }
+    /// 获取最近文件服务
+    IRecentFileService* recentFileService();
 
-    /// 获取组装后的 UI 服务集合
-    const UiServices& uiServices() const
+    /// 获取视口截图服务：2D 与 3D 的「导出视图」命令共用同一实例，
+    /// 保证两次导出的落盘目录与命名规则一致。
+    Ui::ViewCaptureService* captureService()
     {
-        return m_uiServices;
+        return m_captureService.get();
     }
 
     /// 获取帮助弹窗服务
@@ -203,16 +188,14 @@ public:
         return m_sceneManager3D.get();
     }
 
+    /// 当前视口形态由客户层提供，只用于导入格式过滤等显式场景判断。
+    void setWorkbenchIdProvider(std::function<QString()> provider) { m_workbenchIdProvider = std::move(provider); }
+    QString currentWorkbenchId() const { return m_workbenchIdProvider ? m_workbenchIdProvider() : QString(); }
+
     /// 获取场景管理器
     Eg::SceneManager* sceneManager()
     {
         return m_sceneManager.get();
-    }
-
-    /// 获取 3D → 2D 加工数据桥（数据模型 C；切片提供者未注册时 isAvailable() 为 false）
-    MachiningDataBridgeService* machiningDataBridge()
-    {
-        return m_machiningDataBridge.get();
     }
 
     /// 获取场景编辑服务
@@ -282,14 +265,10 @@ public:
 
 private:
     // ---- 构造函数拆分（P5 结构性优化）----
-    // 组装 UI 服务集合（RecentFileService + 图层桥接 + ShellHost 配置）
-    UiServices assembleUiServices();
+    // 绑定图层、选择与填充几何等场景级协作关系
+    void attachSceneServices();
     // 初始化导入/导出服务层（读取器/写入器注册 + 信号槽连接）
-    void setupImportExportServices(UiServices& uiServices);
-    // 创建文件/帮助对话框服务
-    void setupDialogServices();
-    // 场景变更 → 脏状态同步
-    void setupDirtyStateSync();
+    void setupImportExportServices();
     // 按装配逆序撤销已完成的接线（观察者注册 / 桥接 attach / 单例回调），
     // 供 build() 中途失败时立即回滚，以及析构时显式清理，不依赖成员声明顺序。
     // 幂等：每步都做空值守卫，重复调用安全。
@@ -320,8 +299,8 @@ private:
     /// 宿主主窗口（借用指针，生命周期由 UiShell 管理）
     QMainWindow* m_mainWindow{ nullptr };
 
-    /// UI 状态中心
-    std::unique_ptr<UiStateCenter> m_stateCenter;
+    /// 客户层当前视口形态；不缓存副本，避免切换后多处状态不一致。
+    std::function<QString()> m_workbenchIdProvider;
 
     /// 设置服务（自持数据库连接；与业务库同一个文件，见 AppPathManager::databasePath）
     std::unique_ptr<SettingsService> m_settingsService;
@@ -340,9 +319,6 @@ private:
 
     /// 3D 场景管理器
     std::unique_ptr<Eg::SceneManager3D> m_sceneManager3D;
-
-    /// 3D → 2D 加工数据桥（数据模型 C）
-    std::unique_ptr<MachiningDataBridgeService> m_machiningDataBridge;
 
     /// 撤销重做管理器（新系统）
     std::unique_ptr<UndoRedoManager> m_undoRedoManager;
@@ -398,14 +374,8 @@ private:
     /// 导出分发器（管理格式写入器注册）
     std::unique_ptr<ExportDispatcher> m_exportDispatcher;
 
-    /// 文件对话框服务
-    std::unique_ptr<FileDialogService> m_fileDialogService;
-
     /// 最近文件服务
     std::unique_ptr<RecentFileService> m_recentFileService;
-
-    /// 组装后的 UI 服务集合
-    UiServices m_uiServices;
 
     /// 帮助弹窗服务
     std::unique_ptr<HelpDialogService> m_helpDialogService;

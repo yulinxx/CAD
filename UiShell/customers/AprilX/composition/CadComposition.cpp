@@ -57,12 +57,16 @@ namespace AprX
         DocumentSharedServices shared;
         shared.clipboard = root->clipboard();
         shared.viewportActionHub = root->viewportActionHub();
-        shared.stateCenter = root->stateCenter();
         shared.unitManager = root->unitManager();
         shared.parentWidget = root->mainWindow();
         ImportDispatcher* importDispatcher = root->importDispatcher();
         ExportDispatcher* exportDispatcher = root->exportDispatcher();
         DocumentSceneStore* sceneStore = &documents.sceneStore();
+        root->setWorkbenchIdProvider([sceneStore]() {
+            if (!sceneStore->activeContext())
+                return QString();
+            return sceneStore->activeIsThreeD() ? QStringLiteral("3D") : QStringLiteral("2D");
+        });
         shared.createOperationBindings = [shared, importDispatcher, exportDispatcher, sceneStore](DocumentSceneContext& context)
             -> std::unique_ptr<IDocumentOperationBindings>
         {
@@ -113,11 +117,11 @@ namespace AprX
                 });
             bindings->edit = std::make_unique<EditOperationRegistry>(
                 context.operationBus2D.get(), context.sceneEdit2D.get(), context.undoRedo2D.get(),
-                shared.clipboard, nullptr, shared.viewportActionHub, shared.stateCenter,
+                shared.clipboard, nullptr, shared.viewportActionHub,
                 context.layerEdit2D.get(), shared.unitManager, shared.parentWidget,
                 shared.captureService);
             bindings->view = std::make_unique<ViewOperationRegistry>(
-                context.operationBus2D.get(), shared.viewportActionHub, shared.stateCenter,
+                context.operationBus2D.get(), shared.viewportActionHub,
                 context.layerEdit2D.get(), shared.unitManager, shared.captureService,
                 shared.parentWidget);
             bindings->algorithm = std::make_unique<AlgorithmOperationRegistry>(

@@ -5,7 +5,6 @@
  * 负责组装和初始化所有核心服务。
  */
 #include "ApplicationCompositionRoot.h"
-#include "MachiningDataBridgeService.h"
 #include "ImportExportServiceSetup.h"
 #include "OperationRegistrar.h"
 
@@ -18,10 +17,7 @@
 #include "UI2D/Operation/OperationRegistry.h"
 #include "UI2D/Operation/OperationRouting.h"
 
-#include "UI/Services/UiServices.h"
 #include <QMainWindow>
-#include "UI/Services/UiStateCenter.h"
-#include "UI/Services/HelpDialogService.h"
 #include "UI/Safety/EmergencyStopController.h"
 
 #include "UI2D/Edit/QtLayerManagerBridge.h"
@@ -74,9 +70,9 @@ private:
 
 #include "UI/Settings/SettingsService.h"
 
-#include "UI/Services/FileDialogService.h"
 #include "UI/Services/IRecentFileService.h"
 #include "UI/Services/RecentFileService.h"
+#include "UI/Services/HelpDialogService.h"
 
 #include "Engine/FrameworkSingletonRegistry.h"
 #include "Engine/Text/FontManager.h"
@@ -253,13 +249,11 @@ ISelectionService* ApplicationCompositionRoot::selectionService()
 
 // 应用组合根构造函数
 // 职责：创建所有核心服务实例，完成依赖注入和信号连接
-// 装配顺序：UI 基础服务 → 导入导出 → 对话框服务 → 脏状态同步 → 操作注册
+// 服务在构造期创建，场景协作关系与操作在 build() 中显式装配。
 ApplicationCompositionRoot::ApplicationCompositionRoot()
-    : m_stateCenter(std::make_unique<UiStateCenter>())
-    , m_operationBus(std::make_unique<OperationBus>())
+    : m_operationBus(std::make_unique<OperationBus>())
     , m_sceneManager(std::make_unique<Eg::SceneManager>())
     , m_sceneManager3D(std::make_unique<Eg::SceneManager3D>())
-    , m_machiningDataBridge(std::make_unique<MachiningDataBridgeService>(m_sceneManager.get(), m_sceneManager3D.get()))
     , m_undoRedoManager(std::make_unique<UndoRedoManager>(m_sceneManager.get()))
     , m_sceneEditService(std::make_unique<SceneEditService>(m_sceneManager.get(), m_undoRedoManager.get()))
     , m_clipboard(std::make_unique<Eg::EntityClipboard>())
@@ -297,7 +291,7 @@ bool ApplicationCompositionRoot::build()
 
     // 核心服务必须就绪：它们由构造函数成员初始化列表创建，为空意味着初始化失败。
     // 缺失时立即失败，绝不把一个缺关键依赖的根对象暴露成可用状态。
-    if (!m_stateCenter || !m_operationBus || !m_mainWindow)
+    if (!m_operationBus || !m_mainWindow)
     {
         APR_ERROR("[ApplicationCompositionRoot] build failed: core service missing");
         // 当前失败发生在任何接线之前，teardownAssembled 为空操作；
@@ -341,12 +335,9 @@ bool ApplicationCompositionRoot::build()
         m_settingsService->init();
     }
 
-    // 装配顺序：UI 服务 → 导入导出 → 对话框 → 脏状态 → 操作注册
-    UiServices uiServices = assembleUiServices();
-    setupImportExportServices(uiServices);
-    m_uiServices = uiServices;
-    setupDialogServices();
-    setupDirtyStateSync();
+    // 装配顺序：场景协作关系 → 导入导出 → 操作注册
+    attachSceneServices();
+    setupImportExportServices();
 
     // 硬件宿主与加工服务必须在 registerAllOperations() **之前**创建。
     // 硬件真正启动（startHardware）发生在应用启动流程的后段，
@@ -390,55 +381,24 @@ bool ApplicationCompositionRoot::build()
 
 // ==================== 构造函数拆分子方法（P5 结构性优化） ====================
 
-UiServices ApplicationCompositionRoot::assembleUiServices()
+void ApplicationCompositionRoot::attachSceneServices()
 {
     // 创建最近文件服务
     m_recentFileService = std::make_unique<RecentFileService>(persistenceService());
+    m_helpDialogService = std::make_unique<HelpDialogService>();
 
-    // 算法应用服务（供工作台在算法运行期间禁用工具交互）
-    // 提前创建，避免装配容器在注册器创建前就拿到空算法服务；
-    // 后续 OperationRegistrar 仍会复用 m_algorithmService，不再重复创建。
-    AlgorithmRunner* algorithmRunnerPtr = algorithmRunner();
-    (void)algorithmRunnerPtr;
-
-    // 组装 UI 服务集合
-    UiServices uiServices;
-    uiServices.uiState.stateCenter = m_stateCenter.get();
-    uiServices.commands.operationBus = m_operationBus.get();
-    uiServices.scene.document2D = m_document2D.get();
-    uiServices.scene.sceneEditService = m_sceneEditService.get();
-    // 撤销/重做管理器必须填进 UiServices：Workbench2D::createToolbars 会把
-    // m_commands.undoManager **按值捕进** setUndoRedoProvider 的闭包，而
-    // CommandActionHub::captureSnapshot 拿这个 provider 的结果**覆盖**
-    // snapshot.canUndo / canRedo。这里漏填时闭包捕到的是 nullptr，
-    // canUndo 恒为 false，edit.undo / edit.redo 的 RequiresUndo / RequiresRedo
-    // 判定永远不通过 —— 菜单和工具栏的撤销/重做一直置灰，而置灰的 QAction
-    // 连它的 Ctrl+Z / Ctrl+Y 都不会触发，表现就是「撤销完全没反应」。
-    uiServices.commands.undoManager = m_undoRedoManager.get();
-
-    uiServices.scene.selectionService = m_selectionService.get();
-    uiServices.view.viewportActionHub = m_viewportActionHub.get();
-    uiServices.view.unitManager = m_unitManager.get();
-    uiServices.scene.layerManager = m_layerManager.get();
-    uiServices.scene.layerManagerBridge = m_layerManagerBridge.get();
-    uiServices.scene.layerEditService = m_layerEditService.get();
-    uiServices.persistence.persistenceService = persistenceService();
-    uiServices.persistence.recentFileService = m_recentFileService.get();
-    uiServices.scene.clipboard = m_clipboard.get();
-    uiServices.algorithm.algorithmApplicationService = m_algorithmService.get();
-    // 设置服务显式注入各消费方（窗口/工作台/菜单分发器），消费方不再经
-    // ApplicationCompositionRoot::getSettingsService() 静态回查组合根实例。
-    uiServices.settings.settingsService = m_settingsService.get();
+    // 算法应用服务供工作台在算法运行期间禁用工具交互。
+    // 提前创建，避免操作注册器拿到空算法服务；后续 OperationRegistrar 仍会复用
+    // m_algorithmService，不再重复创建。
+    algorithmRunner();
 
     // LayerManagerBridge 注册为 LayerManager 观察者
     m_layerManager->addObserver(m_layerManagerBridge.get());
-
     // LayerManager 注入 SceneEditService，添加图元时自动分配图层
     m_sceneEditService->setLayerManager(m_layerManager.get());
 
     // 填充几何更新协调器（单例）：图元移动/变换后增量重算色块填充（跟随位置）
     Eg::FillGeometryUpdater::instance().initialize(m_sceneManager.get(), m_layerManager.get(), m_sceneEditService.get());
-
     // 注入延迟派发器：Engine 层不依赖 Qt，无法自己把重算推迟到当前调用栈之后，
     // 由宿主提供实现（见 FillGeometryUpdater.h 文件头说明）。
     // 用 singleShot(0)：编辑事务（拖动松开 / 变换命令）返回后、下一次事件循环迭代执行，
@@ -448,16 +408,13 @@ UiServices ApplicationCompositionRoot::assembleUiServices()
     Eg::FillGeometryUpdater::instance().setDeferredDispatcher([](std::function<void()> task) {
         QTimer::singleShot(0, QCoreApplication::instance(), std::move(task));
     });
-
-    return uiServices;
 }
 
-void ApplicationCompositionRoot::setupImportExportServices(UiServices& uiServices)
+void ApplicationCompositionRoot::setupImportExportServices()
 {
     // 读取器/写入器注册、服务注入与进度信号接线统一在 ImportExportServiceSetup。
     // 用命名成员传参，避免 11 个位置参数中相邻同构类型写错顺序的静默 bug。
     ImportExportSetupContext ctx;
-    ctx.stateCenter = m_stateCenter.get();
     ctx.importService = m_importService.get();
     ctx.importDispatcher = m_importDispatcher.get();
     ctx.exportService = m_exportService.get();
@@ -467,16 +424,15 @@ void ApplicationCompositionRoot::setupImportExportServices(UiServices& uiService
     ctx.editService = m_sceneEditService.get();
     ctx.layerManager = m_layerManager.get();
     ctx.persistence = m_persistenceService.get();
-    ctx.captureService = m_captureService.get();
     ImportExportServiceSetup setup(ctx);
-    setup.setup(uiServices);
+    setup.setup();
 
     // 最近文件的服务级兜底回调：ImportContext 只有 FileOperationRegistry 的打开路径
     // 才带 recentFileAddCallback，普通导入（各格式菜单项、拖放）的 context 是空的，
     // 回写阶段会走这里 —— 否则导入过的文件永远进不了"最近文件"列表。
-    if (m_importService && uiServices.persistence.recentFileService)
+    if (m_importService && m_recentFileService)
     {
-        IRecentFileService* recentFiles = uiServices.persistence.recentFileService;
+        IRecentFileService* recentFiles = m_recentFileService.get();
         m_importService->setRecentFileAddCallback(
             [recentFiles](const QString& path, const QString& workbenchId) {
                 recentFiles->addRecentFile(path, workbenchId);
@@ -484,40 +440,11 @@ void ApplicationCompositionRoot::setupImportExportServices(UiServices& uiService
     }
 }
 
-void ApplicationCompositionRoot::setupDialogServices()
-{
-    m_fileDialogService = std::make_unique<FileDialogService>();
-    m_helpDialogService = std::make_unique<HelpDialogService>();
-}
-
-void ApplicationCompositionRoot::setupDirtyStateSync()
-{
-    // 2D 文档脏标记探针：状态中心据此重算 dirty（任一文档，供关闭/提示）与
-    // activeDocDirty（当前工作台文档，供标题 "*"）。3D 探针由 Workbench3D 初始化时注册。
-    if (m_stateCenter)
-    {
-        m_stateCenter->registerDirtyProbe(QStringLiteral("2D"), [this]() {
-            return m_sceneManager && m_sceneManager->isDirty();
-        });
-    }
-
-    // 场景变更 → 重新计算脏状态（探针回读引擎脏标记，此处不直接写值）
-    if (m_sceneManager)
-    {
-        m_sceneManager->setSceneChangedCallback(
-            [](void* ctx) {
-                auto* self = static_cast<ApplicationCompositionRoot*>(ctx);
-                if (self->m_stateCenter)
-                {
-                    self->m_stateCenter->refreshDirty();
-                }
-            },
-            this);
-    }
-}
-
 void ApplicationCompositionRoot::teardownAssembled()
 {
+    // 客户视口的借用回调不得延续到组合根注销与析构阶段。
+    m_workbenchIdProvider = {};
+
     // 按 build() 装配的逆序撤销已完成的接线。每步做空值守卫，保证幂等：
     // build() 中途失败会调用一次，析构时再调用一次，不得因重复调用崩溃。
     // 只撤销「外部/回调侧效应」（观察者注册、桥接 attach、单例回调、场景回调），
@@ -527,12 +454,6 @@ void ApplicationCompositionRoot::teardownAssembled()
     if (m_undoRedoManager && m_undoRedoObserver)
     {
         m_undoRedoManager->removeObserver(m_undoRedoObserver.get());
-    }
-
-    // 场景变更回调（setupDirtyStateSync 注册，捕获 this）—— 先清，避免销毁途中触发
-    if (m_sceneManager)
-    {
-        m_sceneManager->setSceneChangedCallback({}, nullptr);
     }
 
     // 填充几何更新协调器是进程级单例：解绑场景并清空延迟派发器
@@ -566,11 +487,6 @@ AlgorithmRunner* ApplicationCompositionRoot::algorithmRunner()
             m_mainWindow);
     }
     return m_algorithmRunner.get();
-}
-
-UiStateCenter* ApplicationCompositionRoot::stateCenter()
-{
-    return m_stateCenter.get();
 }
 
 OperationBus* ApplicationCompositionRoot::operationBus()
@@ -641,8 +557,7 @@ SettingsService* ApplicationCompositionRoot::settingsService()
     return m_settingsService.get();
 }
 
-void ApplicationCompositionRoot::saveCurrentWorkbenchSettings()
+IRecentFileService* ApplicationCompositionRoot::recentFileService()
 {
-    // M6：旧 WorkbenchWindow/UiWorkbench 已移到测试专用目录；窗口布局由 UiShell
-    // 自己的 MainWindow::saveWindowState() 负责，这里保留接口以兼容退出流程。
+    return m_recentFileService.get();
 }

@@ -19,7 +19,6 @@
 #include "UI2D/Manager/UnitManager.h"
 
 #include "UI/Services/ViewportActionHub.h"
-#include "UI/Services/UiStateCenter.h"
 #include "UI/Service/ViewCaptureService.h"
 #include "UI/Render/RenderViewport2D.h"
 #include "Engine2D/Core/SceneManager.h"
@@ -30,14 +29,12 @@
 
 ViewOperationRegistry::ViewOperationRegistry(OperationBus* bus,
     ViewportActionHub* viewportActionHub,
-    UiStateCenter* stateCenter,
     LayerEditService* layerEditService,
     UnitManager* unitManager,
     Ui::ViewCaptureService* captureService,
     QWidget* parentWidget)
     : m_bus(bus)
     , m_viewportActionHub(viewportActionHub)
-    , m_stateCenter(stateCenter)
     , m_layerEditService(layerEditService)
     , m_unitManager(unitManager)
     , m_captureService(captureService)
@@ -53,7 +50,6 @@ void ViewOperationRegistry::registerAll()
     QWidget* parentWidget = m_parentWidget;
     auto& reg = m_bus->registry();
     auto* hub = m_viewportActionHub;
-    auto* stateCenter = m_stateCenter;
     auto* layerEditService = m_layerEditService;
     auto* unitManager = m_unitManager;
 
@@ -70,28 +66,10 @@ void ViewOperationRegistry::registerAll()
     registerViewOp(OperationId::View_ZoomSelection, QStringLiteral("zoom_selection"));
     registerViewOp(OperationId::View_Pan, QStringLiteral("pan"));
     registerViewOp(OperationId::View_Reset, QStringLiteral("reset"));
-
-    const auto toggleMetadata = [stateCenter](const char* key) {
-        if (!stateCenter)
-            return;
-        QVariantMap meta = stateCenter->metadata();
-        const QString keyStr = QLatin1String(key);
-        meta[keyStr] = !meta.value(keyStr).toBool();
-        stateCenter->setMetadata(meta);
-    };
-
-    Ops::declare(reg, OperationId::View_GridVisible, [toggleMetadata] {
-        toggleMetadata("gridVisible");
-    });
-    Ops::declare(reg, OperationId::View_SnapEnabled, [toggleMetadata] {
-        toggleMetadata("snapEnabled");
-    });
-    Ops::declare(reg, OperationId::View_OrthoMode, [toggleMetadata] {
-        toggleMetadata("orthoMode");
-    });
-    Ops::declare(reg, OperationId::View_AngleSnap, [toggleMetadata] {
-        toggleMetadata("angleSnap");
-    });
+    registerViewOp(OperationId::View_GridVisible, QStringLiteral("grid_visible"));
+    registerViewOp(OperationId::View_SnapEnabled, QStringLiteral("snap_enabled"));
+    registerViewOp(OperationId::View_OrthoMode, QStringLiteral("ortho_mode"));
+    registerViewOp(OperationId::View_AngleSnap, QStringLiteral("angle_snap"));
 
     Ops::declare(reg, OperationId::View_LayerManager, [=] {
         if (layerEditService)

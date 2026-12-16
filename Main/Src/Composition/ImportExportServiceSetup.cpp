@@ -5,12 +5,6 @@
 #include "ImportExportServiceSetup.h"
 #include "DocumentPersistenceHelper.h"
 
-#include <QCoreApplication>
-
-#include "UI/Services/UiServices.h"
-#include "UI/Services/UiStateCenter.h"
-#include "UI/Service/ViewCaptureService.h"
-
 #include "Import/ImportService.h"
 #include "Import/ImportDispatcher.h"
 #include "Import/Readers/DxfImportReader.h"
@@ -52,43 +46,6 @@
 
 namespace
 {
-    // 共享连接：开始信号 → setBusy(true)
-    template<typename ServiceT>
-    void connectStartToBusy(UiStateCenter* stateCenter, ServiceT* service, void (ServiceT::*started)(const QString&))
-    {
-        QObject::connect(service, started, stateCenter, [stateCenter]() {
-            if (stateCenter)
-            {
-                stateCenter->pushBusy();
-            }
-        });
-    }
-
-    // 共享回调：busy 状态 + 状态提示 → UiStateCenter（适用于 ImportService/ExportService）
-    template<typename ServiceT>
-    void wireCommonCallbacks(UiStateCenter* stateCenter, ServiceT* service)
-    {
-        service->setBusyStateCallback([stateCenter](bool busy) {
-            if (stateCenter)
-            {
-                if (busy)
-                {
-                    stateCenter->pushBusy();
-                }
-                else
-                {
-                    stateCenter->popBusy();
-                }
-            }
-        });
-        service->setStatusPromptCallback([stateCenter](const QString& prompt) {
-            if (stateCenter)
-            {
-                stateCenter->setStatusPrompt(prompt);
-            }
-        });
-    }
-
     // Ut::Color(0..1) → ARGB uint32（高 8 位 alpha）。FileIO 的 proto 用这个格式存图层色。
     uint32_t aprSetupColorToArgb(const Ut::Color& c)
     {
@@ -229,34 +186,6 @@ namespace
         return snapshot;
     }
 
-    // 共享连接：完成信号 → setBusy(false) + 状态提示
-    template<typename ServiceT, typename ResultT, typename CountT>
-    void connectFinishToBusy(UiStateCenter* stateCenter,
-        ServiceT* service,
-        void (ServiceT::*finished)(const ResultT&),
-        CountT count,
-        const QString& completeText,
-        const QString& failText)
-    {
-        QObject::connect(service, finished, stateCenter, [stateCenter, count, completeText, failText](
-                                                             const ResultT& result) {
-            if (!stateCenter)
-            {
-                return;
-            }
-            stateCenter->popBusy();
-            QString text = result.success ? completeText.arg(count(result)) : failText.arg(result.message);
-            if (!result.warnings.isEmpty())
-            {
-                text += QStringLiteral(" (") + result.warnings.join(QStringLiteral("; ")) + QStringLiteral(")");
-            }
-            stateCenter->setStatusPrompt(text);
-            QVariantMap meta = stateCenter->metadata();
-            meta["statusPrompt"] = text;
-            meta["notificationType"] = result.success ? "info" : "error";
-            stateCenter->setMetadata(meta);
-        });
-    }
 }  // namespace
 
 // 对外入口：模块级函数（而非匿名命名空间）是为了让回归测试复用同一份采集逻辑，
@@ -267,8 +196,7 @@ NativeDocumentSnapshot aprSetupCaptureMachiningSnapshot(LayerManager* layerManag
 }
 
 ImportExportServiceSetup::ImportExportServiceSetup(const ImportExportSetupContext& context)
-    : m_stateCenter(context.stateCenter)
-    , m_importService(context.importService)
+    : m_importService(context.importService)
     , m_importDispatcher(context.importDispatcher)
     , m_exportService(context.exportService)
     , m_exportDispatcher(context.exportDispatcher)
@@ -277,24 +205,14 @@ ImportExportServiceSetup::ImportExportServiceSetup(const ImportExportSetupContex
     , m_editService(context.editService)
     , m_layerManager(context.layerManager)
     , m_persistence(context.persistence)
-    , m_captureService(context.captureService)
 {
 }
 
-void ImportExportServiceSetup::setup(UiServices& uiServices)
+void ImportExportServiceSetup::setup()
 {
     registerReaders();
     registerWriters();
     wireCallbacks();
-
-    // 注入到 UI 服务集合。导出服务不进 UiServices：唯一的消费者
-    // FileOperationRegistry 走 FileOperationConfig::exportService 单独注入。
-    uiServices.persistence.importService = m_importService;
-    // 视图导出服务：2D 与 3D 的「导出视图」命令都要用同一个实例，
-    // 保证两次导出的落盘目录与命名规则一致。
-    uiServices.view.captureService = m_captureService;
-
-    connectProgressSignals();
 }
 
 void ImportExportServiceSetup::registerReaders()
@@ -347,7 +265,6 @@ void ImportExportServiceSetup::wireCallbacks()
 
     // 注入图层管理器：DXF 等导入后按源图层表还原图层结构
     m_importService->setLayerManager(m_layerManager);
-    wireCommonCallbacks(m_stateCenter, m_importService);
 
     m_importService->setDocumentPersistenceCallback(
         [persistence = m_persistence](const QString& filePath, int entityCount, const QString& workbenchId) {
@@ -363,32 +280,4 @@ void ImportExportServiceSetup::wireCallbacks()
     // 因为 HardwareProfileManager 是在本 setup() 之后才由 OperationRegistrar 注入的。
     m_exportService->setNativeMachiningSnapshotProvider(
         [layerManager = m_layerManager]() { return aprSetupCaptureMachiningSnapshot(layerManager); });
-    wireCommonCallbacks(m_stateCenter, m_exportService);
-}
-
-void ImportExportServiceSetup::connectProgressSignals()
-{
-    // 导入进度 → 状态中心
-    connectStartToBusy(m_stateCenter, m_importService, &ImportService::importStarted);
-    connectFinishToBusy(
-        m_stateCenter,
-        m_importService,
-        &ImportService::importFinished,
-        [](const ImportResult& r) {
-            return r.entityCount;
-        },
-        QCoreApplication::translate("ImportService", "Import completed: %1 entities"),
-        QCoreApplication::translate("ImportService", "Import failed: %1"));
-
-    // 导出进度 → 状态中心
-    connectStartToBusy(m_stateCenter, m_exportService, &ExportService::exportStarted);
-    connectFinishToBusy(
-        m_stateCenter,
-        m_exportService,
-        &ExportService::exportFinished,
-        [](const ExportResult& r) {
-            return r.exportedEntityCount;
-        },
-        QCoreApplication::translate("ExportService", "Export completed: %1 entities"),
-        QCoreApplication::translate("ExportService", "Export failed: %1"));
 }

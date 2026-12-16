@@ -34,7 +34,6 @@ namespace Apr
 
         bool hasSceneDocument2D() const override;
         bool hasOperationBus() const override;
-        bool hasUiServices() const override;
 
         // IPropertyPanelServices：属性面板只依赖模型 + 编辑目标窄接口
         PropertyModel buildPropertyModel(const QStringList& ids) const override;

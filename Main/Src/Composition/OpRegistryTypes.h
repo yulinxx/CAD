@@ -15,7 +15,6 @@
 #include "Engine2D/AprEntity/AprBezier2.h"
 
 #include "UI/Services/ViewportActionHub.h"
-#include "UI/Services/UiStateCenter.h"
 #include "UI2D/Dlg/LayerManagerDialog.h"
 #include "Engine2D/Edit/LayerEditService.h"
 #include "UI2D/Manager/UnitManager.h"
@@ -45,7 +44,6 @@ class SceneEditService;
 class IUndoRedoManager;
 class AlgorithmRunner;
 class ViewportActionHub;
-class UiStateCenter;
 class LayerEditService;
 class UnitManager;
 class OperationBus;

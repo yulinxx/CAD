@@ -82,11 +82,10 @@ void OperationRegistrar::registerAll()
         m_root.clipboard(),
         m_algorithmRunner,
         m_root.viewportActionHub(),
-        m_root.stateCenter(),
         m_root.layerEditService(),
         m_root.unitManager(),
         m_root.mainWindow(),
-        m_root.uiServices().view.captureService);
+        m_root.captureService());
 
     coreOps.registerAll();
 
@@ -97,9 +96,9 @@ void OperationRegistrar::registerAll()
     fileConfig.layerManager = m_root.layerManager();
     fileConfig.importService = m_root.importService();
     fileConfig.exportService = m_root.exportService();
-    fileConfig.recentFiles = m_root.uiServices().persistence.recentFileService;
+    fileConfig.recentFiles = m_root.recentFileService();
     fileConfig.helpDialog = m_root.helpDialogService();
-    fileConfig.stateCenter = m_root.stateCenter();
+    fileConfig.workbenchIdProvider = [root = &m_root]() { return root->currentWorkbenchId(); };
     fileConfig.persistence = m_root.persistenceService();
     fileConfig.parentWidget = m_root.mainWindow();
     // 新建/打开时清空撤销栈：跨文档撤销会把上一份文档的图元插回新文档

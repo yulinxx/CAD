@@ -35,6 +35,7 @@
 #include <QTimer>
 
 #include "AppPathManager.h"
+#include "Composition/ApplicationCompositionRoot.h"
 #include "Runtime/LicensingBootstrap.h"
 #include "Startup/AprilShellStartup.h"
 #include "Ut/FileUtils.h"
@@ -139,6 +140,11 @@ namespace AprX
             ~ModuleParts() override
             {
                 *alive = false;
+#if APRILX_WITH_CAD_APPLICATION
+                // 单例组合根不能保留指向本客户文档存储的回调。
+                if (cadWiring.root)
+                    cadWiring.root->setWorkbenchIdProvider({});
+#endif
             }
 
             void destroy() override

@@ -2,7 +2,6 @@
 
 #include <memory>
 
-class UiStateCenter;
 class ImportService;
 class ImportDispatcher;
 class ExportService;
@@ -17,12 +16,6 @@ namespace Eg
     class SceneManager3D;
 }
 
-namespace Ui
-{
-    class ViewCaptureService;
-}
-
-struct UiServices;
 struct NativeDocumentSnapshot;
 
 /// 采集原生 .apr 的加工语义快照：图层表、硬件 Profile 值集、每层工艺对象
@@ -35,7 +28,6 @@ NativeDocumentSnapshot aprSetupCaptureMachiningSnapshot(LayerManager* layerManag
 /// 把"谁依赖谁"显式化，消除这类静默 bug。
 struct ImportExportSetupContext
 {
-    UiStateCenter* stateCenter{ nullptr };
     ImportService* importService{ nullptr };
     ImportDispatcher* importDispatcher{ nullptr };
     ExportService* exportService{ nullptr };
@@ -45,25 +37,22 @@ struct ImportExportSetupContext
     SceneEditService* editService{ nullptr };
     LayerManager* layerManager{ nullptr };
     PersistenceService* persistence{ nullptr };
-    Ui::ViewCaptureService* captureService{ nullptr };
 };
 
 /// 导入/导出服务装配（P2-10 从组合根提取）：
-/// 读取器/写入器注册 + 服务注入 + 进度信号接线。纯装配逻辑，无自身生命周期。
+/// 读取器/写入器注册 + 服务注入。纯装配逻辑，无自身生命周期。
 class ImportExportServiceSetup
 {
 public:
     explicit ImportExportServiceSetup(const ImportExportSetupContext& context);
 
-    void setup(UiServices& uiServices);
+    void setup();
 
 private:
     void registerReaders();
     void registerWriters();
     void wireCallbacks();
-    void connectProgressSignals();
 
-    UiStateCenter* m_stateCenter;
     ImportService* m_importService;
     ImportDispatcher* m_importDispatcher;
     ExportService* m_exportService;
@@ -73,5 +62,4 @@ private:
     SceneEditService* m_editService;
     LayerManager* m_layerManager;
     PersistenceService* m_persistence;
-    Ui::ViewCaptureService* m_captureService;
 };

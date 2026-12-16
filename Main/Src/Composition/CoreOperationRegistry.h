@@ -8,7 +8,6 @@ class SceneEditService;
 class IUndoRedoManager;
 class AlgorithmRunner;
 class ViewportActionHub;
-class UiStateCenter;
 class LayerEditService;
 class UnitManager;
 class QWidget;
@@ -35,7 +34,6 @@ public:
         Eg::EntityClipboard* clipboard,
         AlgorithmRunner* algorithmRunner,
         ViewportActionHub* viewportActionHub,
-        UiStateCenter* stateCenter,
         LayerEditService* layerEditService,
         UnitManager* unitManager,
         QWidget* parentWidget,
@@ -55,7 +53,6 @@ private:
     Eg::EntityClipboard* m_clipboard;
     AlgorithmRunner* m_algorithmRunner;
     ViewportActionHub* m_viewportActionHub;
-    UiStateCenter* m_stateCenter;
     LayerEditService* m_layerEditService;
     UnitManager* m_unitManager;
     QWidget* m_parentWidget{ nullptr };

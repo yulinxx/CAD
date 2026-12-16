@@ -50,7 +50,6 @@
 #include "UI2D/Option/TextInputSettingsStore.h"
 #include "Operation/ReliefEngravingOperation2D.h"
 #include "UI/Services/ViewportActionHub.h"
-#include "UI/Services/UiStateCenter.h"
 #include "UI2D/Dlg/LayerManagerDialog.h"
 #include "Engine2D/Edit/LayerEditService.h"
 #include "UI2D/Manager/UnitManager.h"
@@ -80,7 +79,6 @@ EditOperationRegistry::EditOperationRegistry(OperationBus* bus,
     Eg::EntityClipboard* clipboard,
     AlgorithmRunner* algorithmRunner,
     ViewportActionHub* viewportActionHub,
-    UiStateCenter* stateCenter,
     LayerEditService* layerEditService,
     UnitManager* unitManager,
     QWidget* parentWidget,
@@ -91,7 +89,6 @@ EditOperationRegistry::EditOperationRegistry(OperationBus* bus,
     , m_clipboard(clipboard)
     , m_algorithmRunner(algorithmRunner)
     , m_viewportActionHub(viewportActionHub)
-    , m_stateCenter(stateCenter)
     , m_layerEditService(layerEditService)
     , m_unitManager(unitManager)
     , m_parentWidget(parentWidget)

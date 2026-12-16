@@ -18,7 +18,6 @@ CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     Eg::EntityClipboard* clipboard,
     AlgorithmRunner* algorithmRunner,
     ViewportActionHub* viewportActionHub,
-    UiStateCenter* stateCenter,
     LayerEditService* layerEditService,
     UnitManager* unitManager,
     QWidget* parentWidget,
@@ -29,7 +28,6 @@ CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     , m_clipboard(clipboard)
     , m_algorithmRunner(algorithmRunner)
     , m_viewportActionHub(viewportActionHub)
-    , m_stateCenter(stateCenter)
     , m_layerEditService(layerEditService)
     , m_unitManager(unitManager)
     , m_parentWidget(parentWidget)
@@ -45,7 +43,6 @@ void CoreOperationRegistry::registerAll()
         m_clipboard,
         m_algorithmRunner,
         m_viewportActionHub,
-        m_stateCenter,
         m_layerEditService,
         m_unitManager,
         m_parentWidget,
@@ -53,7 +50,7 @@ void CoreOperationRegistry::registerAll()
     editRegistry.registerAll();
 
     ViewOperationRegistry viewRegistry(
-        m_bus, m_viewportActionHub, m_stateCenter, m_layerEditService, m_unitManager, m_captureService, m_parentWidget);
+        m_bus, m_viewportActionHub, m_layerEditService, m_unitManager, m_captureService, m_parentWidget);
     viewRegistry.registerAll();
 
     AlgorithmOperationRegistry algoRegistry(m_bus, m_algorithmRunner, m_editService, m_parentWidget);

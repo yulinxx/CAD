@@ -2,8 +2,8 @@
 
 namespace Apr
 {
-    // 组合根就绪查询：接线只需知道 2D 文档 / 操作总线 / UI 服务是否已装配。
-    // 只暴露布尔查询，不向 UiShell 返回 SceneDocument2D / OperationBus / UiServices 等原始对象。
+    // 组合根就绪查询：接线只需知道 2D 文档与操作总线是否已装配。
+    // 只暴露布尔查询，不向 UiShell 返回 SceneDocument2D / OperationBus 等原始对象。
     // 实现由 Apr::CompositionRootAdapter 从 ApplicationCompositionRoot 适配。
     class IViewportServices
     {
@@ -12,6 +12,5 @@ namespace Apr
 
         virtual bool hasSceneDocument2D() const = 0;
         virtual bool hasOperationBus() const = 0;
-        virtual bool hasUiServices() const = 0;
     };
 }  // namespace Apr

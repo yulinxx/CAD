@@ -96,6 +96,9 @@ namespace Apr
             ~ModuleParts() override
             {
                 *alive = false;
+                // 组合根可能是进程级单例，客户视口先于它销毁，必须解除捕获。
+                if (wiring.root)
+                    wiring.root->setWorkbenchIdProvider({});
             }
 
             void destroy() override

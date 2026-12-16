@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -69,6 +70,8 @@
 #include "RenderWidget.h"
 
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Environment/SceneEnvironment.h"
+#include "Engine2D/Interaction/GridSnapManager.h"
 #include "Engine/AprEntity/AprEntity.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Edit/SceneEditService.h"
@@ -742,6 +745,39 @@ void E2ETest::e2e05MenuCommand()
     const double zoomBefore = m_viewport->cameraState().zoomX;
     zoomIn->trigger();
     QTRY_VERIFY_WITH_TIMEOUT(m_viewport->cameraState().zoomX > zoomBefore, kWaitMs);
+
+    auto* snap = m_viewport->gridSnapManager();
+    QVERIFY(snap != nullptr);
+    auto* environment = m_viewport->renderWidget() ? m_viewport->renderWidget()->sceneEnvironment() : nullptr;
+    QVERIFY(environment != nullptr);
+    struct ToggleCase
+    {
+        const char* commandId;
+        bool initial;
+        std::function<bool()> read;
+    };
+    const QVector<ToggleCase> toggles = {
+        { "view.grid_visible", environment->settings().grid.visible,
+            [snap, environment] { return environment->settings().grid.visible && snap->isGridVisible(); } },
+        { "view.snap_enabled", snap->isSnapEnabled(), [snap] { return snap->isSnapEnabled(); } },
+        { "view.ortho_mode", snap->isOrthoEnabled(), [snap] { return snap->isOrthoEnabled(); } },
+        { "view.angle_snap", snap->isPolarTrackingEnabled(), [snap] { return snap->isPolarTrackingEnabled(); } },
+    };
+    m_runtime->refreshCommands();
+    for (const auto& toggle : toggles)
+    {
+        QAction* action = m_runtime->commandAction(QString::fromLatin1(toggle.commandId));
+        QVERIFY2(action != nullptr, toggle.commandId);
+        QVERIFY2(action->isEnabled(), toggle.commandId);
+        QVERIFY(action->isCheckable());
+        QCOMPARE(action->isChecked(), toggle.initial);
+        action->trigger();
+        QCOMPARE(toggle.read(), !toggle.initial);
+        QTRY_COMPARE(action->isChecked(), !toggle.initial);
+        action->trigger();
+        QCOMPARE(toggle.read(), toggle.initial);
+        QTRY_COMPARE(action->isChecked(), toggle.initial);
+    }
 
     QJsonObject trace;
     trace.insert(QStringLiteral("actionFound"), true);

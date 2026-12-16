@@ -20,6 +20,7 @@
 #include "Engine/Edit/IUndoRedoManager.h"
 #include "UI/Command/CommandActionHubBase.h"
 #include "UI/Command/CommandUiSnapshotBase.h"
+#include "UI/Services/ViewportActionHub.h"
 #include "UI2D/Operation/CommandCatalog.h"
 
 #if BUILD_UI3D
@@ -199,6 +200,20 @@ return snapshot;
                     return;
 #endif
 
+                // 这四个开关只有命令 ID 映射，没有旧 MenuAction 元数据条目；
+                // 启用态已由 sink 判定，勾选态直接读取活动视口。
+                if (auto* hub = root.viewportActionHub())
+                {
+                    if (commandId == QLatin1String("view.grid_visible"))
+                        status.bChecked = hub->isEnabled(QStringLiteral("grid_visible"));
+                    else if (commandId == QLatin1String("view.snap_enabled"))
+                        status.bChecked = hub->isEnabled(QStringLiteral("snap_enabled"));
+                    else if (commandId == QLatin1String("view.ortho_mode"))
+                        status.bChecked = hub->isEnabled(QStringLiteral("ortho_mode"));
+                    else if (commandId == QLatin1String("view.angle_snap"))
+                        status.bChecked = hub->isEnabled(QStringLiteral("angle_snap"));
+                }
+
                 // 2D 命令规则
                 const UI::MenuActionId menuId = CommandCatalog::menuIdForCommandId(commandId);
                 const CommandEntry2D* entry = (menuId != static_cast<UI::MenuActionId>(0))
@@ -255,7 +270,7 @@ return snapshot;
 #endif
         }
         workbench.setViewportFactory(adapter.viewportFactory()); // Apr::IViewportFactory -> Apr::DefaultViewportFactory
-        const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus() || adapter.hasUiServices();
+        const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus();
 
         // M6：命令不再经 WorkbenchWindow/UiWorkbench。客户侧 OperationCommandSink
         // 直接把 2D 命令交给 OperationBus，把 theme/language/help 交回 UiShell。
@@ -321,6 +336,9 @@ return snapshot;
             root->build();
 
         wiring.root = root;
+        root->setWorkbenchIdProvider([&workbench]() {
+            return workbench.kind() == ViewportKind::ThreeD ? QStringLiteral("3D") : QStringLiteral("2D");
+        });
         wiring.built = root->isBuilt();
         if (!wiring.built)
             return false;

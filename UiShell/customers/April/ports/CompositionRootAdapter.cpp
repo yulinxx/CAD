@@ -275,11 +275,6 @@ namespace Apr
         return m_root && m_root->isBuilt() && m_root->operationBus() != nullptr;
     }
 
-    bool CompositionRootAdapter::hasUiServices() const
-    {
-        return m_root && m_root->isBuilt();
-    }
-
     PropertyModel CompositionRootAdapter::buildPropertyModel(const QStringList& ids) const
     {
 #if BUILD_UI3D

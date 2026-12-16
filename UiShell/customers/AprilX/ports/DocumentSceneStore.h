@@ -35,7 +35,6 @@ class AlgorithmRunner;
 class ImportService;
 class ImportDispatcher;
 class ViewportActionHub;
-class UiStateCenter;
 class UnitManager;
 class QWidget;
 
@@ -117,7 +116,6 @@ namespace AprX
     {
         Eg::EntityClipboard* clipboard = nullptr;
         ViewportActionHub* viewportActionHub = nullptr;
-        UiStateCenter* stateCenter = nullptr;
         UnitManager* unitManager = nullptr;
         QWidget* parentWidget = nullptr;
         Ui::ViewCaptureService* captureService = nullptr;
