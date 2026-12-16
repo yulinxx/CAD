@@ -1155,7 +1155,8 @@ namespace
         bool capture = false;
         std::vector<Ut::Vec2d> capturedPolyline;
 
-        void emitPolyline(const Ut::Vec2d* points, size_t count, bool /*bClosed*/, const Ut::Color& /*color*/) override
+        bool supports(Eg::SceneSinkCapability) const override { return true; }
+        Eg::EmitResult emitPolyline(const Ut::Vec2d* points, size_t count, bool /*bClosed*/, const Ut::Color& /*color*/) override
         {
             ++polylineCount;
             maxPolylinePoints = std::max(maxPolylinePoints, count);
@@ -1163,16 +1164,18 @@ namespace
             {
                 capturedPolyline.assign(points, points + count);
             }
+            return Eg::EmitResult::Ok;
         }
-        void emitCircle(const Ut::Vec2d&, double, const Ut::Color&) override {}
-        void emitArc(const Ut::Vec2d&, double, double, double, const Ut::Color&) override {}
-        void emitEllipse(const Ut::Vec2d&, double, double, double, double, double, bool, const Ut::Color&) override {}
-        void emitText(const Ut::Vec2d&, const char*, const Ut::Color&) override {}
-        void emitImagePlaceholder(
+        Eg::EmitResult emitCircle(const Ut::Vec2d&, double, const Ut::Color&) override { return Eg::EmitResult::Ok; }
+        Eg::EmitResult emitArc(const Ut::Vec2d&, double, double, double, const Ut::Color&) override { return Eg::EmitResult::Ok; }
+        Eg::EmitResult emitEllipse(const Ut::Vec2d&, double, double, double, double, double, bool, const Ut::Color&) override { return Eg::EmitResult::Ok; }
+        Eg::EmitResult emitText(const Ut::Vec2d&, const char*, const Ut::Color&) override { return Eg::EmitResult::Ok; }
+        Eg::EmitResult emitImagePlaceholder(
             const Ut::Vec2d&, const Ut::Vec2d&, const Ut::Vec2d&, const Ut::Vec2d&, const Ut::Color&) override
         {
+            return Eg::EmitResult::Ok;
         }
-        void emitTriangleSoup(const Ut::Vec3f*, size_t, const Ut::Vec3f*, size_t, const Ut::Color&) override {}
+        Eg::EmitResult emitTriangleSoup(const Ut::Vec3f*, size_t, const Ut::Vec3f*, size_t, const Ut::Color&) override { return Eg::EmitResult::Ok; }
     };
 
     double pointSegDist(const Ut::Vec2d& p, const Ut::Vec2d& a, const Ut::Vec2d& b)

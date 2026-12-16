@@ -44,7 +44,12 @@ std::optional<Ut::BBox2d> ViewportSelector::selectionBBox() const
                 return;
             }
             Eg::IEntity* entity = bc->sceneContext->findEntityById(*eid);
-            // 2D 路径图元均为 AprEntity；hidden visibility 下不用 dynamic_cast
+            // C5：只有确认当前上下文是 2D，才允许把 IEntity* 收窄为 AprEntity*。
+            // hidden visibility 下不用 dynamic_cast；维度判定是这里的安全门。
+            if (bc->sceneContext->dimension() != Eg::SceneDimension::TwoD)
+            {
+                return;
+            }
             auto* syEntity = static_cast<Eg::AprEntity*>(entity);
             if (!syEntity)
             {

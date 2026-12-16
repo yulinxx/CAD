@@ -175,7 +175,11 @@ void SceneRefreshCoordinator::setSceneContext(Eg::ISceneContext* ctx)
     {
         m_sceneManager->removeObserver(this);
     }
-    m_sceneManager = static_cast<Eg::SceneManager*>(ctx);
+    // C5：维度不是 2D 时收起指针，后续观察者/刷新路径统一按 null 处理，
+    // 不再把 3D 上下文硬转成 2D 场景（UB）。
+    m_sceneManager = (ctx && ctx->dimension() == Eg::SceneDimension::TwoD)
+        ? static_cast<Eg::SceneManager*>(ctx)
+        : nullptr;
     m_submitScheduler.setSceneManager(m_sceneManager);
     // 场景切换后旧队列里的实体 ID 已不属于当前场景，直接丢弃；
     // 新场景由随后的全量刷新按当前缩放重新装配。

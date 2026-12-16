@@ -14,6 +14,7 @@
 #include "UiShell/Assembly/ShellServices.h"
 #include "UiShell/Contract/BuildFingerprint.h"
 #include "UiShell/Contract/CustomerModule.h"
+#include "UiShell/Contract/CustomerModuleViews.h"
 #include "UiShell/Contract/DialogRegistry.h"
 #include "UiShell/Contract/FeatureFlag.h"
 #include "UiShell/Contract/IRuntimeBinding.h"
@@ -40,11 +41,10 @@ AppBootstrap::~AppBootstrap()
     AA::ApplicationHook shutdownHook = nullptr;
     if (m_moduleProvider)
     {
-        const AA::CustomerModule& module = m_moduleProvider->module();
-        AA::IRuntimeBinding* binding = module.runtimeBinding;
-        if (binding)
+        const AA::CustomerModuleViews views(m_moduleProvider->module());
+        if (AA::IRuntimeBinding* binding = views.runtimeBinding())
             binding->bindRuntime(nullptr);
-        shutdownHook = module.onApplicationShutdown;
+        shutdownHook = views.onApplicationShutdown();
     }
 
     // 先撤销 Shell 运行时，再销毁客户组合根，最后交给客户关闭日志/数据库。
@@ -110,35 +110,37 @@ int AppBootstrap::start(QMainWindow* window)
         return kExitShellRuntime;
     }
 
+    // C6：装配面只通过窄视图读取；不再直接依赖 CustomerModule 的宽结构。
+    const AA::CustomerModuleViews views(m_moduleProvider->module());
+
     // 注册客户面板与对话框工厂。
-    const AA::CustomerModule& module = m_moduleProvider->module();
-    for (const AA::WidgetFactoryBinding& binding : module.listWidgetFactoriesBind)
+    for (const AA::WidgetFactoryBinding& binding : views.widgetFactories())
     {
         if (!binding.strFactoryId.isEmpty() && binding.factory)
             m_widgetReg->registerFactory(binding.strFactoryId, binding.factory);
     }
-    for (const AA::DlgFactoryBinding& binding : module.listDlgFactoriesBind)
+    for (const AA::DlgFactoryBinding& binding : views.dialogFactories())
     {
         if (!binding.strDialogId.isEmpty() && binding.factory)
             m_dlgReg->registerFactory(binding.strDialogId, binding.factory);
     }
 
-    // 组装 ShellServices
+    // 组装 ShellServices（C6：通过窄视图读取命令/视图/算法/样式能力）
     AA::ShellServices services;
-    services.titleBarFactory = module.titleBar;
-    services.statusBarFactory = module.statusBar;
-    services.centerView = module.centerView;
-    services.algorithmService = module.algorithmService;
-    services.algorithmCatalog = module.algorithmCatalog;
-    services.cmdCatalog = module.cmdCatalog;
-    services.cmdInvoker = module.cmdInvoker;
-    services.cmdProfileRegistrar = module.cmdProfileRegistrar;
-    services.cmdState = module.cmdState;
-    services.strStyleSeries = module.strStyleSeries;
+    services.titleBarFactory = views.titleBar();
+    services.statusBarFactory = views.statusBar();
+    services.centerView = views.centerView();
+    services.algorithmService = views.algorithmService();
+    services.algorithmCatalog = views.algorithmCatalog();
+    services.cmdCatalog = views.commandCatalog();
+    services.cmdInvoker = views.commandInvoker();
+    services.cmdProfileRegistrar = views.commandProfileRegistrar();
+    services.cmdState = views.commandState();
+    services.strStyleSeries = views.styleSeries();
     services.featureFlags = m_featureFlags.get();
     services.widgetReg = m_widgetReg.get();
     services.dlgReg = m_dlgReg.get();
-    services.dialogBindings = module.listDialogBind;
+    services.dialogBindings = views.dialogBindings();
     services.text = m_transSetup->textProvider();
     services.transService = m_transSetup->service();
     services.shellListener = this;
@@ -151,8 +153,8 @@ int AppBootstrap::start(QMainWindow* window)
     }
 
     // 客户模块创建早于运行时：这里显式回绑，客户命令出口不再查全局。
-    if (module.runtimeBinding)
-        module.runtimeBinding->bindRuntime(m_shellRT.get());
+    if (AA::IRuntimeBinding* binding = views.runtimeBinding())
+        binding->bindRuntime(m_shellRT.get());
 
     window->setWindowTitle(m_moduleProvider->title());
     window->resize(kDefaultWidth, kDefaultHeight);
@@ -161,15 +163,15 @@ int AppBootstrap::start(QMainWindow* window)
     m_startupSession = std::make_unique<StartupSession>(m_shellRT.get());
 
     // 加载 ui.json
-    if (!m_startupSession->loadProfile(module.strProfilePath))
+    if (!m_startupSession->loadProfile(views.profilePath()))
         return kExitProfile;
 
     // 接管标题栏与窗口框架
     if (!m_startupSession->attach(window))
         return kExitAttach;
 
-    if (module.afterBootstrap)
-        module.afterBootstrap();
+    if (AA::ApplicationHook afterBootstrap = views.afterBootstrap())
+        afterBootstrap();
 
     return 0;
 }
