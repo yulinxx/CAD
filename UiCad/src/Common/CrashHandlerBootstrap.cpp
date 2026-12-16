@@ -23,12 +23,13 @@
 #include <QFileInfo>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <exception>
+#include <vector>
 
 #ifdef _WIN32
     // dbghelp 必须在 windows.h 之后
     #include <windows.h>
-    #include <tlhelp32.h>
 
     #include <dbghelp.h>
 #endif
@@ -37,7 +38,6 @@ namespace
 {
     std::string g_dumpPath;
     std::string g_appName;
-    std::string g_appVersion;
 
     bool ensureCrashDumpDirectory(const QString& path)
     {
@@ -245,146 +245,12 @@ void crashTerminateHandler()
     std::abort();
 }
 
-/// 工具：符号化指定线程（OpenThread 成功时可用）
-void printThreadBacktrace(HANDLE process, HANDLE threadHandle, DWORD threadId)
-{
-    CONTEXT ctx = {};
-    ctx.ContextFlags = CONTEXT_AMD64;
-    if (!GetThreadContext(threadHandle, &ctx))
-    {
-        std::fprintf(stderr, "    thread %u: cannot get context (err=%lu)\n", threadId, GetLastError());
-        return;
-    }
-
-    STACKFRAME64 frame = {};
-    frame.AddrPC.Mode = AddrModeFlat;
-    frame.AddrPC.Offset = ctx.Rip;
-    frame.AddrStack.Mode = AddrModeFlat;
-    frame.AddrStack.Offset = ctx.Rsp;
-    frame.AddrFrame.Mode = AddrModeFlat;
-    frame.AddrFrame.Offset = ctx.Rbp;
-
-    std::fprintf(stderr, "    === Thread %u ===\n", threadId);
-
-    IMAGEHLP_LINE64 line = {};
-    line.SizeOfStruct = sizeof(line);
-    DWORD lineDisplacement = 0;
-    const WORD type = IMAGE_FILE_MACHINE_AMD64;
-
-    alignas(SYMBOL_INFO) char symbolBuffer[sizeof(SYMBOL_INFO) + 1024] = {};
-    auto* symbol = reinterpret_cast<SYMBOL_INFO*>(symbolBuffer);
-    symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
-    symbol->MaxNameLen = 1023;
-
-    for (int i = 0; i < 32; ++i)
-    {
-        if (!StackWalk64(
-                type, process, threadHandle, &frame, &ctx, nullptr, SymFunctionTableAccess64, SymGetModuleBase64, nullptr))
-        {
-            break;
-        }
-        if (frame.AddrPC.Offset == 0)
-        {
-            break;
-        }
-
-        DWORD64 displacement = 0;
-        const bool haveSymbol = SymFromAddr(process, frame.AddrPC.Offset, &displacement, symbol) != FALSE;
-        const bool haveLine = SymGetLineFromAddr64(process, frame.AddrPC.Offset, &lineDisplacement, &line) != FALSE;
-
-        if (haveSymbol && haveLine)
-        {
-            std::fprintf(stderr,
-                "      #%02d %s + 0x%llx  (%s:%lu)\n",
-                i,
-                symbol->Name,
-                static_cast<unsigned long long>(displacement),
-                line.FileName,
-                line.LineNumber);
-        }
-        else if (haveSymbol)
-        {
-            std::fprintf(
-                stderr, "      #%02d %s + 0x%llx\n", i, symbol->Name, static_cast<unsigned long long>(displacement));
-        }
-        else
-        {
-            std::fprintf(stderr, "      #%02d 0x%llx\n", i, static_cast<unsigned long long>(frame.AddrPC.Offset));
-        }
-    }
-}
-
-/// onCrashCallback 里的兜底：枚举所有线程尝试打印栈。
-/// 注意：breakpad 在独立线程里回调，此时其他线程已被 suspend/terminate，
-/// OpenThread THREAD_ALL_ACCESS 会返回 err=87 (ERROR_INVALID_PARAMETER)。
-/// 所以这个函数大概率只能枚举到自己的线程，真正的崩溃栈已经由 VEH 先打印了。
-void tryPrintAllThreadBacktraces()
-{
-    const HANDLE process = GetCurrentProcess();
-    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
-    if (!SymInitialize(process, nullptr, TRUE))
-    {
-        return;
-    }
-
-    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE)
-    {
-        SymCleanup(process);
-        return;
-    }
-
-    std::fprintf(stderr, "  [CrashHandler] (fallback) attempting all-thread dump...\n");
-
-    THREADENTRY32 te = {};
-    te.dwSize = sizeof(te);
-    DWORD visited[256] = {};
-    int visitedCount = 0;
-
-    if (Thread32First(snap, &te))
-    {
-        do
-        {
-            bool skip = false;
-            for (int v = 0; v < visitedCount; ++v)
-            {
-                if (visited[v] == te.th32ThreadID)
-                {
-                    skip = true;
-                    break;
-                }
-            }
-            if (!skip && visitedCount < 256)
-            {
-                visited[visitedCount++] = te.th32ThreadID;
-                HANDLE hThread = OpenThread(THREAD_ALL_ACCESS, FALSE, te.th32ThreadID);
-                if (hThread)
-                {
-                    printThreadBacktrace(process, hThread, te.th32ThreadID);
-                    CloseHandle(hThread);
-                }
-                else
-                {
-                    std::fprintf(stderr,
-                        "    thread %u: OpenThread failed (err=%lu, expected after breakpad suspends threads)\n",
-                        te.th32ThreadID,
-                        GetLastError());
-                }
-            }
-        } while (Thread32Next(snap, &te));
-    }
-
-    CloseHandle(snap);
-    SymCleanup(process);
-}
 #endif  // _WIN32
 
 int onCrashCallback(const char* dumpPath, int succeeded, void* /*userData*/)
 {
-    // VEH 已经在 SEH 最早阶段刷过日志 + 打了崩溃线程的栈。
-    // 这里是 breakpad 写 minidump 后的回调，此时其他线程已被 suspend/terminate。
-    AprLogger::GetInstance().Flush();
-
+    // 真实崩溃回调只保留少量 stderr 输出；不得刷日志、枚举线程或调用文件系统。
+    // 崩溃线程栈已由更早的 VEH/terminate 路径负责输出。
     std::fprintf(stderr,
         "\n"
         "==========================================================================\n"
@@ -400,11 +266,6 @@ int onCrashCallback(const char* dumpPath, int succeeded, void* /*userData*/)
         std::fprintf(stderr, "  [CrashHandler] failed to write minidump\n");
     }
 
-#ifdef _WIN32
-    // 兜底枚举（大概率拿不到其他线程，因为 breakpad 已 suspend）
-    tryPrintAllThreadBacktraces();
-#endif
-
     std::fprintf(stderr,
         "==========================================================================\n"
         "  Please report the above info and the .dmp file to technical support.\n"
@@ -413,7 +274,7 @@ int onCrashCallback(const char* dumpPath, int succeeded, void* /*userData*/)
     return succeeded;
 }
 
-bool CrashHandlerBootstrap::initialize(const std::string& appName, const std::string& appVersion)
+bool CrashHandlerBootstrap::initialize(const std::string& appName)
 {
     if (CrashHandler_IsInitialized())
     {
@@ -430,7 +291,6 @@ bool CrashHandlerBootstrap::initialize(const std::string& appName, const std::st
 
     g_dumpPath = dumpDirUtf8;
     g_appName = appName;
-    g_appVersion = appVersion;
 
 #ifdef _WIN32
     // VEH 必须在 breakpad 之前注册：breakpad 自己也会注册 VEH，
@@ -456,7 +316,6 @@ bool CrashHandlerBootstrap::initialize(const std::string& appName, const std::st
     CrashHandler_ConfigInit(&config);
     config.dumpPath = g_dumpPath.c_str();
     config.appName = g_appName.c_str();
-    config.appVersion = g_appVersion.c_str();
     config.maxDumpFiles = 10;
     config.dumpType = CRASHHANDLER_DUMP_NORMAL;
 
@@ -468,6 +327,7 @@ bool CrashHandlerBootstrap::initialize(const std::string& appName, const std::st
         char err[256] = {};
         CrashHandler_GetLastErrorMessage(err, sizeof(err));
         std::fprintf(stderr, "[CrashHandler] breakpad init failed (%d): %s\n", result, err);
+        shutdown();
         return false;
     }
 
@@ -507,8 +367,25 @@ void CrashHandlerBootstrap::logPendingDumps()
         return;
     }
 
-    const int count = CrashHandler_GetDumpFileCount();
-    if (count <= 0)
+    size_t requiredSize = 0;
+    if (CrashHandler_GetDumpFileList(nullptr, 0, &requiredSize) != CRASHHANDLER_OK || requiredSize == 0)
+    {
+        return;
+    }
+
+    std::vector<char> paths(requiredSize, '\0');
+    if (CrashHandler_GetDumpFileList(paths.data(), paths.size(), &requiredSize) != CRASHHANDLER_OK)
+    {
+        return;
+    }
+
+    std::vector<const char*> dumpPaths;
+    for (const char* path = paths.data(); *path != '\0'; path += std::strlen(path) + 1)
+    {
+        dumpPaths.push_back(path);
+    }
+
+    if (dumpPaths.empty())
     {
         APR_INFO("[CrashHandler] no previous crash dumps found");
         return;
@@ -517,20 +394,18 @@ void CrashHandlerBootstrap::logPendingDumps()
     APR_CRITICAL("==========================================================================");
     APR_CRITICALF("  *** %s CRASH REPORT ***  A previous crash was detected",
         g_appName.empty() ? "Application" : g_appName.c_str());
-    APR_CRITICALF("[CrashHandler] found %d previous crash dump(s) in: %s", count, g_dumpPath.c_str());
+    APR_CRITICALF("[CrashHandler] found %zu previous crash dump(s) in: %s",
+        dumpPaths.size(), g_dumpPath.c_str());
 
-    for (int i = 0; i < count; ++i)
+    for (size_t i = 0; i < dumpPaths.size(); ++i)
     {
-        char dumpPath[512] = {};
-        if (CrashHandler_GetDumpFilePath(i, dumpPath, sizeof(dumpPath)) == CRASHHANDLER_OK)
-        {
-            const QFileInfo info(QString::fromUtf8(dumpPath));
-            APR_CRITICALF("[CrashHandler] dump[%d]: %s (size=%lld bytes, modified=%s)",
-                i,
-                dumpPath,
-                static_cast<long long>(info.size()),
-                info.lastModified().toString(Qt::ISODate).toUtf8().constData());
-        }
+        const char* dumpPath = dumpPaths[i];
+        const QFileInfo info(QString::fromUtf8(dumpPath));
+        APR_CRITICALF("[CrashHandler] dump[%zu]: %s (size=%lld bytes, modified=%s)",
+            i,
+            dumpPath,
+            static_cast<long long>(info.size()),
+            info.lastModified().toString(Qt::ISODate).toUtf8().constData());
     }
 
     APR_CRITICAL("  Please report the above info and the .dmp file to technical support.");

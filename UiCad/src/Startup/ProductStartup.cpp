@@ -37,10 +37,13 @@ int productPostAppInit(int argc, char** argv)
     else if (!CrashHandlerBootstrap::initialize(
                  QCoreApplication::applicationName().isEmpty()
                      ? MainApp::appName()
-                     : QCoreApplication::applicationName().toStdString(),
-                 QString::fromStdString(MainApp::appVersion()).toStdString()))
+                     : QCoreApplication::applicationName().toStdString()))
     {
         APR_WARN("[ProductStartup] CrashHandler initialization failed, continuing without crash capture");
+    }
+    else
+    {
+        CrashHandlerBootstrap::logPendingDumps();
     }
 #else
     APR_DEBUG("[ProductStartup] CrashHandler not compiled in (BUILD_CRASHHANDLER=OFF)");

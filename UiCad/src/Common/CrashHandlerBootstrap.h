@@ -9,7 +9,7 @@
 class CrashHandlerBootstrap
 {
 public:
-    static bool initialize(const std::string& appName, const std::string& appVersion);
+    static bool initialize(const std::string& appName);
     static void shutdown();
     static bool isInitialized();
 
