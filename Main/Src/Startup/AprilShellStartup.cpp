@@ -202,10 +202,13 @@ int aprilShellPostAppInit(int argc, char** argv)
     {
         APR_DEBUG("[AprilShellStartup] CrashHandler disabled via env");
     }
-    else if (!CrashHandlerBootstrap::initialize(MainApp::appName(),
-                 QString::fromStdString(MainApp::appVersion()).toStdString()))
+    else if (!CrashHandlerBootstrap::initialize(MainApp::appName()))
     {
         APR_WARN("[AprilShellStartup] CrashHandler initialization failed, continuing without crash capture");
+    }
+    else
+    {
+        CrashHandlerBootstrap::logPendingDumps();
     }
 #else
     APR_DEBUG("[AprilShellStartup] CrashHandler not compiled in (BUILD_CRASHHANDLER=OFF)");
