@@ -7,7 +7,6 @@
 
 #include "AppPathManager.h"
 #include "Ut/FileUtils.h"
-#include "CrashHandlerBootstrap.h"
 #include "VersionInfo.h"
 
 #include "Log/AprLogger.h"
@@ -66,10 +65,6 @@ void AppInitializer::initialize()
         MainApp::appName().c_str(),
         MainApp::appVersion().c_str());
     APR_INFO("==============================================================\n\n");
-
-#ifdef BUILD_CRASHHANDLER
-    CrashHandlerBootstrap::logPendingDumps();
-#endif
 
     auto* languageManager = LanguageManager::instance();
     const QString translationsDir = QCoreApplication::applicationDirPath() + QStringLiteral("/translations");
