@@ -21,6 +21,7 @@
 #include "Engine2D/Algorithm/Discretizer/EntityDiscretizer.h"
 #include "Engine2D/Geometry/BezierAlgorithms.h"
 #include "Engine2D/Geometry/Geo2DQuery.h"
+#include "Engine/AprEntity/EntityCapabilities.h"
 #include "Engine2D/Algorithm/Geo2DEdit.h"
 #include "Engine2D/Geo/GeometryContext.h"
 #include "Engine2D/Core/SceneEditBatch.h"
@@ -233,18 +234,29 @@ void EditOperationRegistry::registerAll()
                     continue;
                 // Sampled point distance check: quick duplicate heuristic
                 bool same = true;
-                Ut::Vec2d bufA[64], bufB[64];
-                const size_t na = a->getControlPoints(bufA, 64);
-                const size_t nb = b->getControlPoints(bufB, 64);
-                if (na == nb && na > 0 && na <= 64)
+                // C4：控制点比较只对声明了控制点能力的图元执行；
+                // 其他类型走中心点退化比较，避免依赖基类默认空实现。
+                if (Eg::supportsControlPointEditing(*a) && Eg::supportsControlPointEditing(*b))
                 {
-                    for (size_t k = 0; k < na; ++k)
+                    Ut::Vec2d bufA[64], bufB[64];
+                    const size_t na = a->getControlPoints(bufA, 64);
+                    const size_t nb = b->getControlPoints(bufB, 64);
+                    if (na == nb && na > 0 && na <= 64)
                     {
-                        if ((bufA[k] - bufB[k]).length() > tol)
+                        for (size_t k = 0; k < na; ++k)
                         {
-                            same = false;
-                            break;
+                            if ((bufA[k] - bufB[k]).length() > tol)
+                            {
+                                same = false;
+                                break;
+                            }
                         }
+                    }
+                    else
+                    {
+                        const Ut::Vec2d ca = (ba.minPt + ba.maxPt) * 0.5;
+                        const Ut::Vec2d cb = (bb.minPt + bb.maxPt) * 0.5;
+                        same = (ca - cb).length() <= tol;
                     }
                 }
                 else

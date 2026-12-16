@@ -341,7 +341,7 @@ flowchart TB
         <li>· 基类接口面明显收窄</li>
       </ul>
       <div class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
-        <strong>进展（2026-12-16）：</strong>已分阶段落地：新增 <code>EntityCapabilities.h</code>（<code>supports2DGeometry/supportsParametric2D/supportsControlPointEditing</code>，内部为单一能力表）与 <code>EntityCapabilitiesInterfaces.h</code>（<code>IParametric2D</code>/<code>IControlPointEditable2D</code>）；<code>AprEntity2D</code> 已继承两窄接口；<code>SceneManager</code>、<code>PyBindCore/SceneGateway</code>、<code>Cam/GeometryExtractor::asEntity2D</code> 已迁移为能力判定。本轮继续迁移同 DLL 调用点：<code>Geo2DAnalysis::partialLength/curvature</code> 的通用 <code>value()</code> 采样、<code>Geo2DEdit</code> 的通用 <code>EvalParam</code> 均先查 <code>supportsParametric2D</code>，非参数化类型显式返回/记录。新增 <code>EntityCapabilitiesTests</code>（能力边界 3 项）。<code>AprEntity</code> 默认空实现的物理收缩仍属 ABI 高风险批次，按推荐暂不在本轮强做。
+        <strong>进展（2026-12-16）：</strong>已分阶段落地：新增 <code>EntityCapabilities.h</code>（<code>supports2DGeometry/supportsParametric2D/supportsControlPointEditing</code>，内部为单一能力表）与 <code>EntityCapabilitiesInterfaces.h</code>（<code>IParametric2D</code>/<code>IControlPointEditable2D</code>）；<code>AprEntity2D</code> 已继承两窄接口；<code>SceneManager</code>、<code>PyBindCore/SceneGateway</code>、<code>Cam/GeometryExtractor::asEntity2D</code> 已迁移为能力判定。调用点继续迁移：<code>Geo2DAnalysis::partialLength/curvature</code> 的通用 <code>value()</code> 采样、<code>Geo2DEdit</code> 的通用 <code>EvalParam</code>、<code>EditOperationRegistry</code> 重复判定的控制点比较均先查能力，非参数化/无控制点类型走显式退化。新增 <code>EntityCapabilitiesTests</code>（能力边界 3 项）。<code>AprEntity</code> 默认空实现的物理收缩仍属 ABI 高风险批次，按推荐暂不在本轮强做。
       </div>
     </article>
 
@@ -535,7 +535,7 @@ flowchart TB
         <li>· 消除 8 个默认空实现</li>
       </ul>
       <div class="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
-        <strong>进展（2026-12-16）：</strong>已落地：<code>ISceneGeometrySink</code> 新增 <code>EmitResult</code> + <code>supports(SceneSinkCapability)</code>；RenderSceneBuilder/Mesh3DBuilder/SceneGeometryCollector/测试 sink 已显式返回 <code>Ok/Unsupported</code>；<code>EntityGeometryEmitter</code> 对 TEXT/IMAGE 的 <code>Unsupported</code> 显式返回失败。<strong>调用侧不再静默丢弃</strong>：<code>SceneManager::gatherGeometry</code> 与 <code>RenderSceneBuilder</code> 增量路径均检查 <code>emitEntityGeometry</code> 返回值并记录 <code>type/name/id</code> 告警。新增聚焦测试 <code>UnsupportedTypeEmitsNothing</code>（无 handler 类型返回 false 且不发射任何原语）。<code>I2DPrimitiveSink/I3DPrimitiveSink</code> 物理拆分因 ABI/多实现成本仍按兼容方案（能力查询 + 显式结果）执行，不作为本轮破坏性改动。
+        <strong>进展（2026-12-16）：</strong>已落地：<code>ISceneGeometrySink</code> 新增 <code>EmitResult</code> + <code>supports(SceneSinkCapability)</code>；RenderSceneBuilder/Mesh3DBuilder/SceneGeometryCollector/测试 sink 已显式返回 <code>Ok/Unsupported</code>。<code>EntityGeometryEmitter</code> 按 handler 表携带能力声明，先 <code>supports()</code> 再发射，返回 <code>EmitEntityResult</code>（Emitted/SkippedByCapability/UnsupportedType/Failed）；sink 能力外（如文本/图片走独立通道）不再误告警，真实失败/未知类型会记录 <code>result/type/name/id</code>。<code>SceneManager3D::gatherGeometry</code> 也显式检查三角网格/包围盒发射结果。测试：<code>UnsupportedTypeEmitsNothing</code>、<code>SinkCapabilityUnsupportedSkipsWithoutFailure</code>。<code>I2DPrimitiveSink/I3DPrimitiveSink</code> 物理拆分因 ABI/多实现成本仍按兼容方案（能力查询 + 显式结果）执行，不作为本轮破坏性改动。
       </div>
     </article>
   </section>
