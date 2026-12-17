@@ -38,10 +38,30 @@ file(GLOB_RECURSE _uicad_services_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.h")
 
+file(GLOB_RECURSE _uicad_kit_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Kit/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Kit/*.h")
+
+file(GLOB_RECURSE _uicad_algorithms_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.h")
+
+file(GLOB_RECURSE _uicad_client_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Client/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Client/*.h")
+
+file(GLOB_RECURSE _uicad_multidoc_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/MultiDoc/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/MultiDoc/*.h")
+
 target_sources(UiCad PRIVATE
     ${_uicad_ui_sources}
     ${_uicad_shared_sources}
     ${_uicad_services_sources}
+    ${_uicad_kit_sources}
+    ${_uicad_algorithms_sources}
+    ${_uicad_client_sources}
+    ${_uicad_multidoc_sources}
     ${_uicad_runtime_sources}
     # Q_OBJECT 公共头加入目标源，AUTOMOC 才能生成并链接其 meta 对象。
     "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h")

@@ -7,10 +7,16 @@
 #include "UiShell/Contract/IShellHost.h"
 
 #include "Engine/Scene/SceneChangeSet.h"
+#include "Engine2D/AprEntity/AprImage.h"
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Interaction/LayerManager.h"
 #include "Hardware/DeviceHost.h"
 #include "Hardware/ProcessingJobService.h"
 #include "Hardware/ToolpathJobSpec.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "UiCad/Ports/EntityId.h"
+#include "UiCad/Ports/Image.h"
 #include "UiCad/Ports/LaserProcess.h"
 #include "UiCad/CommandIds.h"
 #include "Export/ExportDispatcher.h"
@@ -22,9 +28,10 @@
 #include "UI/Service/ViewCaptureService.h"
 #include "UI/Services/FileDialogService.h"
 #include "UI/Services/ViewportActionHub.h"
-#include "../../UI/2D/Src/Adapter/ImageImporter.h"
 #include "UI2D/Manager/UnitManager.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
+
+#include <QImage>
 
 #include <vector>
 
@@ -53,6 +60,23 @@ CadUi::ImportResult toCadUiImportResult(const ::ImportResult& imported)
     out.documentsCreated = imported.entityCount;
     out.error = imported.message;
     return out;
+}
+
+bool loadRgbaImageFile(const QString& filePath, QImage& outRgba)
+{
+    QImage image(filePath);
+    if (!image.isNull())
+    {
+        outRgba = image.convertToFormat(QImage::Format_RGBA8888);
+        return true;
+    }
+
+    std::vector<unsigned char> bytes;
+    int w = 0, h = 0;
+    if (!CadUi::loadImageToRgba(filePath, bytes, w, h) || w <= 0 || h <= 0)
+        return false;
+    outRgba = QImage(bytes.data(), w, h, w * 4, QImage::Format_RGBA8888).copy();
+    return !outRgba.isNull();
 }
 
 ToolpathJobSpec toToolpathSpec(const LaserJobSpec& spec)
@@ -258,19 +282,46 @@ private:
 class CadServices::AlgorithmHost final : public IAlgorithmHost
 {
 public:
-    explicit AlgorithmHost(ApplicationCompositionRoot&) {}
-    AA::IAlgorithmService& service() override { return m_service; }
+    explicit AlgorithmHost(ApplicationCompositionRoot& /*root*/)
+        : m_service(std::make_unique<CadPorts::ApplyingAlgorithmService>())
+    {
+    }
+
+    AA::IAlgorithmService& service() override { return *m_service; }
     AA::AlgorithmCatalog& catalog() override { return m_catalog; }
-    bool registerCompute(const QString&, std::function<AA::AlgorithmResult(const AA::AlgorithmRequest&)>) override { return false; }
-    void setResultApplier(const QString&, AA::IResultApplier*) override {}
-    void setDocumentRevisionSource(const QString&, AA::IDocumentRevisionSource*) override {}
-    void setCallbackGuard(QObject*) override {}
+
+    bool registerCompute(const QString& algorithmId,
+        std::function<AA::AlgorithmResult(const AA::AlgorithmRequest&)> compute) override
+    {
+        if (algorithmId.isEmpty() || !compute)
+            return false;
+        m_service->registerAlgorithm(algorithmId, std::move(compute));
+        return true;
+    }
+
+    void setResultApplier(const QString& algorithmId, AA::IResultApplier* applier) override
+    {
+        if (algorithmId.isEmpty())
+            m_service->setResultApplier(applier);
+        else
+            m_service->setResultApplier(algorithmId, applier);
+    }
+
+    void setDocumentRevisionSource(const QString& algorithmId, AA::IDocumentRevisionSource* source) override
+    {
+        if (algorithmId.isEmpty())
+            m_service->setDocumentRevisionSource(source);
+        else
+            m_service->setDocumentRevisionSource(algorithmId, source);
+    }
+
+    void setCallbackGuard(QObject* guard) override
+    {
+        m_service->setCallbackGuard(guard);
+    }
+
 private:
-    class NullSvc final : public AA::IAlgorithmService {
-    public:
-        std::shared_ptr<AA::IAlgorithmTask> submit(const AA::AlgorithmRequest&, ProgressHandler, FinishedHandler) override { return {}; }
-    };
-    NullSvc m_service;
+    std::unique_ptr<CadPorts::ApplyingAlgorithmService> m_service;
     AA::AlgorithmCatalog m_catalog;
 };
 
@@ -394,6 +445,20 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_multiDocument(std::make_unique<MultiDocumentHost>(root))
     , m_sceneBinding(std::make_unique<SceneBinding>(root))
 {
+    // SafetyAdapter 回调：急停触发/可用性/状态通知。
+    m_safety.setTriggerCallback([&root]() {
+        if (DeviceHost* host = root.deviceHost())
+            host->requestEmergencyStop();
+        if (EmergencyStopController* safety = root.emergencyStopController())
+            safety->triggerEmergencyStop();
+    });
+    m_safety.setAvailableCallback([&root]() {
+        return root.emergencyStopController() != nullptr;
+    });
+    m_safety.setNotifierCallback([&root]() -> QObject* {
+        return root.emergencyStopController();
+    });
+
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();
@@ -429,10 +494,74 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
             qWarning().noquote() << "[FilesAdapter] Import failed:" << result.message;
         return true;
     });
-    // TODO(P1 WP2): 位图拖放导入经 ImageImporter（UI/2D/Src/Adapter）落地；
-    // 该工具源当前未纳入任何构建目标，先保持空实现避免新增未构建依赖。
-    m_files.setImportImageCallback([](const QString&, double, double) -> CadUi::ImportResult {
-        return CadUi::ImportResult{};
+    m_files.setImportImageCallback([&root](const QString& filePath, double worldX, double worldY) -> CadUi::ImportResult {
+        CadUi::ImportResult result;
+        if (filePath.isEmpty())
+        {
+            result.error = QStringLiteral("Image path is empty.");
+            return result;
+        }
+
+        Eg::SceneManager* sceneManager = root.sceneManager();
+        if (!sceneManager)
+        {
+            result.error = QStringLiteral("SceneManager not available.");
+            return result;
+        }
+
+        QImage rgba;
+        if (!loadRgbaImageFile(filePath, rgba))
+        {
+            result.error = QStringLiteral("Failed to load image.");
+            return result;
+        }
+
+        const CadUi::ImageInfo info = CadUi::readImageInfo(filePath);
+        const float worldW = CadUi::pixelsToMillimeters(rgba.width(), info.dpiX);
+        const float worldH = CadUi::pixelsToMillimeters(rgba.height(), info.dpiY);
+
+        auto* imgEntity = new Eg::AprImage();
+        imgEntity->nWidth = rgba.width();
+        imgEntity->nHeight = rgba.height();
+        imgEntity->ePixelFormat = Eg::AprPixelFormat::RGBA32;
+        imgEntity->setPixelData(rgba.constBits(), static_cast<size_t>(rgba.sizeInBytes()));
+
+        const double halfW = worldW / 2.0;
+        const double halfH = worldH / 2.0;
+        const double cx = worldX;
+        const double cy = worldY;
+        imgEntity->basePoint = Ut::Vec2d(cx, cy);
+        imgEntity->topLeft = Ut::Vec2d(cx - halfW, cy + halfH);
+        imgEntity->topRight = Ut::Vec2d(cx + halfW, cy + halfH);
+        imgEntity->bottomLeft = Ut::Vec2d(cx - halfW, cy - halfH);
+        imgEntity->bottomRight = Ut::Vec2d(cx + halfW, cy - halfH);
+
+        CadUi::EntityId persistentId = 0;
+        for (size_t attempt = 0; attempt < 1000000 && persistentId == 0; ++attempt)
+        {
+            const CadUi::EntityId candidate = CadUi::nextPersistentEntityId();
+            if (!sceneManager->findAprEntityById(candidate))
+                persistentId = candidate;
+        }
+        imgEntity->id = persistentId;
+
+        auto snap = std::unique_ptr<Eg::AprEntity>(imgEntity);
+        SceneEditService directEdit(sceneManager, nullptr);
+        if (persistentId == 0 || !directEdit.insertEntityPreserveId(std::move(snap)))
+        {
+            result.error = QStringLiteral("Image insert rejected.");
+            return result;
+        }
+
+        if (LayerManager* layerManager = root.layerManager())
+        {
+            if (Eg::AprEntity* added = sceneManager->findAprEntityById(persistentId))
+                layerManager->assignEntityToCurrentLayer(added);
+        }
+
+        result.ok = true;
+        result.documentsCreated = 1;
+        return result;
     });
     m_files.setPostImportCallbacks(
         [this](const QString& workbenchId) {

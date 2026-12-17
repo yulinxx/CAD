@@ -5,6 +5,7 @@
 #include "Engine2D/Edit/LayerEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
 #include "UI/Services/ISelectionService.h"
+#include "UI2D/Dlg/LayerManagerDialog.h"
 
 #include <vector>
 
@@ -76,7 +77,9 @@ bool LayerService::applyLayerActivation(int layerId)
 
 void LayerService::openLayerManager(QWidget* parent)
 {
-    (void)parent;
-    // TODO(P1 WP2): 用 UiCad/Kit/Layers.h 工厂打开图层管理对话框。
+    LayerEditService* edit = m_root.layerEditService();
+    if (!edit)
+        return;
+    LayerManagerDialog::showDialog(edit, parent, m_root.layerManagerBridge());
 }
 } // namespace CadUi
