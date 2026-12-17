@@ -1,6 +1,6 @@
 #include "Viewport3DAdapter.h"
 
-#include "ViewDisplayState3D.h"
+#include "UiCad/Ports/ViewDisplayState3D.h"
 
 #include <QString>
 #include <QWidget>

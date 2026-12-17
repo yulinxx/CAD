@@ -1,4 +1,4 @@
-#include "ApplyingAlgorithmService.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
 
 #include <QCoreApplication>
 #include <QMetaObject>

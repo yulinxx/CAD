@@ -23,7 +23,7 @@
     #include "UI3D/Service/BRepModelService3D.h"
 #endif
 #include "DeleteSelected3DResultApplier.h"
-#include "ApplyingAlgorithmService.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
 #include "SceneCommand3DResultApplier.h"
 #endif
 
