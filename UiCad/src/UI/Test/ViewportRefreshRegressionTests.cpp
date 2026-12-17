@@ -1327,7 +1327,7 @@ TEST(RenderSubmitLodBenchmark, DISABLED_MillionEntityZoomOutRebuild)
 
     LodBenchmarkSink captureSink;
     captureSink.capture = true;
-    ASSERT_TRUE(Eg::emitEntityGeometry(wavy, captureSink, kZoomOutScale));
+    ASSERT_EQ(Eg::emitEntityGeometry(wavy, captureSink, kZoomOutScale), Eg::EmitEntityResult::Emitted);
     ASSERT_GE(captureSink.capturedPolyline.size(), 2u);
 
     std::vector<Ut::Vec2d> reference;
@@ -1343,7 +1343,7 @@ TEST(RenderSubmitLodBenchmark, DISABLED_MillionEntityZoomOutRebuild)
 
     // ---- 超放大档钳制抽查：点数上界在发射边界同样有效 ----
     LodBenchmarkSink zoomInSink;
-    ASSERT_TRUE(Eg::emitEntityGeometry(wavy, zoomInSink, 1000.0));
+    ASSERT_EQ(Eg::emitEntityGeometry(wavy, zoomInSink, 1000.0), Eg::EmitEntityResult::Emitted);
     EXPECT_LE(zoomInSink.maxPolylinePoints, static_cast<size_t>(Eg::tess::kLodMaxCurvePoints));
     EXPECT_GE(zoomInSink.maxPolylinePoints, 16u) << "clamping must flatten, not truncate; density must not collapse";
 }
