@@ -156,12 +156,46 @@ if(BUILD_TESTS)
                 -DSRC_DIR=${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckPublicHeaders.cmake)
 
-    # 每个关键公共头单独成一个 TU：聚合头互相 include 会掩盖“缺自己的
+    # 每个公共头单独成一个 TU：聚合头互相 include 会掩盖“缺自己的
     # include 就编不过”的缺陷，单头探针才能真正验证 self-contained。
+    # P3 WP1：全量遍历（不再手写 8 个）。若某头当前不自包含，先登记到
+    # 豁免清单（只减不增）并注明 owner/迁移任务；新增公共头自动纳入。
+    set(_public_header_probe_exemptions
+        # P3 WP1：相对转发头（../ -> src/ports/commands）依赖内部 include 路径，
+        # 在 P3 WP2/WP3 删除/内化前豁免（只减不增）。owner: P3 WP2/WP3。
+        "CadCommandExecution.h"
+        "Document.h"
+        "Safety.h"
+        "Selection.h"
+        "Services.h"
+        "View.h"
+        "Kit/Render.h"
+        "Kit/SceneTree.h"
+        "Composition/AlgorithmOperationRegistry.h"
+        "Composition/EditOperationRegistry.h"
+        "Composition/ImportExportServiceSetup.h"
+        "Composition/OpRegistryTypes.h"
+        "Composition/ViewOperationRegistry.h"
+        "Ports/ApplyingAlgorithmService.h"
+        "Ports/DefaultViewportFactory.h"
+        "Ports/DeleteSelected3DResultApplier.h"
+        "Ports/DrawnEntity2DResultApplier.h"
+        "Ports/ICadViewport.h"
+        "Ports/RenderViewport2DAdapter.h"
+        "Ports/SceneCommand3DResultApplier.h"
+        "Ports/ViewDisplayState3D.h"
+        "Ports/Viewport3DAdapter.h"
+        "Ports/Viewport3DServices.h"
+    )
+    file(GLOB_RECURSE _public_headers_all
+        RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/*.h")
+    list(SORT _public_headers_all)
     set(_public_header_probes "")
-    foreach(_public_header
-            Document.h View.h Safety.h Commands.h Properties.h
-            Kit/Properties.h Kit/SceneTree.h Ports/LaserProcess.h)
+    foreach(_public_header IN LISTS _public_headers_all)
+        if(_public_header IN_LIST _public_header_probe_exemptions)
+            continue()
+        endif()
         string(MAKE_C_IDENTIFIER "${_public_header}" _probe_id)
         set(_probe "${CMAKE_CURRENT_BINARY_DIR}/public_header_probe_${_probe_id}.cpp")
         file(WRITE "${_probe}" "#include \"UiCad/${_public_header}\"\n")

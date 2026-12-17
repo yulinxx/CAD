@@ -460,6 +460,112 @@ foreach(_file IN LISTS _UI_pub_headers)
 endforeach()
 
 # ============================================================
+# P3 WP1：客户边界棘轮（不改变代码，只冻结存量）
+# ============================================================
+
+# 客户生产代码不得 include UiCad 内部源码目录（UiCad/src|ports|commands 小写路径）。
+# 公共头 UiCad/Ports/*（大写 P）属于 include/UiCad，P3 WP3 再下线。
+file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
+list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
+foreach(_file IN LISTS _cust_src_files)
+    file(STRINGS "${_file}" _lines REGEX "^[ \t]*#include")
+    foreach(_line IN LISTS _lines)
+        if(_line MATCHES "#include[ \t]*\"UiCad/(src|ports|commands)/")
+            file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+            list(APPEND _violations "${_rel}: includes UiCad internal source dir (forbidden): ${_line}")
+        endif()
+    endforeach()
+endforeach()
+
+# 客户 CMakeLists 不得把 UiCad/src|ports|commands、Main/Src、UI/3D/Include|Src、Stubs
+# 加进 target_include_directories（P3 WP5 清零）。存量冻结：只减不增。
+# 注意：file(STRINGS REGEX) 在含 CJK/; 的行上可能返回片段，故不做注释过滤，
+# 直接按匹配行数冻结（含注释行）；P3 WP5 清理时一并下调。
+set(_customer_cmake_private_include_caps
+    "customers/April/CMakeLists.txt=13"
+    "customers/AprilX/CMakeLists.txt=14")
+set(_customer_cmake_private_include_total_cap 27)
+set(_customer_cmake_private_include_total 0)
+file(GLOB_RECURSE _cust_cmake_files "${UI_SOURCE_DIR}/customers/*/CMakeLists.txt" "${UI_SOURCE_DIR}/customers/*/*/CMakeLists.txt")
+list(FILTER _cust_cmake_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
+foreach(_file IN LISTS _cust_cmake_files)
+    file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+    file(STRINGS "${_file}" _lines REGEX "UiCad/(ports|commands|src)|Main/Src|UI/3D/(Include|Src)|Main/Src/Stubs")
+    list(LENGTH _lines _file_hits)
+    if(_file_hits GREATER 0)
+        set(_cap_found FALSE)
+        foreach(_cap IN LISTS _customer_cmake_private_include_caps)
+            string(REPLACE "=" ";" _cap_parts "${_cap}")
+            list(GET _cap_parts 0 _cap_path)
+            list(GET _cap_parts 1 _cap_count)
+            if(_cap_path STREQUAL _rel)
+                set(_cap_found TRUE)
+                math(EXPR _customer_cmake_private_include_total "${_customer_cmake_private_include_total} + ${_file_hits}")
+                if(_file_hits GREATER _cap_count)
+                    list(APPEND _violations
+                        "${_rel}: private include-dir refs grew to ${_file_hits} (cap ${_cap_count}, P3 WP5 shrink-only)")
+                endif()
+            endif()
+        endforeach()
+        if(NOT _cap_found)
+            list(APPEND _violations
+                "${_rel}: customer CMake has private include-dir refs (${_file_hits}) with no baseline cap (P3 WP5)")
+        endif()
+    endif()
+endforeach()
+if(_customer_cmake_private_include_total GREATER _customer_cmake_private_include_total_cap)
+    list(APPEND _violations
+        "customer CMake private include-dir refs total ${_customer_cmake_private_include_total} (cap ${_customer_cmake_private_include_total_cap}): shrink-only")
+endif()
+
+# UiCad 生产代码不得调用 ApplicationCompositionRoot::instance()（P3 WP4 去单例）。
+# 仅 src/Composition/** 允许（定义/兜底）；其余命中需冻结并迁移。
+# 注意：file(STRINGS REGEX) 在含 CJK 行上可能返回片段，故不做注释过滤，
+# 按匹配行数冻结（Runtime.cpp: 1 调用 + 1 注释 = 2）。
+set(_uicad_instance_caps
+    "UiCad/src/Runtime.cpp=2")
+set(_uicad_instance_total_cap 2)
+set(_uicad_instance_total 0)
+file(GLOB_RECURSE _uicad_prod_files
+    "${UI_SOURCE_DIR}/../UiCad/src/*.h" "${UI_SOURCE_DIR}/../UiCad/src/*.cpp"
+    "${UI_SOURCE_DIR}/../UiCad/ports/*.h" "${UI_SOURCE_DIR}/../UiCad/ports/*.cpp"
+    "${UI_SOURCE_DIR}/../UiCad/commands/*.h" "${UI_SOURCE_DIR}/../UiCad/commands/*.cpp"
+    "${UI_SOURCE_DIR}/../UiCad/include/*.h")
+list(FILTER _uicad_prod_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
+list(FILTER _uicad_prod_files EXCLUDE REGEX "/UiCad/src/Composition/")
+foreach(_file IN LISTS _uicad_prod_files)
+    file(STRINGS "${_file}" _lines REGEX "ApplicationCompositionRoot::instance[ ]*\\(")
+    list(LENGTH _lines _file_hits)
+    if(_file_hits GREATER 0)
+        file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+        # normalize ../UiCad prefix for cap matching
+        string(REPLACE "../UiCad/" "UiCad/" _rel_norm "${_rel}")
+        set(_cap_found FALSE)
+        foreach(_cap IN LISTS _uicad_instance_caps)
+            string(REPLACE "=" ";" _cap_parts "${_cap}")
+            list(GET _cap_parts 0 _cap_path)
+            list(GET _cap_parts 1 _cap_count)
+            if(_cap_path STREQUAL _rel_norm)
+                set(_cap_found TRUE)
+                math(EXPR _uicad_instance_total "${_uicad_instance_total} + ${_file_hits}")
+                if(_file_hits GREATER _cap_count)
+                    list(APPEND _violations
+                        "${_rel_norm}: ApplicationCompositionRoot::instance() grew to ${_file_hits} (cap ${_cap_count}, P3 WP4 shrink-only)")
+                endif()
+            endif()
+        endforeach()
+        if(NOT _cap_found)
+            list(APPEND _violations
+                "${_rel_norm}: ApplicationCompositionRoot::instance() forbidden outside src/Composition (${_file_hits}, P3 WP4)")
+        endif()
+    endif()
+endforeach()
+if(_uicad_instance_total GREATER _uicad_instance_total_cap)
+    list(APPEND _violations
+        "UiCad ApplicationCompositionRoot::instance() total ${_uicad_instance_total} (cap ${_uicad_instance_total_cap}): shrink-only")
+endif()
+
+# ============================================================
 # 汇总输出
 # ============================================================
 

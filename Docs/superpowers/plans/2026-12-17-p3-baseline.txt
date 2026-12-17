@@ -1,0 +1,21 @@
+===P3 BASELINE 2026-12-17T17:43:10+08:00===
+## public header count
+      38
+## ../ files
+      23
+## ../ lines
+      27
+## Eg:: raw
+UiCad/include/UiCad/Document.h:13:// 场景变更的种类（位掩码）。与引擎的 Eg::SceneChangeKind 保持同一语义，
+UiCad/include/UiCad/Ports/LaserProcess.h:35:    virtual bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
+UiCad/include/UiCad/Ports/LaserProcess.h:50:bool compileLaserPreview(const Eg::SceneManager& scene, const LayerManager* layers,
+UiCad/include/UiCad/Ports/CompositionPorts.h:49:    virtual Eg::SceneManager* sceneManager2D() = 0;
+UiCad/include/UiCad/Ports/CompositionPorts.h:55:    virtual Eg::EntityClipboard* clipboard2D() = 0;
+UiCad/include/UiCad/Ports/CompositionPorts.h:58:    virtual Eg::SceneManager3D* sceneManager3D() = 0;
+UiCad/include/UiCad/Ports/EntityId.h:9:// 客户可见的图元 ID。与引擎的 Eg::EntityId 是同一底层整型（int64_t），
+UiCad/include/UiCad/Ports/EntityId.h:10:// 因此可以直接传给仍以 Eg::EntityId 为参数的引擎接口。
+UiCad/include/UiCad/Ports/EntityId.h:14:// 语义与 Eg::parseEntityId 一致，客户不再直接包含 Engine 头。
+## instance()
+UiCad/src/Composition/ApplicationCompositionRoot.cpp:541:ApplicationCompositionRoot* ApplicationCompositionRoot::instance()
+UiCad/src/Runtime.cpp:39:        // 否则两者会争抢 ApplicationCompositionRoot::instance()，旧调用者可能拿到空指针。
+UiCad/src/Runtime.cpp:40:        if (ApplicationCompositionRoot::instance() != nullptr)

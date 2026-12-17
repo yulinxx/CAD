@@ -1,0 +1,100 @@
+===P1 BASELINE 2026-12-17T17:43:10+08:00===
+## CompositionPorts refs
+UiShell/customers/April/CompositionRoot.h:19:    class CompositionPorts;   // 过渡期窄口（公共头 UiCad/Ports/CompositionPorts.h）；此处仅前向声明
+UiShell/customers/April/CompositionRoot.h:34:        CadUi::CompositionPorts* ports = nullptr;    // 迁移期窄口；NullServices 时为 nullptr
+UiShell/customers/April/CompositionRoot.cpp:12:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/April/CompositionRoot.cpp:58:        CommandUiSnapshotBase capture2DSnapshot(CadUi::Services& services, CadUi::CompositionPorts* ports)
+UiShell/customers/April/CompositionRoot.cpp:118:            auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
+UiShell/customers/April/CompositionRoot.cpp:236:                    services, dynamic_cast<CadUi::CompositionPorts*>(&services));
+UiShell/customers/April/CompositionRoot.cpp:256:        auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
+UiShell/customers/April/CompositionRoot.cpp:346:        wiring.ports = dynamic_cast<CadUi::CompositionPorts*>(wiring.services);
+UiShell/customers/April/CustomerModule.cpp:20:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/April/ports/CompositionRootAdapter.h:12:    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
+UiShell/customers/April/ports/CompositionRootAdapter.h:85:        CadUi::CompositionPorts* m_ports = nullptr;
+UiShell/customers/April/ports/IViewportServices.h:8:    // 实现由 Apr::CompositionRootAdapter 从 CadUi::CompositionPorts 适配。
+UiShell/customers/April/ports/FileDropHandler.cpp:3:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/April/ports/FileDropHandler.cpp:66:        m_ports = services ? dynamic_cast<CadUi::CompositionPorts*>(services) : nullptr;
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:3:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:276:        auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
+UiShell/customers/April/ports/SceneTreeBinding.h:21:    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
+UiShell/customers/April/ports/SceneTreeBinding.h:71:        CadUi::CompositionPorts* m_ports = nullptr;
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:4:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:76:        , m_ports(dynamic_cast<CadUi::CompositionPorts*>(&services))
+UiShell/customers/April/ports/FileDropHandler.h:18:    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
+UiShell/customers/April/ports/FileDropHandler.h:71:        CadUi::CompositionPorts* m_ports{ nullptr };
+UiShell/customers/April/ports/SceneTreeBinding.cpp:9:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/April/ports/SceneTreeBinding.cpp:51:        CadUi::CompositionPorts* ports =
+UiShell/customers/April/ports/SceneTreeBinding.cpp:52:            services ? dynamic_cast<CadUi::CompositionPorts*>(services) : nullptr;
+UiShell/customers/AprilX/composition/CadComposition.h:15:    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
+UiShell/customers/AprilX/composition/CadComposition.h:35:        CadUi::CompositionPorts* ports = nullptr;    // 迁移期窄口；NullServices 时为 nullptr
+UiShell/customers/AprilX/composition/CadComposition.cpp:16:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/AprilX/composition/CadComposition.cpp:41:        auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
+UiShell/customers/AprilX/CustomerModule.cpp:40:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:18:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:126:        return m_services != nullptr && dynamic_cast<CadUi::CompositionPorts*>(m_services) != nullptr;
+UiShell/customers/AprilX/ports/CadLaserProcessPort.cpp:11:#include "UiCad/Ports/CompositionPorts.h"
+UiShell/customers/AprilX/ports/CadLaserProcessPort.cpp:204:        else if (auto* ports = m_services ? dynamic_cast<CadUi::CompositionPorts*>(m_services) : nullptr)
+UiCad/Test/tstDocumentOperations.cpp:5:#include "Services/CompositionPorts.h"
+UiCad/Test/tstDocumentOperations.cpp:16:class FakeServices final : public CadUi::Services, public CadUi::CompositionPorts
+UiCad/include/UiCad/Ports/CompositionPorts.h:41:class CompositionPorts
+UiCad/include/UiCad/Ports/CompositionPorts.h:44:    virtual ~CompositionPorts() = default;
+UiCad/ports/DocumentOperations.cpp:3:#include "Services/CompositionPorts.h"
+UiCad/ports/DocumentOperations.cpp:11:    auto* ports = dynamic_cast<CompositionPorts*>(&services);
+UiCad/src/Services/CompositionPorts.h:4:#include "UiCad/Ports/CompositionPorts.h"
+UiCad/src/Services/CadServices.h:5:#include "Services/CompositionPorts.h"
+UiCad/src/Services/CadServices.h:35:// 同时实现内部 CompositionPorts，供仍在迁移中的客户端口按需取组合根出口；
+UiCad/src/Services/CadServices.h:39:                          public CompositionPorts
+UiCad/src/Services/CadServices.h:65:    // CompositionPorts（迁移期窄口）
+
+## Engine includes in customers (non-test)
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.cpp:3:#include "Engine2D/Algorithm/ArrayAlgorithm.h"
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.cpp:4:#include "Engine2D/Core/DocumentTransaction.h"
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.cpp:5:#include "Engine2D/Core/GroupManager.h"
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.cpp:6:#include "Engine2D/Edit/SceneUndoCommands.h"
+UiShell/customers/April/algorithm/ArrayRevisionSource.h:6:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.h:16:#include "Engine2D/Algorithm/ArrayParams.h"
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.h:17:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/algorithm/ArrayAlgorithmSlice.h:18:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/April/CompositionRoot.cpp:21:#include "Engine2D/Core/EntityClipboard.h"
+UiShell/customers/April/CompositionRoot.cpp:22:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/CompositionRoot.cpp:23:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/April/CompositionRoot.cpp:24:#include "Engine2D/Interaction/LayerManager.h"
+UiShell/customers/April/CompositionRoot.cpp:31:#include "Engine3D/SceneManager3D.h"
+UiShell/customers/April/CompositionRoot.cpp:32:#include "Engine3D/Selection/SelectionManager3D.h"
+UiShell/customers/April/ports/FileDropHandler.cpp:11:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/ports/FileDropHandler.cpp:12:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/April/ports/FileDropHandler.cpp:13:#include "Engine2D/AprEntity/AprImage.h"
+UiShell/customers/April/ports/FileDropHandler.cpp:14:#include "Engine2D/Interaction/LayerManager.h"
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:7:#include "Engine2D/AprEntity/AprGroup.h"
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:8:#include "Engine2D/Core/GroupManager.h"
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:9:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:10:#include "Engine2D/Core/SceneNotifier.h"
+UiShell/customers/April/ports/SceneTreeDataSource.cpp:11:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/April/ports/CommandStateBridge.cpp:5:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:14:#include "Engine3D/SceneManager3D.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:23:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:24:#include "Engine2D/Core/SceneNotifier.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:25:#include "Engine2D/Edit/LayerEditService.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:26:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/April/ports/CompositionRootAdapter.cpp:27:#include "Engine2D/Interaction/LayerManager.h"
+UiShell/customers/April/ports/SceneTreeBinding.cpp:12:#include "Engine2D/AprEntity/AprGroup.h"
+UiShell/customers/April/ports/SceneTreeBinding.cpp:13:#include "Engine2D/Core/GroupManager.h"
+UiShell/customers/April/ports/SceneTreeBinding.cpp:14:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/April/ports/SceneTreeBinding.cpp:15:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/April/ports/SceneTreeBinding.cpp:20:#include "Engine3D/SceneManager3D.h"
+UiShell/customers/AprilX/ports/DocumentOperationBindings.cpp:13:#include "Engine2D/Edit/UndoRedoManager.h"
+UiShell/customers/AprilX/ports/DocumentOperationBindings.cpp:14:#include "Engine2D/Interaction/LayerManager.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:22:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:23:#include "Engine2D/Core/SceneNotifier.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:24:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:25:#include "Engine2D/Interaction/LayerManager.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:33:#include "Engine3D/SceneManager3D.h"
+UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp:34:#include "Engine3D/Selection/SelectionManager3D.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:14:#include "Engine2D/Algorithm/FillGeometryUpdater.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:15:#include "Engine2D/Core/SceneManager.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:16:#include "Engine2D/Edit/LayerEditService.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:17:#include "Engine2D/Edit/SceneEditService.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:18:#include "Engine2D/Edit/UndoRedoManager.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:19:#include "Engine2D/Interaction/HardwareProfileManager.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:20:#include "Engine2D/Interaction/LayerManager.h"
+UiShell/customers/AprilX/ports/DocumentSceneStore.cpp:32:#include "Engine3D/SceneManager3D.h"
