@@ -142,6 +142,54 @@ def run_cmd(cmd: List[str], cwd: str, check: bool = False) -> Tuple[int, str, st
         return 1, "", str(e)
 
 
+def get_unmerged_files(repo_path: str) -> List[str]:
+    """获取尚未解决的冲突路径，避免把合并失败误判成普通工作区改动"""
+    rc, out, _ = run_cmd(
+        ["git", "diff", "--name-only", "--diff-filter=U"], repo_path)
+    if rc != 0:
+        return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def report_unmerged_conflicts(repo: Dict) -> List[str]:
+    """打印阻止同步的未合并路径；返回空列表表示可以继续"""
+    unmerged = get_unmerged_files(repo["path"])
+    if not unmerged:
+        return []
+
+    print(c(f"    ⛔ {len(unmerged)} unresolved merge conflict file(s); sync skipped",
+            Colors.FAIL))
+    for path in unmerged[:8]:
+        print(c(f"       - {path}", Colors.FAIL))
+    if len(unmerged) > 8:
+        print(c(f"       ... and {len(unmerged) - 8} more", Colors.DIM))
+    print(c("       Resolve all unmerged paths and complete or abort the "
+            "in-progress operation before syncing.", Colors.WARNING))
+    return unmerged
+
+
+def print_git_failure(out: str, err: str, indent: str = "      "):
+    """同时输出 stdout 和 stderr；Git 的合并冲突明细通常位于 stdout"""
+    for line in f"{out}\n{err}".splitlines():
+        if line.strip():
+            print(c(f"{indent}{line}", Colors.FAIL))
+
+
+def push_autostash(repo_path: str, message: str) -> Tuple[int, bool, str, str]:
+    """创建自动 stash，并用条目数判断是否真的新建"""
+    # 没有改动时 git stash push 也可能返回 0，因此不能只看返回码
+    _, before_list, _ = run_cmd(["git", "stash", "list"], repo_path)
+    before_count = len(before_list.splitlines())
+    cmd = ["git", "stash", "push", "-m", message]
+    show_cmd(cmd)
+    rc, out, err = run_cmd(cmd, repo_path)
+    _, after_list, _ = run_cmd(["git", "stash", "list"], repo_path)
+    after_count = len(after_list.splitlines())
+
+    created = rc == 0 and after_count > before_count
+    return rc, created, out, err
+
+
 def run_cmd_interactive(cmd: List[str], cwd: str) -> int:
     """运行需要用户交互的命令（如 git add -p），继承当前 stdio"""
     try:
@@ -379,24 +427,45 @@ def try_pull_with_stash(repo: Dict, remote: str, branch: str, pop: bool = True) 
     """拉取冲突时的救援: stash → pull → (可选 pop)，返回 (最终是否成功, 各步骤结果)。
     拉取失败或 pop 失败时，明确提示本地改动的去向，避免改动滞留 stash 而无感知"""
     steps = []
-    cmd = ["git", "stash", "push", "-m", autostash_msg("before pull")]
-    show_cmd(cmd)
-    rc, _, err = run_cmd(cmd, repo["path"])
+    unmerged = get_unmerged_files(repo["path"])
+    if unmerged:
+        detail = "unresolved merge conflicts: " + ", ".join(unmerged[:5])
+        steps.append(("preflight", False, detail))
+        return False, steps
+
+    rc, created, _, err = push_autostash(
+        repo["path"], autostash_msg("before pull"))
     steps.append(("stash", rc == 0, err if rc != 0 else ""))
     if rc != 0:
         return False, steps
+    if not created:
+        # 没有新建 stash 时绝不能 pop，否则可能弹出用户原有的旧 stash
+        steps.append(("stash (no local changes)", True, ""))
 
     cmd = ["git", "pull", remote, branch]
     show_cmd(cmd)
-    rc, _, err = run_cmd(cmd, repo["path"])
+    rc, out, err = run_cmd(cmd, repo["path"])
     pull_ok = rc == 0
-    steps.append((f"pull {remote}/{branch}", pull_ok, err if rc != 0 else ""))
+    pull_detail = "\n".join(
+        part.strip() for part in (out, err) if part and part.strip())
+    steps.append((f"pull {remote}/{branch}", pull_ok,
+                  "" if pull_ok else pull_detail))
 
-    if pop:
+    # 合并冲突已经改变现场，此时 pop 会叠加冲突；保留 stash 供事后恢复
+    if not pull_ok and get_unmerged_files(repo["path"]):
+        print(c("    ⚠️ Pull stopped on merge conflicts; local changes remain in stash.",
+                Colors.WARNING))
+        print(c("       Resolve or abort the merge first, then run git stash pop.",
+                Colors.WARNING))
+        return False, steps
+
+    if pop and created:
         cmd = ["git", "stash", "pop"]
         show_cmd(cmd)
-        rc2, _, err2 = run_cmd(cmd, repo["path"])
-        steps.append(("stash pop", rc2 == 0, err2 if rc2 != 0 else ""))
+        rc2, out2, err2 = run_cmd(cmd, repo["path"])
+        pop_detail = "\n".join(
+            part.strip() for part in (out2, err2) if part and part.strip())
+        steps.append(("stash pop", rc2 == 0, "" if rc2 == 0 else pop_detail))
         if not pull_ok and rc2 == 0:
             print(c("    ⚠️ 拉取失败，本地改动已还原回工作区", Colors.WARNING))
         elif rc2 != 0:
@@ -404,7 +473,7 @@ def try_pull_with_stash(repo: Dict, remote: str, branch: str, pop: bool = True) 
                     Colors.WARNING))
         return pull_ok and rc2 == 0, steps
 
-    if not pull_ok:
+    if not pull_ok and created:
         print(c("    ⚠️ 拉取失败，本地改动保留在 stash 中，稍后可用 git stash pop 恢复",
                 Colors.WARNING))
     return pull_ok, steps
@@ -414,6 +483,9 @@ def git_pull(repos: List[Dict]):
     """拉取：支持多远程，批量自动处理"""
     for repo in repos:
         print(c(f"📥 {repo['name']}", Colors.BOLD + Colors.OKGREEN))
+
+        if report_unmerged_conflicts(repo):
+            continue
 
         remotes = select_remotes(repo, "选择要拉取的远程")
         if not remotes:
@@ -432,7 +504,7 @@ def git_pull(repos: List[Dict]):
                 elif out.strip():
                     for line in out.strip().splitlines()[:5]:
                         print(f"     {line}")
-            elif err and "local changes" in err.lower():
+            elif "local changes" in (out + err).lower():
                 print(c("⚠️ 本地变更冲突", Colors.WARNING))
                 print("    [1] stash→pull→pop(还原改动)  [2] stash→pull(改动留在stash)  [0] 跳过  [回车/空格=1]")
                 sub = input("    >>> ").strip()
@@ -451,16 +523,14 @@ def git_pull(repos: List[Dict]):
                     if not do_pop and ok:
                         print(c("    💡 本地改动仍在 stash 中 (git stash list 可查看/恢复)", Colors.DIM))
                     print(c(f"    结果: {'✅ 成功' if ok else '❌ 失败'}", Colors.OKGREEN if ok else Colors.FAIL))
-            elif err and "unmerged files" in err.lower():
+            elif "unmerged files" in (out + err).lower():
                 print(c("❌ 失败", Colors.FAIL))
                 print(c("     ⚠️ 仓库存在未解决的冲突，git 拒绝拉取。", Colors.WARNING))
                 print(c("     请先解决冲突 (git status 查看) 或还原该仓库后再试。", Colors.WARNING))
-                if err:
-                    print(c(f"     {err}", Colors.FAIL))
+                print_git_failure(out, err, "     ")
             else:
                 print(c("❌ 失败", Colors.FAIL))
-                if err:
-                    print(c(f"     {err}", Colors.FAIL))
+                print_git_failure(out, err, "     ")
 
 
 def git_fetch(repos: List[Dict]):
@@ -1095,10 +1165,21 @@ def checkout_latest(repos: List[Dict]):
         result = {"name": repo["name"], "steps": [], "status": "ok"}
         stashed = False
 
+        if report_unmerged_conflicts(repo):
+            result["steps"].append(("preflight", False))
+            result["status"] = "failed"
+            results.append(result)
+            continue
+
         def restore_stash():
             """还原本次创建的自动 stash；pop 冲突时 git 会保留 stash 条目，本地改动不会丢失"""
             nonlocal stashed
             if not stashed:
+                return
+            if get_unmerged_files(repo["path"]):
+                print(c("    ⚠️ Unmerged paths remain; automatic stash restore deferred. "
+                        "Resolve or abort the merge, then run git stash pop.", Colors.WARNING))
+                result["steps"].append(("还原 stash", False))
                 return
             stashed = False
             cmd = ["git", "stash", "pop"]
@@ -1124,13 +1205,12 @@ def checkout_latest(repos: List[Dict]):
         if has_changes:
             if auto_stash:
                 print(f"    检测到未提交变更，自动 stash...", end=" ")
-                cmd = ["git", "stash", "push", "-m", autostash_msg("before checkout-latest")]
-                show_cmd(cmd)
-                rc, _, err = run_cmd(cmd, repo["path"])
+                rc, created, _, err = push_autostash(
+                    repo["path"], autostash_msg("before checkout-latest"))
                 if rc == 0:
                     print(c("✅", Colors.OKGREEN))
                     result["steps"].append(("stash", True))
-                    stashed = True
+                    stashed = created
                 else:
                     print(c(f"❌ {err}", Colors.FAIL))
                     result["steps"].append(("stash", False))
@@ -1306,6 +1386,11 @@ def quick_sync(repos: List[Dict]):
         print(c(f"  ── {repo['name']} ──", Colors.OKCYAN))
         result = {"name": repo["name"], "steps": []}
 
+        if report_unmerged_conflicts(repo):
+            result["steps"].append(("preflight", False))
+            results.append(result)
+            continue
+
         # 1. 暂存
         cmd = ["git", "add", "-A"]
         show_cmd(cmd)
@@ -1328,10 +1413,15 @@ def quick_sync(repos: List[Dict]):
         for remote in repo["remotes"]:
             cmd = ["git", "pull", remote, branch]
             show_cmd(cmd)
-            rc, _, err = run_cmd(cmd, repo["path"])
+            rc, out, err = run_cmd(cmd, repo["path"])
             if rc != 0:
                 pull_ok = False
+                print_git_failure(out, err, "      ")
                 result["steps"].append((f"拉取({remote})", False))
+                # 合并冲突后继续操作其他远程只会重复失败或扩大现场
+                if get_unmerged_files(repo["path"]):
+                    result["steps"].append(("其余远程(存在未解决冲突，已跳过)", None))
+                    break
             else:
                 result["steps"].append((f"拉取({remote})", True))
 
@@ -1410,6 +1500,12 @@ def batch_pull(repos: List[Dict]):
         branch = repo["current_branch"]
         result = {"name": repo["name"], "steps": [], "status": "skip"}
 
+        if report_unmerged_conflicts(repo):
+            result["steps"].append(("preflight", "failed"))
+            result["status"] = "failed"
+            results.append(result)
+            continue
+
         if not repo["remotes"]:
             print(c("    无远程仓库，跳过", Colors.DIM))
             result["status"] = "no_remote"
@@ -1431,7 +1527,7 @@ def batch_pull(repos: List[Dict]):
                     print(c("✅ 有更新", Colors.OKGREEN))
                     result["steps"].append((f"{remote}/{branch}", "updated"))
                     any_updated = True
-            elif err and "local changes" in err.lower() and strategy != "skip":
+            elif "local changes" in (out + err).lower() and strategy != "skip":
                 do_pop = (strategy == "pop")
                 label = " → pop" if do_pop else " (不pop)"
                 print(c(f"⚠️ 本地变更冲突，自动 stash → pull{label}", Colors.WARNING))
@@ -1451,12 +1547,15 @@ def batch_pull(repos: List[Dict]):
                     any_failed = True
             else:
                 print(c("❌ 失败", Colors.FAIL))
-                if err and "unmerged files" in err.lower():
+                if "unmerged files" in (out + err).lower():
                     print(c("      ⚠️ 存在未解决的冲突，请先解决 (git status) 或还原该仓库。", Colors.WARNING))
-                elif err:
-                    print(c(f"      {err}", Colors.FAIL))
+                print_git_failure(out, err)
                 result["steps"].append((f"{remote}/{branch}", "failed"))
                 any_failed = True
+                if get_unmerged_files(repo["path"]):
+                    print(c("      Merge conflict detected; remaining remotes for this repository are skipped.",
+                            Colors.WARNING))
+                    break
 
         # 仓库级状态：失败优先，其次有更新，最后全是最新的
         if any_failed:
