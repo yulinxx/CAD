@@ -153,6 +153,9 @@ if(BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/ports"
             "${CMAKE_CURRENT_SOURCE_DIR}/commands"
             "${CMAKE_SOURCE_DIR}/Main/Src"
+            "${CMAKE_SOURCE_DIR}/UI/2D/Include"
+            "${CMAKE_SOURCE_DIR}/FileIO/FileIO/Include"
+            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
             "${CMAKE_SOURCE_DIR}/UiShell/customers/_compat"
             "${CAD_GENERATED_INCLUDE_DIR}")
         # 文档服务端口测试需要 UnitManager（UI2D）与 Import/Export dispatcher（Main → FileIO）

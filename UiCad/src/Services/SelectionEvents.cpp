@@ -37,4 +37,20 @@ void SelectionEvents::unsubscribe(int id)
 {
     m_handlers.remove(id);
 }
+
+void SelectionEvents::attachToScene(Eg::SceneManager* scene)
+{
+    if (!scene || m_scene)
+        return;
+    m_scene = scene;
+    m_sceneObserver = std::make_shared<SceneSelectionObserver>(this);
+    scene->addObserver(m_sceneObserver.get());
+}
+
+SelectionEvents::~SelectionEvents()
+{
+    if (m_scene && m_sceneObserver)
+        m_scene->removeObserver(m_sceneObserver.get());
+}
+
 } // namespace CadUi

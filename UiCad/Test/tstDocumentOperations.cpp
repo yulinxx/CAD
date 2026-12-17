@@ -28,6 +28,12 @@ public:
     AA::ICommandCatalog& commandCatalog() override { return m_null.commandCatalog(); }
     AA::ICommandInvoker& commandInvoker() override { return m_null.commandInvoker(); }
     AA::ICommandState& commandState() override { return m_null.commandState(); }
+    CadUi::ICommandExecutor& commandExecutor() override { return m_null.commandExecutor(); }
+    CadUi::ILayerService& layers() override { return m_null.layers(); }
+    CadUi::ISelectionEvents& selectionEvents() override { return m_null.selectionEvents(); }
+    CadUi::IAlgorithmHost& algorithms() override { return m_null.algorithms(); }
+    CadUi::IMultiDocumentHost& multiDocument() override { return m_null.multiDocument(); }
+    CadUi::ISceneBinding& sceneBinding() override { return m_null.sceneBinding(); }
 
     SceneDocument2D* document2D() override { return nullptr; }
     OperationBus* operationBus2D() override { return nullptr; }

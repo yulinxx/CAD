@@ -1,5 +1,7 @@
 #include "Services/ViewAdapter.h"
 
+#include "UiCad/Ports/DefaultViewportFactory.h"
+
 #include <cassert>
 
 namespace CadUi
@@ -31,11 +33,15 @@ CadPorts::IViewportFactory& ViewAdapter::viewportFactory()
 void ViewAdapter::setContextMenuHandler2D(std::function<void(const QPoint&)> handler)
 {
     m_ctx2d = std::move(handler);
+    if (auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(m_factory))
+        dvf->setContextMenuHandler2D(m_ctx2d);
 }
 
 void ViewAdapter::setContextMenuHandler3D(std::function<void(const QPoint&)> handler)
 {
     m_ctx3d = std::move(handler);
+    if (auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(m_factory))
+        dvf->setContextMenuHandler3D(m_ctx3d);
 }
 
 void ViewAdapter::setWorkbenchIdProvider(std::function<QString()> provider)

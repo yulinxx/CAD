@@ -1,5 +1,7 @@
 #include "Services/FilesAdapter.h"
 
+#include "UiCad/CommandIds.h"
+
 namespace CadUi
 {
 FilesAdapter::FilesAdapter(ImportCallback importFiles)
@@ -33,6 +35,9 @@ ImportResult FilesAdapter::importImageAt(const QString& path, double worldX, dou
 
 bool FilesAdapter::dispatchImportCommand(const QString& commandId, QWidget* parent)
 {
+    // 只有 file.import_* 命令由本域接线；其他命令不在此处理。
+    if (!CadUi::isImportCommand(commandId))
+        return false;
     return m_dispatch ? m_dispatch(commandId, parent) : false;
 }
 

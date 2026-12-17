@@ -12,6 +12,7 @@
 #include "Hardware/ProcessingJobService.h"
 #include "Hardware/ToolpathJobSpec.h"
 #include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/CommandIds.h"
 #include "Export/ExportDispatcher.h"
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportOptions.h"
@@ -19,7 +20,9 @@
 #include "UI/Dlg/IPropertyEditTarget.h"
 #include "UI/Safety/EmergencyStopController.h"
 #include "UI/Service/ViewCaptureService.h"
+#include "UI/Services/FileDialogService.h"
 #include "UI/Services/ViewportActionHub.h"
+#include "../../UI/2D/Src/Adapter/ImageImporter.h"
 #include "UI2D/Manager/UnitManager.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 
@@ -41,6 +44,15 @@ std::vector<Eg::EntityId> toEntityIds(const QStringList& ids)
             entityIds.push_back(static_cast<Eg::EntityId>(value));
     }
     return entityIds;
+}
+
+CadUi::ImportResult toCadUiImportResult(const ::ImportResult& imported)
+{
+    CadUi::ImportResult out;
+    out.ok = imported.success;
+    out.documentsCreated = imported.entityCount;
+    out.error = imported.message;
+    return out;
 }
 
 ToolpathJobSpec toToolpathSpec(const LaserJobSpec& spec)
@@ -382,6 +394,79 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_multiDocument(std::make_unique<MultiDocumentHost>(root))
     , m_sceneBinding(std::make_unique<SceneBinding>(root))
 {
+    // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
+    m_files.setExtensionsCallback([&root](const QString& workbenchId) {
+        ImportService* svc = root.importService();
+        return svc ? svc->importableExtensions(workbenchId) : QStringList{};
+    });
+    m_files.setImportOneCallback([&root](const QString& path, const FileImportOptions& options) -> CadUi::ImportResult {
+        ImportService* svc = root.importService();
+        if (!svc)
+            return CadUi::ImportResult{};
+        ImportOptions opts;
+        opts.importAsNewDocument = options.importAsNewDocument;
+        opts.autoFit = options.autoFit;
+        return toCadUiImportResult(svc->importFile(path, opts));
+    });
+    m_files.setDispatchCallback([&root](const QString& commandId, QWidget* parent) {
+        if (!CadUi::isImportCommand(commandId))
+            return false;
+        const CadUi::ImportCommandSpec* spec = CadUi::findImportCommandSpec(commandId);
+        if (!spec)
+            return false;
+        const QString path = FileDialogService::getOpenFileName(
+            parent, QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
+        if (path.isEmpty())
+            return true; // 用户取消也算已处理
+        ImportService* svc = root.importService();
+        if (!svc)
+            return false;
+        ImportOptions opts;
+        opts.importAsNewDocument = false;
+        opts.autoFit = true;
+        ::ImportResult result = svc->importFile(path, opts);
+        if (!result.success)
+            qWarning().noquote() << "[FilesAdapter] Import failed:" << result.message;
+        return true;
+    });
+    // TODO(P1 WP2): 位图拖放导入经 ImageImporter（UI/2D/Src/Adapter）落地；
+    // 该工具源当前未纳入任何构建目标，先保持空实现避免新增未构建依赖。
+    m_files.setImportImageCallback([](const QString&, double, double) -> CadUi::ImportResult {
+        return CadUi::ImportResult{};
+    });
+    m_files.setPostImportCallbacks(
+        [this](const QString& workbenchId) {
+            if (m_importWorkbenchSwitch)
+                m_importWorkbenchSwitch(workbenchId);
+        },
+        [this]() {
+            if (m_importViewportFit)
+                m_importViewportFit();
+        });
+
+    // SelectionEvents 订阅 2D SceneNotifier 的选择变化广播。
+    if (m_selectionEvents)
+        m_selectionEvents->attachToScene(m_root.sceneManager());
+
+    // ViewAdapter 接 DefaultViewportFactory 与组合根服务。
+    m_view.setViewportFactory(&m_defaultViewportFactory);
+    m_defaultViewportFactory.setSceneDocument2D(m_root.document2D());
+    m_defaultViewportFactory.setOperationBus(m_root.operationBus());
+    m_defaultViewportFactory.setSelectionService(m_root.selectionService());
+    m_defaultViewportFactory.setLayerManager(m_root.layerManager());
+    m_defaultViewportFactory.setLayerManagerBridge(m_root.layerManagerBridge());
+    m_defaultViewportFactory.setViewportActionHub(m_root.viewportActionHub());
+    m_defaultViewportFactory.setSceneManager3D(m_root.sceneManager3D());
+    m_view.setWorkbenchIdProvider([this]() { return m_root.currentWorkbenchId(); });
+    m_view.setToggleQuery([this](const QString& toggle) {
+        ViewportActionHub* hub = m_root.viewportActionHub();
+        return hub ? hub->isEnabled(toggle) : false;
+    });
+    m_view.setActionHandler([this](const QString& action) {
+        ViewportActionHub* hub = m_root.viewportActionHub();
+        if (hub)
+            hub->handle(action);
+    });
 }
 
 CadServices::~CadServices() = default;
@@ -553,14 +638,16 @@ ImportService* CadServices::importService()
 
 void CadServices::setImportWorkbenchSwitchCallback(std::function<void(const QString& workbenchId)> callback)
 {
+    m_importWorkbenchSwitch = callback;
     if (auto* import = m_root.importService())
-        import->setWorkbenchSwitchCallback(std::move(callback));
+        import->setWorkbenchSwitchCallback(callback);
 }
 
 void CadServices::setImportViewportFitCallback(std::function<void()> callback)
 {
+    m_importViewportFit = callback;
     if (auto* import = m_root.importService())
-        import->setViewportFitCallback(std::move(callback));
+        import->setViewportFitCallback(callback);
 }
 
 void CadServices::setWorkbenchIdProvider(std::function<QString()> provider)

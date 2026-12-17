@@ -1,8 +1,10 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 
 #include "Services/CompositionPorts.h"
+#include "UiCad/Ports/DefaultViewportFactory.h"
 #include "Services/EditHistory.h"
 #include "Services/FilesAdapter.h"
 #include "Services/KitAdapter.h"
@@ -86,8 +88,12 @@ private:
     class MultiDocumentHost;
     class SceneBinding;
 
+    std::function<void(const QString&)> m_importWorkbenchSwitch;
+    std::function<void()> m_importViewportFit;
+
     ApplicationCompositionRoot& m_root;
     AA::IShellHost* m_shellHost{ nullptr };
+    CadPorts::DefaultViewportFactory m_defaultViewportFactory;
     std::unique_ptr<DocumentService> m_documents;
     std::unique_ptr<LaserJobService> m_laserJobs;
     EditHistory m_history;
