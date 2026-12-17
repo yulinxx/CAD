@@ -15,11 +15,16 @@
 #include <vector>
 
 #include "ISceneBindingPort.h"
-#include "Engine/EntityIdGenerator.h"
+#include "UiCad/Ports/EntityId.h"
 
 namespace AprX { class DocumentSceneStore; struct DocumentSceneContext; }
 
-class ApplicationCompositionRoot;
+namespace CadUi
+{
+    class Runtime;
+    class Services;
+}
+
 class SceneMonitor3D;
 class SceneEditService3D;
 
@@ -38,7 +43,7 @@ namespace AprX
         CadSceneBindingPort();
         ~CadSceneBindingPort() override;
 
-        void attach(ApplicationCompositionRoot* root);
+        void attach(CadUi::Runtime& runtime);
         // 活动文档/维度变化或 context 释放后，重新绑定观察者并失效快照。
         void refreshActiveContext();
         void setSceneStore(DocumentSceneStore* store) { m_store = store; }
@@ -63,10 +68,10 @@ namespace AprX
         void unhook2D();
         void hook3D();
         void unhook3D();
-        std::vector<Eg::EntityId> selectedIds2D() const;
-        std::vector<Eg::EntityId> selectedIds3D() const;
+        std::vector<CadUi::EntityId> selectedIds2D() const;
+        std::vector<CadUi::EntityId> selectedIds3D() const;
 
-        ApplicationCompositionRoot* m_root = nullptr;
+        CadUi::Services* m_services = nullptr;
         DocumentSceneStore* m_store = nullptr;
         Eg::SceneManager* m_scene2D = nullptr;
         Eg::SceneManager3D* m_scene3D = nullptr;

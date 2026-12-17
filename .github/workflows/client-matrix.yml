@@ -22,7 +22,7 @@ on:
     branches: [main, develop]
     paths:
       - 'Clients/**'
-      - 'Main/Src/UI/ClientConfig/**'
+      - 'UiCad/src/UI/ClientConfig/**'
       - 'CMake/Utils.cmake'
       - 'Tools/package-client.ps1'
       - 'Tools/package-client.sh'
@@ -30,7 +30,7 @@ on:
     branches: [main, develop]
     paths:
       - 'Clients/**'
-      - 'Main/Src/UI/ClientConfig/**'
+      - 'UiCad/src/UI/ClientConfig/**'
 
 permissions:
   contents: read

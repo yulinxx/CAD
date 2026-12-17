@@ -12,7 +12,7 @@
 #include "UiShell/Contract/AlgorithmSchema.h"
 #include "UiShell/Contract/AlgorithmTypes.h"
 #include "UiShell/Contract/IResultApplier.h"
-#include "ports/ApplyingAlgorithmService.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
 #include "Engine2D/Algorithm/ArrayParams.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Edit/SceneEditService.h"

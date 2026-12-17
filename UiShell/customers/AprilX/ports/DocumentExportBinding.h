@@ -1,5 +1,11 @@
 #pragma once
 
+#ifndef APRILX_WITH_CAD_APPLICATION
+#define APRILX_WITH_CAD_APPLICATION 0
+#endif
+
+#if APRILX_WITH_CAD_APPLICATION
+
 #include <functional>
 #include <memory>
 
@@ -31,3 +37,5 @@ namespace AprX
         std::shared_ptr<ExportService> m_service;
     };
 }
+
+#endif  // APRILX_WITH_CAD_APPLICATION

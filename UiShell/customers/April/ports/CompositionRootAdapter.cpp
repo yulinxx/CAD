@@ -1,12 +1,13 @@
 #include "CompositionRootAdapter.h"
 
-// ---- AprilCore ----
-#include "Composition/ApplicationCompositionRoot.h"
+// ---- UiCad ----
+#include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/Services.h"
 
 #include <vector>
 
 // ---- 属性面板算法产物：只在 adapter 内部引用，面板不见引擎/撤销细节 ----
-#include "UI/Dlg/IPropertyEditTarget.h"
+#include "UiCad/Kit/Properties.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 
 #if BUILD_UI3D
@@ -18,13 +19,13 @@
 #endif
 
 // ---- 图层面板：色块数据源与图层激活动作 ----
-#include "Engine/EntityIdGenerator.h"
-#include "Engine/EntityIdUtils.h"   // Eg::parseEntityId
+#include "UiCad/Ports/EntityId.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Core/SceneNotifier.h"
 #include "Engine2D/Edit/LayerEditService.h"
+#include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "UI/Services/ISelectionService.h"
+#include "UiCad/Selection.h"
 #include "UI2D/Dlg/LayerManagerDialog.h"
 #include "UI2D/Edit/QtLayerManagerBridge.h"
 
@@ -36,16 +37,16 @@
 
 namespace
 {
-    std::vector<Eg::EntityId> toEntityIds(const QStringList& ids)
+    std::vector<CadUi::EntityId> toEntityIds(const QStringList& ids)
     {
-        std::vector<Eg::EntityId> result;
+        std::vector<CadUi::EntityId> result;
         result.reserve(ids.size());
         for (const QString& id : ids)
         {
             bool ok = false;
             const qlonglong value = id.toLongLong(&ok);
             if (ok)
-                result.push_back(static_cast<Eg::EntityId>(value));
+                result.push_back(static_cast<CadUi::EntityId>(value));
         }
         return result;
     }
@@ -53,10 +54,10 @@ namespace
     /// ISelectionService 的 POD 访问器：把字符串 id 解析成引擎 EntityId。
     void collectSelectedId(const char* id, void* context)
     {
-        auto* ids = static_cast<std::vector<Eg::EntityId>*>(context);
+        auto* ids = static_cast<std::vector<CadUi::EntityId>*>(context);
         if (!id)
             return;
-        if (auto entityId = Eg::parseEntityId(std::string(id)))
+        if (auto entityId = CadUi::parseEntityId(std::string(id)))
             ids->push_back(*entityId);
     }
 
@@ -70,8 +71,9 @@ namespace
 
 namespace Apr
 {
-    CompositionRootAdapter::CompositionRootAdapter(ApplicationCompositionRoot& root)
-        : m_root(&root)
+    CompositionRootAdapter::CompositionRootAdapter(CadUi::Services& services)
+        : m_services(&services)
+        , m_ports(dynamic_cast<CadUi::CompositionPorts*>(&services))
     {
     }
 
@@ -145,9 +147,9 @@ namespace Apr
             m_selectionRegistry = std::make_shared<SelectionRegistry>();
         if (m_selectionObserver)
             return;
-        if (!m_root || !m_root->isBuilt())
+        if (!m_ports)
             return;
-        SceneEditService* sceneEdit = m_root->sceneEditService();
+        SceneEditService* sceneEdit = m_ports->sceneEditService2D();
         Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
         if (!scene)
             return;
@@ -196,13 +198,13 @@ namespace Apr
 
     ISelectionService* CompositionRootAdapter::currentSelectionService() const
     {
-        if (!m_root || !m_root->isBuilt())
+        if (!m_services)
             return nullptr;
 #if BUILD_UI3D
         if (m_threeD)
             return m_viewportFactory.services3D().selectionService();
 #endif
-        return m_root->selectionService();
+        return &m_services->selection();
     }
 
     QStringList CompositionRootAdapter::selectedEntityIds() const
@@ -267,12 +269,12 @@ namespace Apr
 
     bool CompositionRootAdapter::hasSceneDocument2D() const
     {
-        return m_root && m_root->isBuilt() && m_root->document2D() != nullptr;
+        return m_ports && m_ports->document2D() != nullptr;
     }
 
     bool CompositionRootAdapter::hasOperationBus() const
     {
-        return m_root && m_root->isBuilt() && m_root->operationBus() != nullptr;
+        return m_ports && m_ports->operationBus2D() != nullptr;
     }
 
     PropertyModel CompositionRootAdapter::buildPropertyModel(const QStringList& ids) const
@@ -286,16 +288,14 @@ namespace Apr
             return session.buildModel();
         }
 #endif
-        // 会话每次按 id 重新解析图元；buildModel 不修改场景，也不需要编辑权限。
-        SceneEditService* sceneEdit = (m_root && m_root->isBuilt()) ? m_root->sceneEditService() : nullptr;
-        const EntityPropertyEditSession2D session(sceneEdit, toEntityIds(ids));
-        return session.buildModel();
+        // 属性模型由 UiCad 的属性域统一产出；客户不接触编辑会话。
+        if (m_services)
+            return m_services->properties().buildPropertyModel(ids);
+        return PropertyModel{};
     }
 
     std::shared_ptr<IPropertyEditTarget> CompositionRootAdapter::createEditTarget(const QStringList& ids)
     {
-        if (!m_root || !m_root->isBuilt())
-            return {};
 #if BUILD_UI3D
         if (m_threeD)
         {
@@ -304,17 +304,22 @@ namespace Apr
                 services.sceneManager(), toEntityIds(ids), services.sceneEditService());
         }
 #endif
-        return std::make_shared<EntityPropertyEditSession2D>(m_root->sceneEditService(), toEntityIds(ids));
+        if (!m_ports)
+            return {};
+        SceneEditService* sceneEdit = m_ports->sceneEditService2D();
+        if (!sceneEdit)
+            return {};
+        return std::make_shared<EntityPropertyEditSession2D>(sceneEdit, toEntityIds(ids));
     }
 
     LayerManager* CompositionRootAdapter::layerManager()
     {
-        return (m_root && m_root->isBuilt()) ? m_root->layerManager() : nullptr;
+        return m_ports ? m_ports->layerManager() : nullptr;
     }
 
     QtLayerManagerBridge* CompositionRootAdapter::layerManagerBridge()
     {
-        return (m_root && m_root->isBuilt()) ? m_root->layerManagerBridge() : nullptr;
+        return m_ports ? m_ports->layerManagerBridge() : nullptr;
     }
 
     void CompositionRootAdapter::setCurrentLayer(int layerId)
@@ -327,11 +332,11 @@ namespace Apr
     void CompositionRootAdapter::applyLayerActivation(int layerId)
     {
         LayerManager* layers = layerManager();
-        ISelectionService* selection = (m_root && m_root->isBuilt()) ? m_root->selectionService() : nullptr;
+        ISelectionService* selection = m_ports ? m_ports->selectionService() : nullptr;
         if (!layers || !selection)
             return;
 
-        std::vector<Eg::EntityId> selectedIds;
+        std::vector<CadUi::EntityId> selectedIds;
         selection->visitSelectedIds(&collectSelectedId, &selectedIds);
 
         if (selectedIds.empty())
@@ -343,17 +348,15 @@ namespace Apr
         }
 
         // 有选中：移动到目标图层；锁定与类型约束由图层编辑服务统一拒绝。
-        if (auto* layerEdit = (m_root && m_root->isBuilt()) ? m_root->layerEditService() : nullptr)
+        if (auto* layerEdit = m_ports ? m_ports->layerEditService() : nullptr)
             layerEdit->assignEntitiesToLayer(selectedIds, layerId, "Move selected to layer");
     }
 
     void CompositionRootAdapter::openLayerManager(QWidget* parent)
     {
-        if (!m_root || !m_root->isBuilt())
-            return;
-        LayerEditService* layerEdit = m_root->layerEditService();
+        LayerEditService* layerEdit = m_ports ? m_ports->layerEditService() : nullptr;
         if (!layerEdit)
             return;
-        LayerManagerDialog::showDialog(layerEdit, parent, m_root->layerManagerBridge());
+        LayerManagerDialog::showDialog(layerEdit, parent, m_ports->layerManagerBridge());
     }
 }  // namespace Apr

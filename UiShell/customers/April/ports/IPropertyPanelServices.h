@@ -3,7 +3,7 @@
 #include <QStringList>
 #include <memory>
 
-#include "UI/Dlg/PropertyModel.h"
+#include "UiCad/Kit/Properties.h"
 
 class IPropertyEditTarget;
 

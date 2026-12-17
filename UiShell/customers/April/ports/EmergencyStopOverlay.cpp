@@ -1,5 +1,6 @@
 #include "EmergencyStopOverlay.h"
 
+
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
@@ -8,7 +9,7 @@
 #include <QScreen>
 #include <QVBoxLayout>
 
-#include "UI/Safety/EmergencyStopController.h"
+#include "UiCad/Safety.h"
 
 namespace
 {

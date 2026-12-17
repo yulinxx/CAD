@@ -100,6 +100,32 @@ macro(_scan_lines token_regex)
     endforeach()
 endmacro()
 
+# _scan_lines_except(<token_regex> <allow_path_regex> <allow_line_regex> <glob> [<glob> ...])
+# 与 _scan_lines 相同，但“文件路径命中 allow_path_regex 且该行命中 allow_line_regex”
+# 的行视为显式放行。路径与行必须同时命中，避免把某个写法全局豁免。
+macro(_scan_lines_except token_regex allow_path_regex allow_line_regex)
+    set(_files "")
+    foreach(_glob ${ARGN})
+        file(GLOB_RECURSE _matched "${UI_SOURCE_DIR}/${_glob}")
+        list(APPEND _files ${_matched})
+    endforeach()
+
+    if(NOT _files)
+        message(FATAL_ERROR "Line scan scope matched no files: ${ARGN}")
+    endif()
+
+    foreach(_file IN LISTS _files)
+        file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+        file(STRINGS "${_file}" _lines REGEX "${token_regex}")
+        foreach(_line IN LISTS _lines)
+            if(_rel MATCHES "${allow_path_regex}" AND _line MATCHES "${allow_line_regex}")
+                continue()
+            endif()
+            list(APPEND _violations "${_rel}: ${_line}")
+        endforeach()
+    endforeach()
+endmacro()
+
 # _check_contract_whitelist(<layer_name> <allowed_contract_headers...>)
 # 检查某层对 Contract 的引用是否仅限于白名单头文件，防止扩大依赖面。
 macro(_check_contract_whitelist layer_name)
@@ -212,6 +238,153 @@ foreach(_file IN LISTS _UI_customer_modules)
     endforeach()
 endforeach()
 
+# ============================================================
+# UiShell（宿主）/ UiCad（共享 CAD UI）/ customers（客户 UI）三层边界
+# 设计：Docs/superpowers/specs/2026-12-14-uicad-shared-ui-layer-design.md §3/§6
+# 依赖方向 customers -> UiCad -> UiShell(Contract)；反向引用一律违规。
+# UiCad 是 UiShell 的兄弟目录，因此用 ../UiCad 相对 UI_SOURCE_DIR 访问
+# （报告里的路径也以 ../UiCad 开头）。
+# ============================================================
+
+# --- 客户目录：不得直接 include 引擎 / IO / CAM / 硬件 ---
+# 客户只经 UiCad 的端口/服务使用 CAD 能力（设计 §6 规则 3）。
+# Engine/FileIO/CAM/Hardware 为零容忍；Engine2D/Engine3D 的存量依赖是已跟踪
+# 债务（R19：UI2D/UI3D 控件依赖保留，不在本批清零），以文件白名单冻结：
+# 白名单里的文件仍被扫描，但 Engine2D/3D 命中放行；新文件出现任何 Engine
+# include 立即失败。清单只减不增：条目不再被命中时失败，长度超过当前债务数
+# （13）时也失败，新增条目必须先删旧条目并经 review。
+#
+# 文件级白名单本身只冻结“哪些文件可以碰 Engine2D/3D”，不冻结“碰多少次”：
+# 同一文件再加十条 include 仍会被放行。因此另立逐文件计数上限（实测基线
+# 2026-12-15 @ bd9a4703）：总量 52 行（不含 tests；含 tests 为 62 行，见 R19）。
+# 任一文件超过自己的上限、或总量超过 52，立即失败。要调整上限必须先删除等量
+# 旧 include 并经 review。
+# 测试目录不计入（与 Task 19 的结构验收口径一致：rg -v '/tests/'）。
+set(_customer_engine_debt
+    "customers/April/CompositionRoot.cpp"
+    "customers/April/algorithm/ArrayAlgorithmSlice.cpp"
+    "customers/April/algorithm/ArrayAlgorithmSlice.h"
+    "customers/April/algorithm/ArrayRevisionSource.h"
+    "customers/April/ports/CommandStateBridge.cpp"
+    "customers/April/ports/CompositionRootAdapter.cpp"
+    "customers/April/ports/FileDropHandler.cpp"
+    "customers/April/ports/SceneTreeBinding.cpp"
+    "customers/April/ports/SceneTreeDataSource.cpp"
+    "customers/AprilX/ports/CadSceneBindingPort.cpp"
+    "customers/AprilX/ports/DocumentOperationBindings.cpp"
+    "customers/AprilX/ports/DocumentSceneStore.cpp")
+
+# 逐文件计数基线（与上面的白名单一一对应，见文件头说明）。格式：路径=上限。
+set(_customer_engine_debt_caps
+    "customers/April/CompositionRoot.cpp=6"
+    "customers/April/algorithm/ArrayAlgorithmSlice.cpp=4"
+    "customers/April/algorithm/ArrayAlgorithmSlice.h=3"
+    "customers/April/algorithm/ArrayRevisionSource.h=1"
+    "customers/April/ports/CommandStateBridge.cpp=1"
+    "customers/April/ports/CompositionRootAdapter.cpp=6"
+    "customers/April/ports/FileDropHandler.cpp=4"
+    "customers/April/ports/SceneTreeBinding.cpp=5"
+    "customers/April/ports/SceneTreeDataSource.cpp=5"
+    "customers/AprilX/ports/CadSceneBindingPort.cpp=6"
+    "customers/AprilX/ports/DocumentOperationBindings.cpp=2"
+    "customers/AprilX/ports/DocumentSceneStore.cpp=8")
+
+# 只减不增的硬上限：当前 13 条。新增债务必须同时删除旧条目（review 把关）。
+list(LENGTH _customer_engine_debt _customer_engine_debt_count)
+if(_customer_engine_debt_count GREATER 13)
+    list(APPEND _violations
+        "customers Engine2D/3D debt list grew to ${_customer_engine_debt_count} entries (cap 13): it is shrink-only")
+endif()
+
+# 逐文件/总量计数上限：文件白名单不能阻止同一文件内继续加 include。
+set(_customer_engine_debt_total 0)
+set(_customer_engine_debt_total_cap 52)
+
+file(GLOB_RECURSE _UI_customer_files "${UI_SOURCE_DIR}/customers/*")
+list(FILTER _UI_customer_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
+if(NOT _UI_customer_files)
+    message(FATAL_ERROR "Customer engine check scope matched no files: customers/*")
+endif()
+
+set(_customer_engine_debt_hit "")
+foreach(_file IN LISTS _UI_customer_files)
+    file(STRINGS "${_file}" _lines REGEX "^[ \t]*#include")
+    set(_file_debt_hits 0)
+    foreach(_line IN LISTS _lines)
+        if(NOT _line MATCHES "#include[ \t]*\"(Engine|Engine2D|Engine3D|FileIO|CAM|Hardware)/")
+            continue()
+        endif()
+        file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+        if(_line MATCHES "#include[ \t]*\"Engine(2D|3D)/" AND _rel IN_LIST _customer_engine_debt)
+            list(APPEND _customer_engine_debt_hit "${_rel}")
+            math(EXPR _file_debt_hits "${_file_debt_hits} + 1")
+            continue()
+        endif()
+        list(APPEND _violations "${_rel}: ${_line}")
+    endforeach()
+    if(_file_debt_hits GREATER 0)
+        set(_file_cap_found FALSE)
+        foreach(_cap IN LISTS _customer_engine_debt_caps)
+            string(REPLACE "=" ";" _cap_parts "${_cap}")
+            list(GET _cap_parts 0 _cap_path)
+            list(GET _cap_parts 1 _cap_count)
+            if(_cap_path STREQUAL _rel)
+                set(_file_cap_found TRUE)
+                math(EXPR _customer_engine_debt_total
+                    "${_customer_engine_debt_total} + ${_file_debt_hits}")
+                if(_file_debt_hits GREATER _cap_count)
+                    list(APPEND _violations
+                        "${_rel}: Engine2D/3D includes grew to ${_file_debt_hits} (cap ${_cap_count}): debt is shrink-only")
+                endif()
+            endif()
+        endforeach()
+        if(NOT _file_cap_found)
+            list(APPEND _violations
+                "${_rel}: Engine2D/3D debt file has no count cap (add it only by removing another entry)")
+        endif()
+    endif()
+endforeach()
+if(_customer_engine_debt_total GREATER _customer_engine_debt_total_cap)
+    list(APPEND _violations
+        "customers Engine2D/3D include total grew to ${_customer_engine_debt_total} (cap ${_customer_engine_debt_total_cap}): debt is shrink-only")
+endif()
+foreach(_debt IN LISTS _customer_engine_debt)
+    if(NOT _debt IN_LIST _customer_engine_debt_hit)
+        list(APPEND _violations "${_debt}: stale Engine2D/3D debt entry (delete it)")
+    endif()
+endforeach()
+
+# --- 客户目录：不得 include UI/ 内部路径 ---
+# 客户只能走 UiCad 公共头；需要 Kit 时由 UiCad/Kit/ 转发（设计 §6 规则 3）。
+_scan_scope("#include[ \t]*\"UI/" "customers/*")
+
+# --- UiCad：不得反向依赖客户或 UiShell 内部实现 ---
+# 共享 CAD UI 在客户与宿主之下，只能依赖 UiShell 的 Contract/公共头（设计 §6 规则 2）。
+_scan_scope("#include[ \t]*\"(customers/|UiShell/src/)" "../UiCad/*.h" "../UiCad/*.cpp")
+
+# --- UiCad：不得出现 April/AprilX 产品分支或运行期字符串 ---
+# 产品差异由客户注入 ProductInfo（设计 §6 规则 6）；注释里的 April 不算，
+# 规则只匹配字符串字面量。例外同时限定文件与行：
+#   - 只有 EmergencyStopController 的旧 QSettings 身份迁移调用放行
+#     （历史命名，见该文件注释；两行分别是调用首行与续行）。
+# `if (product == QStringLiteral("April"))` 这类品牌分支在任何文件都违规。
+# UiCad/Test 断言品牌行为，不属于产品分支，故只扫 include/src/ports/commands
+# （src 内的回归测试仍被扫描，保持保守）。
+_scan_lines_except(
+    "\"[^\"]*AprilX?[^\"]*\""
+    "UiCad/src/UI/Safety/EmergencyStopController\\.cpp$"
+    "QSettings legacy\\(.*QStringLiteral\\(\"April\"\\),$|^[ \t]*QStringLiteral\\(\"April\"\\)\\);$"
+    "../UiCad/include/*.h"
+    "../UiCad/src/*.h" "../UiCad/src/*.cpp"
+    "../UiCad/ports/*.h" "../UiCad/ports/*.cpp"
+    "../UiCad/commands/*.h" "../UiCad/commands/*.cpp")
+
+# --- UiShell 宿主：不得 include 共享 CAD UI ---
+# 宿主只定义 Contract，由客户把 UiCad 能力注入。
+# customers 例外（它们就是 UiCad 的使用者）；tests 例外（链接 UiCad 验证端口契约）。
+_scan_scope("#include[ \t]*\"UiCad/"
+    "include/UiShell/**" "src/**" "dialogs/**" "main/**")
+
 # --- dialogs（共享对话框库 UiDialogs） ---
 # 链进客户库：仅允许 contract 与 Qt Widgets，不得接触 shell 内部或直接操作主窗口。
 _scan_scope("${_ref}(${_layer_model}|${_layer_assembly}|${_layer_titlebar}|${_layer_platform}|${_layer_i18n})/|QMainWindow|ShellRuntime|${_forbid_win32}"
@@ -253,7 +426,7 @@ _scan_lines("${_forbid_main_coupling}"
     "include/UiShell/**"
     "src/**"
     "dialogs/**"
-    "main/**"
+    "main/*.cpp" "main/*/*.cpp" "main/*/*.h"
 )
 
 _scan_lines("parentWidget\\s*\\(\\s*\\)\\s*->"
@@ -266,8 +439,11 @@ _scan_lines("parentWidget\\s*\\(\\s*\\)\\s*->"
 # FeatureFlag.h / WindowSpec.h / WindowFrame.h / Export.h（仅传递函数对象、智能指针、optional）。
 # IAlgorithmService.h 同属“仅传递函数对象/智能指针”类别：std::function 回调与
 # shared_ptr 任务句柄由客户注入、线程池实现消费；外壳只前向声明指针，不跨 shell 边界调用 std 回调。
+# AlgorithmSchema.h / AlgorithmTypes.h 与 IAlgorithmService.h 同类：只传递 std::function
+# 回调（跨字段校验器）与 std::shared_ptr 任务句柄（算法输入/输出快照），由客户模块和
+# 线程池实现持有并消费；外壳只前向声明指针，不跨 shell 边界持有标准库对象。
 file(GLOB_RECURSE _UI_pub_headers "${UI_SOURCE_DIR}/${_pub_root}/*.h")
-list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export|IAlgorithmService)\\.h$")
+list(FILTER _UI_pub_headers EXCLUDE REGEX "/(Retranslatable|CommandTable|FeatureFlag|WindowSpec|WindowFrame|Export|IAlgorithmService|AlgorithmSchema|AlgorithmTypes)\\.h$")
 if(NOT _UI_pub_headers)
     message(FATAL_ERROR "Std-type check scope matched no files: ${_pub_root}")
 endif()

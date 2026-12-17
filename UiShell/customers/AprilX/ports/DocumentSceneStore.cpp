@@ -18,21 +18,24 @@
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/HardwareProfileManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "UI/Algorithm/AlgorithmApplicationService.h"
-#include "UI/Services/SelectionService.h"
+#include "UiCad/Document.h"
+#include "UiCad/Selection.h"
+#include "UiCad/Services.h"
 #include "UI2D/AlgorithmTaskRegistration2D.h"
 #include "UI2D/Operation/AlgorithmRunner.h"
-#include "UI/Documents/SceneDocument2D.h"
 #include "UI2D/Operation/OperationBus.h"
+#include "UI2D/Operation/CommandCatalog.h"
+#include "UiCad/Composition/OpRegistryTypes.h"
 #include "UI2D/Edit/QtLayerManagerBridge.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
-#include "ports/Viewport3DServices.h"
+#include "UiCad/Ports/Viewport3DServices.h"
 #include "UI3D/Algorithm/AlgorithmTaskRegistration3D.h"
 #include "UI3D/Operation/AlgorithmRunner3D.h"
 #include "UI3D/Operation/IOperation3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
+#include "Operation/EditOperations3D.h"
 #include "UI3D/Edit/UndoRedoManager3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
 #endif
@@ -154,6 +157,21 @@ namespace AprX
             slot->layerManager2D->setHardwareProfileManager(slot->hardwareProfile2D.get());
             slot->undoRedo2D = std::make_unique<UndoRedoManager>(slot->scene2D.get());
             slot->operationBus2D = std::make_unique<OperationBus>();
+            for (const CommandEntry2D& entry : CommandCatalog::commands())
+            {
+                if (!entry.toolName || entry.operationId == OperationId::None)
+                    continue;
+                const QString toolName = QString::fromUtf8(entry.toolName);
+                slot->operationBus2D->registry().registerOperation(std::make_unique<ResultLambdaOperation>(
+                    entry.operationId, [this, sessionId, toolName] {
+                        OperationResult result;
+                        result.success = m_shared.activateTool
+                            && m_shared.activateTool(sessionId, toolName);
+                        if (!result.success)
+                            result.message = QStringLiteral("The document viewport did not accept the tool.");
+                        return result;
+                    }));
+            }
             slot->undoObserver2D = std::make_unique<UndoRedoObserverBridge>(slot->operationBus2D.get());
             slot->undoRedo2D->addObserver(slot->undoObserver2D.get());
             slot->sceneEdit2D = std::make_unique<SceneEditService>(slot->scene2D.get(), slot->undoRedo2D.get());
@@ -164,7 +182,6 @@ namespace AprX
             slot->layerBridge2D = std::make_unique<QtLayerManagerBridge>(nullptr);
             slot->layerManager2D->addObserver(slot->layerBridge2D.get());
             slot->document2D = std::make_unique<SceneDocument2D>(slot->sceneEdit2D.get());
-
             slot->algorithmService2D = std::make_unique<AlgorithmApplicationService>();
             AlgorithmTaskRegistration2D::registerAll(*slot->algorithmService2D);
             slot->algorithmRunner2D = std::make_unique<AlgorithmRunner>(
@@ -238,6 +255,9 @@ namespace AprX
             m_reportedDirty.erase(sessionId);
             refreshDocumentDirty();
             OperationBus3D* operationBus = slot->services3D->operationBus();
+            // 补齐全选、变换与微调等既有编辑操作；撤销、删除等已由 Viewport3DServices 注册，
+            // 注册表采用先到优先，因此不会替换这些文档安全实现。
+            EditOperations3D::registerAll(*operationBus);
             operationBus->context().algorithmRunner = slot->algorithmRunner3D.get();
             const auto registerAlgorithm = [operationBus](OperationId3D operation) {
                 operationBus->registerOperation(std::make_unique<LambdaOperation3D>(operation,

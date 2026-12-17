@@ -58,5 +58,7 @@ namespace AprX
         bool m_dirty = false;
         QString m_filePath;
         QString m_activeTool = QStringLiteral("tool.select");
+        // 同一文档允许 2D/3D 切换；分别保留两个维度的最后工具，避免命令 ID 跨维度误用。
+        QString m_lastTwoDTool = QStringLiteral("tool.select");
     };
 }  // namespace AprX

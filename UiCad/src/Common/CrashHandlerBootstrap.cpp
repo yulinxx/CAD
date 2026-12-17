@@ -1,0 +1,413 @@
+/**
+ * @file CrashHandlerBootstrap.cpp
+ * @brief 崩溃处理器启动实现
+ *
+ * 崩溃抓栈链路（按执行先后）：
+ *   1. VEH（Vectored Exception Handler） —— SEH 最早阶段，异常线程仍在运行，
+ *      CaptureStackBackTrace 直接在崩溃线程上抓栈并符号化到 stderr。
+ *      返回 EXCEPTION_CONTINUE_SEARCH 让异常继续分发到 breakpad。
+ *   2. Breakpad 写 minidump —— 在独立线程里执行，onCrashCallback 此时
+ *      所有其他线程已被 suspend，OpenThread 会失败（err=87），因此不
+ *      能靠它枚举其他线程的栈。
+ */
+#include "CrashHandlerBootstrap.h"
+
+#include "AppPathManager.h"
+#include "Ut/FileUtils.h"
+
+#include "CrashHandler/CrashHandlerDLL.h"
+
+#include "Log/AprLogger.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <vector>
+
+#ifdef _WIN32
+    // dbghelp 必须在 windows.h 之后
+    #include <windows.h>
+
+    #include <dbghelp.h>
+#endif
+
+namespace
+{
+    std::string g_dumpPath;
+    std::string g_appName;
+
+    bool ensureCrashDumpDirectory(const QString& path)
+    {
+        QDir dir(path);
+        if (dir.exists())
+        {
+            return true;
+        }
+        return dir.mkpath(QStringLiteral("."));
+    }
+}  // namespace
+
+// 文件作用域静态符号：Win32 和非 Win32 各一份，放匿名命名空间外避免 unity build 下的合并问题
+#ifdef _WIN32
+static PVOID g_vehHandle = nullptr;
+static std::terminate_handler g_oldTerminate = nullptr;
+#else
+// 非 Win32 平台的占位
+static void* g_vehHandle = nullptr;
+static std::terminate_handler g_oldTerminate = nullptr;
+
+inline void crashTerminateHandler() {}
+
+inline long vectoredExceptionHandler(void*)
+{
+    return 0;
+}
+#endif
+
+#ifdef _WIN32
+/// Vectored Exception Handler：SEH 异常分发最早期被调用。
+/// 此时崩溃线程仍在运行（未被 breakpad suspend），CaptureStackBackTrace
+/// 直接在崩溃线程上抓栈，拿到的就是真正的业务栈。
+LONG WINAPI vectoredExceptionHandler(EXCEPTION_POINTERS* pExInfo)
+{
+    const DWORD code = pExInfo->ExceptionRecord->ExceptionCode;
+
+    // 调试输出通道异常码，取值来自 Windows SDK 的 winnt.h（DBG_PRINTEXCEPTION_C / DBG_PRINTEXCEPTION_WIDE_C）。
+    // OutputDebugStringA/W 内部会 RaiseException 投递调试字符串，任何模块（Qt 图像插件、libtiff 等）
+    // 都可能随时触发；这不是崩溃。
+    // 这里必须返回 EXCEPTION_CONTINUE_EXECUTION 让调用方继续执行（调试器也是这么处理的），
+    // 并且不打印、不记档、不弹框——否则每次调试输出都会刷一遍栈，把真崩溃的日志淹没。
+    constexpr DWORD kDbgPrintExceptionC = 0x40010006;
+    constexpr DWORD kDbgPrintExceptionWideC = 0x4001000A;
+    if (code == kDbgPrintExceptionC || code == kDbgPrintExceptionWideC)
+    {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+
+    // 其余已知的非崩溃异常继续向下分发，交给 C++ 运行时/系统处理。
+    // 这些码不能改成 CONTINUE_EXECUTION，否则会破坏 C++ EH（0xe06d7363）、
+    // RPC 代理通知（0x8001010d）等既有语义。
+    // 0xe06d7363 = C++ EH（Qt 字体回退等内部大量使用）
+    // 0x8001010d = RPC 代理通知
+    // 0x40010004 = 调试器约定消息（STATUS_WAKE_SYSTEM_DEBUGGER 的一种变体）
+    // 0x406D1388 = 调试器约定消息
+    // 注意：0x40010005 / 0x40010008（Ctrl+C / Ctrl+Break）属于用户主动控制事件，
+    // 不做静音处理，保持它们在控制台语义下的原有终止行为。
+    if (code == 0xe06d7363 || code == 0x8001010d || code == 0x40010004 || code == 0x406D1388)
+    {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    // 第一时间刷日志队列
+    AprLogger::GetInstance().Flush();
+
+    const HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+    SymInitialize(process, nullptr, TRUE);
+
+    void* frames[64] = {};
+    const USHORT captured = CaptureStackBackTrace(0, 64, frames, nullptr);
+
+    // AV 异常：ExceptionInformation[0]=操作(0读/1写/8执行)，[1]=目标地址。
+    // 目标地址能直接区分「空指针+成员偏移」和「野指针/已释放内存」。
+    const bool isAv = code == EXCEPTION_ACCESS_VIOLATION && pExInfo->ExceptionRecord->NumberParameters >= 2;
+    const ULONG_PTR avOp = isAv ? pExInfo->ExceptionRecord->ExceptionInformation[0] : 0;
+    const ULONG_PTR avTarget = isAv ? pExInfo->ExceptionRecord->ExceptionInformation[1] : 0;
+
+    std::fprintf(stderr,
+        "\n"
+        "--------------------------------------------------------------------------\n"
+        "  [CrashHandler] VEH: exception code=0x%08lx thread=%u address=0x%llx\n",
+        code,
+        GetCurrentThreadId(),
+        reinterpret_cast<unsigned long long>(pExInfo->ExceptionRecord->ExceptionAddress));
+    if (isAv)
+    {
+        const char* opName = (avOp == 0) ? "READ" : (avOp == 1) ? "WRITE" : (avOp == 8) ? "EXECUTE" : "OTHER";
+        std::fprintf(stderr,
+            "  [CrashHandler] VEH: AV %s of target address 0x%llx\n",
+            opName,
+            static_cast<unsigned long long>(avTarget));
+    }
+
+    std::fprintf(stderr, "--------------------------------------------------------------------------\n");
+
+    alignas(SYMBOL_INFO) char symbolBuffer[sizeof(SYMBOL_INFO) + 1024] = {};
+    auto* symbol = reinterpret_cast<SYMBOL_INFO*>(symbolBuffer);
+    symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+    symbol->MaxNameLen = 1023;
+
+    IMAGEHLP_LINE64 line = {};
+    line.SizeOfStruct = sizeof(line);
+    DWORD lineDisplacement = 0;
+
+    for (USHORT i = 0; i < captured; ++i)
+    {
+        const DWORD64 address = reinterpret_cast<DWORD64>(frames[i]);
+
+        DWORD64 displacement = 0;
+        const bool haveSymbol = SymFromAddr(process, address, &displacement, symbol) != FALSE;
+        const bool haveLine = SymGetLineFromAddr64(process, address, &lineDisplacement, &line) != FALSE;
+
+        if (haveSymbol && haveLine)
+        {
+            std::fprintf(stderr,
+                "    #%02u %s + 0x%llx  (%s:%lu)\n",
+                i,
+                symbol->Name,
+                static_cast<unsigned long long>(displacement),
+                line.FileName,
+                line.LineNumber);
+        }
+        else if (haveSymbol)
+        {
+            std::fprintf(
+                stderr, "    #%02u %s + 0x%llx\n", i, symbol->Name, static_cast<unsigned long long>(displacement));
+        }
+        else
+        {
+            std::fprintf(stderr, "    #%02u 0x%llx\n", i, static_cast<unsigned long long>(address));
+        }
+    }
+    std::fprintf(stderr, "--------------------------------------------------------------------------\n\n");
+    std::fflush(stderr);
+
+    SymCleanup(process);
+
+    // 让异常继续分发——breakpad 仍能接到并写 minidump
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/// C++ terminate handler：捕获未处理 C++ 异常、纯虚函数调用、堆栈展开期间
+/// 抛异常等。这类崩溃不走 SEH，VEH 不会被调。
+void crashTerminateHandler()
+{
+    AprLogger::GetInstance().Flush();
+
+    const HANDLE process = GetCurrentProcess();
+    SymSetOptions(SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS);
+    SymInitialize(process, nullptr, TRUE);
+
+    void* frames[64] = {};
+    const USHORT captured = CaptureStackBackTrace(0, 64, frames, nullptr);
+
+    std::fprintf(stderr,
+        "\n"
+        "--------------------------------------------------------------------------\n"
+        "  [CrashHandler] std::terminate called! thread=%u\n"
+        "--------------------------------------------------------------------------\n",
+        GetCurrentThreadId());
+
+    alignas(SYMBOL_INFO) char symbolBuffer[sizeof(SYMBOL_INFO) + 1024] = {};
+    auto* symbol = reinterpret_cast<SYMBOL_INFO*>(symbolBuffer);
+    symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
+    symbol->MaxNameLen = 1023;
+
+    IMAGEHLP_LINE64 line = {};
+    line.SizeOfStruct = sizeof(line);
+    DWORD lineDisplacement = 0;
+
+    for (USHORT i = 0; i < captured; ++i)
+    {
+        const DWORD64 address = reinterpret_cast<DWORD64>(frames[i]);
+
+        DWORD64 displacement = 0;
+        const bool haveSymbol = SymFromAddr(process, address, &displacement, symbol) != FALSE;
+        const bool haveLine = SymGetLineFromAddr64(process, address, &lineDisplacement, &line) != FALSE;
+
+        if (haveSymbol && haveLine)
+        {
+            std::fprintf(stderr,
+                "    #%02u %s + 0x%llx  (%s:%lu)\n",
+                i,
+                symbol->Name,
+                static_cast<unsigned long long>(displacement),
+                line.FileName,
+                line.LineNumber);
+        }
+        else if (haveSymbol)
+        {
+            std::fprintf(
+                stderr, "    #%02u %s + 0x%llx\n", i, symbol->Name, static_cast<unsigned long long>(displacement));
+        }
+        else
+        {
+            std::fprintf(stderr, "    #%02u 0x%llx\n", i, static_cast<unsigned long long>(address));
+        }
+    }
+    std::fprintf(stderr, "--------------------------------------------------------------------------\n\n");
+    std::fflush(stderr);
+
+    SymCleanup(process);
+    std::abort();
+}
+
+#endif  // _WIN32
+
+int onCrashCallback(const char* dumpPath, int succeeded, void* /*userData*/)
+{
+    // 真实崩溃回调只保留少量 stderr 输出；不得刷日志、枚举线程或调用文件系统。
+    // 崩溃线程栈已由更早的 VEH/terminate 路径负责输出。
+    std::fprintf(stderr,
+        "\n"
+        "==========================================================================\n"
+        "  *** %s CRASH ***  The application has crashed!\n"
+        "==========================================================================\n",
+        g_appName.empty() ? "Application" : g_appName.c_str());
+    if (succeeded && dumpPath && dumpPath[0] != '\0')
+    {
+        std::fprintf(stderr, "  [CrashHandler] minidump saved: %s\n", dumpPath);
+    }
+    else
+    {
+        std::fprintf(stderr, "  [CrashHandler] failed to write minidump\n");
+    }
+
+    std::fprintf(stderr,
+        "==========================================================================\n"
+        "  Please report the above info and the .dmp file to technical support.\n"
+        "==========================================================================\n\n");
+    std::fflush(stderr);
+    return succeeded;
+}
+
+bool CrashHandlerBootstrap::initialize(const std::string& appName)
+{
+    if (CrashHandler_IsInitialized())
+    {
+        return true;
+    }
+
+    const std::string dumpDirUtf8 = Ut::FileUtils::pathToUtf8(AppPathManager::crashDumpsDir());
+    const QString dumpDir = QString::fromUtf8(dumpDirUtf8.c_str());
+    if (!ensureCrashDumpDirectory(dumpDir))
+    {
+        std::fprintf(stderr, "[CrashHandler] failed to create dump directory: %s\n", dumpDirUtf8.c_str());
+        return false;
+    }
+
+    g_dumpPath = dumpDirUtf8;
+    g_appName = appName;
+
+#ifdef _WIN32
+    // VEH 必须在 breakpad 之前注册：breakpad 自己也会注册 VEH，
+    // 谁先注册谁先被调用。我们的 VEH 返回 EXCEPTION_CONTINUE_SEARCH
+    // 让异常继续传递，breakpad 仍能接到并写 minidump。
+    g_vehHandle = AddVectoredExceptionHandler(1, vectoredExceptionHandler);
+    if (g_vehHandle)
+    {
+        std::fprintf(stderr, "[CrashHandler] VEH registered OK\n");
+    }
+    else
+    {
+        std::fprintf(stderr, "[CrashHandler] VEH registration FAILED (err=%lu)\n", GetLastError());
+    }
+#endif
+
+    // C++ terminate handler：捕获未处理异常、纯虚函数调用、abort() 等。
+    // 这类崩溃不走 SEH，VEH 不会被调。
+    g_oldTerminate = std::set_terminate(crashTerminateHandler);
+    std::fprintf(stderr, "[CrashHandler] terminate handler installed\n");
+
+    CrashHandlerConfig config;
+    CrashHandler_ConfigInit(&config);
+    config.dumpPath = g_dumpPath.c_str();
+    config.appName = g_appName.c_str();
+    config.maxDumpFiles = 10;
+    config.dumpType = CRASHHANDLER_DUMP_NORMAL;
+
+    CrashHandler_SetCrashCallback(onCrashCallback, nullptr);
+
+    const int result = CrashHandler_Initialize(&config);
+    if (result != CRASHHANDLER_OK)
+    {
+        char err[256] = {};
+        CrashHandler_GetLastErrorMessage(err, sizeof(err));
+        std::fprintf(stderr, "[CrashHandler] breakpad init failed (%d): %s\n", result, err);
+        shutdown();
+        return false;
+    }
+
+    std::fprintf(stderr, "[CrashHandler] breakpad initialized OK\n");
+    return true;
+}
+
+void CrashHandlerBootstrap::shutdown()
+{
+#ifdef _WIN32
+    if (g_vehHandle)
+    {
+        RemoveVectoredExceptionHandler(g_vehHandle);
+        g_vehHandle = nullptr;
+    }
+#endif
+    if (g_oldTerminate)
+    {
+        std::set_terminate(g_oldTerminate);
+        g_oldTerminate = nullptr;
+    }
+    if (CrashHandler_IsInitialized())
+    {
+        CrashHandler_Shutdown();
+    }
+}
+
+bool CrashHandlerBootstrap::isInitialized()
+{
+    return CrashHandler_IsInitialized() != 0;
+}
+
+void CrashHandlerBootstrap::logPendingDumps()
+{
+    if (!CrashHandler_IsInitialized())
+    {
+        return;
+    }
+
+    size_t requiredSize = 0;
+    if (CrashHandler_GetDumpFileList(nullptr, 0, &requiredSize) != CRASHHANDLER_OK || requiredSize == 0)
+    {
+        return;
+    }
+
+    std::vector<char> paths(requiredSize, '\0');
+    if (CrashHandler_GetDumpFileList(paths.data(), paths.size(), &requiredSize) != CRASHHANDLER_OK)
+    {
+        return;
+    }
+
+    std::vector<const char*> dumpPaths;
+    for (const char* path = paths.data(); *path != '\0'; path += std::strlen(path) + 1)
+    {
+        dumpPaths.push_back(path);
+    }
+
+    if (dumpPaths.empty())
+    {
+        APR_INFO("[CrashHandler] no previous crash dumps found");
+        return;
+    }
+
+    APR_CRITICAL("==========================================================================");
+    APR_CRITICALF("  *** %s CRASH REPORT ***  A previous crash was detected",
+        g_appName.empty() ? "Application" : g_appName.c_str());
+    APR_CRITICALF("[CrashHandler] found %zu previous crash dump(s) in: %s",
+        dumpPaths.size(), g_dumpPath.c_str());
+
+    for (size_t i = 0; i < dumpPaths.size(); ++i)
+    {
+        const char* dumpPath = dumpPaths[i];
+        const QFileInfo info(QString::fromUtf8(dumpPath));
+        APR_CRITICALF("[CrashHandler] dump[%zu]: %s (size=%lld bytes, modified=%s)",
+            i,
+            dumpPath,
+            static_cast<long long>(info.size()),
+            info.lastModified().toString(Qt::ISODate).toUtf8().constData());
+    }
+
+    APR_CRITICAL("  Please report the above info and the .dmp file to technical support.");
+    APR_CRITICAL("==========================================================================");
+}

@@ -1,17 +1,19 @@
 #include "FileDropHandler.h"
 
+#include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/Services.h"
+
 #include "Import/ImportService.h"
 #include "Import/ImportOptions.h"
 #include "Import/ImportResult.h"
 #include "Import/ImportProgressRunner.h"
-#include "Log/AprLogger.h"
 
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/AprEntity/AprImage.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "Engine/EntityIdGenerator.h"
-#include "FileIO/ImageUtils.h"
+#include "UiCad/Ports/EntityId.h"
+#include "UiCad/Ports/Image.h"
 
 #include <QApplication>
 #include <QCursor>
@@ -24,6 +26,7 @@
 #include <QImage>
 #include <QMimeData>
 #include <QUrl>
+#include <QDebug>
 #include <QWidget>
 
 #include <vector>
@@ -41,7 +44,7 @@ namespace
 
         std::vector<unsigned char> bytes;
         int w = 0, h = 0;
-        if (!Fio::loadImageToRgba(filePath.toUtf8().constData(), bytes, w, h) || w <= 0 || h <= 0)
+        if (!CadUi::loadImageToRgba(filePath, bytes, w, h) || w <= 0 || h <= 0)
         {
             return false;
         }
@@ -57,19 +60,10 @@ namespace Apr
     {
     }
 
-    void FileDropHandler::setImportService(ImportService* service)
+    void FileDropHandler::setServices(CadUi::Services* services)
     {
-        m_importService = service;
-    }
-
-    void FileDropHandler::setSceneManager(Eg::SceneManager* sceneManager)
-    {
-        m_sceneManager = sceneManager;
-    }
-
-    void FileDropHandler::setLayerManager(LayerManager* layerManager)
-    {
-        m_layerManager = layerManager;
+        m_services = services;
+        m_ports = services ? dynamic_cast<CadUi::CompositionPorts*>(services) : nullptr;
     }
 
     void FileDropHandler::setCurrentWorkbenchId(const QString& workbenchId)
@@ -92,13 +86,13 @@ namespace Apr
         {
             app->installEventFilter(this);
             m_appFilterInstalled = true;
-            APR_DEBUG("[AprFileDropHandler] App-level event filter installed for drag-drop");
+            qDebug().noquote() << "[AprFileDropHandler] App-level event filter installed for drag-drop";
         }
     }
 
     bool FileDropHandler::eventFilter(QObject* watched, QEvent* event)
     {
-        if (!m_importService)
+        if (!m_services)
         {
             return QObject::eventFilter(watched, event);
         }
@@ -131,12 +125,13 @@ namespace Apr
 
     QStringList FileDropHandler::supportedExtensions() const
     {
-        return m_importService ? m_importService->importableExtensions(m_currentWorkbenchId) : QStringList();
+        ImportService* importService = m_ports ? m_ports->importService() : nullptr;
+        return importService ? importService->importableExtensions(m_currentWorkbenchId) : QStringList();
     }
 
     bool FileDropHandler::handleDragEnter(QDragEnterEvent* event)
     {
-        if (!m_importService || !event->mimeData() || !event->mimeData()->hasUrls())
+        if (!m_services || !event->mimeData() || !event->mimeData()->hasUrls())
         {
             event->ignore();
             return false;
@@ -164,7 +159,7 @@ namespace Apr
 
     bool FileDropHandler::handleDragMove(QDragMoveEvent* event)
     {
-        if (!m_importService || !event->mimeData() || !event->mimeData()->hasUrls())
+        if (!m_services || !event->mimeData() || !event->mimeData()->hasUrls())
         {
             event->ignore();
             return false;
@@ -181,7 +176,8 @@ namespace Apr
 
     bool FileDropHandler::handleDrop(QDropEvent* event)
     {
-        if (!m_importService || !event->mimeData() || !event->mimeData()->hasUrls())
+        ImportService* importService = m_ports ? m_ports->importService() : nullptr;
+        if (!importService || !event->mimeData() || !event->mimeData()->hasUrls())
         {
             event->ignore();
             return false;
@@ -220,10 +216,10 @@ namespace Apr
 
             if (ImportService::isImageExtension(ext))
             {
-                if (!m_sceneManager)
+                if (!m_ports || !m_ports->sceneManager2D())
                 {
                     ++failedCount;
-                    APR_ERROR("[AprFileDropHandler] SceneManager not available for image import");
+                    qCritical().noquote() << "[AprFileDropHandler] SceneManager not available for image import";
                     emit sigFileImported(filePath, false);
                     continue;
                 }
@@ -236,7 +232,7 @@ namespace Apr
                 else
                 {
                     ++failedCount;
-                    APR_WARNF("[AprFileDropHandler] Image import failed: %s", filePath.toUtf8().constData());
+                    qWarning().noquote() << "[AprFileDropHandler] Image import failed:" << filePath;
                 }
 
                 emit sigFileImported(filePath, ok);
@@ -250,7 +246,7 @@ namespace Apr
             ImportContext context;
             context.sourcePath = filePath;
             const ImportResult result =
-                ImportProgressRunner::run(m_importService, context, opts, QApplication::activeWindow());
+                ImportProgressRunner::run(importService, context, opts, QApplication::activeWindow());
             if (result.success)
             {
                 ++successCount;
@@ -258,7 +254,7 @@ namespace Apr
             else
             {
                 ++failedCount;
-                APR_WARNF("[AprFileDropHandler] Import failed: %s", result.message.toUtf8().constData());
+                qWarning().noquote() << "[AprFileDropHandler] Import failed:" << result.message;
             }
 
             emit sigFileImported(filePath, result.success);
@@ -267,7 +263,7 @@ namespace Apr
         event->acceptProposedAction();
         if (successCount + failedCount > 1)
         {
-            APR_DEBUGF("[AprFileDropHandler] Drop completed: %d succeeded, %d failed", successCount, failedCount);
+            qDebug().noquote() << "[AprFileDropHandler] Drop completed:" << successCount << "succeeded," << failedCount << "failed";
         }
         emit sigDropFinished(successCount, failedCount);
         return successCount > 0;
@@ -277,20 +273,28 @@ namespace Apr
     {
         if (filePath.isEmpty())
         {
-            APR_WARN("[AprFileDropHandler] importImage: filePath is empty");
+            qWarning().noquote() << "[AprFileDropHandler] importImage: filePath is empty";
+            return false;
+        }
+
+        Eg::SceneManager* sceneManager = m_ports ? m_ports->sceneManager2D() : nullptr;
+        LayerManager* layerManager = m_ports ? m_ports->layerManager() : nullptr;
+        if (!sceneManager)
+        {
+            qCritical().noquote() << "[AprFileDropHandler] importImage: SceneManager not available";
             return false;
         }
 
         QImage rgba;
         if (!loadRgbaImage(filePath, rgba))
         {
-            APR_WARNF("[AprFileDropHandler] importImage: failed to load image: %s", filePath.toUtf8().constData());
+            qWarning().noquote() << "[AprFileDropHandler] importImage: failed to load image:" << filePath;
             return false;
         }
 
-        const Fio::ImageInfo info = Fio::readImageInfo(filePath.toUtf8().constData());
-        const float worldW = Fio::pixelsToUnit(rgba.width(), info.dpiX, Fio::UnitType::Millimeter);
-        const float worldH = Fio::pixelsToUnit(rgba.height(), info.dpiY, Fio::UnitType::Millimeter);
+        const CadUi::ImageInfo info = CadUi::readImageInfo(filePath);
+        const float worldW = CadUi::pixelsToMillimeters(rgba.width(), info.dpiX);
+        const float worldH = CadUi::pixelsToMillimeters(rgba.height(), info.dpiY);
 
         auto* imgEntity = new Eg::AprImage();
         imgEntity->nWidth = rgba.width();
@@ -308,11 +312,11 @@ namespace Apr
         imgEntity->bottomLeft = Ut::Vec2d(cx - halfW, cy - halfH);
         imgEntity->bottomRight = Ut::Vec2d(cx + halfW, cy - halfH);
 
-        Eg::EntityId persistentId = 0;
-        for (size_t attempt = 0; attempt < 1000000 && persistentId == 0 && m_sceneManager; ++attempt)
+        CadUi::EntityId persistentId = 0;
+        for (size_t attempt = 0; attempt < 1000000 && persistentId == 0 && sceneManager; ++attempt)
         {
-            const Eg::EntityId candidate = Eg::EntityIdGenerator::instance().getNextPersistentId();
-            if (!m_sceneManager->findAprEntityById(candidate))
+            const CadUi::EntityId candidate = CadUi::nextPersistentEntityId();
+            if (!sceneManager->findAprEntityById(candidate))
             {
                 persistentId = candidate;
             }
@@ -320,18 +324,18 @@ namespace Apr
         imgEntity->id = persistentId;
 
         auto snap = std::unique_ptr<Eg::AprEntity>(imgEntity);
-        SceneEditService directEdit(m_sceneManager, nullptr);
-        if (persistentId == 0 || !m_sceneManager || !directEdit.insertEntityPreserveId(std::move(snap)))
+        SceneEditService directEdit(sceneManager, nullptr);
+        if (persistentId == 0 || !sceneManager || !directEdit.insertEntityPreserveId(std::move(snap)))
         {
-            APR_ERRORF("[AprFileDrop] Image insert rejected (id=%lld)", static_cast<long long>(persistentId));
+            qCritical().noquote() << "[AprFileDrop] Image insert rejected id=" << static_cast<long long>(persistentId);
             return false;
         }
 
-        if (m_layerManager && m_sceneManager)
+        if (layerManager && sceneManager)
         {
-            if (Eg::AprEntity* added = m_sceneManager->findAprEntityById(persistentId))
+            if (Eg::AprEntity* added = sceneManager->findAprEntityById(persistentId))
             {
-                m_layerManager->assignEntityToCurrentLayer(added);
+                layerManager->assignEntityToCurrentLayer(added);
             }
         }
 

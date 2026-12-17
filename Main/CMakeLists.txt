@@ -18,7 +18,10 @@ function(deploy_qt_libraries target_name qt_major_version)
 endfunction()
 
 set(SRC_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/Src)
-set(UI_ROOT ${SRC_ROOT}/UI)
+# 共享 CAD UI / 组合根 / 启动策略已迁入 UiCad；Main 不再拥有 UI 源码。
+set(UICAD_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../UiCad")
+set(UICAD_SRC_ROOT "${UICAD_ROOT}/src")
+set(UI_ROOT "${UICAD_SRC_ROOT}/UI")
 
 # 项目根目录（用于相对路径缩写）
 set(PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
@@ -31,6 +34,7 @@ set(SHARED_PROJECT_INCLUDE_DIRS
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${SRC_ROOT}"
     "${SRC_ROOT}/Common"
+    "${UICAD_SRC_ROOT}"
     "${UI_ROOT}"
     "${UI_ROOT}/Adapters"
     "${UI_ROOT}/Interaction"
@@ -89,12 +93,6 @@ if(NOT BUILD_CAM OR NOT BUILD_HARDWARE)
     list(FILTER MAIN_APP_SOURCES EXCLUDE REGEX ".*/Src/CAM/CamPlanEmitter\\.cpp")
 endif()
 
-if(NOT BUILD_CRASHHANDLER)
-    # 崩溃捕获启动文件：无条件 include CrashHandler 头，OFF 时必须排除
-    # （同时 CrashHandler 目标也不会创建，链接器会报 undefined）
-    list(FILTER MAIN_APP_SOURCES EXCLUDE REGEX ".*/Src/Common/CrashHandlerBootstrap\\.cpp")
-endif()
-
 # macOS 平台专用 Objective-C++ 文件：.mm 已被上面的 glob 自动收集。
 # 但需要排除非 macOS 平台的 .mm 文件
 if(NOT APPLE)
@@ -102,12 +100,6 @@ if(NOT APPLE)
 endif()
 
 # .mm 文件包含 Obj-C 头文件，不能与 C++ 文件混在同一个 Unity batch 中
-
-# 新增属性测试独立编译，避免改变 unity 分批边界影响其它测试文件
-set_source_files_properties(
-    "${CMAKE_CURRENT_SOURCE_DIR}/Src/UI/Test/EntityPolygonPropertyTests.cpp"
-    PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON
-)
 
 if(APPLE)
     set(_mm_files "")
@@ -122,39 +114,13 @@ if(APPLE)
 endif()
 
 # ---------------------------------------------------------------------------
-# 生产架构分层：Main 只提供 CAD 应用能力，宿主与客户 UI 由 UiShell 负责。
-#
-# Main/Src/UI 与组合/启动接线由 UiShell 客户模块持有，Main 不再生成历史 UI 库。
-#
-# 这样生产入口只有 UiShell/main，客户模块是唯一的 UI 组合根；
-# Engine/CAM/FileIO/Render 等能力仍保留在 CadApplication 中。
+# 生产架构分层：Main 只提供 CAD 应用能力，宿主与客户 UI 由 UiShell 负责，
+# 共享 CAD UI / 组合根 / 启动策略由 UiCad 持有。Main 不再拥有 UI/Composition/
+# Startup 源码，也不再向客户导出源码清单。
 # ---------------------------------------------------------------------------
 set(MAIN_ALL_SOURCES ${MAIN_APP_SOURCES})
-set(CAD_CUSTOMER_UI_SOURCES "")
-set(CAD_APPLICATION_SOURCES "")
-set(MAIN_APP_SOURCES "")
-foreach(_src IN LISTS MAIN_ALL_SOURCES)
-    string(FIND "${_src}" "${UI_ROOT}/" _ui_prefix_pos)
-    if(_ui_prefix_pos EQUAL 0
-        OR _src MATCHES "${SRC_ROOT}/Composition/"
-        OR _src MATCHES "${SRC_ROOT}/Startup/"
-        OR _src MATCHES "${SRC_ROOT}/Common/AppInitializer\\.cpp$"
-        OR _src MATCHES "${SRC_ROOT}/Common/CrashHandlerBootstrap\\.cpp$")
-        list(APPEND CAD_CUSTOMER_UI_SOURCES "${_src}")
-    else()
-        list(APPEND CAD_APPLICATION_SOURCES "${_src}")
-    endif()
-endforeach()
+set(CAD_APPLICATION_SOURCES ${MAIN_ALL_SOURCES})
 set(MAIN_APP_SOURCES ${CAD_APPLICATION_SOURCES})
-
-# Main 子目录与 UiShell/customers/<客户> 是兄弟目录，使用 INTERNAL cache
-# 传递客户侧实现源码清单，生产构建不再依赖历史 UI 库目标。
-# 变量名保持客户无关；APRIL_CUSTOMER_UI_SOURCES 仅为历史别名的兼容保留。
-set(CAD_CUSTOMER_UI_SOURCES "${CAD_CUSTOMER_UI_SOURCES}" CACHE INTERNAL
-    "Main sources owned by the selected UiShell customer" FORCE)
-set(APRIL_CUSTOMER_UI_SOURCES "${CAD_CUSTOMER_UI_SOURCES}" CACHE INTERNAL
-    "Deprecated alias of CAD_CUSTOMER_UI_SOURCES" FORCE)
-unset(_ui_prefix_pos)
 
 set(MAIN_APP_HEADERS
     ${SRC_ROOT}/Common/VersionInfo.h.in
@@ -346,10 +312,11 @@ april_apply_app_target_settings(CadApplication)
 # 让客户扩展只需依赖 CadApplication + UiContract，不再拼接旧双库。
 target_include_directories(CadApplication PUBLIC
     "${SRC_ROOT}"
-    "${UI_ROOT}"
-    "${UI_ROOT}/Services"
-    "${UI_ROOT}/Render"
-    "${UI_ROOT}/Widgets"
+)
+# 少数非 UI 服务（ImportService 的刷新抑制守卫）仅需看到 UiCad 内部头，
+# 不链接 UiCad、不把该路径传播给消费者。
+target_include_directories(CadApplication PRIVATE
+    "${UICAD_SRC_ROOT}"
 )
 target_link_libraries(CadApplication PUBLIC
     UICommon
@@ -366,6 +333,9 @@ set(CAD_APPLICATION_TARGET "CadApplication" CACHE INTERNAL
 # 下面是 MainTests / 专项测试目标；它们继续使用 MAIN_ALL_SOURCES，
 # 不参与生产入口装配。
 apr_module_tests_enabled(MAIN _main_tests)
+apr_module_tests_enabled(VIEWPORT_REFRESH _viewport_tests)
+apr_module_tests_enabled(SCENE_EDIT _scene_edit_tests)
+
 if(_main_tests AND GTest_FOUND)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     file(GLOB MAIN_TEST_SOURCES CONFIGURE_DEPENDS
@@ -375,6 +345,25 @@ if(_main_tests AND GTest_FOUND)
     # ViewportRefreshTestsMain.cpp 是下方 ViewportRefreshTests 目标的专用入口
     # （自带 QApplication），进了 MainTests 会多出一个 main
     list(FILTER MAIN_TEST_SOURCES EXCLUDE REGEX ".*ViewportRefreshTestsMain\\.cpp$")
+
+    # 下方独立目标始终构建数据库结构测试，MainTests 不再重复编译同一源码。
+    list(REMOVE_ITEM MAIN_TEST_SOURCES
+        "${UI_ROOT}/Test/DatabaseSchemaTests.cpp"
+    )
+
+    # 专项测试目标启用时，对应源码仅编入该目标；专项模块关闭时仍由 MainTests
+    # 保留相同覆盖，避免因测试归属调整而漏跑。
+    if(_viewport_tests)
+        list(REMOVE_ITEM MAIN_TEST_SOURCES
+            "${UI_ROOT}/Test/ViewportRefreshRegressionTests.cpp"
+            "${UI_ROOT}/Test/EntityIdLabelReconcilerTests.cpp"
+        )
+    endif()
+    if(_scene_edit_tests)
+        list(REMOVE_ITEM MAIN_TEST_SOURCES
+            "${UI_ROOT}/Test/SceneEditIntegrationTests.cpp"
+        )
+    endif()
 
     # 排除使用过时 API 的测试文件
     # （历史遗留：这两个文件曾因 API 变更不再编译而被排除，实际等于测试被悄悄关掉。
@@ -416,9 +405,13 @@ if(_main_tests AND GTest_FOUND)
         list(FILTER MAIN_TEST_SOURCES EXCLUDE REGEX ".*CrossImageRttiTests\\.cpp$")
     endif()
 
-        # 测试目标编译当前全部源码（含 UI）+ 现有测试，因此使用拆分前的完整列表；
-        # 它不链接客户模块目标，避免同一批 UI 符号在同一个测试程序里出现两份。
-        set(MAIN_TEST_DEP_SOURCES ${MAIN_ALL_SOURCES})
+        # UiCad 存在时（BUILD_UI_SHELL=ON），共享 CAD UI 只由 UiCad 编译一次，
+        # 测试目标链接它而不是重编同一批源码；否则退回拆分前的完整列表。
+        if(BUILD_UI_SHELL)
+            set(MAIN_TEST_DEP_SOURCES ${CAD_APPLICATION_SOURCES})
+        else()
+            set(MAIN_TEST_DEP_SOURCES ${MAIN_ALL_SOURCES})
+        endif()
         # 测试目标必须使用 gtest_main 作为入口，而不能复用应用本身的 main.cpp
         # （否则 gtest 发现阶段会真正启动 GUI 应用并卡死，导致构建超时失败）。
         list(FILTER MAIN_TEST_DEP_SOURCES EXCLUDE REGEX ".*/main\\.cpp$")
@@ -472,9 +465,11 @@ set(_test_project_include_dirs
     "${CMAKE_CURRENT_SOURCE_DIR}/../UI/3D/Src"
     "${PROJECT_ROOT}/UiShell/include"
     "${PROJECT_ROOT}/UiShell/customers/April"
-    # AprilWorkbench 等客户源直接编进 MainTests，端口实现在共享层。
-    "${PROJECT_ROOT}/UiShell/customers/_shared"
-    "${PROJECT_ROOT}/UiShell/customers/_shared/ports"
+    # AprilWorkbench 等客户源直接编进 MainTests，端口实现在 UiCad。
+    "${PROJECT_ROOT}/UiCad/include"
+    "${PROJECT_ROOT}/UiCad/src"
+    "${PROJECT_ROOT}/UiCad/ports"
+    "${PROJECT_ROOT}/UiCad/commands"
 )
 
 target_include_directories(MainTests PRIVATE ${_test_project_include_dirs})
@@ -485,6 +480,11 @@ target_include_directories(MainTests PRIVATE ${_test_project_include_dirs})
             License
             EngineCommon
 )
+
+    # 共享 CAD UI / 组合根 / 启动实现在 UiCad 中；由 UiShell 子目录创建。
+    if(BUILD_UI_SHELL)
+        target_link_libraries(MainTests PRIVATE UiCad)
+    endif()
 if(BUILD_CRASHHANDLER)
     target_link_libraries(MainTests PRIVATE CrashHandler)
 endif()
@@ -582,7 +582,7 @@ target_link_libraries(MainTests
         target_compile_options(MainTests PRIVATE /utf-8 /FS)
     endif()
 
-    gtest_discover_tests(MainTests DISCOVERY_TIMEOUT 120)
+    apr_register_gtest(MainTests)
 
     message(STATUS "[Main Tests]")
     message(STATUS "")
@@ -618,8 +618,7 @@ if(_main_tests AND GTest_FOUND)
     if(MSVC)
         target_compile_options(DatabaseSchemaTests PRIVATE /utf-8 /FS)
     endif()
-    gtest_discover_tests(DatabaseSchemaTests
-        DISCOVERY_MODE PRE_TEST
+    apr_register_gtest(DatabaseSchemaTests
         WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     )
     set_property(TARGET DatabaseSchemaTests PROPERTY FOLDER "Tests/Main")
@@ -632,8 +631,7 @@ endif()
 # ============================================================================
 # 单独开一个目标的原因：MainTests 会把整个 Main 应用源码拖进编译，而这批刷新
 # 契约用例只依赖 SceneRefreshCoordinator 等几个实现文件。
-# 由唯一总开关 BUILD_TESTS 与 VIEWPORT_REFRESH 模块键控制。
-apr_module_tests_enabled(VIEWPORT_REFRESH _viewport_tests)
+# 启用后相关源码仅编入本目标；未启用时由 MAIN 模块的 MainTests 保留覆盖。
 if(_viewport_tests AND GTest_FOUND)
     add_executable(ViewportRefreshTests
         "${UI_ROOT}/Test/ViewportRefreshRegressionTests.cpp"
@@ -649,7 +647,8 @@ if(_viewport_tests AND GTest_FOUND)
     # SceneRefreshCoordinator 有 Q_OBJECT：moc 产物必须为这个目标单独生成一次
     set_target_properties(ViewportRefreshTests PROPERTIES AUTOMOC ON)
     target_include_directories(ViewportRefreshTests PRIVATE
-        "${SRC_ROOT}"                    # "UI/Render/SceneRefreshCoordinator.h"
+        "${SRC_ROOT}"
+        "${UICAD_SRC_ROOT}"              # "UI/Render/SceneRefreshCoordinator.h"（已迁入 UiCad）
         "${CMAKE_CURRENT_SOURCE_DIR}/../UI/2D/Include"    # "RenderWidget.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/../UI/Common/Include"
         "${CMAKE_CURRENT_SOURCE_DIR}/../Engine/Common/Include"
@@ -671,8 +670,7 @@ if(_viewport_tests AND GTest_FOUND)
         target_compile_options(ViewportRefreshTests PRIVATE /utf-8 /FS)
     endif()
     apr_deploy_qt_dlls(ViewportRefreshTests)
-    gtest_discover_tests(ViewportRefreshTests
-        DISCOVERY_MODE PRE_TEST
+    apr_register_gtest(ViewportRefreshTests
         WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     )
     set_property(TARGET ViewportRefreshTests PROPERTY FOLDER "Tests/Main")
@@ -685,9 +683,7 @@ endif()
 # UndoRedoManager / DocumentTransaction），完全不依赖 Qt，而 MainTests 会把整个
 # Main 应用源码拖进编译。独立目标既能秒级迭代，又不引入 Qt 依赖。
 # 由唯一总开关 BUILD_TESTS 与 SCENE_EDIT 模块键控制。
-# 注：本文件同样会被 MainTests 的 Test/*.cpp 通配收录，MAIN 模块键放行时
-#     两处都会跑到，这是本工程既有约定（ViewportRefreshRegressionTests.cpp 亦然）。
-apr_module_tests_enabled(SCENE_EDIT _scene_edit_tests)
+# 启用后该源码仅编入本目标；未启用时由 MAIN 模块的 MainTests 保留覆盖。
 if(_scene_edit_tests AND GTest_FOUND)
     add_executable(SceneEditIntegrationTests
         "${UI_ROOT}/Test/SceneEditIntegrationTests.cpp"
@@ -711,8 +707,7 @@ if(_scene_edit_tests AND GTest_FOUND)
         target_compile_options(SceneEditIntegrationTests PRIVATE /utf-8 /FS)
     endif()
     apr_deploy_qt_dlls(SceneEditIntegrationTests)
-    gtest_discover_tests(SceneEditIntegrationTests
-        DISCOVERY_MODE PRE_TEST
+    apr_register_gtest(SceneEditIntegrationTests
         WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
     )
     set_property(TARGET SceneEditIntegrationTests PROPERTY FOLDER "Tests/Main")

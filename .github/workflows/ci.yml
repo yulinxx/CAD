@@ -214,7 +214,7 @@ jobs:
   # 叠加到每次提交。
   # ---------------------------------------------------------------------------
   full-app-macos-linux:
-    name: full app (${{ matrix.os }}, ${{ matrix.build_type }})
+    name: full app (${{ matrix.os }}, ${{ matrix.build_type }}, ${{ matrix.customer }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     strategy:
@@ -225,10 +225,22 @@ jobs:
             build_type: Debug
             triplet: arm64-osx
             qt_arch: clang_64
+            customer: April
+            qt_modules: qtbase
           - os: ubuntu-22.04
             build_type: Release
             triplet: x64-linux
             qt_arch: linux_gcc_64
+            customer: April
+            qt_modules: qtbase
+          # AprilX 使用 Qt Quick/QML：不限制 archives，安装默认桌面归档
+          # （包含 qtdeclarative / Quick Controls），否则 configure 找不到 Qml/Quick。
+          - os: ubuntu-22.04
+            build_type: Release
+            triplet: x64-linux
+            qt_arch: linux_gcc_64
+            customer: AprilX
+            qt_modules: ""
     env:
       QT_VERSION: "6.12.0"
       VCPKG_TRIPLET: ${{ matrix.triplet }}
@@ -258,7 +270,7 @@ jobs:
           host: ${{ runner.os == 'macOS' && 'mac' || 'linux' }}
           target: desktop
           arch: ${{ matrix.qt_arch }}
-          modules: qtbase
+          modules: ${{ matrix.qt_modules }}
           cache: true
 
       - name: Setup Python 3.11
@@ -308,6 +320,8 @@ jobs:
             -DPython_EXECUTABLE="$(command -v python3)" \
             -Dpybind11_DIR="$PYBIND11_DIR" \
             -DAPR_STRICT_DEPENDENCY_AUDIT=ON \
+            -DBUILD_UI_SHELL=ON \
+            -DUI_CUSTOMER=${{ matrix.customer }} \
             -DBUILD_TESTS=ON \
             -DBUILD_NESTING=ON \
             -DBUILD_CAM=ON \
@@ -333,7 +347,7 @@ jobs:
           # Relief 依赖 BUILD_ENGRAVING=ON；本作业为控制时长把两者关掉，
           # 因此这三个目标不在此列（不是用例被删，配置打开后仍会构建）。
           cmake --build build-ci --config "${{ matrix.build_type }}" --parallel \
-            --target UICommon UI2D UI3D April PythonHost AprPyBindCore \
+            --target UICommon UI2D UI3D Ui${{ matrix.customer }} ${{ matrix.customer }} PythonHost AprPyBindCore \
             UtilityTests LogTests EngineCommonTests Engine2DTests Engine3DTests \
             FileIOTests NestingTests CAMTests RenderxTests RenderBridgeTests \
             LicenseTests CrashHandlerTests PythonHostTests \
@@ -345,12 +359,23 @@ jobs:
             UI3DStorageTests UI3DEditTests UI3DChangeStreamTests \
             UI3DUndoRedoVisibilityTests UI3DCameraTests UI3DViewportMathTests \
             UI3DRenderPipelineTests \
-            MainTests
+            MainTests \
+            Ui${{ matrix.customer }} ${{ matrix.customer }}
 
       - name: Test
         run: |
           ctest --test-dir build-ci -C "${{ matrix.build_type }}" \
             --output-on-failure --no-tests=error --parallel
+
+      # Ui 门禁单独显式跑一遍并按名字匹配：全量 ctest 加了 --no-tests=error，
+      # 但若门禁用例因配置漂移根本没注册，它仍可能整体通过而掩盖缺失。
+      # 这里点名要求门禁用例存在并且通过；AprilX 专属用例只在 AprilX 客户作业跑。
+      - name: UiShell gates
+        run: |
+          ctest --test-dir build-ci -R "UiTst|UiLayerCheck|UiBoundaryCheck|UiProfile.*Check" --output-on-failure --no-tests=error
+          if [[ "${{ matrix.customer }}" == "AprilX" ]]; then
+            ctest --test-dir build-ci -R "AprilX(Logic|SceneDomain)" --output-on-failure --no-tests=error
+          fi
 
       # ABI 消费者链接闭环（P0 防线）：只用公开头实例化 SceneManager 的 inline 模板，
       # 再链接 Engine2D 的 Debug 产物。Debug 下这些模板会引用 Detail::assertSceneThread，

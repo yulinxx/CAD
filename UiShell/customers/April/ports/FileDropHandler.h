@@ -7,16 +7,15 @@
 #include <functional>
 #include <optional>
 
-class ImportService;
-class LayerManager;
 class QDragEnterEvent;
 class QDragMoveEvent;
 class QDragLeaveEvent;
 class QDropEvent;
 
-namespace Eg
+namespace CadUi
 {
-    class SceneManager;
+    class Services;
+    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
 }
 
 namespace Apr
@@ -35,14 +34,8 @@ namespace Apr
     public:
         explicit FileDropHandler(QObject* parent = nullptr);
 
-        /// 注入导入服务（非拥有指针）
-        void setImportService(ImportService* service);
-
-        /// 注入 2D 场景管理器（非拥有指针，用于导入位图/图片文件）
-        void setSceneManager(Eg::SceneManager* sceneManager);
-
-        /// 注入图层管理器（非拥有指针，用于将导入的位图分配到位图图层）
-        void setLayerManager(LayerManager* layerManager);
+        /// 注入 UiCad 服务聚合（非拥有指针）：导入、场景与图层能力都从这里取。
+        void setServices(CadUi::Services* services);
 
         /// 设置当前工作台 ID，用于过滤支持的扩展名
         /// @param workbenchId 工作台 ID ("2D" 或 "3D")
@@ -74,9 +67,8 @@ namespace Apr
     private:
         bool importImage(const QString& filePath, const QPointF& anchorWorld = QPointF(0, 0));
 
-        ImportService* m_importService{ nullptr };
-        Eg::SceneManager* m_sceneManager{ nullptr };
-        LayerManager* m_layerManager{ nullptr };
+        CadUi::Services* m_services{ nullptr };
+        CadUi::CompositionPorts* m_ports{ nullptr };
         QString m_currentWorkbenchId;
         std::function<std::optional<QPointF>(const QPoint&)> m_screenToWorld;
         bool m_appFilterInstalled{ false };

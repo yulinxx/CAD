@@ -6,9 +6,9 @@
  */
 #include "SceneTreePanel.h"
 
-#include "UI/Documents/SceneTreeModel2D.h"
-#include "UI/Documents/SceneTreeModel3D.h"
-#include "UI/LanguageManager.h"
+
+#include "UiCad/Kit/SceneTree.h"
+#include "UiCad/Kit/Widgets.h"
 
 #include <QAbstractItemModel>
 #include <QAction>

@@ -84,8 +84,8 @@
 #include "Log/AprLogger.h"
 
 #include "panels/AprilWorkbench.h"
-#include "ports/RenderViewport2DAdapter.h"
-#include "ports/Viewport3DAdapter.h"
+#include "UiCad/Ports/RenderViewport2DAdapter.h"
+#include "UiCad/Ports/Viewport3DAdapter.h"
 
 #if BUILD_UI3D
 #include "UI/Render/UiViewport3D.h"
@@ -316,7 +316,7 @@ private:
     about::AboutDialogFactory m_aboutFactory;
     ApiPtr<IShellRuntime> m_runtime;
     Apr::AprilWorkbench* m_workbench = nullptr;
-    Apr::RenderViewport2DAdapter* m_adapter = nullptr;
+    CadPorts::RenderViewport2DAdapter* m_adapter = nullptr;
     RenderViewport2D* m_viewport = nullptr;
     SceneDocument2D* m_document = nullptr;
     ISelectionService* m_selection = nullptr;
@@ -409,7 +409,7 @@ void E2ETest::initTestCase()
     QVERIFY2(m_workbench != nullptr, "centerView is not Apr::AprilWorkbench");
     QTRY_VERIFY_WITH_TIMEOUT(m_workbench->cadViewport() != nullptr, kWaitMs);
 
-    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(m_adapter != nullptr, "viewport is not RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2339,7 +2339,7 @@ void E2ETest::e2e25SwitchTo3D()
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
     m_runtime->refreshCenterView();
 
-    auto* adapter3D = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
     Viewport3D* viewport3D = adapter3D->raw();
     QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
@@ -2393,7 +2393,7 @@ void E2ETest::e2e25SwitchTo3D()
     // 再切一次 3D：旧渲染控件已销毁，若服务没有解绑，这次绑定会解引用悬空指针。
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
     m_runtime->refreshCenterView();
-    auto* adapter3DAgain = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    auto* adapter3DAgain = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(adapter3DAgain != nullptr, "second 3D switch must mount a Viewport3DAdapter");
     Viewport3D* secondViewport3D = adapter3DAgain->raw();
     QVERIFY2(secondViewport3D != nullptr, "second 3D adapter must own a Viewport3D");
@@ -2406,7 +2406,7 @@ void E2ETest::e2e25SwitchTo3D()
     QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
-    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2426,7 +2426,7 @@ void E2ETest::e2e26ThreeDToolbarAndContextMenu()
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
     m_runtime->refreshCenterView();
 
-    auto* adapter3D = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
     Viewport3D* viewport3D = adapter3D->raw();
     QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
@@ -2522,7 +2522,7 @@ void E2ETest::e2e26ThreeDToolbarAndContextMenu()
     // 避免部分 NVIDIA OpenGL 驱动在快速重建 3D viewport 时于 nvoglv64 中崩溃。
     m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
     m_runtime->refreshCenterView();
-    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2542,7 +2542,7 @@ void E2ETest::e2e27Shell3DModelingCommands()
 
     m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
     m_runtime->refreshCenterView();
-    auto* adapter3D = dynamic_cast<Apr::Viewport3DAdapter*>(m_workbench->cadViewport());
+    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
     Viewport3D* viewport3D = adapter3D->raw();
     QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
@@ -2593,7 +2593,7 @@ void E2ETest::e2e27Shell3DModelingCommands()
 
     m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
     m_runtime->refreshCenterView();
-    m_adapter = dynamic_cast<Apr::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);

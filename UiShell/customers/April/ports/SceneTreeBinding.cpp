@@ -6,11 +6,14 @@
 #include "UiShell/Assembly/IRegionContainer.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 
-#include "Composition/ApplicationCompositionRoot.h"
+#include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/Services.h"
+
 #include "Engine2D/AprEntity/AprGroup.h"
 #include "Engine2D/Core/GroupManager.h"
 #include "Engine2D/Core/SceneManager.h"
-#include "UI/Documents/SceneTreeModel3D.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "UiCad/Kit/SceneTree.h"
 #include "panels/SceneTreePanel.h"
 
 #if BUILD_UI3D
@@ -34,7 +37,7 @@ namespace Apr
         detach();
     }
 
-    void SceneTreeBinding::attach(ApplicationCompositionRoot* root,
+    void SceneTreeBinding::attach(CadUi::Services* services,
                                   CompositionRootAdapter* adapter,
                                   AA::IShellRuntime* runtime)
     {
@@ -45,16 +48,18 @@ namespace Apr
         std::unique_ptr<SceneTreeDataSource> source3D;
         Eg::SceneManager* scene = nullptr;
         LayerManager* layers = nullptr;
+        CadUi::CompositionPorts* ports =
+            services ? dynamic_cast<CadUi::CompositionPorts*>(services) : nullptr;
 
         // 2D 数据源缺席不应阻止 attach：3D-only 工作台仍需要场景树。
-        if (root && root->isBuilt())
+        if (ports)
         {
-            SceneEditService* editService = root->sceneEditService();
+            SceneEditService* editService = ports->sceneEditService2D();
             scene = editService ? editService->sceneManager() : nullptr;
             if (scene)
             {
-                layers = root->layerManager();
-                source2D = makeSceneTreeDataSource2D(scene, layers);
+                layers = ports->layerManager();
+                source2D = makeSceneTreeDataSource2D(*services);
             }
         }
 
@@ -68,7 +73,7 @@ namespace Apr
 
         attach(std::move(source2D), std::move(source3D), runtime);
 
-        m_root = root;
+        m_ports = ports;
         m_adapter = adapter;
         m_scene = scene;
         m_layers = layers;
@@ -135,7 +140,7 @@ namespace Apr
         }
 
         m_panel.clear();
-        m_root = nullptr;
+        m_ports = nullptr;
         m_adapter = nullptr;
         m_scene = nullptr;
         m_layers = nullptr;
@@ -192,13 +197,13 @@ namespace Apr
                     return;
                 }
 
-                if (!m_root || !m_scene)
+                if (!m_ports || !m_scene)
                     return;
                 bool ok = false;
                 const qlonglong value = id.toLongLong(&ok);
                 if (!ok)
                     return;
-                SceneEditService* edit = m_root->sceneEditService();
+                SceneEditService* edit = m_ports->sceneEditService2D();
                 if (!edit)
                     return;
 

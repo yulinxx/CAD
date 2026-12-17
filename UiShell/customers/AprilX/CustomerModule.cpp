@@ -7,7 +7,8 @@
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QFile>
-#include <QMainWindow>
+#include <QTimer>
+#include <QWidget>
 #include <QPointer>
 
 #include <memory>
@@ -32,19 +33,19 @@
 
 #if APRILX_WITH_CAD_APPLICATION
 #include <QApplication>
-#include <QTimer>
 
 #include "AppPathManager.h"
-#include "Composition/ApplicationCompositionRoot.h"
 #include "Runtime/LicensingBootstrap.h"
-#include "Startup/AprilShellStartup.h"
+#include "UiCad/ProductStartup.h"
+#include "UiCad/Ports/CompositionPorts.h"
 #include "Ut/FileUtils.h"
 #include "composition/CadComposition.h"
 #include "ports/CadCommandPort.h"
 #include "ports/CadDocumentViewportFactory.h"
 #include "ports/CadLaserProcessPort.h"
 #include "ports/CadSceneBindingPort.h"
-#include "ports/ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
+#include "UiCad/Runtime.h"
 #endif
 
 static void UiInitAprilXResources()
@@ -81,7 +82,7 @@ namespace AprX
         protected:
             bool eventFilter(QObject* watched, QEvent* event) override
             {
-                if (event->type() == QEvent::Close && qobject_cast<QMainWindow*>(watched))
+                if (event->type() == QEvent::Close && qobject_cast<QWidget*>(watched))
                 {
                     auto* closeEvent = static_cast<QCloseEvent*>(event);
                     const bool alreadyAllowed = m_bridge->applicationCloseAllowed();
@@ -109,12 +110,15 @@ namespace AprX
         public:
             DocumentManager documents;
 #if APRILX_WITH_CAD_APPLICATION
-            // 组合根/视口工厂声明在最前：逆序析构时最后释放，保证中心控件先解绑。
-            // scenePort 在 wiring 之后声明：逆序析构时先退订场景观察/选择，再释放适配器与根。
+            // Runtime 拥有唯一组合根，声明在最前：逆序析构时最后释放，
+            // 视口工厂/端口先退订再结束。
+            // scenePort 在 wiring 之后声明：逆序析构时先退订场景观察/选择，再释放适配器。
+            std::unique_ptr<CadUi::Runtime> cadRuntime;
             CadWiring cadWiring;
             CadCommandPort cadPort;
             CadDocumentViewportFactory cadViewportFactory;
             CadSceneBindingPort scenePort;
+            CadLaserJobTransport laserTransport;
             CadLaserProcessPort laserPort;
 #else
             NullCadCommandPort cadPort;
@@ -140,11 +144,9 @@ namespace AprX
             ~ModuleParts() override
             {
                 *alive = false;
-#if APRILX_WITH_CAD_APPLICATION
-                // 单例组合根不能保留指向本客户文档存储的回调。
-                if (cadWiring.root)
-                    cadWiring.root->setWorkbenchIdProvider({});
-#endif
+                // 回调捕获本客户的文档仓库，必须在成员开始析构前解除。
+                if (cadWiring.ports)
+                    cadWiring.ports->setWorkbenchIdProvider({});
             }
 
             void destroy() override
@@ -184,6 +186,11 @@ namespace AprX
                 statusConnection = {};
                 runtime = shellRuntime;
                 sink.setShellRuntime(shellRuntime);
+#if APRILX_WITH_CAD_APPLICATION
+                // 外壳运行时晚于客户模块创建；解绑时显式清空，避免 Runtime 留下悬空宿主指针。
+                if (cadRuntime)
+                    cadRuntime->setShellHost(shellRuntime);
+#endif
                 if (!shellRuntime)
                 {
                     if (closeFilterHost)
@@ -266,7 +273,7 @@ namespace
     // 与 April 相同的产品启动策略（复用 Main 的 aprilShell*，客户只决定调用时机）。
     void AprilXAfterBootstrap()
     {
-        aprilShellAfterBootstrap();
+        productAfterBootstrap();
         QTimer::singleShot(0, []() {
             // 开发机跳过开关（与 APR_DISABLE_CRASH_HANDLER 同模式，默认关）：
             // AprilX 尚无以本产品名签发的许可证（April 的许可按应用名隔离），
@@ -283,7 +290,7 @@ namespace
 
     void AprilXShutdown()
     {
-        aprilShellShutdown();
+        productShutdown();
     }
 }  // namespace
 #endif
@@ -311,7 +318,7 @@ namespace AA
 
 #if APRILX_WITH_CAD_APPLICATION
         // 产品级初始化（路径/日志/崩溃捕获）与 April 共用同一入口；失败则不创建模块。
-        if (aprilShellPostAppInit(0, nullptr) != 0)
+        if (productPostAppInit(0, nullptr) != 0)
             return {};
 #endif
 
@@ -340,8 +347,12 @@ namespace AA
         });
 
 #if APRILX_WITH_CAD_APPLICATION
-        // 构建 CadApplication 组合根并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
-        AprX::buildAndWireCad(parts->cadWiring, parts->cadPort, parts->cadViewportFactory);
+        // 组合根的唯一 owner 是 CadUi::Runtime：客户只创建/持有 Runtime，
+        // 再从它产出的 Services 取 CAD 能力，不自建或查找进程级组合根。
+        parts->cadRuntime.reset(CadUi::createRuntime());
+        // 装配 Runtime 并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
+        if (parts->cadRuntime)
+            AprX::buildAndWireCad(parts->cadWiring, *parts->cadRuntime, parts->cadPort, parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
         parts->bridge.setCloseGuard(&parts->cadViewportFactory.sceneStore().lifecycleHost());
         parts->cadViewportFactory.setBridge(&parts->bridge);
@@ -352,7 +363,14 @@ namespace AA
             CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);
             return viewport && viewport->setActiveTool(commandId);
         });
-        parts->scenePort.attach(parts->cadWiring.root);
+        if (parts->cadRuntime)
+        {
+            parts->scenePort.attach(*parts->cadRuntime);
+            parts->laserPort.attach(*parts->cadRuntime);
+            // 生产加工传输：接 UiCad 的加工作业域，而不是只装配一个空端口。
+            parts->laserTransport.attach(parts->cadRuntime->services());
+            parts->laserPort.setJobTransport(&parts->laserTransport);
+        }
         parts->scenePort.setSceneStore(&parts->cadViewportFactory.sceneStore());
         // 禁止沿用组合根场景的填充回调；首个活动文档 context 就绪后再绑定。
         parts->cadViewportFactory.sceneStore().unbindFillGeometry();
@@ -385,7 +403,6 @@ namespace AA
             if (AprX::DocumentSession* session = documents->documentById(id))
                 session->setDirty(dirty);
         };
-        parts->laserPort.attach(parts->cadWiring.root);
         parts->laserPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
 #endif
         parts->bridge.setSceneBindingPort(&parts->scenePort);

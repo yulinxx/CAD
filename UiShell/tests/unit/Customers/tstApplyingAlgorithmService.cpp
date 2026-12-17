@@ -4,7 +4,7 @@
 
 #include "UiShell/Contract/IResultApplier.h"
 #include "UiShell/Contract/IDocumentRevisionSource.h"
-#include "ports/ApplyingAlgorithmService.h"
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
 
 namespace
 {
@@ -74,7 +74,7 @@ private slots:
 void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
 
     service.registerAlgorithm(QStringLiteral("test.pure"), [](const AA::AlgorithmRequest& req) {
         AA::AlgorithmResult r;
@@ -119,7 +119,7 @@ void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
 void ApplyingAlgorithmServiceTest::rejectsUnknownAlgorithm()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     int calls = 0; AA::AlgorithmResult got;
     service.submit(makeRequest(QStringLiteral("t"), QStringLiteral("nope")), {},
         [&](AA::AlgorithmResult r){ ++calls; got = std::move(r); });
@@ -131,7 +131,7 @@ void ApplyingAlgorithmServiceTest::rejectsUnknownAlgorithm()
 void ApplyingAlgorithmServiceTest::rejectsEmptyTaskId()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     int calls = 0;
     service.submit(makeRequest(QString(), QStringLiteral("x")), {}, [&](AA::AlgorithmResult){ ++calls; });
@@ -142,7 +142,7 @@ void ApplyingAlgorithmServiceTest::rejectsEmptyTaskId()
 void ApplyingAlgorithmServiceTest::rejectsDuplicateTaskIdWhileActive()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
 
     // 第一个任务已 active；第二个同 taskId 立即拒绝。
     service.registerAlgorithm(QStringLiteral("x"), succeed);
@@ -164,7 +164,7 @@ void ApplyingAlgorithmServiceTest::rejectsDuplicateTaskIdWhileActive()
 void ApplyingAlgorithmServiceTest::duplicateApplyAfterAppliedIsNotReapplied()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     AA::AlgorithmRequest req = makeRequest(QStringLiteral("dup"), QStringLiteral("x"));
 
@@ -193,7 +193,7 @@ void ApplyingAlgorithmServiceTest::applyFailureNotSwallowedAndDiscard()
 {
     RecordingApplier applier;
     applier.forced = AA::ApplyStatus::Stale;     // applier 返回 Stale
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     AA::AlgorithmRequest req = makeRequest(QStringLiteral("s"), QStringLiteral("x"));
 
@@ -217,7 +217,7 @@ void ApplyingAlgorithmServiceTest::staleRevisionNotApplied()
 {
     RecordingApplier applier;
     StubRevisionSource rev;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.setDocumentRevisionSource(&rev);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
 
@@ -237,7 +237,7 @@ void ApplyingAlgorithmServiceTest::staleRevisionNotApplied()
 void ApplyingAlgorithmServiceTest::duplicateApplyRejectedNotReapplied()
 {
     RecordingApplier applier;                     // Applied
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     AA::AlgorithmRequest req = makeRequest(QStringLiteral("dup"), QStringLiteral("x"));
 
@@ -254,7 +254,7 @@ void ApplyingAlgorithmServiceTest::duplicateApplyRejectedNotReapplied()
 void ApplyingAlgorithmServiceTest::cancelIsSafe()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     AA::AlgorithmRequest req = makeRequest(QStringLiteral("c"), QStringLiteral("x"));
     auto task = service.submit(req, {}, {});
@@ -267,7 +267,7 @@ void ApplyingAlgorithmServiceTest::cancelIsSafe()
 void ApplyingAlgorithmServiceTest::cancelBeforeComputeProducesCancelledNoProgress()
 {
     RecordingApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("x"), succeed);
     AA::AlgorithmRequest req = makeRequest(QStringLiteral("c"), QStringLiteral("x"));
 
@@ -311,9 +311,9 @@ void ApplyingAlgorithmServiceTest::typedPayloadSurvivesWorkerThread()
     };
 
     TypedApplier applier;
-    Apr::ApplyingAlgorithmService service(&applier);
+    CadPorts::ApplyingAlgorithmService service(&applier);
     service.registerAlgorithm(QStringLiteral("typed"),
-        [](const AA::AlgorithmRequest& request, const Apr::ApplyingAlgorithmService::ComputeContext&) {
+        [](const AA::AlgorithmRequest& request, const CadPorts::ApplyingAlgorithmService::ComputeContext&) {
             const auto input = std::dynamic_pointer_cast<Payload>(request.inputPayload);
             AA::AlgorithmResult result;
             result.state = AA::AlgorithmState::Succeeded;

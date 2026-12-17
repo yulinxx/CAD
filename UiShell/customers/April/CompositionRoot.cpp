@@ -4,23 +4,27 @@
 #include "ports/CompositionRootAdapter.h"
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
-#include "CadCommandExecution.h"
+#include "UiCad/CadCommandExecution.h"
 #include "ports/DrawToolSwitchRegistry.h"
 
+
+// ---- UiCad ----
+#include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/ProductInfo.h"
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
+
 // ---- AprilCore ----
-#include "Composition/ApplicationCompositionRoot.h"
 #include "Import/ImportOptions.h"
 #include "Import/ImportResult.h"
 #include "Import/ImportService.h"
-#include "Log/AprLogger.h"
 #include "Engine2D/Core/EntityClipboard.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
-#include "Engine/Edit/IUndoRedoManager.h"
-#include "UI/Command/CommandActionHubBase.h"
-#include "UI/Command/CommandUiSnapshotBase.h"
-#include "UI/Services/ViewportActionHub.h"
+#include "UiCad/Edit.h"
+#include "UiCad/Commands.h"
+#include "UiCad/View.h"
 #include "UI2D/Operation/CommandCatalog.h"
 
 #if BUILD_UI3D
@@ -37,10 +41,9 @@
 #include "UiShell/Assembly/HostWindow.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 
-#include <QApplication>
 #include <QClipboard>
-#include <QFileDialog>
 #include <QGuiApplication>
+#include <QMainWindow>
 #include <unordered_map>
 
 namespace Apr
@@ -52,24 +55,24 @@ namespace Apr
 
     namespace
     {
-        CommandUiSnapshotBase capture2DSnapshot(ApplicationCompositionRoot& root)
+        CommandUiSnapshotBase capture2DSnapshot(CadUi::Services& services, CadUi::CompositionPorts* ports)
         {
             CommandUiSnapshotBase snapshot;
 
-            if (auto* clipboard = root.clipboard())
-                snapshot.hasClipboard = clipboard->hasContent();
+            if (ports)
+            {
+                if (auto* clipboard = ports->clipboard2D())
+                    snapshot.hasClipboard = clipboard->hasContent();
+            }
             else if (auto* clipboard = QGuiApplication::clipboard())
                 snapshot.hasClipboard = !clipboard->text().isEmpty();
 
-            if (IUndoRedoManager* undoRedo = root.undoRedoManager())
-            {
-                snapshot.canUndo = undoRedo->canUndo();
-                snapshot.canRedo = undoRedo->canRedo();
-            }
+            snapshot.canUndo = services.history().canUndo();
+            snapshot.canRedo = services.history().canRedo();
 
-            SceneEditService* edit = root.sceneEditService();
+            SceneEditService* edit = ports ? ports->sceneEditService2D() : nullptr;
             Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
-            LayerManager* layers = root.layerManager();
+            LayerManager* layers = ports ? ports->layerManager() : nullptr;
             if (!scene || !layers)
                 return snapshot;
 
@@ -110,9 +113,10 @@ namespace Apr
 return snapshot;
         }
 
-        void installCommandStateResolver(ApplicationCompositionRoot& root, AprilWorkbench& workbench, CompositionRootAdapter& adapter, Commands& commands)
+        void installCommandStateResolver(CadUi::Services& services, AprilWorkbench& workbench, CompositionRootAdapter& adapter, Commands& commands)
         {
-            commands.setStateResolver([&root, &workbench, &adapter](const QString& commandId, AA::CommandStatus& status) {
+            auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
+            commands.setStateResolver([&services, &workbench, &adapter, ports](const QString& commandId, AA::CommandStatus& status) {
                 // 只细化“已注册”命令的启用态；未注册仍保持禁用。
                 if (!status.bEnabled)
                     return;
@@ -137,7 +141,7 @@ return snapshot;
                     if (!entry)
                         return;
 
-                    auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory());
+                    auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(adapter.viewportFactory());
                     auto* bus3d = dvf ? dvf->services3D().operationBus() : nullptr;
                     // 3D 目录里有 id 不代表 bus 上真的注册了 handler。Shell 自处理命令
                     // 的判定与分派口共用一份实现；bus 还没建立时也置灰，避免点出
@@ -202,7 +206,7 @@ return snapshot;
 
                 // 这四个开关只有命令 ID 映射，没有旧 MenuAction 元数据条目；
                 // 启用态已由 sink 判定，勾选态直接读取活动视口。
-                if (auto* hub = root.viewportActionHub())
+                if (auto* hub = ports ? ports->viewportActionHub() : nullptr)
                 {
                     if (commandId == QLatin1String("view.grid_visible"))
                         status.bChecked = hub->isEnabled(QStringLiteral("grid_visible"));
@@ -228,7 +232,8 @@ return snapshot;
                 if (!entry)
                     return;
 
-                const CommandUiSnapshotBase snapshot = capture2DSnapshot(root);
+                const CommandUiSnapshotBase snapshot = capture2DSnapshot(
+                    services, dynamic_cast<CadUi::CompositionPorts*>(&services));
                 if (entry->enableRule != Cmd::Always)
                     status.bEnabled = Cmd::satisfy(entry->enableRule, snapshot);
 
@@ -241,49 +246,58 @@ return snapshot;
         }
     }  // namespace
 
-    bool wireCompositionRoot(ApplicationCompositionRoot& root,
+    bool wireCompositionRoot(CadUi::Services& services,
                              AprilWorkbench& workbench,
                              Commands& commands,
                              CompositionRootAdapter& adapter,
                              OperationCommandSink& sink,
                              DrawToolSwitchRegistry& toolSwitchRegistry)
     {
-        if (!root.isBuilt())
-            return false;
+        auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
 
         // adapter 由调用方（customer 的模块部件）持有，函数返回后不能留下悬空指针。
-        // 低耦合转发：AprilCore -> Apr::DefaultViewportFactory -> Apr::RenderViewport2DAdapter -> RenderViewport2D；不暴露 raw 给 UiShell。
-        if (auto* dvf = dynamic_cast<Apr::DefaultViewportFactory*>(adapter.viewportFactory()))
+        // 低耦合转发：UiCad -> CadPorts::DefaultViewportFactory -> Apr::RenderViewport2DAdapter -> RenderViewport2D；不暴露 raw 给 UiShell。
+        if (auto* dvf = dynamic_cast<CadPorts::DefaultViewportFactory*>(adapter.viewportFactory()))
         {
-            dvf->setSceneDocument2D(root.document2D());
-            dvf->setOperationBus(root.operationBus());
-            dvf->setSelectionService(root.selectionService());
-            dvf->setLayerManager(root.layerManager());
-            dvf->setLayerManagerBridge(root.layerManagerBridge());
-            // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根的动作中枢；
-            // 不注入时视口工厂拿不到活动视口，菜单点击静默无效。
-            dvf->setViewportActionHub(root.viewportActionHub());
-            // 3D 文档/相机绑定组合根持有的 SceneManager3D；切到 3D 时才有场景可渲染。
-            dvf->setSceneManager3D(root.sceneManager3D());
+            if (ports)
+            {
+                dvf->setSceneDocument2D(ports->document2D());
+                dvf->setOperationBus(ports->operationBus2D());
+                dvf->setSelectionService(ports->selectionService());
+                dvf->setLayerManager(ports->layerManager());
+                dvf->setLayerManagerBridge(ports->layerManagerBridge());
+                // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根的动作中枢；
+                // 不注入时视口工厂拿不到活动视口，菜单点击静默无效。
+                dvf->setViewportActionHub(ports->viewportActionHub());
+                // 3D 文档/相机绑定组合根持有的 SceneManager3D；切到 3D 时才有场景可渲染。
+                dvf->setSceneManager3D(ports->sceneManager3D());
+            }
 #if BUILD_UI3D
             sink.setBus3D(dvf->services3D().operationBus());
 #endif
         }
-        workbench.setViewportFactory(adapter.viewportFactory()); // Apr::IViewportFactory -> Apr::DefaultViewportFactory
+        workbench.setViewportFactory(adapter.viewportFactory()); // CadPorts::IViewportFactory -> CadPorts::DefaultViewportFactory
         const bool viewportWired = adapter.hasSceneDocument2D() || adapter.hasOperationBus();
 
         // M6：命令不再经 WorkbenchWindow/UiWorkbench。客户侧 OperationCommandSink
         // 直接把 2D 命令交给 OperationBus，把 theme/language/help 交回 UiShell。
-        sink.setBus(root.operationBus());
-        ImportService* importService = root.importService();
+        if (!ports)
+        {
+            attachCommandSink(commands, &sink);
+            installCommandStateResolver(services, workbench, adapter, commands);
+            return false;
+        }
+
+        sink.setBus(ports->operationBus2D());
+        ImportService* importService = ports->importService();
         sink.setImportDispatcher([importService](const QString& commandId, const QVariantMap&) {
             if (!importService)
                 return false;
             const CadPorts::ImportCommandSpec* spec = CadPorts::findImportCommandSpec(commandId);
             if (!spec)
                 return false;
-            const QString path = QFileDialog::getOpenFileName(QApplication::activeWindow(),
-                QString::fromUtf8(spec->title), QString(), QString::fromUtf8(spec->filter));
+            const QString path = FileDialogService::getOpenFileName(AA::hostMainWindow(),
+                QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
             if (path.isEmpty())
                 return true; // 用户取消也算已处理
             ImportOptions options;
@@ -291,7 +305,7 @@ return snapshot;
             options.autoFit = true;
             const ImportResult result = importService->importFile(path, options);
             if (!result.success)
-                APR_WARNF("[OperationCommandSink] Import failed: %s", result.message.toUtf8().constData());
+                qWarning().noquote() << "[OperationCommandSink] Import failed:" << result.message;
             return true;
         });
         sink.setWorkbenchSwitch([&workbench](const QString& commandId) {
@@ -303,54 +317,50 @@ return snapshot;
         });
 
         // 左侧工具栏按钮走 CommandCatalog → OperationBus → 视口；注册留在客户层。
-        toolSwitchRegistry.setBus(root.operationBus());
+        toolSwitchRegistry.setBus(ports->operationBus2D());
         toolSwitchRegistry.setWorkbench(&workbench);
         toolSwitchRegistry.registerAll();
         attachCommandSink(commands, &sink);
-        installCommandStateResolver(root, workbench, adapter, commands);
+        installCommandStateResolver(services, workbench, adapter, commands);
 
         return viewportWired;
     }
 
-    bool attachCompositionRoot(AprilWorkbench& workbench,
+    bool attachCompositionRoot(CadUi::Runtime& runtime,
+                               AprilWorkbench& workbench,
                                Commands& commands,
                                CompositionRootWiring& wiring,
                                OperationCommandSink& sink,
-                               DrawToolSwitchRegistry& toolSwitchRegistry,
-                               ApplicationCompositionRoot* existing)
+                               DrawToolSwitchRegistry& toolSwitchRegistry)
     {
-        ApplicationCompositionRoot* root = existing;
-        if (!root)
-            root = ApplicationCompositionRoot::instance();
-        if (!root)
+        // Runtime 是组合根的唯一 owner；这里不创建、不查找任何组合根。
+        // 主窗口由 UiShell 在 createCustomerModule() 之前发布；build() 幂等。
+        CadUi::ProductInfo productInfo;
+        productInfo.applicationName = QStringLiteral("April");
+        productInfo.organizationName = QStringLiteral("April");
+        productInfo.fileFilterName = QStringLiteral("April 2D File");
+        productInfo.screenshotsSubdir = QStringLiteral("April/Screenshots");
+        wiring.built = runtime.build(AA::hostMainWindow(), productInfo);
+
+        wiring.services = &runtime.services();
+        wiring.ports = dynamic_cast<CadUi::CompositionPorts*>(wiring.services);
+        if (wiring.built && wiring.ports)
         {
-            wiring.ownedRoot = std::make_unique<ApplicationCompositionRoot>();
-            root = wiring.ownedRoot.get();
+            wiring.ports->setWorkbenchIdProvider([&workbench]() {
+                return workbench.kind() == ViewportKind::ThreeD
+                    ? QStringLiteral("3D") : QStringLiteral("2D");
+            });
         }
 
-        // M6：主窗口由 UiShell 在 createCustomerModule() 之前发布；组合根只借用指针。
-        root->setMainWindow(AA::hostMainWindow());
-
-        // 尝试装配（幂等；已 build 直接返回 true）
-        if (!root->isBuilt())
-            root->build();
-
-        wiring.root = root;
-        root->setWorkbenchIdProvider([&workbench]() {
-            return workbench.kind() == ViewportKind::ThreeD ? QStringLiteral("3D") : QStringLiteral("2D");
-        });
-        wiring.built = root->isBuilt();
-        if (!wiring.built)
-            return false;
-
-        // adapter 与它内部的 DefaultViewportFactory 必须和 workbench 同寿命：
+        // adapter 与它内部的 CadPorts::DefaultViewportFactory 必须和 workbench 同寿命：
         // 它们由 customer 的 ModuleParts 持有（wiring 成员），不是本函数栈对象。
+        // 即使 Services 未装配也构造 adapter：面板拿到的空实现引用始终有效。
         if (!wiring.adapter)
-            wiring.adapter = std::make_unique<CompositionRootAdapter>(*root);
+            wiring.adapter = std::make_unique<CompositionRootAdapter>(*wiring.services);
 
         wiring.wired = wireCompositionRoot(
-            *root, workbench, commands, *wiring.adapter, sink, toolSwitchRegistry);
-        return wiring.wired;
+            *wiring.services, workbench, commands, *wiring.adapter, sink, toolSwitchRegistry);
+        return wiring.built;
     }
 
     void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos)

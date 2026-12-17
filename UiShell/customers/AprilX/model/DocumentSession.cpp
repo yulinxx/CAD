@@ -26,8 +26,12 @@ namespace AprX
     {
         if (m_kind == kind)
             return;
+        if (m_kind == DocumentKind::TwoD)
+            m_lastTwoDTool = m_activeTool;
         m_kind = kind;
+        m_activeTool = kind == DocumentKind::TwoD ? m_lastTwoDTool : QStringLiteral("tool.select");
         emit kindChanged();
+        emit activeToolChanged();
     }
 
     void DocumentSession::setDirty(bool dirty)

@@ -33,8 +33,19 @@ namespace AprX
             [this](const QString&) { refreshFromManager(); });
         connect(m_documents, &DocumentManager::documentChanged, this,
             [this](const QString& id) {
-                if (activeSession() && activeSession()->id() == id)
-                    refreshFromManager();
+                DocumentSession* active = activeSession();
+                if (!active || active->id() != id)
+                    return;
+                const QString tool = active->activeTool();
+                const bool toolChanged = m_lastActiveTool != tool;
+                if (toolChanged)
+                {
+                    m_lastActiveTool = tool;
+                    emit activeToolChanged();
+                }
+                emit activeDocumentChanged();
+                if (!toolChanged)
+                    refreshSceneSnapshot();
             });
         emit documentsModelChanged();
         refreshFromManager();
@@ -74,7 +85,9 @@ namespace AprX
 
     void AprilXBridge::refreshFromManager()
     {
+        m_lastActiveTool = activeSession() ? activeSession()->activeTool() : QString();
         emit activeDocumentChanged();
+        emit activeToolChanged();
         if (m_scenePort)
             m_scenePort->refresh();
         refreshSceneSnapshot();
@@ -167,6 +180,15 @@ namespace AprX
     bool AprilXBridge::isCadConnected() const
     {
         return m_cadPort && m_cadPort->isConnected();
+    }
+
+    bool AprilXBridge::geometricModelingAvailable() const
+    {
+#ifdef ENABLE_GEOMODELCORE
+        return true;
+#else
+        return false;
+#endif
     }
 
     QString AprilXBridge::pendingCloseTitle() const

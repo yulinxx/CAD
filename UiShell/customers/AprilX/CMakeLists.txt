@@ -22,19 +22,25 @@ if(TARGET UICommon)
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UICommon)
 endif()
 
+# UiCad 公共头（命令执行/端口契约）在 OFF/ON 模式都需要。
+target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+    "${CMAKE_SOURCE_DIR}/UiCad/include")
+
 # ---------------------------------------------------------------------------
 # Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 完全相同的装配方式：
-# Main 客户侧 UI/组合源码（CAD_CUSTOMER_UI_SOURCES）编进本客户库，链接
-# CadApplication（+ UI3D/GeoModelCore 跟随总开关）；关闭时回退 Phase 1 的
+# CAD UI 与共享端口层由 UiCad 持有，客户库只链接 UiCad；关闭时回退 Phase 1 的
 # 占位视口 + Null 端口（同一批端口接口，行为差异只有“是否连接”）。
 # ---------------------------------------------------------------------------
 option(APRILX_WITH_CAD_APPLICATION "AprilX: wire CadApplication (real viewport and CAD commands)" ON)
 if(APRILX_WITH_CAD_APPLICATION)
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=1)
-    # 与 April 共用同一份 CAD 端口实现（customers/_shared/ports）。
-    msUiAddSharedCadPorts(${UI_CUSTOMER_TARGET})
-    if(CAD_CUSTOMER_UI_SOURCES)
-        target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${CAD_CUSTOMER_UI_SOURCES})
+    # CAD UI 与共享端口层由 UiCad 统一持有（与 April 同一份实现）。
+    # UiCad 已传递 UICommon/Main 的公共 include 根，客户不再自己拼接旧 UI 目录。
+    target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UiCad)
+    # 客户的端口实现仍直接使用 UI2D 的操作/服务类型；UiCad 对 UI2D 的链接是
+    # PRIVATE，不传播 include 根，所以这里显式补上与 April 相同的条件链接。
+    if(TARGET UI2D)
+        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UI2D)
     endif()
     if(EXISTS "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
         target_sources(${UI_CUSTOMER_TARGET} PRIVATE "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
@@ -48,9 +54,6 @@ if(APRILX_WITH_CAD_APPLICATION)
             target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE GeoModelCore)
         endif()
     endif()
-    if(TARGET CadApplication)
-        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE CadApplication)
-    endif()
     if(BUILD_CRASHHANDLER)
         target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE BUILD_CRASHHANDLER=1)
         if(TARGET CrashHandler)
@@ -58,11 +61,11 @@ if(APRILX_WITH_CAD_APPLICATION)
         endif()
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CAD_GENERATED_INCLUDE_DIR}"
-        "${CMAKE_SOURCE_DIR}/Main/Src"
-        "${CMAKE_SOURCE_DIR}/Main/Src/UI"
-        "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents"
-        "${CMAKE_SOURCE_DIR}/Main/Src/UI/Widgets")
+    "${CMAKE_SOURCE_DIR}/Main/Src"
+    "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
+    "${CMAKE_SOURCE_DIR}/UiCad/ports"
+    "${CMAKE_SOURCE_DIR}/UiCad/commands"
+        "${CAD_GENERATED_INCLUDE_DIR}")
     if(BUILD_UI3D)
         target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
             "${CMAKE_SOURCE_DIR}/UI/3D/Include"
@@ -73,6 +76,11 @@ if(APRILX_WITH_CAD_APPLICATION)
     endif()
 else()
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=0)
+    # OFF 模式不链接 UiCad，但命令分发仍复用共享命令执行器。
+    target_sources(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp")
+    target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}/UiCad/commands")
 endif()
 
 # 纯逻辑单测：直接编译 model/laser/bridge/commands 源文件（端口分离的收益之一：
@@ -90,7 +98,9 @@ if(BUILD_TESTS)
             ports/NullCadCommandPort.cpp
             commands/Commands.cpp
             bridge/AprilXBridge.cpp)
-        target_include_directories(AprilXLogicTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+        target_include_directories(AprilXLogicTests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}"
+            "${CMAKE_SOURCE_DIR}/Main/Src")
         target_link_libraries(AprilXLogicTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test)
         if(TARGET ${UI_CONTRACT_TARGET})
@@ -109,43 +119,29 @@ if(BUILD_TESTS)
             tests/tstSceneDomainIntegration.cpp
             model/DocumentLifecycle.h
             ports/DocumentSceneStore.cpp
+            ports/DocumentOperationBindings.cpp
             ports/DocumentExportBinding.cpp
             ports/CadCommandPort.cpp
             ports/CadSceneBindingPort.cpp
             ports/CadLaserProcessPort.cpp
-            laser/LaserJobController.cpp
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/commands/CadCommandExecution.cpp"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Services/UiFeatureGate.cpp"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Services/SelectionService.cpp"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Safety/EmergencyStopController.cpp"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneDocument2D.cpp"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneTreeBuilder2D.cpp"
-            "$<$<BOOL:${BUILD_UI3D}>:${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents/SceneTreeBuilder3D.cpp>"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/Viewport3DServices.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/DrawnEntity2DResultApplier.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/SceneCommand3DResultApplier.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/DeleteSelected3DResultApplier.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports/ApplyingAlgorithmService.cpp")
+            laser/LaserJobController.cpp)
         target_compile_definitions(AprilXSceneDomainTests PRIVATE
             APRILX_WITH_CAD_APPLICATION=1
             UI_CUSTOMER_EXPORTS=1
             BUILD_UI3D=$<IF:$<BOOL:${BUILD_UI3D}>,1,0>)
         target_include_directories(AprilXSceneDomainTests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/ports"
-            "${CMAKE_CURRENT_SOURCE_DIR}/../_shared/commands"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Src"
             "${CMAKE_SOURCE_DIR}/Main/Src"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents"
-            "${CMAKE_SOURCE_DIR}/Main/Src/UI/Widgets")
+            "${CMAKE_SOURCE_DIR}/UiCad/src"
+            "${CMAKE_SOURCE_DIR}/UiCad/src/UI"
+            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
+            "${CMAKE_SOURCE_DIR}/UI/3D/Src")
         target_link_libraries(AprilXSceneDomainTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core
             Qt${QT_VERSION_MAJOR}::Gui
             Qt${QT_VERSION_MAJOR}::Test
-            CadApplication
+            UiCad
+            UI2D
             $<$<BOOL:${BUILD_UI3D}>:UI3D>)
         set_target_properties(AprilXSceneDomainTests PROPERTIES AUTOMOC ON UNITY_BUILD OFF)
         add_test(NAME AprilXSceneDomain COMMAND AprilXSceneDomainTests)

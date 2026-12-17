@@ -1,10 +1,11 @@
 #pragma once
 
+
 namespace Apr
 {
     // 组合根就绪查询：接线只需知道 2D 文档与操作总线是否已装配。
     // 只暴露布尔查询，不向 UiShell 返回 SceneDocument2D / OperationBus 等原始对象。
-    // 实现由 Apr::CompositionRootAdapter 从 ApplicationCompositionRoot 适配。
+    // 实现由 Apr::CompositionRootAdapter 从 CadUi::CompositionPorts 适配。
     class IViewportServices
     {
     public:

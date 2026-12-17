@@ -1,7 +1,9 @@
 > **本目录已接入 April 根工程。**
 >
-> 当前状态（2026-12-12）：SampleFrame 风格的 `Contract + UiShell + UiDialogs + customers/<客户> + 薄 EXE`
-> 已落地；`Main` 只保留 `CadApplication` 能力库，生产入口为 `UiShell/main`。
+> 当前状态（2026-12-15）：三层 `UiShell`（产品无关宿主）→ `UiCad`（共享 CAD UI）→
+> `customers/<客户>`（UI 差异）已落地；`Main` 只保留 `CadApplication` 能力库，生产入口为 `UiShell/main`。
+> `UiCad` 的公共头入口在 `UiCad/include/UiCad/`（`ProductInfo.h`、`Edit.h`、`Services.h`、
+> `Runtime.h`、领域头与 `Kit/*`、`Ports/*`）；新增客户 = `customers/<id>` + `ui.json` + 面板。
 > 客户为 `April`（Widgets）与 `AprilX`（QML），切换用 `-DUI_CUSTOMER=<目录名>`。
 > 状态与剩余项以 `MIGRATION.md` 为准；分层说明见 `Docs/架构/UI算法分离与客户定制指南.md`。
 >
@@ -41,6 +43,8 @@ flowchart TB
 
     DLG["UiDialogs · STATIC<br/>共享对话框默认实现 · 示例算法<br/>链进客户库"]
 
+    CAD["UiCad · STATIC<br/>共享 CAD UI：组合根 · 服务 · 端口适配 · 命令"]
+
     subgraph CUST["UiCustomerA/B/C · 编译期只选一个"]
         CM["createCustomerModule() / customerBuildFingerprint()<br/>面板工厂 / 对话框工厂 / 命令 / 中央视图"]
     end
@@ -56,6 +60,9 @@ flowchart TB
     ASM --> CONTRACT
     SUP --> CONTRACT
     CM --> CONTRACT
+    CM --> CAD
+    CAD --> CONTRACT
+    CAD --> DLG
     CM --> DLG
     DLG --> CONTRACT
     PROV --> CONTRACT
@@ -1166,7 +1173,7 @@ namespace customerX
 ```text
 customers/customerX/
 ├─ CustomerModule.cpp       只写 createCustomerModule() 注册逻辑
-├─ CMakeLists.txt           只依赖 UiContract + Qt Widgets（按需加 Qml/QuickWidgets）
+├─ CMakeLists.txt           msUiAddCustomerLibrary；按需链接 UiCad / Qml / QuickWidgets
 ├─ ui.json                  AssemblyPlanner 消费的 profile
 ├─ panels/                  CustomerXPanelFactory.h/cpp（IWidgetFactory + ICenterViewProvider）
 ├─ commands/                CustomerXCommands.h/cpp（继承 CommandTable：目录 + 执行 + 状态）
@@ -1177,10 +1184,12 @@ customers/customerX/
 ```
 
 2. 准备 `ui.json`（JSONC，UTF-8）与资源；
-3. 在 `cmake/UiProjectDefaults.cmake` 的客户白名单中加入 `X`
-   （当前校验正则 `^(A|B|C)$`），用 `-DUI_CUSTOMER=X` 配置；
+3. 用 `-DUI_CUSTOMER=<目录名>` 选择客户：`UI_CUSTOMER` 必须指向 `UiShell/customers/`
+   下的目录（没有硬编码白名单）。最小可构建样例见
+   `UiShell/tests/fixtures/customers/MinimalCustomer`：`customers/<id>` + `ui.json` + 一个面板，
+   不需要改 `UiCad`、`UiShell` 核心或 `Main`；
 4. 如需翻译，在 `customers/customerX/translations/` 放入 `UiCustomerX_<lang>.ts`；
-5. `CMakeLists.txt` 在 `add_library` 后调用 `UiCustomerProfile(${UI_CUSTOMER_TARGET})`，
+5. `msUiAddCustomerLibrary()` 已自动调用 `UiCustomerProfile(${UI_CUSTOMER_TARGET})`；
    `CustomerModule.cpp` 里 `Q_INIT_RESOURCE(UiCustomerXProfile)` 并设置
    `module.strProfilePath = QString::fromUtf8(UI_CUSTOMER_PROFILE)`（内嵌资源路径），并设置 `module.strStyleSeries`（皮肤品牌系列）；
 6. 显示名写成文件内静态函数 `customerDisplayName()`（内部 `QCoreApplication::translate("CustomerX", ...)`），

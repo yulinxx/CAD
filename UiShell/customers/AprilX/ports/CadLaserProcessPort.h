@@ -11,13 +11,15 @@
 #include <QString>
 
 #include "ILaserProcessPort.h"
+#include "UiCad/Ports/LaserProcess.h"
 
-class ApplicationCompositionRoot;
-class DeviceHost;
-class ProcessingJobService;
-class EmergencyStopController;
+namespace CadUi
+{
+    class Runtime;
+    class Services;
+}
+
 class LayerManager;
-struct ToolpathJobSpec;
 
 namespace Eg
 {
@@ -35,7 +37,7 @@ namespace AprX
     public:
         virtual ~ILaserJobTransport() = default;
         virtual bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
-                              const ToolpathJobSpec& spec, QString& error) = 0;
+                              const CadUi::LaserJobSpec& spec, QString& error) = 0;
         virtual bool pauseJob(QString& error) = 0;
         virtual bool resumeJob(QString& error) = 0;
         virtual bool abortJob(QString& error) = 0;
@@ -43,17 +45,37 @@ namespace AprX
         virtual bool isPaused() const = 0;
     };
 
+    // 生产传输：把客户端口接到 UiCad::Services 的加工作业域。
+    // CustomerModule 在 Runtime 装配后注入；测试仍可换成记录型桩。
+    class CadLaserJobTransport final : public ILaserJobTransport
+    {
+    public:
+        void attach(CadUi::Services& services) { m_services = &services; }
+        bool isConnected() const;
+
+        bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
+                      const CadUi::LaserJobSpec& spec, QString& error) override;
+        bool pauseJob(QString& error) override;
+        bool resumeJob(QString& error) override;
+        bool abortJob(QString& error) override;
+        bool isRunning() const override;
+        bool isPaused() const override;
+
+    private:
+        CadUi::Services* m_services = nullptr;
+    };
+
     using LaserPreviewCompiler = std::function<bool(
         const Eg::SceneManager& scene, const LayerManager* layers,
-        const ToolpathJobSpec& spec, QString& error)>;
+        const CadUi::LaserJobSpec& spec, QString& error)>;
 
-    // 真实激光端口（Phase 2b）：把 LaserParams 映射为 ToolpathJobSpec，
+    // 真实激光端口（Phase 2b）：把 LaserParams 映射为 UiCad 的 LaserJobSpec，
     // 通过 ProcessingJobService 走 CAM 编译 + Hardware 下发；急停同时通知
     // DeviceHost / EmergencyStopController。
     class CadLaserProcessPort final : public ILaserProcessPort
     {
     public:
-        void attach(ApplicationCompositionRoot* root);
+        void attach(CadUi::Runtime& runtime);
         void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
         void setJobTransport(ILaserJobTransport* transport) { m_jobTransport = transport; }
         void setPreviewCompiler(LaserPreviewCompiler compiler) { m_previewCompiler = std::move(compiler); }
@@ -67,7 +89,9 @@ namespace AprX
         bool previewJob(const LaserParams& params, QString* error = nullptr) override;
 
     private:
-        ApplicationCompositionRoot* m_root = nullptr;
+        CadUi::ILaserJobService* jobService() const;
+
+        CadUi::Services* m_services = nullptr;
         DocumentSceneStore* m_sceneStore = nullptr;
         ILaserJobTransport* m_jobTransport = nullptr;
         LaserPreviewCompiler m_previewCompiler;

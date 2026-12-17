@@ -528,6 +528,41 @@ private slots:
         QVERIFY(bridge.pendingCloseId().isEmpty());
     }
 
+    void bridgeToolNotificationsAreScopedToActiveDocument()
+    {
+        AprX::DocumentManager docs;
+        AprX::AprilXBridge bridge;
+        bridge.setDocumentManager(&docs);
+        const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
+        const QString b = docs.createDocument(AprX::DocumentKind::TwoD);
+        QVERIFY(!a.isEmpty() && !b.isEmpty());
+        QVERIFY(docs.activateDocument(a));
+
+        QSignalSpy docSpy(&bridge, &AprX::AprilXBridge::activeDocumentChanged);
+        QSignalSpy toolSpy(&bridge, &AprX::AprilXBridge::activeToolChanged);
+        docs.documentById(a)->setActiveTool(QStringLiteral("tool.line"));
+        QCOMPARE(bridge.activeTool(), QStringLiteral("tool.line"));
+        QCOMPARE(toolSpy.count(), 1);
+        // 文档信号仍用于标题/脏状态；工具变化不触发场景快照重建由 scene flow 端口单独覆盖。
+        QCOMPARE(docSpy.count(), 1);
+
+        // 后台文档的工具变化不能刷新前台桥接属性。
+        docs.documentById(b)->setActiveTool(QStringLiteral("tool.circle"));
+        QCOMPARE(toolSpy.count(), 1);
+        QCOMPARE(docSpy.count(), 1);
+
+        QVERIFY(docs.activateDocument(b));
+        QCOMPARE(bridge.activeTool(), QStringLiteral("tool.circle"));
+        QVERIFY(docSpy.count() >= 1);
+        QVERIFY(toolSpy.count() >= 2);
+
+        docs.documentById(b)->setActiveTool(QStringLiteral("tool.line"));
+        QVERIFY(docs.setKind(b, AprX::DocumentKind::ThreeD));
+        QCOMPARE(docs.documentById(b)->activeTool(), QStringLiteral("tool.select"));
+        QVERIFY(docs.setKind(b, AprX::DocumentKind::TwoD));
+        QCOMPARE(docs.documentById(b)->activeTool(), QStringLiteral("tool.line"));
+    }
+
     void bridgeSceneFlow()
     {
         FakeScenePort port;

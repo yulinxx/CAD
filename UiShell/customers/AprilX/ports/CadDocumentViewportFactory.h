@@ -13,11 +13,11 @@
 
 #include "IDocumentViewportFactory.h"
 #include "PlaceholderViewportFactory.h"
-// 这两个类型属于共享 CAD 端口层（customers/_shared/ports），不是 AprilX 私有类型。
+// 这两个类型属于共享 CAD 端口层（UiCad/ports），不是 AprilX 私有类型。
 // 直接包含而不是在 AprX 里前置声明，避免声明出同名的另一套不完整类型。
-#include "ports/DefaultViewportFactory.h"
+#include "UiCad/Ports/DefaultViewportFactory.h"
 #include "ports/DocumentSceneStore.h"
-#include "ports/ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
 
 namespace AprX
 {
@@ -26,11 +26,11 @@ namespace AprX
 
     struct ViewportEntry
     {
-        DefaultViewportFactory factory;
-        std::unique_ptr<ICadViewport> adapter;
+        CadPorts::DefaultViewportFactory factory;
+        std::unique_ptr<CadPorts::ICadViewport> adapter;
     };
 
-    // 真实视口工厂（Phase 2a）：按会话 kind 经 April 同款 DefaultViewportFactory
+    // 真实视口工厂（Phase 2a）：按会话 kind 经 April 同款 CadPorts::DefaultViewportFactory
     // 创建 RenderViewport2D/Viewport3D 适配器，一个文档一个适配器实例。
     // 组合根未建成时回退到占位面（诚实降级，不造假视口）。
     // 所有权：适配器由本工厂持有（map），控件 parent 为中心堆叠区；
@@ -38,13 +38,13 @@ namespace AprX
     class CadDocumentViewportFactory final : public IDocumentViewportFactory
     {
     public:
-        void setViewportFactory(DefaultViewportFactory* factory) { m_factory = factory; }
+        void setViewportFactory(CadPorts::DefaultViewportFactory* factory) { m_factory = factory; }
         void setDocumentManager(DocumentManager* manager);
         void setBridge(AprilXBridge* bridge);
         void setThemeId(const QString& themeId);
 
         bool available() const { return m_factory != nullptr; }
-        ICadViewport* viewportForDocument(const QString& documentId) const;
+        CadPorts::ICadViewport* viewportForDocument(const QString& documentId) const;
         void activateDocument(const QString& documentId);
         DocumentSceneStore& sceneStore() { return m_sceneStore; }
         const DocumentSceneStore& sceneStore() const { return m_sceneStore; }
@@ -53,10 +53,10 @@ namespace AprX
         void destroyViewport(const QString& documentId, QWidget* viewport) override;
 
     private:
-        void wireCallbacks(DocumentSession* session, ICadViewport* viewport);
+        void wireCallbacks(DocumentSession* session, CadPorts::ICadViewport* viewport);
         DocumentSceneContext* ensureContext(DocumentSession* session);
 
-        DefaultViewportFactory* m_factory = nullptr;  // 根工厂仅提供共享视图动作中枢与降级能力
+        CadPorts::DefaultViewportFactory* m_factory = nullptr;  // 根工厂仅提供共享视图动作中枢与降级能力
         DocumentManager* m_documents = nullptr;
         AprilXBridge* m_bridge = nullptr;
         PlaceholderViewportFactory m_fallback;

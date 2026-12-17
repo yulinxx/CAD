@@ -1,5 +1,11 @@
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Core Gui Widgets Test)
 
+# 共享 CAD UI 已迁入 UiCad：测试统一可见其公共头（UiCad/...）与内部 UI 头
+# （UI/...）。过渡期集中在这里，避免每个测试目标重复拼接旧 Main/Src 路径。
+include_directories(
+    "${CMAKE_SOURCE_DIR}/UiCad/include"
+    "${CMAKE_SOURCE_DIR}/UiCad/src")
+
 # ------------------------------------------------------------
 # 目标名：测试目标一律由"前缀 + 短名"生成，改名只动前缀。
 # 调用处只写短名（如 Jsonc），完整目标名用 msUiTestTargetName 取。
@@ -232,7 +238,7 @@ msUiAddTest(NAME AprilMenuCatalog
 msUiTestTargetName(_tstAprilMenuCatalog AprilMenuCatalog)
 target_include_directories(${_tstAprilMenuCatalog} PRIVATE
     "${_UI_April_dir}"
-    "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+    "${CMAKE_SOURCE_DIR}/UiCad"
     "${CMAKE_SOURCE_DIR}/Main/Src")
 target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
     APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
@@ -419,15 +425,18 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
 endif()
 
 # 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
-if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
+if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UiCad AND TARGET UI2D)
+    # 测试直接构造 April 面板与适配器，因此把这两个客户源编入测试；
+    # UiCad 只链接一次，不能同时链接 UiApril 的导入库，否则 MSVC 会得到两份实现。
     msUiAddTest(NAME ViewportContract
         SOURCES unit/Customers/tstViewportContract.cpp
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/ports/DefaultViewportFactory.cpp"
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/ports/Viewport3DServices.cpp"
-        LIBS ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+            "${UI_SHELL_SOURCE_DIR}/customers/April/panels/AprilWorkbench.cpp"
+            "${UI_SHELL_SOURCE_DIR}/customers/April/ports/CompositionRootAdapter.cpp"
+        LIBS UiCad CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstViewportContract ViewportContract)
+    target_compile_definitions(${_tstViewportContract} PRIVATE UI_CUSTOMER_EXPORTS)
     target_include_directories(${_tstViewportContract} PRIVATE
         "${UI_SHELL_SOURCE_DIR}/customers/April"
         "${CMAKE_SOURCE_DIR}/Main/Src")
@@ -492,7 +501,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstAlgorithmSchema AlgorithmSchema)
     target_include_directories(${_tstAlgorithmSchema} PRIVATE
         "${_UI_April_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+        "${CMAKE_SOURCE_DIR}/UiCad"
         "${UI_SHELL_SOURCE_DIR}/dialogs/include")
 
     msUiAddTest(NAME ArrayCommandInterceptor
@@ -505,7 +514,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstArrayCommandInterceptor ArrayCommandInterceptor)
     target_include_directories(${_tstArrayCommandInterceptor} PRIVATE
         "${_UI_April_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared")
+        "${CMAKE_SOURCE_DIR}/UiCad")
 
     msUiAddTest(NAME ArrayAlgorithmSlice
         SOURCES unit/Customers/tstArrayAlgorithmSlice.cpp
@@ -519,7 +528,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstArrayAlgorithmSlice ArrayAlgorithmSlice)
     target_include_directories(${_tstArrayAlgorithmSlice} PRIVATE
         "${_UI_April_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared"
+        "${CMAKE_SOURCE_DIR}/UiCad"
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
@@ -527,13 +536,13 @@ endif()
 if(TARGET UI2D)
     msUiAddTest(NAME CadCommandExecution
         SOURCES unit/Customers/tstCadCommandExecution.cpp
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands/CadCommandExecution.cpp"
+            "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp"
         LIBS UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstCadCommandExecution CadCommandExecution)
     target_include_directories(${_tstCadCommandExecution} PRIVATE
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands")
+        "${CMAKE_SOURCE_DIR}/UiCad/commands")
     if(BUILD_UI3D AND TARGET UI3D)
         target_compile_definitions(${_tstCadCommandExecution} PRIVATE BUILD_UI3D=1)
         target_link_libraries(${_tstCadCommandExecution} PRIVATE UI3D Engine3D)
@@ -554,14 +563,14 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UI2D)
     msUiAddTest(NAME OperationCommandSink
         SOURCES unit/Customers/tstOperationCommandSink.cpp
             "${_april_command_sink_dir}/OperationCommandSink.cpp"
-            "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands/CadCommandExecution.cpp"
+            "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp"
         LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstOperationCommandSink OperationCommandSink)
     target_include_directories(${_tstOperationCommandSink} PRIVATE
         "${_april_command_sink_dir}"
-        "${UI_SHELL_SOURCE_DIR}/customers/_shared/commands"
+        "${CMAKE_SOURCE_DIR}/UiCad/commands"
         "${UI_SHELL_SOURCE_DIR}/dialogs/include"
         "${CMAKE_SOURCE_DIR}/Main/Src")
     if(BUILD_UI3D AND TARGET UI3D)
@@ -675,8 +684,8 @@ set_target_properties(${_tstSceneTreePanel} PROPERTIES AUTOMOC ON)
 target_compile_definitions(${_tstSceneTreePanel} PRIVATE UI_CUSTOMER_EXPORTS)
 target_include_directories(${_tstSceneTreePanel} PRIVATE
     "${UI_SHELL_SOURCE_DIR}/include"
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src"
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src/UI/Documents"
+    "${CMAKE_SOURCE_DIR}/Main/Src"
+    "${CMAKE_SOURCE_DIR}/UiCad/src/UI/Documents"
     "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
 
 # 属性面板：侧栏宿主复用 UICommon 的统一属性清单。
@@ -689,7 +698,7 @@ msUiAddTest(NAME PropertiesPanel
 msUiTestTargetName(_tstPropertiesPanel PropertiesPanel)
 set_target_properties(${_tstPropertiesPanel} PROPERTIES AUTOMOC ON)
 target_include_directories(${_tstPropertiesPanel} PRIVATE
-    "${UI_SHELL_SOURCE_DIR}/../Main/Src"
+    "${CMAKE_SOURCE_DIR}/Main/Src"
     "${UI_SHELL_SOURCE_DIR}/customers/April/panels")
 
 # 双击属性对话框：单栏清单 + 就地编辑；不再保留批量 Apply。

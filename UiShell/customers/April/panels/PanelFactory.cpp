@@ -1,5 +1,6 @@
 #include "PanelFactory.h"
 
+
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
@@ -16,8 +17,8 @@
 
 #include "UiShell/Contract/IShellHost.h"
 
-// ---- AprilUi / UI2D 旧界面部件（Main/Src/UI/Widgets + UI/2D）----
-#include "UI/Command/CommandSurfaceFlags.h"      // Cmd::hasSurface
+// ---- AprilUi / UI2D 旧界面部件（UiCad/src/UI/Widgets + UI/2D）----
+#include "UiCad/Commands.h"      // Cmd::hasSurface
 #include "SceneTreePanel.h"         // SceneTreePanel
 #include "PropertiesPanelWidget.h"        // PropertiesPanelWidget
 #include "DrawToolBarWidget.h"              // UiShell 原生绘图工具栏

@@ -32,9 +32,9 @@
 #endif
 
 #include "UiShell/Contract/IResultApplier.h"
-#include "ports/DeleteSelected3DResultApplier.h"
-#include "ports/DrawnEntity2DResultApplier.h"
-#include "ports/SceneCommand3DResultApplier.h"
+#include "UiCad/Ports/DeleteSelected3DResultApplier.h"
+#include "UiCad/Ports/DrawnEntity2DResultApplier.h"
+#include "UiCad/Ports/SceneCommand3DResultApplier.h"
 
 namespace
 {
@@ -93,12 +93,12 @@ void ResultApplierTransactionTest::singleEntityIsOneUndoStep()
     Eg::SceneManager scene;
     UndoRedoManager undo(&scene);
     SceneEditService edit(&scene, &undo);
-    Apr::DrawnEntity2DResultApplier applier(&edit);
+    CadPorts::DrawnEntity2DResultApplier applier(&edit);
 
     auto line = makeLine(0.0, 0.0, 10.0, 0.0);
-    Apr::AprEntitySubmission submission;
+    CadPorts::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entity = Apr::AprEntitySubmission::fromEntity(*line);
+    submission.entity = CadPorts::AprEntitySubmission::fromEntity(*line);
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.line"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
@@ -116,14 +116,14 @@ void ResultApplierTransactionTest::multipleEntitiesAreOneUndoStep()
     Eg::SceneManager scene;
     UndoRedoManager undo(&scene);
     SceneEditService edit(&scene, &undo);
-    Apr::DrawnEntity2DResultApplier applier(&edit);
+    CadPorts::DrawnEntity2DResultApplier applier(&edit);
 
     auto first = makeLine(0.0, 0.0, 10.0, 0.0);
     auto second = makeLine(0.0, 5.0, 10.0, 5.0);
 
-    Apr::AprEntitySubmission submission;
+    CadPorts::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entities = { Apr::AprEntitySubmission::fromEntity(*first), Apr::AprEntitySubmission::fromEntity(*second) };
+    submission.entities = { CadPorts::AprEntitySubmission::fromEntity(*first), CadPorts::AprEntitySubmission::fromEntity(*second) };
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.batch"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
@@ -141,12 +141,12 @@ void ResultApplierTransactionTest::nullEntityRejectsWholeBatch()
     Eg::SceneManager scene;
     UndoRedoManager undo(&scene);
     SceneEditService edit(&scene, &undo);
-    Apr::DrawnEntity2DResultApplier applier(&edit);
+    CadPorts::DrawnEntity2DResultApplier applier(&edit);
 
     auto line = makeLine(0.0, 0.0, 10.0, 0.0);
-    Apr::AprEntitySubmission submission;
+    CadPorts::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entities = { Apr::AprEntitySubmission::fromEntity(*line), AA::Entity2DValue{} };
+    submission.entities = { CadPorts::AprEntitySubmission::fromEntity(*line), AA::Entity2DValue{} };
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.batch"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
@@ -171,10 +171,10 @@ void ResultApplierTransactionTest::occupiedIdIsRemappedNotRejected()
     auto duplicate = makeLine(0.0, 2.0, 1.0, 2.0);
     duplicate->id = occupiedId;
 
-    Apr::DrawnEntity2DResultApplier applier(&edit);
-    Apr::AprEntitySubmission submission;
+    CadPorts::DrawnEntity2DResultApplier applier(&edit);
+    CadPorts::AprEntitySubmission submission;
     submission.state = AA::AlgorithmState::Succeeded;
-    submission.entity = Apr::AprEntitySubmission::fromEntity(*duplicate);
+    submission.entity = CadPorts::AprEntitySubmission::fromEntity(*duplicate);
 
     const AA::ApplyOutcome outcome = applier.apply(submission, context("draw.duplicate"));
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
@@ -187,7 +187,7 @@ void ResultApplierTransactionTest::deleteSelectedIsOneUndoStep()
     Eg::SceneManager3D scene;
     UndoRedoManager3D undo;
     SceneEditService3D edit(&scene, &undo, nullptr);
-    Apr::DeleteSelected3DResultApplier applier(&edit);
+    CadPorts::DeleteSelected3DResultApplier applier(&edit);
 
     Eg::AprMeshEntity* mesh = addMesh(scene, "A");
     const Eg::EntityId id = mesh->id;
@@ -217,7 +217,7 @@ void ResultApplierTransactionTest::deleteWithoutSelectionIsRejected()
     Eg::SceneManager3D scene;
     UndoRedoManager3D undo;
     SceneEditService3D edit(&scene, &undo, nullptr);
-    Apr::DeleteSelected3DResultApplier applier(&edit);
+    CadPorts::DeleteSelected3DResultApplier applier(&edit);
 
     addMesh(scene, "A");
     const size_t before = scene.getEntityCount();
@@ -237,7 +237,7 @@ void ResultApplierTransactionTest::deleteLockedSelectionIsRejected()
     Eg::SceneManager3D scene;
     UndoRedoManager3D undo;
     SceneEditService3D edit(&scene, &undo, nullptr);
-    Apr::DeleteSelected3DResultApplier applier(&edit);
+    CadPorts::DeleteSelected3DResultApplier applier(&edit);
 
     Eg::AprMeshEntity* locked = addMesh(scene, "Locked", /*locked=*/true);
     const Eg::EntityId id = locked->id;
@@ -257,8 +257,8 @@ void ResultApplierTransactionTest::deleteLockedSelectionIsRejected()
 void ResultApplierTransactionTest::undoCommandRejectsWhenNothingToUndo()
 {
     UndoRedoManager3D undo;
-    Apr::SceneCommand3DResultApplier applier(
-        Apr::SceneCommand3D::Undo, &undo, nullptr);
+    CadPorts::SceneCommand3DResultApplier applier(
+        CadPorts::SceneCommand3D::Undo, &undo, nullptr);
 
     AA::AlgorithmResult result;
     result.state = AA::AlgorithmState::Succeeded;
@@ -279,11 +279,11 @@ void ResultApplierTransactionTest::selectAllAndClearAreApplied()
     AA::AlgorithmResult result;
     result.state = AA::AlgorithmState::Succeeded;
 
-    Apr::SceneCommand3DResultApplier selectAll(Apr::SceneCommand3D::SelectAll, nullptr, &scene);
+    CadPorts::SceneCommand3DResultApplier selectAll(CadPorts::SceneCommand3D::SelectAll, nullptr, &scene);
     QCOMPARE(selectAll.apply(result, {}).status, AA::ApplyStatus::Applied);
     QCOMPARE(scene.selectionManager().selectionCount(), size_t(2));
 
-    Apr::SceneCommand3DResultApplier clear(Apr::SceneCommand3D::ClearSelection, nullptr, &scene);
+    CadPorts::SceneCommand3DResultApplier clear(CadPorts::SceneCommand3D::ClearSelection, nullptr, &scene);
     QCOMPARE(clear.apply(result, {}).status, AA::ApplyStatus::Applied);
     QCOMPARE(scene.selectionManager().selectionCount(), size_t(0));
 }

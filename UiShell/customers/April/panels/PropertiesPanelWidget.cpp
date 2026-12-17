@@ -4,13 +4,14 @@
  */
 #include "PropertiesPanelWidget.h"
 
+
 #include <utility>
 
 #include <QEvent>
 #include <QVBoxLayout>
 
-#include "UI/Dlg/IPropertyEditTarget.h"
-#include "UI/Widgets/PropertyInspectorWidget.h"
+#include "UiCad/Kit/Properties.h"
+#include "UiCad/Kit/Widgets.h"
 
 Apr::PropertiesPanelWidget::PropertiesPanelWidget(QWidget* parent)
     : QWidget(parent)

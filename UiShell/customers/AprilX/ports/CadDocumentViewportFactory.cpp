@@ -11,10 +11,10 @@
 #include "DefaultViewportFactory.h"
 #include "ICadViewport.h"
 #include "bridge/AprilXBridge.h"
+#include "UiCad/Services.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
-#include "UI/Services/SelectionService.h"
-#include "UI/Services/ViewportActionHub.h"
+#include "UiCad/CadCommandExecution.h"
 
 namespace AprX
 {
@@ -35,13 +35,13 @@ namespace AprX
         m_fallback.setThemeId(themeId);
     }
 
-    ICadViewport* CadDocumentViewportFactory::viewportForDocument(const QString& documentId) const
+    CadPorts::ICadViewport* CadDocumentViewportFactory::viewportForDocument(const QString& documentId) const
     {
         const auto it = m_viewports.find(documentId);
         return it == m_viewports.end() ? nullptr : it->second->adapter.get();
     }
 
-    void CadDocumentViewportFactory::wireCallbacks(DocumentSession* session, ICadViewport* viewport)
+    void CadDocumentViewportFactory::wireCallbacks(DocumentSession* session, CadPorts::ICadViewport* viewport)
     {
         const QString documentId = session->id();
         // 坐标回写只进桥接（状态栏 X/Y/Z）；仅当前活动文档的光标才更新，避免后台标签串扰。
@@ -55,10 +55,12 @@ namespace AprX
         });
         // Esc 等操作让视口退回 SelectTool：回写到会话，桥接/工具列随之同步。
         viewport->setActiveToolCallback([this, documentId](const QString& toolName) {
-            if (m_documents)
+            if (!m_documents)
+                return;
+            if (DocumentSession* doc = m_documents->documentById(documentId))
             {
-                if (DocumentSession* doc = m_documents->documentById(documentId))
-                    doc->setActiveTool(toolName);
+                const QString commandId = CadPorts::commandIdForToolName(toolName);
+                doc->setActiveTool(commandId.isEmpty() ? toolName : commandId);
             }
         });
     }
@@ -93,7 +95,7 @@ namespace AprX
         }
 
         auto entry = std::make_unique<ViewportEntry>();
-        std::unique_ptr<ICadViewport> viewport;
+        std::unique_ptr<CadPorts::ICadViewport> viewport;
 #if BUILD_UI3D
         if (session->threeD())
         {
@@ -119,7 +121,14 @@ namespace AprX
         wireCallbacks(session, viewport.get());
         entry->adapter = std::move(viewport);
         m_sceneStore.setViewportAttached(session->id(), true);
+        CadPorts::ICadViewport* attached = entry->adapter.get();
         m_viewports.emplace(session->id(), std::move(entry));
+        if (!session->threeD())
+        {
+            const QString toolName = CadPorts::toolNameForCommandId(session->activeTool());
+            if (!toolName.isEmpty())
+                attached->setActiveTool(toolName);
+        }
         if (m_documents && m_documents->activeDocumentId() == session->id()
             && !m_documents->isThreeD(session->id()))
         {

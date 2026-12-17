@@ -1,19 +1,17 @@
 # 客户库：源文件与 qrc 递归自动收集，新增文件无需改动本文件。
 msUiAddCustomerLibrary(${UI_CUSTOMER_TARGET})
 
-# 共享 CAD 端口层：视口适配器/算法结果落库等与“客户 UI 风格”无关的实现
-# 只保留一份（customers/_shared/ports），April 与 AprilX 共同编译。
-msUiAddSharedCadPorts(${UI_CUSTOMER_TARGET})
+# ---------------------------------------------------------------------------
+# CAD 客户实现（UiCad/src/UI/**、组合根与启动接线）与共享端口层
+# （UiCad/ports、UiCad/commands）统一由 UiCad 持有：客户库只链接一份，
+# 不再自己编译同一批源。CadApplication 只提供领域/应用服务。
+# ---------------------------------------------------------------------------
+target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UiCad)
 
-# ---------------------------------------------------------------------------
-# CAD 客户实现：Main/Src/UI/** 与 Main/Src/Composition/** 由客户库自己持有。
-# 这一步是从旧 Main 宿主迁移到“主机 + 客户模块”模型的关键：
-# UiShell/main 不再知道 CAD 视图、组合根或启动实现。
-#
-# CadApplication 只提供领域/应用服务；客户模块负责把它们接到端口。
-# ---------------------------------------------------------------------------
-if(CAD_CUSTOMER_UI_SOURCES)
-    target_sources(${UI_CUSTOMER_TARGET} PRIVATE ${CAD_CUSTOMER_UI_SOURCES})
+# April 的 Widgets 面板仍直接使用 UI2D 控件与 2D 操作目录；共享层不替客户
+# 决定是否启用 2D 目标，所以这里保留条件链接。
+if(TARGET UI2D)
+    target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UI2D)
 endif()
 if(EXISTS "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
     target_sources(${UI_CUSTOMER_TARGET} PRIVATE "${CMAKE_SOURCE_DIR}/Main/resources.qrc")
@@ -38,11 +36,9 @@ if(TARGET ${UI_SHELL_TARGET})
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE ${UI_SHELL_TARGET})
 endif()
 
-# 领域/应用依赖由单一 CadApplication 提供，新的依赖方向是：
-# UiShell -> Customer -> CadApplication -> Engine/CAM/FileIO。
-if(TARGET CadApplication)
-    target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE CadApplication)
-endif()
+# 领域/应用依赖由 UiCad 传递提供（UiCad PRIVATE 链接 CadApplication）：
+# UiShell -> Customer -> UiCad -> CadApplication -> Engine/CAM/FileIO。
+# 客户不再直接依赖 CadApplication。
 
 if(BUILD_CRASHHANDLER)
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE BUILD_CRASHHANDLER=1)
@@ -52,13 +48,13 @@ if(BUILD_CRASHHANDLER)
 endif()
 
 # UiShell 原生场景树复用 Main 的 SceneTreeModel2D/3D + LanguageManager；
-# 不再复用 Main/Src/UI/Widgets 的旧 SceneTreePanel 实现。
+# 不再复用 UiCad/src/UI/Widgets 的旧 SceneTreePanel 实现。
+# Main/Src 由 UiCad 的公共 include 根提供；客户不再自己拼接旧 UI 目录。
 target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-    "${CAD_GENERATED_INCLUDE_DIR}"
     "${CMAKE_SOURCE_DIR}/Main/Src"
-    "${CMAKE_SOURCE_DIR}/Main/Src/UI"
-    "${CMAKE_SOURCE_DIR}/Main/Src/UI/Documents"
-    "${CMAKE_SOURCE_DIR}/Main/Src/UI/Widgets")
+    "${CMAKE_SOURCE_DIR}/UiShell/customers/April"
+    "${CAD_GENERATED_INCLUDE_DIR}"
+  )
 if(BUILD_UI3D)
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
         "${CMAKE_SOURCE_DIR}/UI/3D/Include"

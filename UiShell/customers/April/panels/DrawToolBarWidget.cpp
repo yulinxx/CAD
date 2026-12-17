@@ -12,6 +12,7 @@
  */
 #include "DrawToolBarWidget.h"
 
+
 #include <QAction>
 #include <QEvent>
 #include <QToolButton>
@@ -24,8 +25,7 @@
 #include <QVariant>
 
 #include "UI2D/Operation/OperationId.h"
-#include "UI/UiMetrics.h"
-#include "UI/IconHelper.h"
+#include "UiCad/Kit/Widgets.h"
 
 namespace
 {
