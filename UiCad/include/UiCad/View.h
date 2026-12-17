@@ -8,7 +8,6 @@
 
 // 视口动作与截图：客户只接线，不重写渲染细节。
 #include "UI/Service/ViewCaptureService.h"
-#include "../../src/UI/Services/ViewportActionHub.h"
 #include "UiCad/Ports/ICadViewport.h"
 
 namespace CadUi

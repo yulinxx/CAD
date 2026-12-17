@@ -190,7 +190,6 @@ if(BUILD_TESTS)
         "Safety.h"
         "Selection.h"
         "Services.h"
-        "View.h"
         "Kit/Render.h"
         "Kit/SceneTree.h"
         "Composition/AlgorithmOperationRegistry.h"
