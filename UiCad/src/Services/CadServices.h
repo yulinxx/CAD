@@ -25,6 +25,8 @@ namespace CadUi
 class CommandExecutor;
 class LayerService;
 class SelectionEvents;
+class MultiDocumentHost;
+class SceneBindingService;
 class CadServices final : public Services,
                           public AA::ICommandInvoker,
                           public CompositionPorts
@@ -85,8 +87,6 @@ private:
     class DocumentService;
     class LaserJobService;
     class AlgorithmHost;
-    class MultiDocumentHost;
-    class SceneBinding;
 
     std::function<void(const QString&)> m_importWorkbenchSwitch;
     std::function<void()> m_importViewportFit;
@@ -106,8 +106,8 @@ private:
     std::unique_ptr<LayerService> m_layers;
     std::unique_ptr<SelectionEvents> m_selectionEvents;
     std::unique_ptr<AlgorithmHost> m_algorithms;
-    std::unique_ptr<MultiDocumentHost> m_multiDocument;
-    std::unique_ptr<SceneBinding> m_sceneBinding;
+    std::unique_ptr<CadUi::MultiDocumentHost> m_multiDocument;
+    std::unique_ptr<CadUi::SceneBindingService> m_sceneBinding;
     NullServices m_fallback;
 };
 } // namespace CadUi
