@@ -42,7 +42,9 @@ target_sources(UiCad PRIVATE
     ${_uicad_ui_sources}
     ${_uicad_shared_sources}
     ${_uicad_services_sources}
-    ${_uicad_runtime_sources})
+    ${_uicad_runtime_sources}
+    # Q_OBJECT 公共头加入目标源，AUTOMOC 才能生成并链接其 meta 对象。
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h")
 
 set_target_properties(UiCad PROPERTIES
     AUTOMOC ON
@@ -102,6 +104,7 @@ target_link_libraries(UiCad
         UiCadCommandIds
     PRIVATE
         CadApplication
+        UiShell
         UI2D)
 
 if(BUILD_UI3D)

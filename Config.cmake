@@ -11,12 +11,28 @@ set(APR_CONFIG_INCLUDED TRUE)
 #  [1] 路径配置
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 set(QT_VERSION_MAJOR    6                       CACHE STRING "Qt major version" FORCE)
-set(Qt_INSTALL_DIR      "$ENV{HOME}/Qt/6.12.0/macos"  CACHE PATH "Qt6 installation directory" FORCE)
-set(VCPKG_DIR           "$ENV{HOME}/vcpkg"      CACHE PATH "vcpkg root directory" FORCE)
 
-# 保留本机默认值，但允许命令行、CI 或已有缓存覆盖，避免强制写死其他机器的路径。
-# set(Qt_INSTALL_DIR      "C:/Users/xx/Qt/6.12.0/msvc2022_64/"  CACHE PATH "Qt6 installation path")
-# set(VCPKG_DIR           "C:/Users/xx/vcpkg"      CACHE PATH "vcpkg root directory")
+# 允许通过环境变量覆盖（CI / 多机开发）；未设置时按平台取默认值。
+if(DEFINED ENV{APR_QT_DIR} AND NOT "$ENV{APR_QT_DIR}" STREQUAL "")
+    set(_apr_qt_dir_default "$ENV{APR_QT_DIR}")
+elseif(APPLE)
+    set(_apr_qt_dir_default "$ENV{HOME}/Qt/6.12.0/macos")
+elseif(WIN32)
+    set(_apr_qt_dir_default "$ENV{USERPROFILE}/Qt/6.12.0/msvc2022_64")
+else()
+    set(_apr_qt_dir_default "$ENV{HOME}/Qt/6.12.0/gcc_64")
+endif()
+
+if(DEFINED ENV{APR_VCPKG_DIR} AND NOT "$ENV{APR_VCPKG_DIR}" STREQUAL "")
+    set(_apr_vcpkg_dir_default "$ENV{APR_VCPKG_DIR}")
+elseif(WIN32 AND NOT "$ENV{USERPROFILE}" STREQUAL "")
+    set(_apr_vcpkg_dir_default "$ENV{USERPROFILE}/vcpkg")
+else()
+    set(_apr_vcpkg_dir_default "$ENV{HOME}/vcpkg")
+endif()
+
+set(Qt_INSTALL_DIR      "${_apr_qt_dir_default}"  CACHE PATH "Qt6 installation directory" FORCE)
+set(VCPKG_DIR           "${_apr_vcpkg_dir_default}" CACHE PATH "vcpkg root directory" FORCE)
 
 if(VCPKG_DIR STREQUAL "" OR NOT EXISTS "${VCPKG_DIR}/scripts/buildsystems/vcpkg.cmake")
     message(FATAL_ERROR
