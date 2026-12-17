@@ -1,6 +1,5 @@
 <RCC>
     <qresource prefix="/AprilX/qml">
-        <file>Warmup.qml</file>
         <file>Theme.qml</file>
         <file>TopToolBar.qml</file>
         <file>DrawTools.qml</file>
