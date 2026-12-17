@@ -69,6 +69,15 @@ namespace CadPorts
         virtual bool setActiveTool(const QString& toolName) = 0;
     };
 
+    // 中央视图提供者可选实现的诊断接口；调用方通过纯虚接口访问当前视口，
+    // 不依赖具体客户工作台类型，也不要求跨 DLL 导出实现类。
+    class ICadViewportProvider
+    {
+    public:
+        virtual ~ICadViewportProvider() = default;
+        virtual ICadViewport* cadViewport() const = 0;
+    };
+
     // 视口工厂：UI 不知道 RenderViewport2D/Viewport3D。
     // 返回的 port 所有权交给调用方（AprilWorkbench），由它在视口重建时销毁旧实例。
     class IViewportFactory

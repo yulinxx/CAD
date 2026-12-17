@@ -37,7 +37,7 @@ namespace Apr
     //   status            -> StatusBar             （旧状态栏，UI2D）
     // props.kind 是显式的面板类型，优先于 panelId 的历史映射。
     // 未识别 panelId：返回空 QWidget 占位。
-    class UI_CUSTOMER_API PanelFactory : public AA::IWidgetFactory
+    class PanelFactory : public AA::IWidgetFactory
     {
     public:
         QWidget* create(const AA::PanelCreateRequest& info) override;

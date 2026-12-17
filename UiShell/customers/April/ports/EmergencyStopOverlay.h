@@ -16,8 +16,8 @@ class EmergencyStopController;
 
 namespace Apr
 {
-    // 客户 DLL 必须导出该类（EmergencyStopShell + UiTstEmergencyStopShell 均跨模块引用）。
-    class UI_CUSTOMER_API EmergencyStopOverlay : public QWidget
+    // 内部实现不跨 DLL 导出；测试直接编译客户源文件使用。
+    class EmergencyStopOverlay : public QWidget
     {
         Q_OBJECT
 

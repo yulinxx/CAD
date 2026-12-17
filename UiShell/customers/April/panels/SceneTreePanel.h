@@ -37,7 +37,7 @@ class QAbstractItemModel;
 
 namespace Apr
 {
-class UI_CUSTOMER_API SceneTreePanel final : public QWidget
+class SceneTreePanel final : public QWidget
 {
     Q_OBJECT
 

@@ -18,7 +18,7 @@ namespace Apr
         ThreeD   ///< Viewport3D + RenderWidget3DAdapter（需 BUILD_UI3D）
     };
 
-    class UI_CUSTOMER_API AprilWorkbench : public AA::ICenterViewProvider
+    class AprilWorkbench : public AA::ICenterViewProvider, public CadPorts::ICadViewportProvider
     {
     public:
         AprilWorkbench();
@@ -63,7 +63,7 @@ namespace Apr
         using ViewportKindCallback = std::function<void(ViewportKind)>;
         void setViewportKindCallback(ViewportKindCallback callback);
 
-        CadPorts::ICadViewport* cadViewport() const;   ///< 最近 createCenterView 产出的 port（不暴露 raw 旧视口）
+        CadPorts::ICadViewport* cadViewport() const override;   ///< 最近 createCenterView 产出的 port（不暴露 raw 旧视口）
 
     protected:
         QWidget* createCenterView2D(QWidget* parent);

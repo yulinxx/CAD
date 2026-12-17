@@ -38,7 +38,7 @@ class SceneTreePanel;
     // Bridges the shell-owned SceneTreePanel to the current scene (2D or 3D).
     // The panel itself stays UI-only: this adapter supplies topology/model,
     // row metadata, lazy group children and scene-change invalidation.
-    class UI_CUSTOMER_API SceneTreeBinding final : public QObject
+    class SceneTreeBinding final : public QObject
     {
     public:
         explicit SceneTreeBinding(QObject* parent = nullptr);

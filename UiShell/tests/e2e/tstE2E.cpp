@@ -83,7 +83,7 @@
 #include "Ut/Vec.h"
 #include "Log/AprLogger.h"
 
-#include "panels/AprilWorkbench.h"
+#include "UiCad/Ports/ICadViewport.h"
 #include "UiCad/Ports/RenderViewport2DAdapter.h"
 #include "UiCad/Ports/Viewport3DAdapter.h"
 
@@ -315,7 +315,7 @@ private:
     ApiPtr<IDialogFactoryRegistry> m_dialogs;
     about::AboutDialogFactory m_aboutFactory;
     ApiPtr<IShellRuntime> m_runtime;
-    Apr::AprilWorkbench* m_workbench = nullptr;
+    CadPorts::ICadViewportProvider* m_viewportProvider = nullptr;
     CadPorts::RenderViewport2DAdapter* m_adapter = nullptr;
     RenderViewport2D* m_viewport = nullptr;
     SceneDocument2D* m_document = nullptr;
@@ -405,11 +405,11 @@ void E2ETest::initTestCase()
             && m_window->windowHandle()->isExposed();
     }, kWaitMs));
 
-    m_workbench = dynamic_cast<Apr::AprilWorkbench*>(m_module.centerView);
-    QVERIFY2(m_workbench != nullptr, "centerView is not Apr::AprilWorkbench");
-    QTRY_VERIFY_WITH_TIMEOUT(m_workbench->cadViewport() != nullptr, kWaitMs);
+    m_viewportProvider = dynamic_cast<CadPorts::ICadViewportProvider*>(m_module.centerView);
+    QVERIFY2(m_viewportProvider != nullptr, "centerView does not provide CAD viewport diagnostics");
+    QTRY_VERIFY_WITH_TIMEOUT(m_viewportProvider->cadViewport() != nullptr, kWaitMs);
 
-    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(m_adapter != nullptr, "viewport is not RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2295,7 +2295,7 @@ void E2ETest::e2e24DrawingToolChain()
 void E2ETest::e2e25SwitchTo3D()
 {
 #if BUILD_UI3D
-    QVERIFY(m_workbench != nullptr);
+    QVERIFY(m_viewportProvider != nullptr);
 
     // 先在 2D 选中一条线，让共享属性面板/场景树装载 2D 数据。
     const QString lineId = addLine(QPointF(0, 0), QPointF(100, 0));
@@ -2336,10 +2336,9 @@ void E2ETest::e2e25SwitchTo3D()
     QVERIFY2(topToolBarActionIds().contains(QStringLiteral("msui.action.edit.mirror_horizontal")),
         "2D top toolbar must show the 2D command set");
 
-    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
-    m_runtime->refreshCenterView();
+    m_runtime->invoke(QStringLiteral("view.switch_to_3d"));
 
-    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
+    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
     Viewport3D* viewport3D = adapter3D->raw();
     QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
@@ -2372,8 +2371,7 @@ void E2ETest::e2e25SwitchTo3D()
     QPointer<Viewport3D> firstViewport3D(viewport3D);
 
     // 切回 2D，避免 e2e14 及清理阶段拿到悬空的旧视口。
-    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
-    m_runtime->refreshCenterView();
+    m_runtime->invoke(QStringLiteral("view.switch_to_2d"));
 
     // 旧 3D 视口必须真正销毁，编辑服务也要随之解绑。
     QTRY_VERIFY_WITH_TIMEOUT(firstViewport3D.isNull(), kWaitMs);
@@ -2391,9 +2389,8 @@ void E2ETest::e2e25SwitchTo3D()
         "2D top toolbar must not keep 3D-only commands");
 
     // 再切一次 3D：旧渲染控件已销毁，若服务没有解绑，这次绑定会解引用悬空指针。
-    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
-    m_runtime->refreshCenterView();
-    auto* adapter3DAgain = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
+    m_runtime->invoke(QStringLiteral("view.switch_to_3d"));
+    auto* adapter3DAgain = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(adapter3DAgain != nullptr, "second 3D switch must mount a Viewport3DAdapter");
     Viewport3D* secondViewport3D = adapter3DAgain->raw();
     QVERIFY2(secondViewport3D != nullptr, "second 3D adapter must own a Viewport3D");
@@ -2401,12 +2398,11 @@ void E2ETest::e2e25SwitchTo3D()
     QVERIFY2(adapter3DAgain->hasBoundRenderWidget(), "second 3D viewport must rebind the edit service");
 
     // 最后切回 2D，供后续用例继续使用。
-    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
-    m_runtime->refreshCenterView();
+    m_runtime->invoke(QStringLiteral("view.switch_to_2d"));
     QTRY_VERIFY_WITH_TIMEOUT(inspector->editorFor(QStringLiteral("Name")) != nullptr, kWaitMs);
     QTRY_COMPARE_WITH_TIMEOUT(sceneView->model()->rowCount(), 1, kWaitMs);
 
-    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2421,12 +2417,11 @@ void E2ETest::e2e25SwitchTo3D()
 void E2ETest::e2e26ThreeDToolbarAndContextMenu()
 {
 #if BUILD_UI3D
-    QVERIFY(m_workbench != nullptr);
+    QVERIFY(m_viewportProvider != nullptr);
 
-    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
-    m_runtime->refreshCenterView();
+    m_runtime->invoke(QStringLiteral("view.switch_to_3d"));
 
-    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
+    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
     Viewport3D* viewport3D = adapter3D->raw();
     QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
@@ -2520,9 +2515,8 @@ void E2ETest::e2e26ThreeDToolbarAndContextMenu()
     // 切回 2D，供后续用例继续使用。
     // 说明：2D<->3D 往返重绑契约已由 e2e25 覆盖；此处不再做第二轮 3D 往返，
     // 避免部分 NVIDIA OpenGL 驱动在快速重建 3D viewport 时于 nvoglv64 中崩溃。
-    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
-    m_runtime->refreshCenterView();
-    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_runtime->invoke(QStringLiteral("view.switch_to_2d"));
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2538,11 +2532,10 @@ void E2ETest::e2e26ThreeDToolbarAndContextMenu()
 void E2ETest::e2e27Shell3DModelingCommands()
 {
 #if BUILD_UI3D && defined(ENABLE_GEOMODELCORE)
-    QVERIFY(m_workbench != nullptr);
+    QVERIFY(m_viewportProvider != nullptr);
 
-    m_workbench->setViewportKind(Apr::ViewportKind::ThreeD);
-    m_runtime->refreshCenterView();
-    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_workbench->cadViewport());
+    m_runtime->invoke(QStringLiteral("view.switch_to_3d"));
+    auto* adapter3D = dynamic_cast<CadPorts::Viewport3DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(adapter3D != nullptr, "3D switch must mount a Viewport3DAdapter");
     Viewport3D* viewport3D = adapter3D->raw();
     QVERIFY2(viewport3D != nullptr, "3D adapter must own a Viewport3D");
@@ -2591,9 +2584,8 @@ void E2ETest::e2e27Shell3DModelingCommands()
     trace.insert(QStringLiteral("undoRestoredEntityCount"), true);
     recordCase(QStringLiteral("E2E-27"), trace);
 
-    m_workbench->setViewportKind(Apr::ViewportKind::TwoD);
-    m_runtime->refreshCenterView();
-    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_workbench->cadViewport());
+    m_runtime->invoke(QStringLiteral("view.switch_to_2d"));
+    m_adapter = dynamic_cast<CadPorts::RenderViewport2DAdapter*>(m_viewportProvider->cadViewport());
     QVERIFY2(m_adapter != nullptr, "switching back must remount RenderViewport2DAdapter");
     m_viewport = m_adapter->raw();
     QVERIFY(m_viewport != nullptr);
@@ -2639,7 +2631,7 @@ void E2ETest::e2e14PanelOutlivesBinding()
     m_document = nullptr;
     m_viewport = nullptr;
     m_selection = nullptr;
-    m_workbench = nullptr;
+    m_viewportProvider = nullptr;
     m_adapter = nullptr;
 
     // 行仍在模型里；回调若不判绑定存活就会解引用死场景。

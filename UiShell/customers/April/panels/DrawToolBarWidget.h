@@ -27,7 +27,7 @@ class QVBoxLayout;
  */
 namespace Apr
 {
-class UI_CUSTOMER_API DrawToolBarWidget : public QWidget
+class DrawToolBarWidget : public QWidget
 {
     Q_OBJECT
 

@@ -49,7 +49,7 @@
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportService.h"
 #include "UiCad/Kit/Render.h"
-#include "UI/Render/RenderViewport2D.h"
+#include "UiCad/Ports/RenderViewport2DAdapter.h"
 #include "UiCad/View.h"
 #include "UI2D/Manager/UnitManager.h"
 #include "UiCad/Runtime.h"
@@ -1029,8 +1029,9 @@ private slots:
         UnitManager unitManager;
         Ui::ViewCaptureService captureService;
         ViewportActionHub actionHub;
-        RenderViewport2D viewport;
-        actionHub.setViewport(&viewport);
+        CadPorts::RenderViewport2DAdapter viewport;
+        viewport.bindViewportActionHub(&actionHub);
+        viewport.makeActive();
         ImportDispatcher importDispatcher;
         importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
         ExportDispatcher exportDispatcher;
@@ -1049,12 +1050,10 @@ private slots:
         QVERIFY(bindings);
         QVERIFY(a->exportBinding);
 
-        // 网格开关的唯一事实源已收敛到活动视口；验证命令确实翻转可见性。
-        auto* snap = viewport.gridSnapManager();
-        QVERIFY(snap);
-        const bool gridVisibleBefore = snap->isGridVisible();
+        // 网格开关的唯一事实源已收敛到活动视口；经公开动作中枢验证命令确实翻转可见性。
+        const bool gridVisibleBefore = actionHub.isEnabled(QStringLiteral("grid_visible"));
         a->operationBus2D->run(OperationId::View_GridVisible);
-        QCOMPARE(snap->isGridVisible(), !gridVisibleBefore);
+        QCOMPARE(actionHub.isEnabled(QStringLiteral("grid_visible")), !gridVisibleBefore);
 
         // unit manager：显示单位命令真正改变单位管理器。
         QCOMPARE(unitManager.displayUnit(), UnitManager::Unit::Millimeter);

@@ -92,6 +92,15 @@ function(msUiAddTest)
         set_tests_properties(${_tst} PROPERTIES
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${UI_QT_BIN_DIR}")
     endif()
+    # 多配置生成器把 shell 与根模块 DLL 放在各配置子目录，ctest 也必须能找到它们。
+    set(_ui_test_runtime_dirs "$<TARGET_FILE_DIR:${UI_SHELL_TARGET}>")
+    if(TARGET FileIO)
+        list(APPEND _ui_test_runtime_dirs "$<TARGET_FILE_DIR:FileIO>")
+    endif()
+    foreach(_runtime_dir IN LISTS _ui_test_runtime_dirs)
+        set_property(TEST ${_tst} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:${_runtime_dir}")
+    endforeach()
 endfunction()
 
 # ------------------------------------------------------------
@@ -421,7 +430,13 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     target_compile_definitions(${_tstInteraction} PRIVATE UI_CUSTOMER_IS_APRIL=1)
     target_include_directories(${_tstInteraction} PRIVATE
         "${UI_SHELL_SOURCE_DIR}/customers/April")
-    target_link_libraries(${_tstInteraction} PRIVATE UiApril UI2D)
+    target_link_libraries(${_tstInteraction} PRIVATE UiApril UiAprilTestSupport)
+    target_sources(${_tstInteraction} PRIVATE
+        "${_UI_April_dir}/panels/PanelFactory.cpp"
+        "${_UI_April_dir}/panels/AprilWorkbench.cpp"
+        "${_UI_April_dir}/panels/DrawToolBarWidget.cpp"
+        "${_UI_April_dir}/panels/PropertiesPanelWidget.cpp"
+        "${_UI_April_dir}/panels/SceneTreePanel.cpp")
 endif()
 
 # 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
@@ -432,7 +447,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UiCad AND TARGET U
         SOURCES unit/Customers/tstViewportContract.cpp
             "${UI_SHELL_SOURCE_DIR}/customers/April/panels/AprilWorkbench.cpp"
             "${UI_SHELL_SOURCE_DIR}/customers/April/ports/CompositionRootAdapter.cpp"
-        LIBS UiCad CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LIBS UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstViewportContract ViewportContract)
@@ -451,7 +466,11 @@ endif()
 if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME SceneTreeBindingWorkbench
         SOURCES unit/Customers/tstSceneTreeBindingWorkbench.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+            "${_UI_April_dir}/ports/SceneTreeBinding.cpp"
+            "${_UI_April_dir}/ports/SceneTreeDataSource.cpp"
+            "${_UI_April_dir}/ports/CompositionRootAdapter.cpp"
+            "${_UI_April_dir}/panels/SceneTreePanel.cpp"
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstSceneTreeBindingWorkbench SceneTreeBindingWorkbench)
@@ -468,7 +487,9 @@ endif()
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME EmergencyStopShell
         SOURCES unit/Customers/tstEmergencyStopShell.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+            "${_UI_April_dir}/ports/EmergencyStopOverlay.cpp"
+            "${_UI_April_dir}/ports/EmergencyStopShellBinding.cpp"
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstEmergencyStopShell EmergencyStopShell)
@@ -609,7 +630,8 @@ endif()
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME DrawToolBarWidget
         SOURCES unit/Customers/tstDrawToolBarWidget.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+            "${_UI_April_dir}/panels/DrawToolBarWidget.cpp"
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstDrawToolBarWidget DrawToolBarWidget)
@@ -622,7 +644,8 @@ endif()
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME CommandStateBridge
         SOURCES unit/Customers/tstCommandStateBridge.cpp
-        LIBS ${UI_CUSTOMER_TARGET} UI2D UICommon EngineCommon Engine2D Log
+            "${_UI_April_dir}/ports/CommandStateBridge.cpp"
+        LIBS ${UI_CUSTOMER_TARGET} UiAprilTestSupport UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstCommandStateBridge CommandStateBridge)
@@ -743,6 +766,16 @@ set_tests_properties(UiE2E PROPERTIES
     LABELS "e2e"
     TIMEOUT 300
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+set_property(TEST UiE2E APPEND PROPERTY ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:${UI_SHELL_TARGET}>")
+if(TARGET FileIO)
+    set_property(TEST UiE2E APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:FileIO>")
+endif()
+if(UI_QT_BIN_DIR)
+    set_property(TEST UiE2E APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:${UI_QT_BIN_DIR}")
+endif()
 endif()
 
 # CommandToolBarFactory：props 校验 + QToolBar 构建（GUI，offscreen）

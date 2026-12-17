@@ -63,3 +63,35 @@ else()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
         "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
 endif()
+
+# 测试直接编译客户内部源时复用同一套私有依赖；生产客户 DLL 不链接此接口目标。
+add_library(UiAprilTestSupport INTERFACE)
+target_link_libraries(UiAprilTestSupport INTERFACE UiCad ${UI_SHELL_TARGET})
+target_include_directories(UiAprilTestSupport INTERFACE
+    "${CMAKE_SOURCE_DIR}/Main/Src"
+    "${CMAKE_SOURCE_DIR}/UiShell/customers/April"
+    "${CAD_GENERATED_INCLUDE_DIR}")
+if(TARGET UI2D)
+    target_link_libraries(UiAprilTestSupport INTERFACE UI2D)
+endif()
+if(BUILD_UI3D)
+    target_compile_definitions(UiAprilTestSupport INTERFACE BUILD_UI3D=1)
+    if(TARGET UI3D)
+        target_link_libraries(UiAprilTestSupport INTERFACE UI3D)
+    endif()
+    if(TARGET GeoModelCore)
+        target_link_libraries(UiAprilTestSupport INTERFACE GeoModelCore)
+    endif()
+    target_include_directories(UiAprilTestSupport INTERFACE
+        "${CMAKE_SOURCE_DIR}/UI/3D/Include"
+        "${CMAKE_SOURCE_DIR}/UI/3D/Src")
+else()
+    target_include_directories(UiAprilTestSupport INTERFACE
+        "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
+endif()
+if(BUILD_CRASHHANDLER)
+    target_compile_definitions(UiAprilTestSupport INTERFACE BUILD_CRASHHANDLER=1)
+    if(TARGET CrashHandler)
+        target_link_libraries(UiAprilTestSupport INTERFACE CrashHandler)
+    endif()
+endif()
