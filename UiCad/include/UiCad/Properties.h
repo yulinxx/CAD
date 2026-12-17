@@ -1,8 +1,11 @@
 #pragma once
 
 #include <QStringList>
+#include <memory>
 
 #include "UI/Dlg/PropertyModel.h"
+
+class IPropertyEditTarget;
 
 namespace CadUi
 {
@@ -18,5 +21,8 @@ public:
 
     // 重新读取当前选中项并更新内部状态（不负责通知面板）。
     virtual void refresh() = 0;
+
+    // 为选中项创建编辑目标（未接线/无选中时返回 nullptr）。
+    virtual std::shared_ptr<IPropertyEditTarget> createEditTarget(const QStringList& ids) = 0;
 };
 } // namespace CadUi

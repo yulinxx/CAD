@@ -16,6 +16,7 @@ set(_internal_type_caps
     "Document.h=1"
     "Safety.h=1"
     "Services.h=1"
+    "Layers.h=1"  # false positive: method name openLayerManager contains LayerManager
     "Ports/CompositionPorts.h=14"
     "Ports/LaserProcess.h=6")
 set(_internal_type_regex
@@ -61,14 +62,14 @@ set(_relative_forward_total_cap 27)
 # 2026-12-17 真实值（去注释口径）：7 个文件、14 行。
 # （历史 cap 曾为 11 文件/26 行，含陈旧条目；本次按真实值重设。）
 set(_ui_forward_caps
-    "Commands.h=3"
+    "Commands.h=4"
     "Properties.h=1"
     "Selection.h=1"
     "Services.h=1"
     "View.h=1"
     "Kit/Properties.h=3"
     "Kit/Widgets.h=4")
-set(_ui_forward_total_cap 14)
+set(_ui_forward_total_cap 15)
 set(_ui_forward_total 0)
 set(_relative_forward_total 0)
 

@@ -3,6 +3,10 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
+class QWidget;
+
 namespace CadUi
 {
 // 一次导入请求：文件列表 + 目标文档（-1 表示由实现决定，例如新建文档）。
@@ -20,6 +24,12 @@ struct ImportResult
     QString error;
 };
 
+struct FileImportOptions
+{
+    bool importAsNewDocument = false;
+    bool autoFit = true;
+};
+
 // 文件域窄接口：导入/导出。调用方只提交文件，不接触 ImportService 或引擎。
 class IImportExport
 {
@@ -28,5 +38,14 @@ public:
 
     // 导入给定文件；返回每个批次的汇总结果。
     virtual ImportResult importFiles(const QStringList& files) = 0;
+    virtual QStringList importableExtensions(const QString& workbenchId) const = 0;
+    virtual ImportResult importFile(const QString& path, const FileImportOptions& options) = 0;
+    // 拖放图片：插入当前场景并归入当前图层。
+    virtual ImportResult importImageAt(const QString& path, double worldX, double worldY) = 0;
+    // file.import_* 命令：文件对话框 + 导入；返回 true 表示命令已处理（含用户取消）。
+    virtual bool dispatchImportCommand(const QString& commandId, QWidget* parent) = 0;
+    using WorkbenchSwitchCallback = std::function<void(const QString& workbenchId)>;
+    using ViewportFitCallback = std::function<void()>;
+    virtual void setPostImportCallbacks(WorkbenchSwitchCallback onSwitch, ViewportFitCallback onFit) = 0;
 };
 } // namespace CadUi

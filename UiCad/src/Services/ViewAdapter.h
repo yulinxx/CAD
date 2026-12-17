@@ -12,14 +12,32 @@ class ViewAdapter final : public IViewService
 public:
     using RefreshCallback = std::function<void(int)>;
     using ApplyCallback = std::function<void(const ViewRequest&)>;
+    using ToggleQuery = std::function<bool(const QString&)>;
+    using ActionHandler = std::function<void(const QString&)>;
 
     ViewAdapter(RefreshCallback refresh, ApplyCallback applyView);
 
     void refresh(int documentId) override;
     void applyView(const ViewRequest& request) override;
+    CadPorts::IViewportFactory& viewportFactory() override;
+    void setContextMenuHandler2D(std::function<void(const QPoint&)> handler) override;
+    void setContextMenuHandler3D(std::function<void(const QPoint&)> handler) override;
+    void setWorkbenchIdProvider(std::function<QString()> provider) override;
+    bool isToggleEnabled(const QString& toggle) const override;
+    void handleAction(const QString& action) override;
+
+    void setViewportFactory(CadPorts::IViewportFactory* factory);
+    void setToggleQuery(ToggleQuery query);
+    void setActionHandler(ActionHandler handler);
 
 private:
     RefreshCallback m_refresh;
     ApplyCallback m_applyView;
+    CadPorts::IViewportFactory* m_factory{ nullptr };
+    std::function<void(const QPoint&)> m_ctx2d;
+    std::function<void(const QPoint&)> m_ctx3d;
+    std::function<QString()> m_workbenchIdProvider;
+    ToggleQuery m_toggleQuery;
+    ActionHandler m_actionHandler;
 };
 } // namespace CadUi

@@ -1,9 +1,12 @@
 #pragma once
 
+#include "UiCad/Algorithms.h"
 #include "UiCad/Commands.h"
 #include "UiCad/Document.h"
 #include "UiCad/Edit.h"
 #include "UiCad/Files.h"
+#include "UiCad/Layers.h"
+#include "UiCad/MultiDocument.h"
 #include "UiCad/Properties.h"
 #include "UiCad/Safety.h"
 #include "UiCad/Selection.h"
@@ -48,5 +51,12 @@ public:
     virtual AA::ICommandCatalog& commandCatalog() = 0;
     virtual AA::ICommandInvoker& commandInvoker() = 0;
     virtual AA::ICommandState& commandState() = 0;
+
+    virtual ICommandExecutor& commandExecutor() = 0;
+    virtual ILayerService& layers() = 0;
+    virtual ISelectionEvents& selectionEvents() = 0;
+    virtual IAlgorithmHost& algorithms() = 0;
+    virtual IMultiDocumentHost& multiDocument() = 0;
+    virtual ISceneBinding& sceneBinding() = 0;
 };
 } // namespace CadUi

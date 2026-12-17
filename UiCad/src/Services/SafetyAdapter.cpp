@@ -1,7 +1,5 @@
 #include "Services/SafetyAdapter.h"
 
-#include <utility>
-
 namespace CadUi
 {
 SafetyAdapter::SafetyAdapter(StateCallback isReadOnly, SetCallback setReadOnly)
@@ -12,11 +10,30 @@ SafetyAdapter::SafetyAdapter(StateCallback isReadOnly, SetCallback setReadOnly)
 
 bool SafetyAdapter::isReadOnly() const
 {
-    return m_isReadOnly();
+    return m_isReadOnly ? m_isReadOnly() : false;
 }
 
 void SafetyAdapter::setReadOnly(bool readOnly)
 {
-    m_setReadOnly(readOnly);
+    if (m_setReadOnly)
+        m_setReadOnly(readOnly);
+}
+
+void SafetyAdapter::triggerEmergencyStop()
+{
+    if (m_trigger)
+        m_trigger();
+    else
+        setReadOnly(true);
+}
+
+bool SafetyAdapter::isAvailable() const
+{
+    return m_available ? m_available() : true;
+}
+
+QObject* SafetyAdapter::stateNotifier()
+{
+    return m_notifier ? m_notifier() : nullptr;
 }
 } // namespace CadUi

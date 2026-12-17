@@ -31,6 +31,8 @@ file(GLOB_RECURSE _uicad_shared_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/ports/*.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.h")
+# CommandIds.cpp 由 UiCadCommandIds 单独编译（供 AprilX OFF 轻量链接），避免重复符号。
+list(FILTER _uicad_shared_sources EXCLUDE REGEX "/commands/CommandIds\.cpp$")
 
 file(GLOB_RECURSE _uicad_services_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.cpp"
@@ -75,12 +77,29 @@ target_include_directories(UiCad
         "${CMAKE_SOURCE_DIR}/Main/Src"
         "${CAD_GENERATED_INCLUDE_DIR}")
 
+# 轻量命令 ID 映射目标：AprilX OFF 分支只链接它，不拉入完整 UiCad/CadApplication。
+add_library(UiCadCommandIds STATIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/commands/CommandIds.cpp")
+set_target_properties(UiCadCommandIds PROPERTIES
+    AUTOMOC OFF
+    AUTOUIC OFF
+    AUTORCC OFF
+    UNITY_BUILD OFF
+    POSITION_INDEPENDENT_CODE ON)
+target_include_directories(UiCadCommandIds
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/commands")
+target_link_libraries(UiCadCommandIds
+    PUBLIC Qt${QT_VERSION_MAJOR}::Core
+    PRIVATE UI2D)
+
 target_link_libraries(UiCad
     PUBLIC
         UiContract
         UiDialogs
         UICommon
         Qt${QT_VERSION_MAJOR}::Widgets
+        UiCadCommandIds
     PRIVATE
         CadApplication
         UI2D)

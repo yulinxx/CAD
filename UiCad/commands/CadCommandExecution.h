@@ -10,6 +10,7 @@
 #include <cstddef>
 
 #include "UI/Command/OperationTypes.h"
+#include "UiCad/Commands.h"
 
 class OperationBus;
 
@@ -36,39 +37,9 @@ namespace CadPorts
     QString toolNameForCommandId(const QString& commandId);
     QString commandIdForToolName(const QString& toolName);
 
-    enum class CadCommandRoute
-    {
-        Unmapped,
-        Menu,
-        BareOperation,
-        Operation3D,
-        Dialog,
-    };
-
-    enum class CadCommandState
-    {
-        Unmapped,
-        MissingBus,
-        NoHandler,
-        Dialog,
-        Started,
-        Succeeded,
-        Failed,
-        Canceled,
-    };
-
-    struct CadCommandResult
-    {
-        CadCommandRoute route = CadCommandRoute::Unmapped;
-        CadCommandState state = CadCommandState::Unmapped;
-        int operationId = 0;
-        bool mapped = false;
-        bool handlerPresent = false;
-        bool busRunInvoked = false;
-        bool dialogAccepted = false;
-        bool legacyRoutingResult = false;
-        Cmd::OperationResultBase operationResult;
-    };
+    using CadCommandRoute = CadUi::CadCommandRoute;
+    using CadCommandState = CadUi::CadCommandState;
+    using CadCommandResult = CadUi::CadCommandResult;
 
     enum class BareOperationPolicy
     {

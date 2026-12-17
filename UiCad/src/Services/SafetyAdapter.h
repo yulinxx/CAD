@@ -13,14 +13,27 @@ class SafetyAdapter final : public ISafetyService
 public:
     using StateCallback = std::function<bool()>;
     using SetCallback = std::function<void(bool)>;
+    using TriggerCallback = std::function<void()>;
+    using AvailableCallback = std::function<bool()>;
+    using NotifierCallback = std::function<QObject*()>;
 
     SafetyAdapter(StateCallback isReadOnly, SetCallback setReadOnly);
 
     bool isReadOnly() const override;
     void setReadOnly(bool readOnly) override;
+    void triggerEmergencyStop() override;
+    bool isAvailable() const override;
+    QObject* stateNotifier() override;
+
+    void setTriggerCallback(TriggerCallback cb) { m_trigger = std::move(cb); }
+    void setAvailableCallback(AvailableCallback cb) { m_available = std::move(cb); }
+    void setNotifierCallback(NotifierCallback cb) { m_notifier = std::move(cb); }
 
 private:
     StateCallback m_isReadOnly;
     SetCallback m_setReadOnly;
+    TriggerCallback m_trigger;
+    AvailableCallback m_available;
+    NotifierCallback m_notifier;
 };
 } // namespace CadUi

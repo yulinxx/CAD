@@ -1,5 +1,7 @@
 #pragma once
 
+class QObject;
+
 // 急停界面状态机与功能开关：客户只消费 UI 状态，安全职能仍由硬回路承担。
 #include "../../src/UI/Safety/EmergencyStopController.h"
 #include "../../src/UI/Safety/EmergencyStopFeature.h"
@@ -18,5 +20,11 @@ public:
 
     // 设置只读态；实现负责在变化时通知订阅方。
     virtual void setReadOnly(bool readOnly) = 0;
+
+    // 触发急停（未接线时为空操作）。
+    virtual void triggerEmergencyStop() = 0;
+    virtual bool isAvailable() const = 0;
+    // 状态变化通知对象（未接线时可返回 nullptr）。
+    virtual QObject* stateNotifier() = 0;
 };
 } // namespace CadUi

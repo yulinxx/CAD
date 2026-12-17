@@ -1,7 +1,5 @@
 #include "Services/FilesAdapter.h"
 
-#include <utility>
-
 namespace CadUi
 {
 FilesAdapter::FilesAdapter(ImportCallback importFiles)
@@ -11,6 +9,36 @@ FilesAdapter::FilesAdapter(ImportCallback importFiles)
 
 ImportResult FilesAdapter::importFiles(const QStringList& files)
 {
-    return m_importFiles(files);
+    return m_importFiles ? m_importFiles(files) : ImportResult{};
+}
+
+QStringList FilesAdapter::importableExtensions(const QString& workbenchId) const
+{
+    return m_extensions ? m_extensions(workbenchId) : QStringList{};
+}
+
+ImportResult FilesAdapter::importFile(const QString& path, const FileImportOptions& options)
+{
+    if (m_importOne)
+        return m_importOne(path, options);
+    FileImportOptions opts = options;
+    (void)opts;
+    return importFiles(QStringList{path});
+}
+
+ImportResult FilesAdapter::importImageAt(const QString& path, double worldX, double worldY)
+{
+    return m_importImage ? m_importImage(path, worldX, worldY) : ImportResult{};
+}
+
+bool FilesAdapter::dispatchImportCommand(const QString& commandId, QWidget* parent)
+{
+    return m_dispatch ? m_dispatch(commandId, parent) : false;
+}
+
+void FilesAdapter::setPostImportCallbacks(WorkbenchSwitchCallback onSwitch, ViewportFitCallback onFit)
+{
+    m_onSwitch = std::move(onSwitch);
+    m_onFit = std::move(onFit);
 }
 } // namespace CadUi

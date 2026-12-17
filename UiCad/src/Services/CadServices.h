@@ -20,20 +20,9 @@ class IShellHost;
 
 namespace CadUi
 {
-// Runtime::build() 产出的服务聚合：把组合根能力映射成客户窄接口。
-//
-// 已接线的域来自组合根：
-//   - selection():  组合根的 ISelectionService；
-//   - history():    组合根的撤销/重做管理器，变更通知来自操作总线；
-//   - properties(): 2D 属性会话（选中 id → PropertyModel）；
-//   - files():      组合根 ImportService 的导入入口；
-//   - view():       场景刷新与视口动作中枢；
-//   - safety():     急停控制器的只读态；
-//   - kit():        UI kit 在组合根装配完成后可用；
-//   - commandInvoker(): 转发到外壳宿主（AA::IShellHost）。
-//
-// 同时实现内部 CompositionPorts，供仍在迁移中的客户端口按需取组合根出口；
-// 该接口不在公共头里，客户拿不到组合根本身。
+class CommandExecutor;
+class LayerService;
+class SelectionEvents;
 class CadServices final : public Services,
                           public AA::ICommandInvoker,
                           public CompositionPorts
@@ -42,7 +31,6 @@ public:
     explicit CadServices(ApplicationCompositionRoot& root);
     ~CadServices() override;
 
-    // 外壳宿主：命令调用出口；可在 build() 之后设置。
     void setShellHost(AA::IShellHost* shellHost);
 
     IDocumentService& documents() override;
@@ -57,6 +45,12 @@ public:
     AA::ICommandCatalog& commandCatalog() override;
     AA::ICommandInvoker& commandInvoker() override;
     AA::ICommandState& commandState() override;
+    ICommandExecutor& commandExecutor() override;
+    ILayerService& layers() override;
+    ISelectionEvents& selectionEvents() override;
+    IAlgorithmHost& algorithms() override;
+    IMultiDocumentHost& multiDocument() override;
+    ISceneBinding& sceneBinding() override;
 
     // AA::ICommandInvoker
     void invoke(const QString& commandId) override;
@@ -88,6 +82,9 @@ private:
     class PropertyTarget;
     class DocumentService;
     class LaserJobService;
+    class AlgorithmHost;
+    class MultiDocumentHost;
+    class SceneBinding;
 
     ApplicationCompositionRoot& m_root;
     AA::IShellHost* m_shellHost{ nullptr };
@@ -99,6 +96,12 @@ private:
     SafetyAdapter m_safety;
     FilesAdapter m_files;
     KitAdapter m_kit;
+    std::unique_ptr<CommandExecutor> m_commandExecutor;
+    std::unique_ptr<LayerService> m_layers;
+    std::unique_ptr<SelectionEvents> m_selectionEvents;
+    std::unique_ptr<AlgorithmHost> m_algorithms;
+    std::unique_ptr<MultiDocumentHost> m_multiDocument;
+    std::unique_ptr<SceneBinding> m_sceneBinding;
     NullServices m_fallback;
 };
 } // namespace CadUi

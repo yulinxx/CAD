@@ -12,12 +12,32 @@ class FilesAdapter final : public IImportExport
 {
 public:
     using ImportCallback = std::function<ImportResult(const QStringList&)>;
+    using ExtensionsCallback = std::function<QStringList(const QString&)>;
+    using ImportOneCallback = std::function<ImportResult(const QString&, const FileImportOptions&)>;
+    using ImportImageCallback = std::function<ImportResult(const QString&, double, double)>;
+    using DispatchCallback = std::function<bool(const QString&, QWidget*)>;
 
     explicit FilesAdapter(ImportCallback importFiles);
 
     ImportResult importFiles(const QStringList& files) override;
+    QStringList importableExtensions(const QString& workbenchId) const override;
+    ImportResult importFile(const QString& path, const FileImportOptions& options) override;
+    ImportResult importImageAt(const QString& path, double worldX, double worldY) override;
+    bool dispatchImportCommand(const QString& commandId, QWidget* parent) override;
+    void setPostImportCallbacks(WorkbenchSwitchCallback onSwitch, ViewportFitCallback onFit) override;
+
+    void setExtensionsCallback(ExtensionsCallback cb) { m_extensions = std::move(cb); }
+    void setImportOneCallback(ImportOneCallback cb) { m_importOne = std::move(cb); }
+    void setImportImageCallback(ImportImageCallback cb) { m_importImage = std::move(cb); }
+    void setDispatchCallback(DispatchCallback cb) { m_dispatch = std::move(cb); }
 
 private:
     ImportCallback m_importFiles;
+    ExtensionsCallback m_extensions;
+    ImportOneCallback m_importOne;
+    ImportImageCallback m_importImage;
+    DispatchCallback m_dispatch;
+    WorkbenchSwitchCallback m_onSwitch;
+    ViewportFitCallback m_onFit;
 };
 } // namespace CadUi
