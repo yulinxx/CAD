@@ -130,7 +130,7 @@ cp -r "$BUILD_DIR"/* "$DIST_DIR/"
 # Configs
 mkdir -p "$DIST_DIR/configs"
 cp "$CONFIG_PATH" "$DIST_DIR/configs/"
-cp "$REPO_ROOT/Main/Src/UI/ClientConfig/configs/base.json" "$DIST_DIR/configs/" 2>/dev/null || true
+cp "$REPO_ROOT/UiCad/src/UI/ClientConfig/configs/base.json" "$DIST_DIR/configs/" 2>/dev/null || true
 
 # Branding
 mkdir -p "$DIST_DIR/branding/$CLIENT_ID"

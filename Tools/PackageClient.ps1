@@ -85,7 +85,7 @@ Copy-Item -Path (Join-Path $BuildDir "*") -Destination $dist -Recurse -Force
 $distConfigs = Join-Path $dist "configs"
 New-Item -ItemType Directory -Path $distConfigs -Force | Out-Null
 Copy-Item -LiteralPath $configPath -Destination $distConfigs -Force
-$baseConfig = Join-Path $repoRoot "Main\Src\UI\ClientConfig\configs\base.json"
+$baseConfig = Join-Path $repoRoot "UiCad\src\UI\ClientConfig\configs\base.json"
 if (Test-Path -LiteralPath $baseConfig) {
     Copy-Item -LiteralPath $baseConfig -Destination $distConfigs -Force
 }

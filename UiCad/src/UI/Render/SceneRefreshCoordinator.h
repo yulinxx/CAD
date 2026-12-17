@@ -255,6 +255,39 @@ private:
     /// （removeRenderEntities 释放 GPU 几何）—— 替代原先整场景全量重建。
     void requestViewportExtension();
 
+    /// 同步“隐藏选中本体”有效状态翻转：把需要摘掉/恢复的选中本体补入差集。
+    void syncHideSelectedTransition(bool hideSelected);
+
+    /// 选择集变化时，按 hidePrev/hideNow 计算需要增删的选中本体差集。
+    void updateSelectionHideDiffForChange(const std::unordered_set<uint64_t>& currentSelected, bool selectionSetChanged);
+
+    /// 应用本轮待删除图元：从渲染器摘除已渲染项并收缩文档序。
+    void applyPendingDeletedEntities();
+
+    /// 收集本轮脏图元中需要重提的 ID，并摘除不可见/被隐藏选中本体。
+    void collectDirtyEntitiesForLightRefresh(Eg::SceneManager& sm,
+        bool hideSelected,
+        const std::unordered_set<uint64_t>& selectedIds,
+        std::vector<uint64_t>& entityIdsToProcess,
+        bool& touchedImage,
+        bool& touchedText);
+
+    /// 将“取消选中后需恢复显示”的本体补回渲染层。
+    void restoreSelectionHiddenEntities(Eg::SceneManager& sm,
+        bool hideSelected,
+        const std::unordered_set<uint64_t>& selectedIds,
+        std::vector<uint64_t>& entityIdsToProcess,
+        bool& touchedImage,
+        bool& touchedText);
+
+    /// 将“新选中且需隐藏本体”的图元从渲染层摘除。
+    void removeSelectionHiddenEntities(Eg::SceneManager& sm,
+        bool hideSelected,
+        const std::unordered_set<uint64_t>& selectedIds);
+
+    /// 位图/文字/ID 标注等辅助层对账。
+    void reconcileAuxiliaryLayers(Eg::SceneManager& sm, bool touchedImage, bool touchedText);
+
     // ==================== 「谁该在几何 GPU 层」的唯一真源 ====================
     //
     // 全量重建的账本收集与视口增量对账曾各写一份「可见性过滤 + 视口外扩」——

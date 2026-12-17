@@ -11,7 +11,7 @@
 启动时的授权闸门在
 [`Main/Src/Runtime/LicensingBootstrap.cpp`](../Runtime/LicensingBootstrap.cpp)；
 功能授权集（features）的消费在
-[`Main/Src/UI/ClientConfig/UiFeatureGate.h`](../UI/ClientConfig/UiFeatureGate.h)。
+[`UiCad/src/UI/ClientConfig/UiFeatureGate.h`](../../../UiCad/src/UI/ClientConfig/UiFeatureGate.h)。
 
 本文覆盖两层内容：**使用流程**（用户看到什么、怎么激活）与**代码逻辑**（谁调用谁、数据存在哪、校验怎么走）。
 
@@ -30,8 +30,8 @@
 | `Licensing/License/Src/LicenseThrottle.cpp` | 激活失败节流（指数退避 + 硬锁定） |
 | `Licensing/License/Src/StrEncrypt.h` | 编译期字符串加密（内嵌公钥、错误文案） |
 | `Licensing/License/Src/KeygenTool.cpp` | RSA 密钥对生成 / 注册码签名实现（签发侧，不随主程序分发） |
-| `Main/Src/UI/ClientConfig/UiFeatureGate.cpp` | features 字符串 → 功能白名单；菜单/工具栏按此过滤 |
-| `Main/Src/UI/ClientConfig/UiConfigSelfCheck.cpp` | 启动自检：JSON 配置 / 编译开关 / License 三侧交叉核对 |
+| `UiCad/src/UI/ClientConfig/UiFeatureGate.cpp` | features 字符串 → 功能白名单；菜单/工具栏按此过滤 |
+| `UiCad/src/UI/ClientConfig/UiConfigSelfCheck.cpp` | 启动自检：JSON 配置 / 编译开关 / License 三侧交叉核对 |
 
 C ABI 契约见 [`LicenseDLL.h`](../../../Licensing/License/Include/License/LicenseDLL.h)，
 签发侧 API 见 [`LicenseKeygen.h`](../../../Licensing/License/Include/License/LicenseKeygen.h)。

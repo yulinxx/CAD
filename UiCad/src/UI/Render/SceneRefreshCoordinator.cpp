@@ -4,6 +4,7 @@
  *
  */
 #include "SceneRefreshCoordinator.h"
+#include "SceneRefreshVisibilityPolicy.h"
 #include "RenderWidget.h"
 
 #include "Engine2D/Core/SceneManager.h"
@@ -54,6 +55,23 @@ namespace
         return static_cast<uint32_t>(layer->getIndex());
     }
 
+    bool hasSelectionDifference(const std::unordered_set<uint64_t>& lhs,
+        const std::unordered_set<uint64_t>& rhs)
+    {
+        if (lhs.size() != rhs.size())
+        {
+            return true;
+        }
+        for (uint64_t id : lhs)
+        {
+            if (!rhs.count(id))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // P5 收口: RAII 帧计时器，自动管理 beginFrame/endFrame，消除 4 处重复的 null 检查 + 调用
     class ScopedFrameTimer
     {
@@ -79,22 +97,6 @@ namespace
         FrameTimer* m_timer;
     };
 
-    /// 图元是否属于某个文字块（顶层群组名带 Text 元数据，或用旧版纯 "Text" 命名）。
-    /// 文字块内部是 "Text > Char > SmartLine" 的多层群组，只认叶子往上找到最外层。
-    /// 只在选中判定里调用（数量等于选中图元数），不会遍历整场景。
-    bool isInsideTextGroup(const Eg::AprEntity* entity)
-    {
-        const Eg::AprGroup* group = entity != nullptr ? entity->group() : nullptr;
-        if (group == nullptr)
-        {
-            return false;
-        }
-        while (group->parentGroup() != nullptr)
-        {
-            group = group->parentGroup();
-        }
-        return UiText::isTextGroupName(QString::fromStdString(group->nameStr()));
-    }
 }  // namespace
 
 SceneRefreshCoordinator::SceneRefreshCoordinator(QObject* parent)
@@ -411,23 +413,290 @@ bool SceneRefreshCoordinator::hideSelectedEffective() const
     return m_renderWidget != nullptr && m_renderWidget->hideSelectedOriginalEffective();
 }
 
+void SceneRefreshCoordinator::syncHideSelectedTransition(bool hideSelected)
+{
+    // 有效状态翻转不一定由选择集变化触发：改轮廓预算、缩放导致轮廓顶点数越过预算都会翻，
+    // 那些触发方补不出差集。这里统一兜底 —— 只要状态翻了，就按当前选中集补出整批差集。
+    if (hideSelected != m_lastHideSelectedEffective)
+    {
+        if (hideSelected)
+        {
+            m_selectionHideIds.insert(m_cachedSelectedIds.begin(), m_cachedSelectedIds.end());
+        }
+        else
+        {
+            m_selectionRestoreIds.insert(m_cachedSelectedIds.begin(), m_cachedSelectedIds.end());
+        }
+    }
+    // 记下本次实际生效的隐藏状态：onSelectionChanged 判断「这次选择集变化要补哪些差集」
+    // 时要用它识别「有效状态翻转」。
+    m_lastHideSelectedEffective = hideSelected;
+}
+
+void SceneRefreshCoordinator::updateSelectionHideDiffForChange(
+    const std::unordered_set<uint64_t>& currentSelected, bool selectionSetChanged)
+{
+    // 「隐藏选中本体」有效时，选择集变化在世界层的效果就是：
+    //   新选中的 → 本体要从世界层摘掉（m_selectionHideIds）
+    //   取消选中的 → 本体要加回世界层（m_selectionRestoreIds）
+    // 只记差集，交给 applyLightRefresh 增量处理。这里必须用**上一次实际生效**的
+    // 隐藏状态来分情形，否则「有效状态翻转」那两种情形会漏掉整批本体。
+    if (!selectionSetChanged)
+    {
+        return;
+    }
+    const bool hidePrev = m_lastHideSelectedEffective;
+    const bool hideNow = hideSelectedEffective();
+    if (hideNow && hidePrev)
+    {
+        for (uint64_t id : currentSelected)
+        {
+            if (!m_lastSelectedIds.count(id))
+            {
+                m_selectionHideIds.insert(id);
+            }
+        }
+        for (uint64_t id : m_lastSelectedIds)
+        {
+            if (!currentSelected.count(id))
+            {
+                m_selectionRestoreIds.insert(id);
+            }
+        }
+    }
+    else if (hideNow)
+    {
+        m_selectionHideIds.insert(currentSelected.begin(), currentSelected.end());
+    }
+    else if (hidePrev)
+    {
+        // 上次摘掉过的本体必须回来：上次的选中集 ∪ 本次选中集
+        m_selectionRestoreIds.insert(m_lastSelectedIds.begin(), m_lastSelectedIds.end());
+        m_selectionRestoreIds.insert(currentSelected.begin(), currentSelected.end());
+    }
+}
+
+void SceneRefreshCoordinator::applyPendingDeletedEntities()
+{
+    if (m_pendingDeletedIds.empty() || !m_renderWidget)
+    {
+        return;
+    }
+    std::vector<uint64_t> deletedToRemove;
+    std::vector<uint64_t> deletedIds;
+    deletedToRemove.reserve(m_pendingDeletedIds.size());
+    deletedIds.reserve(m_pendingDeletedIds.size());
+    for (auto id : m_pendingDeletedIds)
+    {
+        const auto uid = static_cast<uint64_t>(id);
+        deletedIds.push_back(uid);
+        if (m_renderedEntityIds.count(uid))
+        {
+            deletedToRemove.push_back(uid);
+        }
+        m_renderedEntityIds.erase(uid);
+    }
+    if (!deletedToRemove.empty())
+    {
+        m_renderWidget->removeRenderEntities(deletedToRemove);
+    }
+    // 收缩稳定文档序：这是唯一确认「图元真的从文档删掉」的入口。
+    // 视口回收（平移移出视野）不能走这里，否则存活图元的位次会被清掉，
+    // 平移回来会重新排到最上层。
+    m_renderWidget->forgetEntityDocOrder(deletedIds);
+}
+
+void SceneRefreshCoordinator::collectDirtyEntitiesForLightRefresh(Eg::SceneManager& /*sm*/,
+    bool hideSelected,
+    const std::unordered_set<uint64_t>& selectedIds,
+    std::vector<uint64_t>& entityIdsToProcess,
+    bool& touchedImage,
+    bool& touchedText)
+{
+    // 本轮要从 GPU 摘掉的图元（不可见 / 隐藏选中本体）。
+    // 统一收集后一次 removeRenderEntities：逐条调用每次都要切一次渲染上下文，
+    // 隐藏一个大图层时是十万次调用 —— 批量之后只是一次。
+    std::vector<uint64_t> invisibleToRemove;
+    invisibleToRemove.reserve(m_pendingDirtyIds.size());
+
+    for (auto id : m_pendingDirtyIds)
+    {
+        // 读快照而不是活对象：快照副本是主线程 clone 好的
+        const Eg::RenderEntitySnapshot* snapshot = m_pendingSnapshot.find(id);
+        if (snapshot == nullptr || snapshot->entity() == nullptr)
+        {
+            continue;
+        }
+
+        auto uid = static_cast<uint64_t>(id);
+
+        // 图元可见性 = 自身可见 且 所在图层可见。快照 clone 复制了图层指针，
+        // 因此这里读到的是图层**当前**的可见性。
+        if (!snapshot->effectiveVisible())
+        {
+            // 图元不可见：从渲染中移除（如果之前有渲染的话）
+            if (m_renderedEntityIds.count(uid))
+            {
+                invisibleToRemove.push_back(uid);
+                m_renderedEntityIds.erase(uid);
+            }
+            continue;
+        }
+
+        // 如果启用了"选中时隐藏原图"且实体被选中，则跳过渲染。
+        // 仅对能画出虚线轮廓的类型生效：位图/色块/文字隐藏后没有替代视觉，必须继续渲染本体。
+        if (hideSelected && selectedIds.count(uid) && canHideSelectedBody(snapshot->entity()))
+        {
+            // 从渲染中移除（如果之前有渲染的话）
+            if (m_renderedEntityIds.count(uid))
+            {
+                invisibleToRemove.push_back(uid);
+                m_renderedEntityIds.erase(uid);
+            }
+            continue;
+        }
+
+        // 位图（AprImage）不走折线/线框顶点路径，统一由 BitmapReconciler 处理
+        if (snapshot->type == Eg::EType::IMAGE)
+        {
+            touchedImage = true;
+            continue;
+        }
+
+        // 文本（AprText）同理：字形四边形由 TextReconciler 一路处理。
+        if (snapshot->type == Eg::EType::TEXT)
+        {
+            touchedText = true;
+            continue;
+        }
+
+        entityIdsToProcess.push_back(uid);
+    }
+
+    // 摘除不可见图元：一次批量提交（逐条提交在隐藏大图层时是十万次上下文切换）
+    if (!invisibleToRemove.empty() && m_renderWidget)
+    {
+        m_renderWidget->removeRenderEntities(invisibleToRemove);
+    }
+}
+
+void SceneRefreshCoordinator::restoreSelectionHiddenEntities(Eg::SceneManager& sm,
+    bool hideSelected,
+    const std::unordered_set<uint64_t>& selectedIds,
+    std::vector<uint64_t>& entityIdsToProcess,
+    bool& touchedImage,
+    bool& touchedText)
+{
+    if (m_selectionRestoreIds.empty())
+    {
+        return;
+    }
+    for (uint64_t uid : m_selectionRestoreIds)
+    {
+        const Eg::AprEntity* e = sm.findEntityById(static_cast<Eg::EntityId>(uid));
+        if (e == nullptr || !e->visible())
+        {
+            continue;
+        }
+
+        // 此刻仍该被摘的（仍然被选中且隐藏有效且类型能画轮廓）不动它 —— 与 hide 侧同一个判据，
+        // 两边对称，连续两次选择变化时过期的差集条目不会把本体错误地放回去。
+        if (hideSelected && selectedIds.count(uid) && canHideSelectedBody(e))
+        {
+            continue;
+        }
+
+        // 已经在世界层里（例如同时也在脏集合里被重提交过）就不重复加
+        if (m_renderedEntityIds.count(uid))
+        {
+            continue;
+        }
+
+        const Eg::AprLayer* layer = e->layer();
+        if (layer != nullptr && !layer->isVisible())
+        {
+            continue;
+        }
+
+        if (e->eType == Eg::EType::IMAGE)
+        {
+            touchedImage = true;
+            continue;
+        }
+        if (e->eType == Eg::EType::TEXT)
+        {
+            touchedText = true;
+            continue;
+        }
+
+        entityIdsToProcess.push_back(uid);
+    }
+    m_selectionRestoreIds.clear();
+}
+
+void SceneRefreshCoordinator::removeSelectionHiddenEntities(Eg::SceneManager& sm,
+    bool hideSelected,
+    const std::unordered_set<uint64_t>& selectedIds)
+{
+    if (m_selectionHideIds.empty() || !m_renderWidget)
+    {
+        return;
+    }
+    std::vector<uint64_t> hiddenToRemove;
+    hiddenToRemove.reserve(m_selectionHideIds.size());
+    for (uint64_t uid : m_selectionHideIds)
+    {
+        if (!hideSelected || !selectedIds.count(uid))
+        {
+            continue;
+        }
+        // 位图/色块/文字等没有轮廓替代视觉，本体必须留在世界层
+        const Eg::AprEntity* hiddenEntity = sm.findEntityById(static_cast<Eg::EntityId>(uid));
+        if (!canHideSelectedBody(hiddenEntity))
+        {
+            continue;
+        }
+        if (m_renderedEntityIds.count(uid))
+        {
+            hiddenToRemove.push_back(uid);
+            m_renderedEntityIds.erase(uid);
+        }
+    }
+    if (!hiddenToRemove.empty())
+    {
+        m_renderWidget->removeRenderEntities(hiddenToRemove);
+    }
+    m_selectionHideIds.clear();
+}
+
+void SceneRefreshCoordinator::reconcileAuxiliaryLayers(Eg::SceneManager& sm, bool touchedImage, bool touchedText)
+{
+    // 位图层协调：以场景为真源，增量处理新增/修改/删除/图层显隐。
+    if (touchedImage || !m_bitmapReconciler.empty())
+    {
+        // 位图没有可离散的选择轮廓：hideSelected 固定传 false，选中时本体保持显示。
+        m_bitmapReconciler.reconcile(&sm, /*fullReconcile=*/false, m_cachedSelectedIds, false, m_pendingDirtyIds);
+    }
+
+    // 世界文字层协调：同上。文本自己一路后，增量刷新不再因文本升级为全量。
+    if (touchedText || !m_textReconciler.empty())
+    {
+        // 文字同理没有轮廓替代视觉，选中时保留本体
+        m_textReconciler.reconcile(&sm, /*fullReconcile=*/false, m_cachedSelectedIds, false, m_pendingDirtyIds);
+    }
+
+    // 图元 ID 标注层协调：有脏图元、已删除图元或账本非空时对账。
+    // 账本非空兜底原因与位图/文字相同：图层显隐只改标志位不进脏集合，需靠对账摘除残影。
+    if (!m_pendingDirtyIds.empty() || !m_pendingDeletedIds.empty() || !m_entityIdLabelReconciler.empty())
+    {
+        m_entityIdLabelReconciler.reconcile(&sm, /*fullReconcile=*/false, m_pendingDirtyIds,
+            m_pendingDeletedIds);
+    }
+}
+
 bool SceneRefreshCoordinator::canHideSelectedBody(const Eg::AprEntity* entity)
 {
-    if (!entity)
-    {
-        return false;
-    }
-
-    // 文字块虽然是 SMARTLINE（类型门槛放行），但一整块的视觉就是这些轮廓折线本身：
-    // 本体摘掉后只剩 1px 虚线，字号一正常看过去就是「文字消失了」。文字必须留在世界层，
-    // 与头文件里「位图/色块/文字没有替代视觉」的约定保持一致。
-    if (isInsideTextGroup(entity))
-    {
-        return false;
-    }
-
-    // 位图/色块等离散不出轮廓路径：隐藏本体后没有任何替代视觉，等于把图元抹掉
-    return Eg::SelectionOutlineBuilder::supportsSelectionOutline(entity);
+    return UiCad::SceneRefreshVisibilityPolicy::canHideSelectedBody(entity);
 }
 
 std::unordered_set<uint64_t> SceneRefreshCoordinator::selectedBodyHideIds() const
@@ -788,26 +1057,7 @@ void SceneRefreshCoordinator::requestViewportExtension()
 // 会把 GPU 上不存在的图元记进账本，增量路径对账时可能误走 modifyRenderEntity。
 bool SceneRefreshCoordinator::isDesiredOnGeometryLayer(const Eg::AprEntity* e, bool hideSelected) const
 {
-    if (!e || !e->visible() || !e->isValid())
-    {
-        return false;
-    }
-    const Eg::AprLayer* layer = e->layer();
-    if (!layer || !layer->isVisible())
-    {
-        return false;
-    }
-    if (!e->getBbox().isValid())
-    {
-        return false;
-    }
-    // 「选中时隐藏本体」：选中集里的本体不入几何层（由虚线轮廓覆盖层表达）。
-    // 只有能离散出轮廓的类型才允许隐藏；位图/色块/文字没有替代视觉，本体必须留在世界层。
-    if (hideSelected && m_cachedSelectedIds.count(static_cast<uint64_t>(e->id)))
-    {
-        return !canHideSelectedBody(e);
-    }
-    return true;
+    return UiCad::SceneRefreshVisibilityPolicy::isDesiredOnGeometryLayer(e, hideSelected, m_cachedSelectedIds);
 }
 
 // 当前可视世界盒（不加余量）；矩阵退化（拿不到可视盒）返回无效盒。
@@ -852,19 +1102,7 @@ Ut::BBox2d SceneRefreshCoordinator::expandedVisibleBox() const
 void SceneRefreshCoordinator::collectDesiredGeometryIds(const Ut::BBox2d& box, bool hideSelected,
     std::unordered_set<uint64_t>& out) const
 {
-    if (!m_sceneManager)
-    {
-        return;
-    }
-    const Eg::VecAprEntityPtr candidates = m_sceneManager->queryByBox(box, /*containedOnly=*/false);
-    out.reserve(out.size() + candidates.size());
-    for (Eg::AprEntity* e : candidates)
-    {
-        if (isDesiredOnGeometryLayer(e, hideSelected))
-        {
-            out.insert(static_cast<uint64_t>(e->id));
-        }
-    }
+    UiCad::SceneRefreshVisibilityPolicy::collectDesiredGeometryIds(m_sceneManager, box, hideSelected, m_cachedSelectedIds, out);
 }
 
 // 场景变更通知入口
@@ -986,66 +1224,9 @@ void SceneRefreshCoordinator::onSelectionChanged()
         });
 
         // 对称差非空 = 选择集真的变了（有图元被选中或取消选中）
-        for (uint64_t id : currentSelected)
-        {
-            if (!m_lastSelectedIds.count(id))
-            {
-                selectionSetChanged = true;
-                break;
-            }
-        }
-        if (!selectionSetChanged)
-        {
-            for (uint64_t id : m_lastSelectedIds)
-            {
-                if (!currentSelected.count(id))
-                {
-                    selectionSetChanged = true;
-                    break;
-                }
-            }
-        }
+        selectionSetChanged = hasSelectionDifference(currentSelected, m_lastSelectedIds);
 
-        // 「隐藏选中本体」有效时，选择集变化在世界层的效果就是：
-        //   新选中的 → 本体要从世界层摘掉（m_selectionHideIds）
-        //   取消选中的 → 本体要加回世界层（m_selectionRestoreIds）
-        // 只记差集，交给 applyLightRefresh 增量处理。这里必须用**上一次实际生效**的
-        // 隐藏状态来分情形，否则「有效状态翻转」那两种情形会漏掉整批本体：
-        //   hidePrev=true, hideNow=false → 上次被摘掉的选中集（含本次已取消选中的）
-        //                                  全都要加回来；
-        //   hidePrev=false, hideNow=true → 当前所有选中都要摘掉。
-        if (selectionSetChanged)
-        {
-            const bool hidePrev = m_lastHideSelectedEffective;
-            const bool hideNow = hideSelectedEffective();
-            if (hideNow && hidePrev)
-            {
-                for (uint64_t id : currentSelected)
-                {
-                    if (!m_lastSelectedIds.count(id))
-                    {
-                        m_selectionHideIds.insert(id);
-                    }
-                }
-                for (uint64_t id : m_lastSelectedIds)
-                {
-                    if (!currentSelected.count(id))
-                    {
-                        m_selectionRestoreIds.insert(id);
-                    }
-                }
-            }
-            else if (hideNow)
-            {
-                m_selectionHideIds.insert(currentSelected.begin(), currentSelected.end());
-            }
-            else if (hidePrev)
-            {
-                // 上次摘掉过的本体必须回来：上次的选中集 ∪ 本次选中集
-                m_selectionRestoreIds.insert(m_lastSelectedIds.begin(), m_lastSelectedIds.end());
-                m_selectionRestoreIds.insert(currentSelected.begin(), currentSelected.end());
-            }
-        }
+        updateSelectionHideDiffForChange(currentSelected, selectionSetChanged);
 
         m_lastSelectedIds = std::move(currentSelected);
         // 同步缓存：onSelectionChanged 是选中集变更的唯一入口
@@ -1099,25 +1280,7 @@ void SceneRefreshCoordinator::applyLightRefresh(Eg::SceneManager* sm)
 
     // 获取"选中时隐藏原图"的**有效**设置（开关 + 虚线画得出来），见 hideSelectedEffective()
     const bool hideSelected = hideSelectedEffective();
-
-    // 有效状态翻转不一定由选择集变化触发：改轮廓预算、缩放导致轮廓顶点数越过预算都会翻，
-    // 那些触发方补不出差集。这里统一兜底 —— 只要状态翻了，就按当前选中集补出整批差集，
-    // 交给本函数下面的增量路径处理，不必再让任何触发方去走 O(场景) 的全量重建
-    // （29 万图元、高缩放下单次十几秒，且会顺带把视口外所有图元的 LOD 一并重建）。
-    if (hideSelected != m_lastHideSelectedEffective)
-    {
-        if (hideSelected)
-        {
-            m_selectionHideIds.insert(m_cachedSelectedIds.begin(), m_cachedSelectedIds.end());
-        }
-        else
-        {
-            m_selectionRestoreIds.insert(m_cachedSelectedIds.begin(), m_cachedSelectedIds.end());
-        }
-    }
-    // 记下本次实际生效的隐藏状态：onSelectionChanged 判断「这次选择集变化要补哪些差集」
-    // 时要用它识别「有效状态翻转」（见该处的注释）
-    m_lastHideSelectedEffective = hideSelected;
+    syncHideSelectedTransition(hideSelected);
 
     // 缓存的选中 ID 集合：判断某个图元的本体此刻该不该在世界层里，只看它。
     const std::unordered_set<uint64_t>& selectedIds = m_cachedSelectedIds;
@@ -1136,31 +1299,7 @@ void SceneRefreshCoordinator::applyLightRefresh(Eg::SceneManager* sm)
     // 删除图元：必须先从渲染世界摘掉本体，否则删除后残影常驻
     // （upsertEntities 对查不到的 id 只跳过、不回收旧段，删除必须显式表达）。
     // 台账同步抹除：不论此前是否入账，它都已不在场景里，之后不该再被当成"已渲染"。
-    if (!m_pendingDeletedIds.empty())
-    {
-        std::vector<uint64_t> deletedToRemove;
-        std::vector<uint64_t> deletedIds;
-        deletedToRemove.reserve(m_pendingDeletedIds.size());
-        deletedIds.reserve(m_pendingDeletedIds.size());
-        for (auto id : m_pendingDeletedIds)
-        {
-            const auto uid = static_cast<uint64_t>(id);
-            deletedIds.push_back(uid);
-            if (m_renderedEntityIds.count(uid))
-            {
-                deletedToRemove.push_back(uid);
-            }
-            m_renderedEntityIds.erase(uid);
-        }
-        if (!deletedToRemove.empty())
-        {
-            m_renderWidget->removeRenderEntities(deletedToRemove);
-        }
-        // 收缩稳定文档序：这是唯一确认「图元真的从文档删掉」的入口。
-        // 视口回收（平移移出视野）不能走这里，否则存活图元的位次会被清掉，
-        // 平移回来会重新排到最上层。
-        m_renderWidget->forgetEntityDocOrder(deletedIds);
-    }
+    applyPendingDeletedEntities();
 
     // 增量装配：调用方只给「哪些图元变了」，离散化与内容比对都在
     // RenderSceneBuilder 内完成（与全量路径同一份公式），不再由本类
@@ -1171,126 +1310,14 @@ void SceneRefreshCoordinator::applyLightRefresh(Eg::SceneManager* sm)
     std::vector<uint64_t> entityIdsToProcess;
     entityIdsToProcess.reserve(m_pendingDirtyIds.size() + m_selectionRestoreIds.size());
 
-    // 本轮脏集合里是否出现过位图 / 文字图元。下面用它决定要不要跑 reconcile*：
-    // BitmapReconciler/TextReconciler 现在使用 getEntitiesByType 按类型索引获取，
-    // 避免全场景扫描。标志在这个循环里顺手收集，不额外多做一次 findEntityById。
+    // 本轮脏集合里是否出现过位图 / 文字图元。下面用它决定要不要跑 reconcile*。
     bool touchedImage = false;
     bool touchedText = false;
 
-    // 本轮要从 GPU 摘掉的图元（不可见 / 隐藏选中本体）。
-    // 统一收集后一次 removeRenderEntities：逐条调用每次都要切一次渲染上下文，
-    // 隐藏一个大图层时是十万次调用 —— 批量之后只是一次。
-    std::vector<uint64_t> invisibleToRemove;
-    invisibleToRemove.reserve(m_pendingDirtyIds.size());
-
-    for (auto id : m_pendingDirtyIds)
-    {
-        // 读快照而不是活对象：快照副本是主线程 clone 好的
-        const Eg::RenderEntitySnapshot* snapshot = m_pendingSnapshot.find(id);
-        if (snapshot == nullptr || snapshot->entity() == nullptr)
-        {
-            continue;
-        }
-
-        auto uid = static_cast<uint64_t>(id);
-
-        // 图元可见性 = 自身可见 且 所在图层可见。快照 clone 复制了图层指针，
-        // 因此这里读到的是图层**当前**的可见性。
-        if (!snapshot->effectiveVisible())
-        {
-            // 图元不可见：从渲染中移除（如果之前有渲染的话）
-            if (m_renderedEntityIds.count(uid))
-            {
-                invisibleToRemove.push_back(uid);
-                m_renderedEntityIds.erase(uid);
-            }
-            continue;
-        }
-
-        // 如果启用了"选中时隐藏原图"且实体被选中，则跳过渲染。
-        // 仅对能画出虚线轮廓的类型生效：位图/色块/文字隐藏后没有替代视觉，必须继续渲染本体。
-        if (hideSelected && selectedIds.count(uid) && canHideSelectedBody(snapshot->entity()))
-        {
-            // 从渲染中移除（如果之前有渲染的话）
-            if (m_renderedEntityIds.count(uid))
-            {
-                invisibleToRemove.push_back(uid);
-                m_renderedEntityIds.erase(uid);
-            }
-            continue;
-        }
-
-        // 位图（AprImage）不走折线/线框顶点路径，统一由 BitmapReconciler 处理
-        if (snapshot->type == Eg::EType::IMAGE)
-        {
-            touchedImage = true;
-            continue;
-        }
-
-        // 文本（AprText）同理：字形四边形由 TextReconciler 一路处理。
-        if (snapshot->type == Eg::EType::TEXT)
-        {
-            touchedText = true;
-            continue;
-        }
-
-        entityIdsToProcess.push_back(uid);
-    }
-
-    // 摘除不可见图元：一次批量提交（逐条提交在隐藏大图层时是十万次上下文切换）
-    if (!invisibleToRemove.empty())
-    {
-        m_renderWidget->removeRenderEntities(invisibleToRemove);
-    }
+    collectDirtyEntitiesForLightRefresh(*sm, hideSelected, selectedIds, entityIdsToProcess, touchedImage, touchedText);
 
     // 「隐藏选中本体」取消选中的那批：把本体重新加回世界层。
-    // 没有快照可用（选择变更不进变更流），这里在主线程直接读活对象 ——
-    // 装配入口与上面完全同一条（都走 sink），结果与全量重建一致。
-    // 位图/文字不走这条顶点路径，交给下面的 reconcile*。
-    if (!m_selectionRestoreIds.empty())
-    {
-        for (uint64_t uid : m_selectionRestoreIds)
-        {
-            const Eg::AprEntity* e = sm->findEntityById(static_cast<Eg::EntityId>(uid));
-            if (e == nullptr || !e->visible())
-            {
-                continue;
-            }
-
-            // 此刻仍该被摘的（仍然被选中且隐藏有效且类型能画轮廓）不动它 —— 与 hide 侧同一个判据，
-            // 两边对称，连续两次选择变化时过期的差集条目不会把本体错误地放回去。
-            if (hideSelected && selectedIds.count(uid) && canHideSelectedBody(e))
-            {
-                continue;
-            }
-
-            // 已经在世界层里（例如同时也在脏集合里被重提交过）就不重复加
-            if (m_renderedEntityIds.count(uid))
-            {
-                continue;
-            }
-
-            const Eg::AprLayer* layer = e->layer();
-            if (layer != nullptr && !layer->isVisible())
-            {
-                continue;
-            }
-
-            if (e->eType == Eg::EType::IMAGE)
-            {
-                touchedImage = true;
-                continue;
-            }
-            if (e->eType == Eg::EType::TEXT)
-            {
-                touchedText = true;
-                continue;
-            }
-
-            entityIdsToProcess.push_back(uid);
-        }
-        m_selectionRestoreIds.clear();
-    }
+    restoreSelectionHiddenEntities(*sm, hideSelected, selectedIds, entityIdsToProcess, touchedImage, touchedText);
 
     // 一次装配全部脏图元：上下文只切一次，重绘只请求一次
     // （对比旧实现逐图元一对 makeCurrent/update）。
@@ -1318,70 +1345,11 @@ void SceneRefreshCoordinator::applyLightRefresh(Eg::SceneManager* sm)
         }
     }
 
-    // 「隐藏选中本体」新选中的那批：从世界层摘掉本体。
-    // 与删除同一条形态 —— 摘本体不需要离散化，只要 GPU 与台账同步。
-    // 必须放在脏图元装配**之后**：同一图元既被变换（脏）又被摘除时，摘除应当是终态，
-    // 否则本体刚被重新装配上去就留在画面上，虚线轮廓被实线本体盖住（视觉上"选中没反馈"）。
-    // 这里再按「此刻该不该摘」复核一次：差集是上一轮选择变化记下的，这一轮之前
-    // 选择集或有效隐藏状态还可能再翻（例如连续两次选择变化），过期条目在这里被过滤，
-    // 保证终态只由**当前**的 hideSelected + selectedIds 决定。
-    if (!m_selectionHideIds.empty())
-    {
-        std::vector<uint64_t> hiddenToRemove;
-        hiddenToRemove.reserve(m_selectionHideIds.size());
-        for (uint64_t uid : m_selectionHideIds)
-        {
-            if (!hideSelected || !selectedIds.count(uid))
-            {
-                continue;
-            }
-            // 位图/色块/文字等没有轮廓替代视觉，本体必须留在世界层
-            const Eg::AprEntity* hiddenEntity = sm->findEntityById(static_cast<Eg::EntityId>(uid));
-            if (!canHideSelectedBody(hiddenEntity))
-            {
-                continue;
-            }
-            if (m_renderedEntityIds.count(uid))
-            {
-                hiddenToRemove.push_back(uid);
-                m_renderedEntityIds.erase(uid);
-            }
-        }
-        if (!hiddenToRemove.empty())
-        {
-            m_renderWidget->removeRenderEntities(hiddenToRemove);
-        }
-        m_selectionHideIds.clear();
-    }
+    // 「隐藏选中本体」新选中的那批：从世界层摘掉本体（必须在脏图元装配之后）。
+    removeSelectionHiddenEntities(*sm, hideSelected, selectedIds);
 
-    // 位图层协调：以场景为真源，增量处理新增/修改/删除/图层显隐。
-    //
-    // 两个短路条件是「或」而不是「与」，缺哪个都会漏画：
-    //   - touchedImage：本轮有位图变脏/新增，必须对账；
-    //   - 账本非空：图元或图层转为不可见**不会**进脏集合（LayerManager::setLayerVisible
-    //     只改标志位），只能靠这里的全量对账发现。账本非空时跳过就会留下残影。
-    // 两者都不成立时（账本空 && 本轮没碰位图）对账必然是空转，可以安全跳过。
-    if (touchedImage || !m_bitmapReconciler.empty())
-    {
-        // 位图没有可离散的选择轮廓：hideSelected 固定传 false，选中时本体保持显示，
-        // 否则图像会在选中后整片消失（选中态只剩一个选框）。
-        m_bitmapReconciler.reconcile(sm, /*fullReconcile=*/false, m_cachedSelectedIds, false, m_pendingDirtyIds);
-    }
-
-    // 世界文字层协调：同上。文本自己一路后，增量刷新不再因文本升级为全量。
-    if (touchedText || !m_textReconciler.empty())
-    {
-        // 文字同理没有轮廓替代视觉，选中时保留本体
-        m_textReconciler.reconcile(sm, /*fullReconcile=*/false, m_cachedSelectedIds, false, m_pendingDirtyIds);
-    }
-
-    // 图元 ID 标注层协调：有脏图元、已删除图元或账本非空时对账。
-    // 账本非空兜底原因与位图/文字相同：图层显隐只改标志位不进脏集合，需靠对账摘除残影。
-    if (!m_pendingDirtyIds.empty() || !m_pendingDeletedIds.empty() || !m_entityIdLabelReconciler.empty())
-    {
-        m_entityIdLabelReconciler.reconcile(sm, /*fullReconcile=*/false, m_pendingDirtyIds,
-            m_pendingDeletedIds);
-    }
+    // 位图/文字/ID 标注等辅助层对账。
+    reconcileAuxiliaryLayers(*sm, touchedImage, touchedText);
 }
 
 void SceneRefreshCoordinator::processCurveLodBatch()

@@ -79,7 +79,7 @@ April/
 ```
 
 > 测试不设跨模块总目录：各模块在自身目录下带 `Test/`（如 `FileIO/FileIO/Test`、`Engine/2D/Test`），
-> 主程序的集成/回归测试在 `Main/Src/UI/Test`（目标 `MainTests`、`ViewportRefreshTests`），统一由 `BUILD_TESTS` 开关控制。
+> 主程序的集成/回归测试在 `UiCad/src/UI/Test`（目标 `MainTests`、`ViewportRefreshTests`），统一由 `BUILD_TESTS` 开关控制。
 
 ---
 
@@ -116,7 +116,7 @@ April/
 > 与 `Metal后端Mac开发指南.md`。
 >
 > 已删除的旧模块：`RenderCommon` / `Render2D` / `Render3D` / `Render/Core` / `UiRenderCore`。
-> 它们的职责已分别落到 RenderX（GPU 侧）与 `Main/Src/UI/Render`（宿主侧场景刷新与离散化）。
+> 它们的职责已分别落到 RenderX（GPU 侧）与 `UiCad/src/UI/Render`（宿主侧场景刷新与离散化）。
 
 ### UI 层（用户界面）
 
@@ -128,7 +128,7 @@ April/
 
 > **UiShell（已接管生产入口）**：`UiShell/` 是按 SampleFrame 架构建立的新 UI 外壳，
 > 默认随根工程构建（`-DBUILD_UI_SHELL=OFF` 可关闭）。M0–M6 已完成，`April` 生产入口
-> 已切到 `UiShell/main` 的 `AppBootstrap`；旧 UI 生产路径已移除，当前树未保留 `Main/Src/UI/Test/LegacyUI/`.
+> 已切到 `UiShell/main` 的 `AppBootstrap`；旧 UI 生产路径已移除，当前树未保留 `UiCad/src/UI/Test/LegacyUI/`.
 > 产物在 `build/bin_Qt6/shell/`，基线测试用 `ctest -R "UiTst|UiLayerCheck|UiBoundaryCheck|UiProfile.*Check"`；
 > 真实 GUI 回归用 `ctest -R "^UiE2E$"`（需非 offscreen 显示环境）。
 > 迁移状态与剩余事项见 `UiShell/MIGRATION.md`。

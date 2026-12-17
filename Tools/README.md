@@ -118,7 +118,7 @@ dist/acme/
 
 ### 关键行为
 - **配置校验**：`configs/acme.json` 与 `branding/acme/brand.json` 的 `clientId` 必须一致
-- **基线回退**：自动拷贝 `Main/Src/UI/ClientConfig/configs/base.json`
+- **基线回退**：自动拷贝 `UiCad/src/UI/ClientConfig/configs/base.json`
 - **插件拷贝**：从 `build/.../plugins/clients/<id>/` 拷贝插件 DLL/so
 - **快捷方式**：
   - Windows：`.lnk` (图标取 `brand.appIcon` 或 exe 自带)

@@ -83,8 +83,12 @@ EXCEPTIONS = (
     ("Renderx/CMake/EmbedShaders.cmake", "shader 请改"),
     ("Renderx/CMake/EmbedShaders.cmake", "文件已声明为构建依赖"),
     # 中文字体与文本序列化测试数据
-    ("Main/Src/UI/Test/AprEntitySerializerTests.cpp", "宋体"),
-    ("Main/Src/UI/Test/AprEntitySerializerTests.cpp", "你好世界"),
+    ("UiCad/src/UI/Test/AprEntitySerializerTests.cpp", "宋体"),
+    ("UiCad/src/UI/Test/AprEntitySerializerTests.cpp", "你好世界"),
+    # 帧率叠加文案与硬件装配档案样例里的中文标签（测试数据，随 UI 源码迁入 UiCad）
+    ("UiCad/src/UI/Test/FrameOverlayTextTests.cpp", "帧率"),
+    ("UiCad/src/UI/Test/HardwareAssemblyTests.cpp", "急停"),
+    ("UiCad/src/UI/Test/HardwareAssemblyTests.cpp", "吹气"),
 )
 
 

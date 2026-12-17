@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include "UI/Render/SceneRefreshCoordinator.h"
+#include "UI/Render/SceneRefreshVisibilityPolicy.h"
 #include "UI/Render/RenderSubmitScheduler.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Core/SceneWriteGateway.h"
@@ -564,6 +565,20 @@ TEST(ViewportRefreshRegressionTest, FrameTimer_ResetResetsCount)
     timer.reset();
     EXPECT_EQ(timer.frameCount(), 0u);
     EXPECT_DOUBLE_EQ(timer.avgFrameMs(), 0.0);
+}
+
+TEST(ViewportRefreshRegressionTest, VisibilityPolicy_NullInputsAreSafe)
+{
+    EXPECT_FALSE(UiCad::SceneRefreshVisibilityPolicy::canHideSelectedBody(nullptr));
+
+    std::unordered_set<uint64_t> selected{42};
+    std::unordered_set<uint64_t> out{99};
+    UiCad::SceneRefreshVisibilityPolicy::collectDesiredGeometryIds(
+        nullptr, Ut::BBox2d(-1, -1, 1, 1), false, selected, out);
+    EXPECT_EQ(out.size(), 1u);
+    EXPECT_EQ(out.count(99), 1u);
+
+    EXPECT_FALSE(UiCad::SceneRefreshVisibilityPolicy::isDesiredOnGeometryLayer(nullptr, false, selected));
 }
 
 TEST(ViewportRefreshRegressionTest, FrameTimer_ResetPreservesCount)
