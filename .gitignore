@@ -9,6 +9,8 @@ build/
 build*/
 build-*/
 build_*/
+# FileIO 独立构建目录（根仓库 stale 产物；子模块内同名目录各自由子模块 .gitignore 管理）
+/FileIO_build/
 out/
 cmake-build-*/
 .github/
