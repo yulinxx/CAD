@@ -172,3 +172,33 @@ virtual SceneTreeModel3D buildModel3D() const = 0;
   `SceneTreeRowMeta2D` / `SceneTreeModel3D`（均为 `UiCad/include/UiCad/Kit/`
   下的纯值类型），`SceneTreePanel` 继续按现有模型接口消费，无需再接触
   Engine 类型或内部 builder。
+
+## 8. 已确认补充（第3轮）
+
+### 8.1 LayerManager 在行元中的替代
+
+`SceneTreeBuilder2D::rowMeta` 的层信息来自 `layers->getEntityLayer(entity)` →
+`layers->layerName(...)`，以及群组行的可见/锁定由成员层状态推导。因此：
+
+- 能力接口不应把 LayerManager 暴露给客户；
+- `rowMeta2D(const SceneTreeRow2D& row) const = 0` 由内部实现完成
+  （内部用 LayerManager 求值），客户只拿到纯值 `SceneTreeRowMeta2D`；
+- 能力接口的 `buildTopology2D/groupMembers2D` 同样只产出纯值行。
+
+### 8.2 CommandExecutor 撤销/操作完成信号（确认）
+
+- 订阅 `OperationBus::undoStateChanged()` 与 `OperationBus::operationCompleted(id, bool success, const QString& message)`；
+- 仅 `success == true` 时触发一次 `std::function<void()>` 回调；
+- 3D bus（`OperationBus3D`）同名信号（`BUILD_UI3D` 条件）。
+
+### 8.3 3D 场景/监视器访问归属
+
+`IMultiDocumentHost` 目前没有暴露 3D 场景（`Eg::SceneManager3D*`）或
+`SceneMonitor3D*`。选项：
+
+- 在 `UiCad/src/Client/SceneTree/` 内为 3D 场景另建对称窄能力
+  （`buildModel3D()` + 场景变更订阅），由内部实现包装 Engine 对象；
+- 或扩展 `IMultiDocumentHost`（但需避免在公共头泄露 Engine 类型，
+  建议走内部能力方式）。
+
+以上仍是草案，待实现时以实际 API 为准。
