@@ -22,4 +22,9 @@ void syncMultiDocumentState(Services& services,
                             const QStringList& ids,
                             const QString& activeId,
                             const std::function<bool(const QString&)>& isThreeD);
+
+// 内部过渡：返回 MultiDocService 持有的 DocumentSceneStore 的不透明指针。
+// 调用方（AprilX 组合层）负责转换为 AprX/CadUi DocumentSceneStore*；
+// 仅在统一 store 过渡期使用。
+void* multiDocumentStoreOpaque(Services& services);
 } // namespace CadUi

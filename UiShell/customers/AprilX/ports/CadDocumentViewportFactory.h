@@ -46,8 +46,9 @@ namespace AprX
         bool available() const { return m_factory != nullptr; }
         CadPorts::ICadViewport* viewportForDocument(const QString& documentId) const;
         void activateDocument(const QString& documentId);
-        DocumentSceneStore& sceneStore() { return m_sceneStore; }
-        const DocumentSceneStore& sceneStore() const { return m_sceneStore; }
+        void setSceneStore(DocumentSceneStore* store) { m_storePtr = store ? store : &m_ownedStore; }
+        DocumentSceneStore& sceneStore() { return *m_storePtr; }
+        const DocumentSceneStore& sceneStore() const { return *m_storePtr; }
 
         QWidget* createViewport(DocumentSession* session, QWidget* parent) override;
         void destroyViewport(const QString& documentId, QWidget* viewport) override;
@@ -60,7 +61,8 @@ namespace AprX
         DocumentManager* m_documents = nullptr;
         AprilXBridge* m_bridge = nullptr;
         PlaceholderViewportFactory m_fallback;
-        DocumentSceneStore m_sceneStore;
+        DocumentSceneStore m_ownedStore;
+        DocumentSceneStore* m_storePtr = &m_ownedStore;
         // 值是 move-only 的 unique_ptr：QHash 需拷贝语义、std::hash<QString> 未特化，故用 std::map。
         std::map<QString, std::unique_ptr<ViewportEntry>> m_viewports;
     };

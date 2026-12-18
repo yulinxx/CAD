@@ -36,4 +36,10 @@ void syncMultiDocumentState(Services& services,
         svc->setDocumentThreeD(id, isThreeD ? isThreeD(id) : false);
     svc->setActiveDocumentId(activeId);
 }
+
+void* multiDocumentStoreOpaque(Services& services)
+{
+    auto* svc = asMultiDoc(services);
+    return svc ? static_cast<void*>(&svc->store()) : nullptr;
+}
 } // namespace CadUi

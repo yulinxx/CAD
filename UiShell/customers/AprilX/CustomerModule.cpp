@@ -45,6 +45,7 @@
 #include "ports/CadLaserProcessPort.h"
 #include "ports/CadSceneBindingPort.h"
 #include "UiCad/Ports/ICadViewport.h"
+#include "UiCad/MultiDocWiring.h"
 #include "UiCad/Runtime.h"
 #endif
 
@@ -356,6 +357,18 @@ namespace AA
         if (parts->cadRuntime)
             AprX::buildAndWireCad(parts->cadWiring, *parts->cadRuntime, parts->cadPort, parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
+        if (parts->cadRuntime)
+        {
+            auto* docs = &parts->documents;
+            CadUi::bindMultiDocumentIdentity(parts->cadRuntime->services(),
+                [docs]() { return docs->activeDocumentId(); },
+                [docs](const QString& id) { return docs->containsDocument(id); },
+                [docs](const QString& id) { return docs->isThreeD(id); });
+            QStringList ids;
+            for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
+            CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                [docs](const QString& id) { return docs->isThreeD(id); });
+        }
         parts->bridge.setCloseGuard(&parts->cadViewportFactory.sceneStore().lifecycleHost());
         parts->cadViewportFactory.setBridge(&parts->bridge);
         parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
@@ -378,6 +391,14 @@ namespace AA
         parts->cadViewportFactory.sceneStore().unbindFillGeometry();
         QObject::connect(&parts->documents, &AprX::DocumentManager::activeChanged, &parts->scenePort,
             [parts]() {
+                if (parts->cadRuntime)
+                {
+                    auto* docs = &parts->documents;
+                    QStringList ids;
+                    for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
+                    CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                        [docs](const QString& id) { return docs->isThreeD(id); });
+                }
                 parts->scenePort.refreshActiveContext();
                 parts->cadViewportFactory.sceneStore().rebindActiveFillGeometry();
                 const QString activeId = parts->documents.activeDocumentId();

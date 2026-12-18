@@ -22,7 +22,7 @@ namespace AprX
     void CadDocumentViewportFactory::setDocumentManager(DocumentManager* manager)
     {
         m_documents = manager;
-        m_sceneStore.setIdentitySource(manager);
+        sceneStore().setIdentitySource(manager);
     }
 
     void CadDocumentViewportFactory::setBridge(AprilXBridge* bridge)
@@ -69,8 +69,8 @@ namespace AprX
     DocumentSceneContext* CadDocumentViewportFactory::ensureContext(DocumentSession* session)
     {
 #if BUILD_UI3D
-        return session->threeD() ? m_sceneStore.ensure3D(session->id())
-                                 : m_sceneStore.ensure2D(session->id());
+        return session->threeD() ? sceneStore().ensure3D(session->id())
+                                 : sceneStore().ensure2D(session->id());
 #else
         Q_UNUSED(session);
         return nullptr;
@@ -84,10 +84,10 @@ namespace AprX
         if (!m_factory)
             return m_fallback.createViewport(session, parent);
 
-        DocumentSceneContext* ctx = m_sceneStore.ensure2D(session->id());
+        DocumentSceneContext* ctx = sceneStore().ensure2D(session->id());
 #if BUILD_UI3D
         if (ctx && session->threeD())
-            ctx = m_sceneStore.ensure3D(session->id());
+            ctx = sceneStore().ensure3D(session->id());
 #endif
         if (!ctx)
         {
@@ -121,7 +121,7 @@ namespace AprX
         widget->setObjectName(QStringLiteral("aprilx.viewport.%1").arg(session->id()));
         wireCallbacks(session, viewport.get());
         entry->adapter = std::move(viewport);
-        m_sceneStore.setViewportAttached(session->id(), true);
+        sceneStore().setViewportAttached(session->id(), true);
         CadPorts::ICadViewport* attached = entry->adapter.get();
         m_viewports.emplace(session->id(), std::move(entry));
         if (!session->threeD())
@@ -157,12 +157,12 @@ namespace AprX
             it->second->adapter.reset();
             delete viewport;
             m_viewports.erase(it);
-            m_sceneStore.markViewportDetached(documentId);
+            sceneStore().markViewportDetached(documentId);
             return;
         }
         // 占位面没有适配器；场景域只能由文档关闭流程释放，重建视口不得删除。
         m_fallback.destroyViewport(documentId, viewport);
-        m_sceneStore.markViewportDetached(documentId);
+        sceneStore().markViewportDetached(documentId);
     }
 }  // namespace AprX
 
