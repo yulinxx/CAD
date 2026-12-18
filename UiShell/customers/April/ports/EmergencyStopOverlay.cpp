@@ -10,6 +10,7 @@
 #include <QVBoxLayout>
 
 #include "UiCad/Safety.h"
+#include "../../../../UiCad/src/UI/Safety/EmergencyStopController.h"
 
 namespace
 {

@@ -3,6 +3,8 @@
 #include "UiShell/Assembly/IShellRuntime.h"
 
 #include "UiCad/Safety.h"
+#include "../../../../UiCad/src/UI/Safety/EmergencyStopController.h"
+#include "../../../../UiCad/src/UI/Safety/EmergencyStopFeature.h"
 #include "EmergencyStopOverlay.h"
 #include "UI2D/Operation/OperationBus.h"
 

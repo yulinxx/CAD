@@ -12,9 +12,8 @@
 #include "UiCad/Selection.h"
 #include "UiCad/View.h"
 
-// 共享服务实现：算法编排与文件对话框。
+// 共享服务实现：算法编排。
 #include "UI/Algorithm/AlgorithmApplicationService.h"
-#include "../../src/UI/Services/FileDialogService.h"
 
 namespace CadUi
 {

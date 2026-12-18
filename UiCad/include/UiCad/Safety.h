@@ -2,10 +2,7 @@
 
 class QObject;
 
-// 急停界面状态机与功能开关：客户只消费 UI 状态，安全职能仍由硬回路承担。
-#include "../../src/UI/Safety/EmergencyStopController.h"
-#include "../../src/UI/Safety/EmergencyStopFeature.h"
-
+// 急停状态由安全策略驱动，公共头只暴露只读窄接口。
 namespace CadUi
 {
 // 安全域窄接口：只读态由安全策略驱动（急停、许可等）。

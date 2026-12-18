@@ -13,9 +13,6 @@ set(_forbidden "Engine::|IUndoRedoManager|IPersistenceService|ApplicationComposi
 # 2026-12-17 基线（去注释后，已移除 Eg:: 再计数）：
 #   Document.h=1, Safety.h=1, Services.h=1, Ports/CompositionPorts.h=14, Ports/LaserProcess.h=6
 set(_internal_type_caps
-    "Document.h=1"
-    "Safety.h=1"
-    "Services.h=1"
     "Layers.h=1"  # false positive: method name openLayerManager contains LayerManager
     "Ports/CompositionPorts.h=14"
     "Ports/LaserProcess.h=6")
@@ -33,10 +30,6 @@ set(_eg_allow_caps
 # 2026-12-17 实测：23 个文件、27 行。每清理一个文件/一行就同步下调/删除。
 set(_relative_forward_caps
     "CadCommandExecution.h=1"
-    "Document.h=1"
-    "Safety.h=2"
-    "Selection.h=1"
-    "Services.h=1"
     "Kit/Render.h=1"
     "Kit/SceneTree.h=4"
     "Composition/AlgorithmOperationRegistry.h=1"
@@ -51,7 +44,7 @@ set(_relative_forward_caps
     "Ports/SceneCommand3DResultApplier.h=1"
     "Ports/Viewport3DAdapter.h=1"
     "Ports/Viewport3DServices.h=1")
-set(_relative_forward_total_cap 23)
+set(_relative_forward_total_cap 18)
 
 # 内部 UI 实现头转发基线（只减不增）：允许公共聚合头与 Kit 头转发
 # UI/Common 窄接口，但转发面不得继续扩大。

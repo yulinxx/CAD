@@ -21,6 +21,8 @@
 #include "UiCad/Document.h"
 #include "UiCad/Selection.h"
 #include "UiCad/Services.h"
+#include "../../../../UiCad/src/UI/Documents/SceneDocument2D.h"
+#include "../../../../UiCad/src/UI/Services/SelectionService.h"
 #include "UI2D/AlgorithmTaskRegistration2D.h"
 #include "UI2D/Operation/AlgorithmRunner.h"
 #include "UI2D/Operation/OperationBus.h"

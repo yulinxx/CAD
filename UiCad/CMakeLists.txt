@@ -42,7 +42,9 @@ target_sources(UiCad PRIVATE
     ${_uicad_ui_sources}
     ${_uicad_shared_sources}
     ${_uicad_services_sources}
-    ${_uicad_runtime_sources})
+    ${_uicad_runtime_sources}
+    # 公共头中的 Q_OBJECT 类需纳入 AUTOMOC 扫描。
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h")
 
 set_target_properties(UiCad PROPERTIES
     AUTOMOC ON
@@ -186,10 +188,6 @@ if(BUILD_TESTS)
         # P3 WP1：相对转发头（../ -> src/ports/commands）依赖内部 include 路径，
         # 在 P3 WP2/WP3 删除/内化前豁免（只减不增）。owner: P3 WP2/WP3。
         "CadCommandExecution.h"
-        "Document.h"
-        "Safety.h"
-        "Selection.h"
-        "Services.h"
         "Kit/Render.h"
         "Kit/SceneTree.h"
         "Composition/AlgorithmOperationRegistry.h"

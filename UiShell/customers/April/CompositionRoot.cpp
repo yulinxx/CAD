@@ -13,6 +13,8 @@
 #include "UiCad/ProductInfo.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
+#include "../../../UiCad/src/UI/Services/FileDialogService.h"
+#include "../../../UiCad/src/UI/Services/ViewportActionHub.h"
 
 // ---- AprilCore ----
 #include "Import/ImportOptions.h"

@@ -3,9 +3,6 @@
 #include <cstdint>
 #include <vector>
 
-// 2D 场景文档：客户持有文档实例，编辑仍经 SceneEditService。
-#include "../../src/UI/Documents/SceneDocument2D.h"
-
 class QObject;
 
 namespace CadUi
