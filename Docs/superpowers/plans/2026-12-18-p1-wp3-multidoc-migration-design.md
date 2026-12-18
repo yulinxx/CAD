@@ -1,0 +1,60 @@
+# P1 WP3：AprilX 多文档引擎核心迁移设计（偏差修正）
+
+- 日期：2026-12-18
+- 状态：进行中（S1 骨架迁移启动）
+- 关联：`2026-12-17-p1-remove-composition-ports-backdoor.md` §3.7 / WP3；`2026-12-17-p1-baseline.txt`
+
+## 1. 计划偏差（已核实）
+
+P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁入”。实际核实结果：
+
+- `UiCad/src/MultiDoc/` **不存在**（`UiCad/src/` 仅有 `Algorithms/Client/Common/Composition/Runtime/Services/Startup/UI`）。
+- `UiCad/src/Services/CadServices.cpp` 中 `MultiDocumentHost` / `SceneBinding` 为**空壳**（所有方法返回空/`false`/`Not implemented.`），仅满足 `IMultiDocumentHost`/`ISceneBinding` 接口形状。
+- 真正的多文档引擎实现仍在 `UiShell/customers/AprilX/ports/`（约 2700 行）：
+  - `DocumentSceneStore.{h,cpp}`（场景上下文/生命周期/填充几何/3D 按需创建/导入导出绑定装配）
+  - `DocumentOperationBindings.{h,cpp}`（每文档 2D 命令注册与导入服务）
+  - `DocumentExportBinding.{h,cpp}`（每文档导出绑定）
+  - `CadDocumentViewportFactory.{h,cpp}`（每文档视口创建/激活/销毁）
+  - `CadSceneBindingPort.{h,cpp}`（场景树/属性/选择绑定，当前依赖 `CadUi::CompositionPorts` 动态转换）
+  - `CadCommandPort.{h,cpp}`（命令分发 + 导入导出分支）
+- 因此 WP3 并非“把端口改成薄适配”这么简单，必须先把多文档引擎核心真实迁入 UiCad，再把 AprilX 端口降级为薄适配/删除。
+
+## 2. 目标（与 P1 §3.7 一致）
+
+- `UiCad/src/MultiDoc/` 承载多文档核心实现（生命周期/视口/命令/导入导出 + 场景/属性/选择绑定），实现 `UiCad/include/UiCad/MultiDocument.h` 定义的 `IMultiDocumentHost` / `ISceneBinding`。
+- `CadServices` 持有真实实现（而非空壳），通过 `Services::multiDocument()` / `Services::sceneBinding()` 暴露。
+- AprilX 客户侧端口不再直接持有 Engine/SceneManager/OperationBus 等类型；命令/场景绑定/视口工厂变为薄适配或被删除。
+- AprilX 冻结债务（`_customer_engine_debt` 3 文件、`_customer_uicad_internal_caps` 中 AprilX 条目、CMake 私有 include）随迁移 shrink-to-zero。
+
+## 3. 分批策略（每批可编译、可验证、可提交）
+
+### S1（本批）：迁入引擎无关/底座类型 + `DocumentSceneStore` 核心
+- 新建 `UiCad/src/MultiDoc/`：
+  - `DocumentIdentity.h`：迁入 `AprX::IDocumentIdentitySource` / `IDocumentCloseGuard`（纯 Qt 接口，无 Engine 依赖），命名空间 `CadUi`（保持语义不变）。
+  - `DocumentLifecycle.h/.cpp`（若需拆分）：迁入 `DocumentLifecycle` / `DocumentLifecycleHost`（纯 Qt/容器，无 Engine）。
+  - `DocumentSceneStore.h/.cpp`：迁入 `DocumentSceneContext` / `DocumentSharedServices` / `DocumentSceneStore` / `IDocumentOperationBindings` / `IDocumentExportBinding`，命名空间 `CadUi`；Engine include 保留在 `.cpp`（与现有 UiCad/src 内部实现一致，Engine 头不进入 public include）。
+  - `DocumentOperationBindings.h/.cpp`、`DocumentExportBinding.h/.cpp`：迁入并适配命名空间/包含路径。
+- `UiCad/CMakeLists.txt`：新增 `src/MultiDoc` glob 并加入 `UiCad` target sources（私有）。
+- AprilX 侧本批**不删除原文件**（先并存），仅确保 UiCad 新增代码可编译；后续批次再切换引用并删除。
+
+### S2：视口工厂与 MultiDocumentHost/SceneBinding 真实实现
+- 迁入 `CadDocumentViewportFactory` 核心为 `UiCad/src/MultiDoc/DocumentViewportFactory.*`（去掉对 AprilX `DocumentManager/DocumentSession/AprilXBridge` 的直接依赖，改为回调/接口注入）。
+- 在 `UiCad/src/MultiDoc/` 实现 `MultiDocumentHostService`（实现 `IMultiDocumentHost`）与 `SceneBindingService`（实现 `ISceneBinding`），内部持有 `DocumentSceneStore`。
+- `CadServices` 用真实实现替换空壳（保持 `Services` 接口不变）。
+
+### S3：AprilX 端口切薄/删除 + 组装收口
+- `CadCommandPort` 改为薄适配（转发 `IMultiDocumentHost::executeCommand/importFile/exportFile`）或由 bridge 直连 host；删除 `m_sceneStore` 直持。
+- `CadSceneBindingPort` 改为薄适配（转发 `ISceneBinding`）或删除。
+- `CadDocumentViewportFactory`/`DocumentSceneStore`/`*Bindings*` 客户侧文件删除；`CadComposition`/`CustomerModule` 改走 `services.multiDocument()/sceneBinding()`。
+- `AprilX/CMakeLists.txt` 私有 include（`Main/Src`、`UiCad/src`、`UiCad/commands`）按实际残留 shrink。
+
+### S4：门禁与债务清零
+- 清零 `_customer_engine_debt` 中 AprilX 条目（随 S3 文件删除/迁移自然归零）。
+- 收紧 `_customer_uicad_internal_caps` / `_customer_cmake_private_include_caps` 中 AprilX 项。
+- 全量构建 + 门禁 + AprilX 测试通过后提交推送。
+
+## 4. 关键约束
+- `UiCad/include/UiCad/MultiDocument.h` 是已落地的公共契约，本次迁移**不改签名**；若发现缺口，先更新 P1 §3.7 再改代码。
+- Engine/Engine2D/Engine3D/FileIO/CAM/Hardware 头只允许出现在 `UiCad/src/**`（私有实现）与既有允许位置，不进入 `UiCad/include/**` 公共头。
+- `DocumentManager/DocumentSession/DocumentUiState` 等 AprilX QML 模型层留在客户侧；UiCad 只依赖 `IDocumentIdentitySource` 这类窄接口。
+- 每批：三目录构建（受影响时）+ 相关 ctest + boundary check；提交信息中文 + `Co-authored-by: Kimi K3 <noreply@moonshot.cn>`。

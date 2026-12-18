@@ -48,12 +48,18 @@ file(GLOB_RECURSE _uicad_algorithms_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.h")
 
+# 多文档引擎核心（P1 WP3）：从 AprilX/ports 迁入，内部可依赖 Engine。
+file(GLOB_RECURSE _uicad_multidoc_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/MultiDoc/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/MultiDoc/*.h")
+
 target_sources(UiCad PRIVATE
     ${_uicad_ui_sources}
     ${_uicad_shared_sources}
     ${_uicad_services_sources}
     ${_uicad_client_sources}
     ${_uicad_algorithms_sources}
+    ${_uicad_multidoc_sources}
     ${_uicad_runtime_sources}
     # 公共头中的 Q_OBJECT 类需纳入 AUTOMOC 扫描。
     "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h"
