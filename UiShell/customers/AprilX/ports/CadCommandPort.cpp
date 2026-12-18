@@ -117,6 +117,50 @@ namespace AprX
 
         const bool want3D = params.value(QStringLiteral("kind")).toString() == QLatin1String("3D");
         const QString documentId = params.value(QStringLiteral("documentId")).toString();
+
+        // 已装配 UiCad Runtime 时优先走 MultiDocService（S3）。
+        if (m_services)
+        {
+            if (documentId.isEmpty())
+                return false;
+
+            static const QSet<QString> viewCommands = {
+                QStringLiteral("view.zoom_in"), QStringLiteral("view.zoom_out"),
+                QStringLiteral("view.zoom_fit"), QStringLiteral("view.fit_all"),
+                QStringLiteral("view.zoom_selection"), QStringLiteral("view.reset"),
+                QStringLiteral("view.pan"), QStringLiteral("view.center_selection")
+            };
+            if (viewCommands.contains(commandId)
+                && (m_services->multiDocument().activeDocumentId() != documentId || want3D))
+                return false;
+
+            if (commandId == QStringLiteral("file.export"))
+            {
+                const auto r = m_services->multiDocument().executeCommand(documentId, commandId, params);
+                if (r.state == CadUi::CadCommandState::Succeeded)
+                    return true;
+                return false;
+            }
+
+            const QString toolName = CadPorts::toolNameForCommandId(commandId);
+            if (!toolName.isEmpty() && !want3D && m_toolCommandHandler
+                && m_toolCommandHandler(documentId, toolName))
+                return true;
+
+            // 导入：无 filePath 时走对话框（QML/上层未提供路径的兼容路径）。
+            if (commandId.startsWith(QLatin1String("file.import")) && params.value(QStringLiteral("filePath")).toString().isEmpty())
+                return tryDispatchImport(commandId, params);
+
+            const auto r = m_services->multiDocument().executeCommand(documentId, commandId, params);
+            if (r.state == CadUi::CadCommandState::Unmapped)
+            {
+                if (commandId.startsWith(QLatin1String("file.import")))
+                    return tryDispatchImport(commandId, params);
+                return false;
+            }
+            return r.state == CadUi::CadCommandState::Succeeded;
+        }
+
         DocumentSceneStore* store = m_sceneStore;
         if (documentId.isEmpty() || !store || !store->identityContains(documentId)
             || store->isClosing(documentId))
