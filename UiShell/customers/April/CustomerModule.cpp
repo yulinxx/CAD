@@ -32,9 +32,9 @@
 #include "ports/FileDropHandler.h"          // 文件拖放导入
 #include "ports/SceneTreeBinding.h"        // 场景树面板 ← 2D 场景变更流
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
-#include "algorithm/ArrayAlgorithmSlice.h"
-#include "algorithm/ArrayRevisionSource.h"
-#include "algorithm/ArrayCommandController.h"
+#include "UiCad/Algorithms/Array/ArrayAlgorithmSlice.h"
+#include "UiCad/Algorithms/Array/ArrayRevisionSource.h"
+#include "UiCad/Algorithms/Array/ArrayCommandController.h"
 #include "UiDialogs/SchemaParameterDialog.h"
 #include "UiCad/ProductStartup.h"
 #include "AppPathManager.h"
@@ -72,9 +72,9 @@ namespace Apr
             // wiring 先于算法对象析构；算法服务和 applier 必须比命令拦截器更早销毁。
             std::unique_ptr<CadPorts::ApplyingAlgorithmService> algorithmService;
             AA::AlgorithmCatalog algorithmCatalog;
-            std::unique_ptr<Apr::ArrayResultApplier> arrayApplier;
-            std::unique_ptr<Apr::ArrayRevisionSource> arrayRevisionSource;
-            std::unique_ptr<Apr::ArrayCommandController> arrayController;
+            std::unique_ptr<CadUi::ArrayResultApplier> arrayApplier;
+            std::unique_ptr<CadUi::ArrayRevisionSource> arrayRevisionSource;
+            std::unique_ptr<CadUi::ArrayCommandController> arrayController;
             bool arrayCommandActive = false;
             CenterView centerView;
             PanelFactory panels;
@@ -215,7 +215,7 @@ namespace AA
 
         auto* parts = new Apr::ModuleParts();
         parts->algorithmService = std::make_unique<CadPorts::ApplyingAlgorithmService>();
-        parts->algorithmCatalog.add(Apr::createArrayAlgorithmDescriptor());
+        parts->algorithmCatalog.add(CadUi::createArrayAlgorithmDescriptor());
 
         CustomerModule module;
         module.owner = parts;
@@ -373,13 +373,13 @@ namespace AA
             Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
             if (scene)
             {
-                parts->arrayApplier = std::make_unique<Apr::ArrayResultApplier>(edit);
-                parts->arrayRevisionSource = std::make_unique<Apr::ArrayRevisionSource>(scene);
-                parts->arrayController = std::make_unique<Apr::ArrayCommandController>(
+                parts->arrayApplier = std::make_unique<CadUi::ArrayResultApplier>(edit);
+                parts->arrayRevisionSource = std::make_unique<CadUi::ArrayRevisionSource>(scene);
+                parts->arrayController = std::make_unique<CadUi::ArrayCommandController>(
                     parts->algorithmService.get(), scene);
-                parts->algorithmService->setResultApplier(Apr::kArrayAlgorithmId, parts->arrayApplier.get());
+                parts->algorithmService->setResultApplier(CadUi::kArrayAlgorithmId, parts->arrayApplier.get());
                 parts->algorithmService->setDocumentRevisionSource(
-                    Apr::kArrayAlgorithmId, parts->arrayRevisionSource.get());
+                    CadUi::kArrayAlgorithmId, parts->arrayRevisionSource.get());
                 parts->algorithmService->setCallbackGuard(QCoreApplication::instance());
                 parts->arrayController->setStatusSink(QCoreApplication::instance(),
                     [parts](const QString& message, bool error) {

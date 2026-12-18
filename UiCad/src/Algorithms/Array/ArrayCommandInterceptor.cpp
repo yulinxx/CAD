@@ -1,12 +1,12 @@
-#include "ArrayCommandInterceptor.h"
+#include "UiCad/Algorithms/Array/ArrayCommandInterceptor.h"
 
-#include "ArrayAlgorithmSlice.h"
+#include "UiCad/Algorithms/Array/ArrayAlgorithmSlice.h"
 
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSet>
 
-namespace Apr
+namespace CadUi
 {
     ArrayCommandInterceptor::ArrayCommandInterceptor()
     {
@@ -103,4 +103,4 @@ namespace Apr
         m_submit(request.parameters);
         return true;
     }
-}  // namespace Apr
+}  // namespace CadUi

@@ -10,7 +10,7 @@
 
 class QWidget;
 
-namespace Apr
+namespace CadUi
 {
     class AprilWorkbench;
 
@@ -50,4 +50,4 @@ namespace Apr
         DialogFactory m_dialogFactory;
         ErrorSink m_errorSink;
     };
-}  // namespace Apr
+}  // namespace CadUi

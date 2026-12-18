@@ -237,17 +237,19 @@ msUiAddTest(NAME ModalDialog
 # ------------------------------------------------------------
 # April 菜单目录：直接编译客户的 Commands.cpp，验证 ui.json 菜单节点都能被登记。
 set(_UI_April_dir "${UI_SHELL_SOURCE_DIR}/customers/April")
+set(_uicad_array_dir "${CMAKE_SOURCE_DIR}/UiCad/src/Algorithms/Array")
 msUiAddTest(NAME AprilMenuCatalog
     SOURCES unit/Customers/tstAprilMenuCatalog.cpp
             "${_UI_April_dir}/commands/Commands.cpp"
-            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+            "${_uicad_array_dir}/ArrayCommandInterceptor.cpp"
+            "${_uicad_array_dir}/ArrayAlgorithmSlice.cpp"
     LIBS ${UI_CONTRACT_TARGET} ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D
     LABELS unit)
 msUiTestTargetName(_tstAprilMenuCatalog AprilMenuCatalog)
 target_include_directories(${_tstAprilMenuCatalog} PRIVATE
     "${_UI_April_dir}"
-    "${CMAKE_SOURCE_DIR}/UiCad"
+    "${CMAKE_SOURCE_DIR}/UiCad/include"
+    "${CMAKE_SOURCE_DIR}/UiCad/src"
     "${CMAKE_SOURCE_DIR}/Main/Src")
 target_compile_definitions(${_tstAprilMenuCatalog} PRIVATE
     APRIL_PROFILE_PATH="${_UI_April_dir}/ui.json")
@@ -512,36 +514,40 @@ if(TARGET UiApril AND TARGET UI2D)
 endif()
 
 # 阵列纵切片：Schema/通用表单、命令拦截、真实场景计算与落库。
+# April 算法切片：Schema/通用参数对话框/命令拦截/真实结果落库。
 if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
+    set(_uicad_array_dir "${CMAKE_SOURCE_DIR}/UiCad/src/Algorithms/Array")
     msUiAddTest(NAME AlgorithmSchema
         SOURCES unit/Customers/tstAlgorithmSchema.cpp
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+            "${_uicad_array_dir}/ArrayAlgorithmSlice.cpp"
         LIBS ${UI_SHELL_TARGET} ${UI_DIALOGS_TARGET} UI2D UICommon EngineCommon Engine2D
         LABELS unit
         GUI)
     msUiTestTargetName(_tstAlgorithmSchema AlgorithmSchema)
     target_include_directories(${_tstAlgorithmSchema} PRIVATE
         "${_UI_April_dir}"
-        "${CMAKE_SOURCE_DIR}/UiCad"
+        "${CMAKE_SOURCE_DIR}/UiCad/include"
+        "${CMAKE_SOURCE_DIR}/UiCad/src"
         "${UI_SHELL_SOURCE_DIR}/dialogs/include")
 
     msUiAddTest(NAME ArrayCommandInterceptor
         SOURCES unit/Customers/tstArrayCommandInterceptor.cpp
-            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
+            "${_uicad_array_dir}/ArrayCommandInterceptor.cpp"
+            "${_uicad_array_dir}/ArrayAlgorithmSlice.cpp"
             "${_UI_April_dir}/commands/Commands.cpp"
         LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D
         LABELS unit)
     msUiTestTargetName(_tstArrayCommandInterceptor ArrayCommandInterceptor)
     target_include_directories(${_tstArrayCommandInterceptor} PRIVATE
         "${_UI_April_dir}"
-        "${CMAKE_SOURCE_DIR}/UiCad")
+        "${CMAKE_SOURCE_DIR}/UiCad/include"
+        "${CMAKE_SOURCE_DIR}/UiCad/src")
 
     msUiAddTest(NAME ArrayAlgorithmSlice
         SOURCES unit/Customers/tstArrayAlgorithmSlice.cpp
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
-            "${_UI_April_dir}/algorithm/ArrayCommandController.cpp"
-            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
+            "${_uicad_array_dir}/ArrayAlgorithmSlice.cpp"
+            "${_uicad_array_dir}/ArrayCommandController.cpp"
+            "${_uicad_array_dir}/ArrayCommandInterceptor.cpp"
             "${_UI_April_dir}/commands/Commands.cpp"
         LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
@@ -549,7 +555,8 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiTestTargetName(_tstArrayAlgorithmSlice ArrayAlgorithmSlice)
     target_include_directories(${_tstArrayAlgorithmSlice} PRIVATE
         "${_UI_April_dir}"
-        "${CMAKE_SOURCE_DIR}/UiCad"
+        "${CMAKE_SOURCE_DIR}/UiCad/include"
+        "${CMAKE_SOURCE_DIR}/UiCad/src"
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 

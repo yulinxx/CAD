@@ -5,7 +5,7 @@
 #include "UiShell/Contract/IDocumentRevisionSource.h"
 #include "Engine2D/Core/SceneManager.h"
 
-namespace Apr
+namespace CadUi
 {
     class ArrayRevisionSource final : public AA::IDocumentRevisionSource
     {
@@ -22,4 +22,4 @@ namespace Apr
     private:
         Eg::SceneManager* m_scene = nullptr;
     };
-}  // namespace Apr
+}  // namespace CadUi

@@ -1,6 +1,6 @@
 #include <QtTest/QtTest>
 
-#include "algorithm/ArrayCommandInterceptor.h"
+#include "UiCad/Algorithms/Array/ArrayCommandInterceptor.h"
 #include "commands/Commands.h"
 
 class ArrayCommandInterceptorTest : public QObject
@@ -18,7 +18,7 @@ private slots:
 
 void ArrayCommandInterceptorTest::onlyHandlesEnabledArrayCommand()
 {
-    Apr::ArrayCommandInterceptor interceptor;
+    CadUi::ArrayCommandInterceptor interceptor;
     int submissions = 0;
     interceptor.setSubmit([&](const QJsonObject&) { ++submissions; });
 
@@ -35,7 +35,7 @@ void ArrayCommandInterceptorTest::onlyHandlesEnabledArrayCommand()
 
 void ArrayCommandInterceptorTest::explicitParametersDoNotOpenDialog()
 {
-    Apr::ArrayCommandInterceptor interceptor;
+    CadUi::ArrayCommandInterceptor interceptor;
     interceptor.setEnabled(true);
     int dialogs = 0;
     int submissions = 0;
@@ -60,7 +60,7 @@ void ArrayCommandInterceptorTest::explicitParametersDoNotOpenDialog()
 
 void ArrayCommandInterceptorTest::menuUsesDialogAndCancelDoesNotSubmit()
 {
-    Apr::ArrayCommandInterceptor interceptor;
+    CadUi::ArrayCommandInterceptor interceptor;
     interceptor.setEnabled(true);
     int dialogs = 0;
     int submissions = 0;
@@ -84,9 +84,9 @@ void ArrayCommandInterceptorTest::menuUsesDialogAndCancelDoesNotSubmit()
 
 void ArrayCommandInterceptorTest::parsesNestedAndJsonStringParameters()
 {
-    Apr::ArrayCommandInterceptor interceptor;
-    Apr::ArrayCommandInterceptor::Request request;
-    QVERIFY(Apr::ArrayCommandInterceptor::parseRequest({}, &request));
+    CadUi::ArrayCommandInterceptor interceptor;
+    CadUi::ArrayCommandInterceptor::Request request;
+    QVERIFY(CadUi::ArrayCommandInterceptor::parseRequest({}, &request));
     QVERIFY(!request.hasExplicitParameters);
 
     QVariantMap nested{
@@ -95,12 +95,12 @@ void ArrayCommandInterceptorTest::parsesNestedAndJsonStringParameters()
             { QStringLiteral("count"), 9 }
         } }
     };
-    QVERIFY(Apr::ArrayCommandInterceptor::parseRequest(nested, &request));
+    QVERIFY(CadUi::ArrayCommandInterceptor::parseRequest(nested, &request));
     QVERIFY(request.hasExplicitParameters);
     QCOMPARE(request.parameters.value(QStringLiteral("count")).toInt(), 9);
 
     const QString json = QStringLiteral("{\"rows\":2,\"cols\":6}");
-    QVERIFY(Apr::ArrayCommandInterceptor::parseRequest(
+    QVERIFY(CadUi::ArrayCommandInterceptor::parseRequest(
         { { QStringLiteral("params"), json } }, &request));
     QCOMPARE(request.parameters.value(QStringLiteral("rows")).toInt(), 2);
     QCOMPARE(request.parameters.value(QStringLiteral("cols")).toInt(), 6);
@@ -108,7 +108,7 @@ void ArrayCommandInterceptorTest::parsesNestedAndJsonStringParameters()
 
 void ArrayCommandInterceptorTest::malformedParameterEnvelopeIsRejected()
 {
-    Apr::ArrayCommandInterceptor interceptor;
+    CadUi::ArrayCommandInterceptor interceptor;
     interceptor.setEnabled(true);
     int dialogs = 0;
     int submissions = 0;
@@ -126,8 +126,8 @@ void ArrayCommandInterceptorTest::malformedParameterEnvelopeIsRejected()
     };
     for (const QVariantMap& values : invalidRequests)
     {
-        Apr::ArrayCommandInterceptor::Request parsed;
-        QVERIFY(!Apr::ArrayCommandInterceptor::parseRequest(values, &parsed));
+        CadUi::ArrayCommandInterceptor::Request parsed;
+        QVERIFY(!CadUi::ArrayCommandInterceptor::parseRequest(values, &parsed));
         QVERIFY(interceptor.dispatch(QStringLiteral("algo.array"), values));
     }
     QCOMPARE(dialogs, 0);

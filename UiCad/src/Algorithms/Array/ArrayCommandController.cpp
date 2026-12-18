@@ -1,9 +1,9 @@
-#include "ArrayCommandController.h"
+#include "UiCad/Algorithms/Array/ArrayCommandController.h"
 
 #include <QObject>
 #include <QUuid>
 
-namespace Apr
+namespace CadUi
 {
     ArrayCommandController::ArrayCommandController(CadPorts::ApplyingAlgorithmService* service,
         Eg::SceneManager* scene, QObject* parent)
@@ -76,4 +76,4 @@ namespace Apr
             }
         });
     }
-}  // namespace Apr
+}  // namespace CadUi

@@ -5,9 +5,9 @@
 
 #include <functional>
 
-#include "ArrayAlgorithmSlice.h"
+#include "UiCad/Algorithms/Array/ArrayAlgorithmSlice.h"
 
-namespace Apr
+namespace CadUi
 {
     class ArrayCommandController : public QObject
     {
@@ -33,4 +33,4 @@ namespace Apr
         QPointer<QObject> m_guard;
         quint64 m_taskSequence = 0;
     };
-}  // namespace Apr
+}  // namespace CadUi
