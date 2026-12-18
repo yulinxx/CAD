@@ -14,6 +14,8 @@
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/DocumentSceneStore.h"
 #include "ports/DocumentExportBinding.h"
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
 
 #if BUILD_UI3D
 #include "UiCad/ports/Viewport3DServices.h"
@@ -23,6 +25,12 @@
 
 namespace AprX
 {
+    void CadCommandPort::attach(CadUi::Runtime& runtime)
+    {
+        m_services = &runtime.services();
+        m_connected = true;
+    }
+
     bool CadCommandPort::isConnected() const
     {
         return m_connected && m_sceneStore != nullptr;

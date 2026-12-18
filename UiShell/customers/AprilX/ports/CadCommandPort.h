@@ -13,6 +13,8 @@
 #include "ICadCommandPort.h"
 #include "DocumentSceneStore.h"
 
+namespace CadUi { class Runtime; class Services; }
+
 namespace AprX
 {
 
@@ -28,6 +30,7 @@ namespace AprX
 
         void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
         void setConnected(bool connected) { m_connected = connected; }
+        void attach(CadUi::Runtime& runtime);
         void setImportDispatcher(ImportDispatcher dispatcher) { m_importDispatcher = std::move(dispatcher); }
         void setToolCommandHandler(std::function<bool(const QString&, const QString&)> handler)
         {
@@ -46,6 +49,7 @@ namespace AprX
         ImportDispatcher m_importDispatcher;
         std::function<bool(const QString&, const QString&)> m_toolCommandHandler;
         bool m_connected = false;
+        CadUi::Services* m_services = nullptr;
     };
 }  // namespace AprX
 
