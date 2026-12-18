@@ -4,6 +4,8 @@
 #include "MultiDoc/DocumentOperationBindings.h"
 #include "UI/Services/SelectionService.h"
 #include "UI/Services/ViewportActionHub.h"
+#include "CadCommandExecution.h"
+#include "UI2D/Operation/OperationBus.h"
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
@@ -26,6 +28,7 @@
 #include "UI3D/Edit/SceneEditService3D.h"
 #include "UI3D/Service/EntityPropertyEditSession3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
+#include "UI3D/Operation/OperationBus3D.h"
 #include "../../ports/Viewport3DServices.h"
 #endif
 
@@ -355,29 +358,67 @@ CadCommandResult MultiDocService::executeCommand(const QString& documentId, cons
                                                  const QVariantMap& params)
 {
     CadCommandResult result;
-    DocumentSceneContext* ctx = resolveContext(documentId);
-    if (!ctx)
+    const QString id = documentId.isEmpty() ? m_activeDocumentId : documentId;
+    if (id.isEmpty() || !m_documentIds.contains(id) || m_store.isClosing(id))
     {
         result.state = CadCommandState::Failed;
         result.operationResult.message = QStringLiteral("Document is not available.");
         return result;
     }
 
-    const bool want3D = isThreeD(documentId) || params.value(QStringLiteral("kind")).toString() == QLatin1String("3D");
+    // 导出：走文档导出绑定（文件路径由调用方提供）。
+    if (commandId == QStringLiteral("file.export"))
+    {
+        DocumentExportRequest req;
+        req.filePath = params.value(QStringLiteral("filePath")).toString();
+        req.format = isThreeD(id) ? QStringLiteral("3d") : QStringLiteral("2d");
+        if (req.filePath.isEmpty())
+        {
+            result.state = CadCommandState::Failed;
+            result.operationResult.message = QStringLiteral("Export path is empty.");
+            return result;
+        }
+        bool ok = false;
+        QString err;
+        exportFile(id, req, [&](bool success, const QString& message) { ok = success; err = message; });
+        result.mapped = true;
+        result.state = ok ? CadCommandState::Succeeded : CadCommandState::Failed;
+        result.operationResult.success = ok;
+        result.operationResult.message = err;
+        return result;
+    }
+
+    // 导入：仅支持显式 import 命令（文件路径由调用方给出时执行；否则交由上层处理）。
+    if (commandId.startsWith(QLatin1String("file.import")))
+    {
+        const QString path = params.value(QStringLiteral("filePath")).toString();
+        if (path.isEmpty())
+        {
+            result.state = CadCommandState::Unmapped;
+            result.operationResult.message = QStringLiteral("Import path is empty.");
+            return result;
+        }
+        QString err;
+        const bool ok = importFile(id, path, &err);
+        result.mapped = true;
+        result.state = ok ? CadCommandState::Succeeded : CadCommandState::Failed;
+        result.operationResult.success = ok;
+        result.operationResult.message = err;
+        return result;
+    }
+
+    const bool want3D = isThreeD(id) || params.value(QStringLiteral("kind")).toString() == QLatin1String("3D");
 #if BUILD_UI3D
     if (want3D)
     {
-        DocumentSceneContext* ctx3d = resolveContext(documentId, true);
+        DocumentSceneContext* ctx3d = resolveContext(id, true);
         if (!ctx3d || !ctx3d->services3D || !ctx3d->services3D->operationBus())
         {
-            result.state = CadCommandState::Failed;
+            result.state = CadCommandState::MissingBus;
             result.operationResult.message = QStringLiteral("3D context is not available.");
             return result;
         }
-        // 3D dispatch is handled by the port/command adapter; keep a safe failure here for now.
-        result.state = CadCommandState::Failed;
-            result.operationResult.message = QStringLiteral("3D command dispatch is not wired in MultiDocService yet.");
-        return result;
+        return CadPorts::executeSingle3D(commandId, ctx3d->services3D->operationBus(), params);
     }
 #else
     if (want3D)
@@ -388,19 +429,56 @@ CadCommandResult MultiDocService::executeCommand(const QString& documentId, cons
     }
 #endif
 
-    if (!ctx->operationBus2D)
+    DocumentSceneContext* ctx = resolveContext(id);
+    if (!ctx || !ctx->operationBus2D)
     {
         result.state = CadCommandState::MissingBus;
         result.operationResult.message = QStringLiteral("2D operation bus is not available.");
         return result;
     }
 
-    // Minimal 2D dispatch: tool command goes to viewport active tool when present.
-    (void)commandId;
-    (void)params;
-    result.state = CadCommandState::Failed;
-        result.operationResult.message = QStringLiteral("2D command dispatch is not wired in MultiDocService yet.");
-    return result;
+    const QString toolName = CadPorts::toolNameForCommandId(commandId);
+    const bool isToolCommand = !toolName.isEmpty();
+    if (isToolCommand)
+    {
+        if (auto* vp = viewportForDocument(id))
+        {
+            if (vp->setActiveTool(toolName))
+            {
+                result.mapped = true;
+                result.state = CadCommandState::Succeeded;
+                result.operationResult.success = true;
+                return result;
+            }
+        }
+    }
+
+    OperationBus* bus = ctx->operationBus2D.get();
+    const QString routedCommandId = commandId == QLatin1String("view.fit_all")
+        ? QStringLiteral("view.zoom_fit") : commandId;
+    const CadCommandResult result2d = CadPorts::executeSingle2D(routedCommandId, bus, params,
+        CadPorts::BareOperationPolicy::RequireHandler);
+    if (isToolCommand)
+    {
+        CadCommandResult out = result2d;
+        out.operationResult.success = result2d.handlerPresent && result2d.operationResult.success;
+        if (out.operationResult.success)
+            out.state = CadCommandState::Succeeded;
+        return out;
+    }
+    if (result2d.route == CadCommandRoute::Menu || result2d.route == CadCommandRoute::Dialog)
+        return result2d;
+    if (result2d.state == CadCommandState::Unmapped)
+    {
+        if (commandId.startsWith(QLatin1String("file.import")))
+        {
+            result.state = CadCommandState::Unmapped;
+            result.operationResult.message = QStringLiteral("Import command requires file path.");
+            return result;
+        }
+        return result2d;
+    }
+    return result2d;
 }
 
 void MultiDocService::setLifecycleCallbacks(DocumentLifecycleCallbacks callbacks)

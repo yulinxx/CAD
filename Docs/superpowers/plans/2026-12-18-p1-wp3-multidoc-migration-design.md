@@ -41,7 +41,7 @@ P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁�
 - 迁入 `CadDocumentViewportFactory` 核心为 `UiCad/src/MultiDoc/DocumentViewportFactory.*`（去掉对 AprilX `DocumentManager/DocumentSession/AprilXBridge` 的直接依赖，改为回调/接口注入）。
 - 在 `UiCad/src/MultiDoc/` 实现 `MultiDocumentHostService`（实现 `IMultiDocumentHost`）与 `SceneBindingService`（实现 `ISceneBinding`），内部持有 `DocumentSceneStore`。
 - [x] 已落地 `MultiDocService`（同时实现 `IMultiDocumentHost` + `ISceneBinding`）并接入 `CadServices`；SceneBinding 查询/选择/可见锁定/重命名/属性已真实走 `DocumentSceneStore`。
-- [ ] `executeCommand` 仍为占位（需接入 CadCommandExecution/CadCommandPort 分发逻辑）；viewport/命令完整闭环待 S2 后续/S3。
+- [x] `executeCommand` 已接入 `CadPorts::executeSingle2D/3D` + import/export 分支（S2b）。
 - `CadServices` 用真实实现替换空壳（保持 `Services` 接口不变）。
 
 ### S3：AprilX 端口切薄/删除 + 组装收口
