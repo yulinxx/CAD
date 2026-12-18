@@ -36,9 +36,20 @@
 #include <QWidget>
 
 #include <algorithm>
+#include <unordered_set>
 
 namespace CadUi
 {
+namespace
+{
+std::unordered_set<MultiDocService*>& s_instances()
+{
+    static std::unordered_set<MultiDocService*> instances;
+    return instances;
+}
+} // namespace
+
+
 namespace
 {
 QString displayNameForRow(const SceneTreeRowMeta2D& meta)
@@ -108,6 +119,7 @@ MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
     : m_root(root)
     , m_identity(std::make_unique<IdentitySource>(*this))
 {
+    s_instances().insert(this);
     m_store.setIdentitySource(m_identity.get());
     m_store.contextCreated = [this](const QString& id) {
         if (m_lifecycleCallbacks.contextCreated)
@@ -127,8 +139,21 @@ MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
     m_store.documentDirtyChanged = [this](const QString&, bool) { notifyChanged(); };
 }
 
+MultiDocService* MultiDocService::from(IMultiDocumentHost& host)
+{
+    auto* p = static_cast<MultiDocService*>(&host);
+    return s_instances().count(p) ? p : nullptr;
+}
+
+const MultiDocService* MultiDocService::from(const IMultiDocumentHost& host)
+{
+    auto* p = static_cast<const MultiDocService*>(&host);
+    return s_instances().count(const_cast<MultiDocService*>(p)) ? p : nullptr;
+}
+
 MultiDocService::~MultiDocService()
 {
+    s_instances().erase(this);
     // 先断观察回调，再释放视口与场景上下文。
     m_changeHandler = {};
     m_lifecycleCallbacks = {};

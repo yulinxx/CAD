@@ -31,6 +31,10 @@ public:
     explicit MultiDocService(ApplicationCompositionRoot& root);
     ~MultiDocService() override;
 
+    // 内部：RTTI 跨目标不稳定时的受控识别。
+    static MultiDocService* from(IMultiDocumentHost& host);
+    static const MultiDocService* from(const IMultiDocumentHost& host);
+
     MultiDocService(const MultiDocService&) = delete;
     MultiDocService& operator=(const MultiDocService&) = delete;
 

@@ -39,7 +39,7 @@ void syncMultiDocumentState(Services& services,
 
 void* multiDocumentStoreOpaque(Services& services)
 {
-    auto* svc = asMultiDoc(services);
+    auto* svc = MultiDocService::from(services.multiDocument());
     return svc ? static_cast<void*>(&svc->store()) : nullptr;
 }
 } // namespace CadUi
