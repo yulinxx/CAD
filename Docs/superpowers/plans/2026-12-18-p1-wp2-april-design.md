@@ -143,3 +143,32 @@ virtual void setStateChangedHandler(std::function<void()> handler) = 0;
    `bus2D`/`bus3D` 来源；图层桥信号与场景监视器订阅改用
    `layers().changeNotifier()`（需先修正 `LayerService::changeNotifier()` 的
    返回源，见 §3.3）与 `selectionEvents()` 订阅。
+
+## 7. 已确认设计补充：场景树行数据产出者
+
+**结论**：行数据（拓扑行、行元、群组成员）由能力接口产出，即
+`UiCad/src/Client/SceneTree/` 内部实现的窄接口返回**纯数据模型**，
+而不是让客户代码调用 `SceneTreeBuilder2D`/`SceneTreeBuilder3D` 或再拿到
+Engine 场景。具体：
+
+- 2D 能力接口（草案）在 §3.1 基础上新增：
+
+```cpp
+// 全量拓扑（纯数据）；增量合并仍用 revision 查询。
+virtual SceneTreeTopology2D buildTopology2D() const = 0;
+// 单行元；由实现内部完成（SceneTreeBuilder2D::rowMeta 的干净化封装）。
+virtual SceneTreeRowMeta2D rowMeta2D(const SceneTreeRow2D& row) const = 0;
+// 群组成员列表（纯数据）。
+virtual QVector<SceneTreeRow2D> groupMembers2D(qint64 groupId) const = 0;
+```
+
+- 3D 能力接口（草案）新增：
+
+```cpp
+virtual SceneTreeModel3D buildModel3D() const = 0;
+```
+
+- 客户 `SceneTreeDataSource` 收到能力后只消费 `SceneTreeTopology2D` /
+  `SceneTreeRowMeta2D` / `SceneTreeModel3D`（均为 `UiCad/include/UiCad/Kit/`
+  下的纯值类型），`SceneTreePanel` 继续按现有模型接口消费，无需再接触
+  Engine 类型或内部 builder。
