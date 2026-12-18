@@ -462,11 +462,10 @@ set(_customer_uicad_internal_caps
     "customers/AprilX/ports/CadCommandPort.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.h=1"
-    "customers/AprilX/ports/CadLaserProcessPort.cpp=1"
     "customers/AprilX/ports/CadSceneBindingPort.cpp=4"
     "customers/AprilX/ports/DocumentOperationBindings.cpp=5"
     "customers/AprilX/ports/DocumentSceneStore.cpp=4")
-set(_customer_uicad_internal_total_cap 31)
+set(_customer_uicad_internal_total_cap 30)
 set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

@@ -8,12 +8,9 @@
 
 #include "model/DocumentLifecycle.h"
 #include "DocumentSceneStore.h"
-#include "UiCad/Ports/CompositionPorts.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
-#include "UI2D/Operation/OperationBus.h"
 #include "UiCad/Safety.h"
-#include "UiCad/src/UI/Safety/EmergencyStopController.h"
 #include "laser/LaserParams.h"
 
 namespace AprX
@@ -196,20 +193,10 @@ namespace AprX
         // 安全优先：即使加工传输不可用或只接通一部分，也要触发硬件急停与控制器锁存。
         bool ok = true;
         QString err;
-        CadUi::ILaserJobService* jobs = jobService();
-        if (jobs)
+        if (m_services)
         {
-            // UiCad 端口内部先请求 DeviceHost 关光/停机，再锁存急停状态机。
-            jobs->requestEmergencyStop();
-        }
-        else if (auto* ports = m_services ? dynamic_cast<CadUi::CompositionPorts*>(m_services) : nullptr)
-        {
-            if (EmergencyStopController* safety = ports->emergencyStopController())
-                safety->triggerEmergencyStop();
-            // 组合根注册的 Laser_EmergencyStop 负责请求 DeviceHost 停光停机并中止根作业；
-            // 客户端口不持有组合根，只能经过渡窄口的总线执行同一动作。
-            if (OperationBus* bus = ports->operationBus2D())
-                bus->run(OperationId::Laser_EmergencyStop);
+            // SafetyAdapter 内部：请求 DeviceHost 关光/停机 -> 中止作业 -> 锁存急停状态机。
+            m_services->safety().triggerEmergencyStop();
         }
         if (m_jobTransport)
         {
@@ -219,7 +206,7 @@ namespace AprX
             if (!abortErr.isEmpty())
                 err = abortErr;
         }
-        else if (jobs)
+        else if (CadUi::ILaserJobService* jobs = jobService())
         {
             QString abortErr;
             if (jobs->isRunning() || jobs->isPaused())
