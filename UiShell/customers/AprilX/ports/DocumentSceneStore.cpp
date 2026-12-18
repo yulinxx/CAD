@@ -27,7 +27,7 @@
 #include "UI2D/Operation/AlgorithmRunner.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UI2D/Operation/CommandCatalog.h"
-#include "UiCad/Composition/OpRegistryTypes.h"
+#include "../../../../UiCad/src/Composition/OpRegistryTypes.h"
 #include "UI2D/Edit/QtLayerManagerBridge.h"
 
 #if BUILD_UI3D

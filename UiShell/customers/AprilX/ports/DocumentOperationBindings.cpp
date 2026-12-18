@@ -6,10 +6,10 @@
 
 #include "DocumentOperationBindings.h"
 
-#include "UiCad/Composition/AlgorithmOperationRegistry.h"
-#include "UiCad/Composition/EditOperationRegistry.h"
-#include "UiCad/Composition/ImportExportServiceSetup.h"
-#include "UiCad/Composition/ViewOperationRegistry.h"
+#include "../../../../UiCad/src/Composition/AlgorithmOperationRegistry.h"
+#include "../../../../UiCad/src/Composition/EditOperationRegistry.h"
+#include "../../../../UiCad/src/Composition/ImportExportServiceSetup.h"
+#include "../../../../UiCad/src/Composition/ViewOperationRegistry.h"
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
 #include "Export/ExportDispatcher.h"

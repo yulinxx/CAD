@@ -15,8 +15,8 @@
 #include "ports/CompositionRootAdapter.h"
 #include "UiCad/Ports/DefaultViewportFactory.h"
 #include "UiCad/Ports/ICadViewport.h"
-#include "UiCad/Ports/RenderViewport2DAdapter.h"
-#include "UiCad/Ports/Viewport3DAdapter.h"
+#include "../../../../UiCad/ports/RenderViewport2DAdapter.h"
+#include "../../../../UiCad/ports/Viewport3DAdapter.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"

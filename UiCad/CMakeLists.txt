@@ -188,19 +188,8 @@ if(BUILD_TESTS)
         # P3 WP1：相对转发头（../ -> src/ports/commands）依赖内部 include 路径，
         # 在 P3 WP2/WP3 删除/内化前豁免（只减不增）。owner: P3 WP2/WP3。
         "CadCommandExecution.h"
-        "Kit/Render.h"
         "Kit/SceneTree.h"
-        "Composition/AlgorithmOperationRegistry.h"
-        "Composition/EditOperationRegistry.h"
-        "Composition/ImportExportServiceSetup.h"
-        "Composition/OpRegistryTypes.h"
-        "Composition/ViewOperationRegistry.h"
         "Ports/DefaultViewportFactory.h"
-        "Ports/DeleteSelected3DResultApplier.h"
-        "Ports/DrawnEntity2DResultApplier.h"
-        "Ports/RenderViewport2DAdapter.h"
-        "Ports/SceneCommand3DResultApplier.h"
-        "Ports/Viewport3DAdapter.h"
         "Ports/Viewport3DServices.h"
     )
     file(GLOB_RECURSE _public_headers_all
