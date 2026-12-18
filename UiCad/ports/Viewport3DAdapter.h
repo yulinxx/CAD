@@ -1,7 +1,7 @@
 #pragma once
 
 #include "UiShell/Export.h"
-#include "ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
 
 #include <functional>
 #include <memory>

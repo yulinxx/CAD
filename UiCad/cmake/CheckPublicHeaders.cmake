@@ -47,12 +47,11 @@ set(_relative_forward_caps
     "Ports/DefaultViewportFactory.h=1"
     "Ports/DeleteSelected3DResultApplier.h=1"
     "Ports/DrawnEntity2DResultApplier.h=1"
-    "Ports/ICadViewport.h=1"
     "Ports/RenderViewport2DAdapter.h=1"
     "Ports/SceneCommand3DResultApplier.h=1"
     "Ports/Viewport3DAdapter.h=1"
     "Ports/Viewport3DServices.h=1")
-set(_relative_forward_total_cap 24)
+set(_relative_forward_total_cap 23)
 
 # 内部 UI 实现头转发基线（只减不增）：允许公共聚合头与 Kit 头转发
 # UI/Common 窄接口，但转发面不得继续扩大。

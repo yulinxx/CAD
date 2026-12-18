@@ -7,7 +7,7 @@
 #include <memory>
 
 #include "UiShell/Export.h"
-#include "ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
 
 class RenderViewport2D;   // AprilUi；只在 .cpp 里 include
 class SceneDocument2D;    // AprilUi/AprilCore；不暴露 raw 给 UiShell

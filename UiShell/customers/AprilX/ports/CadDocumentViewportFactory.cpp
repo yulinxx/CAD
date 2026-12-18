@@ -9,7 +9,7 @@
 #include <QWidget>
 
 #include "DefaultViewportFactory.h"
-#include "ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
 #include "bridge/AprilXBridge.h"
 #include "UiCad/Services.h"
 #include "model/DocumentManager.h"

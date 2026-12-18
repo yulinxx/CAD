@@ -200,7 +200,6 @@ if(BUILD_TESTS)
         "Ports/DefaultViewportFactory.h"
         "Ports/DeleteSelected3DResultApplier.h"
         "Ports/DrawnEntity2DResultApplier.h"
-        "Ports/ICadViewport.h"
         "Ports/RenderViewport2DAdapter.h"
         "Ports/SceneCommand3DResultApplier.h"
         "Ports/Viewport3DAdapter.h"
