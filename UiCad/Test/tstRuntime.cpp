@@ -84,7 +84,7 @@ void TstRuntime::buildWithRealHostWindowSucceeds()
     QCOMPARE(runtime->services().kit().isAvailable(), false);
 }
 
-// 进程内只允许一个组合根：已有外来 root 时必须拒绝，释放后才可再装配。
+// 进程内只允许一个活动 Runtime：已有实例时必须拒绝，释放后才可再装配。
 void TstRuntime::buildRejectsForeignCompositionRoot()
 {
     QMainWindow firstWindow;

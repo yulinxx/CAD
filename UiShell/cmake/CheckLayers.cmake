@@ -565,12 +565,8 @@ if(_customer_cmake_private_include_total GREATER _customer_cmake_private_include
 endif()
 
 # UiCad 生产代码不得调用 ApplicationCompositionRoot::instance()（P3 WP4 去单例）。
-# 仅 src/Composition/** 允许（定义/兜底）；其余命中需冻结并迁移。
-# 注意：file(STRINGS REGEX) 在含 CJK 行上可能返回片段，故不做注释过滤，
-# 按匹配行数冻结（Runtime.cpp: 1 调用 + 1 注释 = 2）。
-set(_uicad_instance_caps
-    "UiCad/src/Runtime.cpp=2")
-set(_uicad_instance_total_cap 2)
+# 仅 src/Composition/** 允许（定义/兜底）；其余命中直接违规。
+set(_uicad_instance_total_cap 0)
 set(_uicad_instance_total 0)
 file(GLOB_RECURSE _uicad_prod_files
     "${UI_SOURCE_DIR}/../UiCad/src/*.h" "${UI_SOURCE_DIR}/../UiCad/src/*.cpp"
@@ -584,26 +580,9 @@ foreach(_file IN LISTS _uicad_prod_files)
     list(LENGTH _lines _file_hits)
     if(_file_hits GREATER 0)
         file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
-        # normalize ../UiCad prefix for cap matching
-        string(REPLACE "../UiCad/" "UiCad/" _rel_norm "${_rel}")
-        set(_cap_found FALSE)
-        foreach(_cap IN LISTS _uicad_instance_caps)
-            string(REPLACE "=" ";" _cap_parts "${_cap}")
-            list(GET _cap_parts 0 _cap_path)
-            list(GET _cap_parts 1 _cap_count)
-            if(_cap_path STREQUAL _rel_norm)
-                set(_cap_found TRUE)
-                math(EXPR _uicad_instance_total "${_uicad_instance_total} + ${_file_hits}")
-                if(_file_hits GREATER _cap_count)
-                    list(APPEND _violations
-                        "${_rel_norm}: ApplicationCompositionRoot::instance() grew to ${_file_hits} (cap ${_cap_count}, P3 WP4 shrink-only)")
-                endif()
-            endif()
-        endforeach()
-        if(NOT _cap_found)
-            list(APPEND _violations
-                "${_rel_norm}: ApplicationCompositionRoot::instance() forbidden outside src/Composition (${_file_hits}, P3 WP4)")
-        endif()
+        math(EXPR _uicad_instance_total "${_uicad_instance_total} + ${_file_hits}")
+        list(APPEND _violations
+            "${_rel}: ApplicationCompositionRoot::instance() forbidden outside src/Composition (${_file_hits}, P3 WP4)")
     endif()
 endforeach()
 if(_uicad_instance_total GREATER _uicad_instance_total_cap)

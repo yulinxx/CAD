@@ -35,11 +35,11 @@ public:
         if (!window)
             return false;
 
-        // 进程内只允许一个组合根：若已有别的组合根装配完成，不能再建一个，
-        // 否则两者会争抢 ApplicationCompositionRoot::instance()，旧调用者可能拿到空指针。
-        if (ApplicationCompositionRoot::instance() != nullptr)
+        // 进程内只允许一个活动 Runtime：共享层仍持有进程级引擎单例，
+        // 第二个装配中的产品会与其争用，因此在 Runtime 自身登记并拒绝。
+        if (s_activeRuntime != nullptr)
         {
-            APR_ERROR("[CadUi::Runtime] a foreign composition root already exists; refusing to build a second one");
+            APR_ERROR("[CadUi::Runtime] another runtime is already active; refusing to build a second one");
             return false;
         }
 
@@ -61,6 +61,7 @@ public:
 
         m_root = std::move(root);
         m_services = std::move(services);
+        s_activeRuntime = this;
         return true;
     }
 
@@ -89,14 +90,20 @@ public:
         // 先释放依赖组合根的服务，再销毁组合根。
         m_services.reset();
         m_root.reset();
+        if (s_activeRuntime == this)
+            s_activeRuntime = nullptr;
     }
 
 private:
+    static RuntimeImpl* s_activeRuntime;
+
     std::unique_ptr<ApplicationCompositionRoot> m_root;
     std::unique_ptr<CadServices> m_services;
     NullServices m_fallback;
     AA::IShellHost* m_shellHost{ nullptr };
 };
+
+RuntimeImpl* RuntimeImpl::s_activeRuntime = nullptr;
 } // namespace
 
 Runtime* createRuntime()
