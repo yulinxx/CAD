@@ -33,6 +33,19 @@ ImportResult FilesAdapter::importImageAt(const QString& path, double worldX, dou
     return m_importImage ? m_importImage(path, worldX, worldY) : ImportResult{};
 }
 
+bool FilesAdapter::isImageExtension(const QString& extension) const
+{
+    return m_isImageExtension ? m_isImageExtension(extension) : false;
+}
+
+ImportResult FilesAdapter::importFileWithProgress(const QString& path, const FileImportOptions& options,
+                                                  QWidget* parent)
+{
+    if (m_importWithProgress)
+        return m_importWithProgress(path, options, parent);
+    return importFile(path, options);
+}
+
 bool FilesAdapter::dispatchImportCommand(const QString& commandId, QWidget* parent)
 {
     // 只有 file.import_* 命令由本域接线；其他命令不在此处理。

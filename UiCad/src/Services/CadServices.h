@@ -11,6 +11,8 @@
 #include "Services/NullServices.h"
 #include "Services/SafetyAdapter.h"
 #include "Services/ViewAdapter.h"
+#include "Client/SceneTree/SceneTreeSource2D.h"
+#include "Client/SceneTree/SceneTreeSource3D.h"
 #include "UiCad/Services.h"
 
 class ApplicationCompositionRoot;
@@ -35,6 +37,10 @@ public:
 
     void setShellHost(AA::IShellHost* shellHost);
 
+    // UiCad 内部装配用：暴露组合根给 src/ 下的实现（算法纵切片等）。
+    // 客户可见的公共头 Services.h 不含此方法。
+    ApplicationCompositionRoot& root() { return m_root; }
+
     IDocumentService& documents() override;
     ISelectionService& selection() override;
     IPropertyTarget& properties() override;
@@ -53,6 +59,10 @@ public:
     IAlgorithmHost& algorithms() override;
     IMultiDocumentHost& multiDocument() override;
     ISceneBinding& sceneBinding() override;
+    ISceneTree2D& sceneTree2D() override;
+    ISceneTreeEvents2D& sceneTreeEvents2D() override;
+    ISceneTree3D& sceneTree3D() override;
+    ISceneTreeEvents3D& sceneTreeEvents3D() override;
 
     // AA::ICommandInvoker
     void invoke(const QString& commandId) override;
@@ -94,11 +104,12 @@ private:
     ApplicationCompositionRoot& m_root;
     AA::IShellHost* m_shellHost{ nullptr };
     CadPorts::DefaultViewportFactory m_defaultViewportFactory;
+    // m_view 必须先于 m_properties 声明/构造：PropertyTarget 读取 m_view.isThreeD()。
+    ViewAdapter m_view;
     std::unique_ptr<DocumentService> m_documents;
     std::unique_ptr<LaserJobService> m_laserJobs;
     EditHistory m_history;
     std::unique_ptr<PropertyTarget> m_properties;
-    ViewAdapter m_view;
     SafetyAdapter m_safety;
     FilesAdapter m_files;
     KitAdapter m_kit;
@@ -108,6 +119,8 @@ private:
     std::unique_ptr<AlgorithmHost> m_algorithms;
     std::unique_ptr<MultiDocumentHost> m_multiDocument;
     std::unique_ptr<SceneBinding> m_sceneBinding;
+    std::unique_ptr<SceneTreeSource2D> m_sceneTree2D;
+    std::unique_ptr<SceneTreeSource3D> m_sceneTree3D;
     NullServices m_fallback;
 };
 } // namespace CadUi

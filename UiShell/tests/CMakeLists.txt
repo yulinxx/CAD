@@ -240,9 +240,7 @@ set(_UI_April_dir "${UI_SHELL_SOURCE_DIR}/customers/April")
 msUiAddTest(NAME AprilMenuCatalog
     SOURCES unit/Customers/tstAprilMenuCatalog.cpp
             "${_UI_April_dir}/commands/Commands.cpp"
-            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
-    LIBS ${UI_CONTRACT_TARGET} ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D
+    LIBS ${UI_CONTRACT_TARGET} ${UI_SHELL_TARGET} UiCad UI2D UICommon EngineCommon Engine2D
     LABELS unit)
 msUiTestTargetName(_tstAprilMenuCatalog AprilMenuCatalog)
 target_include_directories(${_tstAprilMenuCatalog} PRIVATE
@@ -435,8 +433,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
         "${_UI_April_dir}/panels/PanelFactory.cpp"
         "${_UI_April_dir}/panels/AprilWorkbench.cpp"
         "${_UI_April_dir}/panels/DrawToolBarWidget.cpp"
-        "${_UI_April_dir}/panels/PropertiesPanelWidget.cpp"
-        "${_UI_April_dir}/panels/SceneTreePanel.cpp")
+        "${_UI_April_dir}/panels/PropertiesPanelWidget.cpp")
 endif()
 
 # 视口契约（S2）：真实 adapter 的能力查询 + workbench 在 2D/3D 重建间的回调重挂与清理。
@@ -446,8 +443,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UiCad AND TARGET U
     msUiAddTest(NAME ViewportContract
         SOURCES unit/Customers/tstViewportContract.cpp
             "${UI_SHELL_SOURCE_DIR}/customers/April/panels/AprilWorkbench.cpp"
-            "${UI_SHELL_SOURCE_DIR}/customers/April/ports/CompositionRootAdapter.cpp"
-        LIBS UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LIBS UiCad UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstViewportContract ViewportContract)
@@ -466,10 +462,6 @@ endif()
 if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME SceneTreeBindingWorkbench
         SOURCES unit/Customers/tstSceneTreeBindingWorkbench.cpp
-            "${_UI_April_dir}/ports/SceneTreeBinding.cpp"
-            "${_UI_April_dir}/ports/SceneTreeDataSource.cpp"
-            "${_UI_April_dir}/ports/CompositionRootAdapter.cpp"
-            "${_UI_April_dir}/panels/SceneTreePanel.cpp"
         LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
@@ -487,9 +479,7 @@ endif()
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME EmergencyStopShell
         SOURCES unit/Customers/tstEmergencyStopShell.cpp
-            "${_UI_April_dir}/ports/EmergencyStopOverlay.cpp"
-            "${_UI_April_dir}/ports/EmergencyStopShellBinding.cpp"
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiCad UiApril UiAprilTestSupport CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstEmergencyStopShell EmergencyStopShell)
@@ -515,41 +505,38 @@ endif()
 if(UI_CUSTOMER STREQUAL "April" AND TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME AlgorithmSchema
         SOURCES unit/Customers/tstAlgorithmSchema.cpp
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
-        LIBS ${UI_SHELL_TARGET} ${UI_DIALOGS_TARGET} UI2D UICommon EngineCommon Engine2D
+        LIBS ${UI_SHELL_TARGET} ${UI_DIALOGS_TARGET} UiCad UI2D UICommon EngineCommon Engine2D
         LABELS unit
         GUI)
     msUiTestTargetName(_tstAlgorithmSchema AlgorithmSchema)
     target_include_directories(${_tstAlgorithmSchema} PRIVATE
         "${_UI_April_dir}"
         "${CMAKE_SOURCE_DIR}/UiCad"
+        "${CMAKE_SOURCE_DIR}/UiCad/src"
         "${UI_SHELL_SOURCE_DIR}/dialogs/include")
 
     msUiAddTest(NAME ArrayCommandInterceptor
         SOURCES unit/Customers/tstArrayCommandInterceptor.cpp
-            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
             "${_UI_April_dir}/commands/Commands.cpp"
-        LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D
+        LIBS ${UI_SHELL_TARGET} UiCad UI2D UICommon EngineCommon Engine2D
         LABELS unit)
     msUiTestTargetName(_tstArrayCommandInterceptor ArrayCommandInterceptor)
     target_include_directories(${_tstArrayCommandInterceptor} PRIVATE
         "${_UI_April_dir}"
-        "${CMAKE_SOURCE_DIR}/UiCad")
+        "${CMAKE_SOURCE_DIR}/UiCad"
+        "${CMAKE_SOURCE_DIR}/UiCad/src")
 
     msUiAddTest(NAME ArrayAlgorithmSlice
         SOURCES unit/Customers/tstArrayAlgorithmSlice.cpp
-            "${_UI_April_dir}/algorithm/ArrayAlgorithmSlice.cpp"
-            "${_UI_April_dir}/algorithm/ArrayCommandController.cpp"
-            "${_UI_April_dir}/algorithm/ArrayCommandInterceptor.cpp"
             "${_UI_April_dir}/commands/Commands.cpp"
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiCad UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstArrayAlgorithmSlice ArrayAlgorithmSlice)
     target_include_directories(${_tstArrayAlgorithmSlice} PRIVATE
         "${_UI_April_dir}"
         "${CMAKE_SOURCE_DIR}/UiCad"
+        "${CMAKE_SOURCE_DIR}/UiCad/src"
         "${CMAKE_SOURCE_DIR}/Main/Src")
 endif()
 
@@ -585,7 +572,7 @@ if(UI_CUSTOMER STREQUAL "April" AND TARGET UI2D)
         SOURCES unit/Customers/tstOperationCommandSink.cpp
             "${_april_command_sink_dir}/OperationCommandSink.cpp"
             "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp"
-        LIBS ${UI_SHELL_TARGET} UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_SHELL_TARGET} UiCadCommandIds UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstOperationCommandSink OperationCommandSink)
@@ -644,8 +631,7 @@ endif()
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME CommandStateBridge
         SOURCES unit/Customers/tstCommandStateBridge.cpp
-            "${_UI_April_dir}/ports/CommandStateBridge.cpp"
-        LIBS ${UI_CUSTOMER_TARGET} UiAprilTestSupport UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_CUSTOMER_TARGET} UiCad UiAprilTestSupport UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstCommandStateBridge CommandStateBridge)
@@ -696,12 +682,10 @@ add_custom_target(ui-shell-test-summary
 # ------------------------------------------------------------
 msUiAddTest(NAME SceneTreePanel
     SOURCES unit/SceneTree/tstSceneTreePanel.cpp
-            "${UI_SHELL_SOURCE_DIR}/customers/April/panels/SceneTreePanel.cpp"
-    LIBS UICommon
+    LIBS UiCad UICommon
     LABELS unit
     GUI)
 msUiTestTargetName(_tstSceneTreePanel SceneTreePanel)
-set_target_properties(${_tstSceneTreePanel} PROPERTIES AUTOMOC ON)
 # 本测试把客户面板源码直接编进 EXE：定义导出宏，避免 UI_CUSTOMER_API 在定义处
 # 解析成 dllimport（MSVC C4273，项目按 /WX 处理）。
 target_compile_definitions(${_tstSceneTreePanel} PRIVATE UI_CUSTOMER_EXPORTS)

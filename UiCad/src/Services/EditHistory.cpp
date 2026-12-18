@@ -6,37 +6,41 @@ namespace CadUi
 {
 EditHistory::EditHistory(StateCallback canUndo, StateCallback canRedo,
                          ActionCallback undo, ActionCallback redo,
-                         QObject* notifier)
+                         SubscribeCallback subscribe)
     : m_canUndo(std::move(canUndo))
     , m_canRedo(std::move(canRedo))
     , m_undo(std::move(undo))
     , m_redo(std::move(redo))
-    , m_notifier(notifier)
+    , m_subscribe(std::move(subscribe))
 {
 }
 
 bool EditHistory::canUndo() const
 {
-    return m_canUndo();
+    return m_canUndo ? m_canUndo() : false;
 }
 
 bool EditHistory::canRedo() const
 {
-    return m_canRedo();
+    return m_canRedo ? m_canRedo() : false;
 }
 
 void EditHistory::undo()
 {
-    m_undo();
+    if (m_undo)
+        m_undo();
 }
 
 void EditHistory::redo()
 {
-    m_redo();
+    if (m_redo)
+        m_redo();
 }
 
-QObject* EditHistory::changeNotifier()
+std::unique_ptr<IEditHistorySubscription> EditHistory::subscribeChanged(std::function<void()> handler)
 {
-    return m_notifier;
+    if (!handler)
+        return {};
+    return m_subscribe ? m_subscribe(std::move(handler)) : nullptr;
 }
 } // namespace CadUi

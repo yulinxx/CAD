@@ -42,5 +42,11 @@ public:
     virtual bool isToggleEnabled(const QString& toggle) const = 0;
     // zoom_in / zoom_out / fit / reset / pan 等视图动作。
     virtual void handleAction(const QString& action) = 0;
+
+    // 组合根是否已装配 2D 文档与操作总线（原 IViewportServices::hasSceneDocument2D/hasOperationBus）。
+    virtual bool isAvailable() const = 0;
+    // 当前视口形态：客户切换视口时上报；属性/选择/场景树适配器据此选择 2D/3D 域实现。
+    virtual bool isThreeD() const = 0;
+    virtual void setThreeD(bool threeD) = 0;
 };
 } // namespace CadUi

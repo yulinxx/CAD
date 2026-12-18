@@ -6,7 +6,7 @@
 #include <QLabel>
 #include <QSpinBox>
 
-#include "algorithm/ArrayAlgorithmSlice.h"
+#include "Algorithms/Array/ArrayAlgorithmSlice.h"
 #include "UiDialogs/SchemaParameterDialog.h"
 
 class AlgorithmSchemaTest : public QObject

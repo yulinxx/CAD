@@ -34,11 +34,6 @@ UiShell/main/Launcher/StartupSession.cpp|direct_dialog|ui-shell|keep|启动失�
 
 # --- April 客户 ---
 UiShell/customers/April/CustomerModule.cpp|drop_event_filter|april-customer|S9|拖放导入暂以应用级事件过滤器兜底（违规 #10）
-UiShell/customers/April/ports/CompositionRootAdapter.cpp|direct_dialog|april-customer|S9|图层管理器直连 showDialog（违规 #7）
-UiShell/customers/April/ports/FileDropHandler.cpp|drop_event_filter|april-customer|S9|拖放导入安装应用级事件过滤器（违规 #10）
-UiShell/customers/April/ports/FileDropHandler.cpp|active_window|april-customer|S9|导入进度用 activeWindow 作父窗口（违规 #11）
-UiShell/customers/April/ports/FileDropHandler.h|drop_event_filter|april-customer|S9|同上，接口声明随实现一起收口
-UiShell/customers/April/ports/SceneTreeBinding.cpp|ui_mutates_scene|april-customer|S9|场景树 Vis 勾选直接 setEntitiesVisible（违规 #6）
 
 # --- AprilX 客户 ---
 UiShell/customers/AprilX/ports/CadCommandPort.cpp|direct_dialog|aprilx-customer|S9|与 April OperationCommandSink 同源的导入实现，待接文件对话框端口

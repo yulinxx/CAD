@@ -9,6 +9,7 @@
 #include "UiCad/MultiDocument.h"
 #include "UiCad/Properties.h"
 #include "UiCad/Safety.h"
+#include "UiCad/SceneTree.h"
 #include "UiCad/Selection.h"
 #include "UiCad/View.h"
 
@@ -54,5 +55,11 @@ public:
     virtual IAlgorithmHost& algorithms() = 0;
     virtual IMultiDocumentHost& multiDocument() = 0;
     virtual ISceneBinding& sceneBinding() = 0;
+
+    // 场景树域（实现：UiCad/src/Client/SceneTree/SceneTreeSource2D.* / SceneTreeSource3D.*）。
+    virtual ISceneTree2D& sceneTree2D() = 0;
+    virtual ISceneTreeEvents2D& sceneTreeEvents2D() = 0;
+    virtual ISceneTree3D& sceneTree3D() = 0;
+    virtual ISceneTreeEvents3D& sceneTreeEvents3D() = 0;
 };
 } // namespace CadUi

@@ -4,9 +4,10 @@
 
 #include <atomic>
 
-#include "algorithm/ArrayAlgorithmSlice.h"
-#include "algorithm/ArrayCommandController.h"
-#include "algorithm/ArrayRevisionSource.h"
+#include "Algorithms/Array/ArrayAlgorithmSlice.h"
+#include "Algorithms/Array/ArrayCommandController.h"
+#include "Algorithms/Array/ArrayCommandInterceptor.h"
+#include "Algorithms/Array/ArrayRevisionSource.h"
 #include "commands/Commands.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Core/SceneWriteGateway.h"
@@ -318,9 +319,13 @@ void ArrayAlgorithmSliceTest::commandToTransactionEndToEnd()
             ++finished;
     });
     Apr::Commands commands;
-    commands.arrayInterceptor().setEnabled(true);
-    commands.arrayInterceptor().setSubmit([&controller](const QJsonObject& params) {
+    Apr::ArrayCommandInterceptor interceptor;
+    interceptor.setEnabled(true);
+    interceptor.setSubmit([&controller](const QJsonObject& params) {
         controller.submit(params);
+    });
+    commands.setArrayHook([&interceptor](const QString& commandId, const QVariantMap& params) {
+        return interceptor.dispatch(commandId, params);
     });
 
     commands.invokeWithArgs(QStringLiteral("algo.array"), {

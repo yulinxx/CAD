@@ -260,31 +260,14 @@ endforeach()
 # 任一文件超过自己的上限、或总量超过 52，立即失败。要调整上限必须先删除等量
 # 旧 include 并经 review。
 # 测试目录不计入（与 Task 19 的结构验收口径一致：rg -v '/tests/'）。
+# P1 WP2：April 客户侧 Engine 依赖已全部迁入 UiCad，债务清单只剩 AprilX。
 set(_customer_engine_debt
-    "customers/April/CompositionRoot.cpp"
-    "customers/April/algorithm/ArrayAlgorithmSlice.cpp"
-    "customers/April/algorithm/ArrayAlgorithmSlice.h"
-    "customers/April/algorithm/ArrayRevisionSource.h"
-    "customers/April/ports/CommandStateBridge.cpp"
-    "customers/April/ports/CompositionRootAdapter.cpp"
-    "customers/April/ports/FileDropHandler.cpp"
-    "customers/April/ports/SceneTreeBinding.cpp"
-    "customers/April/ports/SceneTreeDataSource.cpp"
     "customers/AprilX/ports/CadSceneBindingPort.cpp"
     "customers/AprilX/ports/DocumentOperationBindings.cpp"
     "customers/AprilX/ports/DocumentSceneStore.cpp")
 
 # 逐文件计数基线（与上面的白名单一一对应，见文件头说明）。格式：路径=上限。
 set(_customer_engine_debt_caps
-    "customers/April/CompositionRoot.cpp=6"
-    "customers/April/algorithm/ArrayAlgorithmSlice.cpp=4"
-    "customers/April/algorithm/ArrayAlgorithmSlice.h=3"
-    "customers/April/algorithm/ArrayRevisionSource.h=1"
-    "customers/April/ports/CommandStateBridge.cpp=1"
-    "customers/April/ports/CompositionRootAdapter.cpp=6"
-    "customers/April/ports/FileDropHandler.cpp=4"
-    "customers/April/ports/SceneTreeBinding.cpp=5"
-    "customers/April/ports/SceneTreeDataSource.cpp=5"
     "customers/AprilX/ports/CadSceneBindingPort.cpp=6"
     "customers/AprilX/ports/DocumentOperationBindings.cpp=2"
     "customers/AprilX/ports/DocumentSceneStore.cpp=8")

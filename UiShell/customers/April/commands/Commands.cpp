@@ -20,7 +20,7 @@ namespace Apr
     // ---------------- AA::ICommandInvoker ----------------
     void Commands::invoke(const QString& commandId)
     {
-        if (m_arrayInterceptor.dispatch(commandId, {}))
+        if (m_arrayHook && m_arrayHook(commandId, {}))
             return;
         if (m_sink)
             m_sink->dispatch(commandId, QVariantMap{});   // 现有命令分发唯一入口
@@ -31,7 +31,7 @@ namespace Apr
         QVariantMap params;
         if (!args.isEmpty())
             params = args.toVariantMap();                        // QJsonObject -> QVariantMap 透传
-        if (m_arrayInterceptor.dispatch(commandId, params))
+        if (m_arrayHook && m_arrayHook(commandId, params))
             return;
         if (m_sink)
             m_sink->dispatch(commandId, params);                // 实现负责透传/补齐，不整体覆盖

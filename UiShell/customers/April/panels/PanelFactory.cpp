@@ -19,7 +19,7 @@
 
 // ---- AprilUi / UI2D 旧界面部件（UiCad/src/UI/Widgets + UI/2D）----
 #include "UiCad/Commands.h"      // Cmd::hasSurface
-#include "SceneTreePanel.h"         // SceneTreePanel
+#include "UiCad/Kit/SceneTreePanel.h"   // CadUi::SceneTreePanel（P1 WP2 迁入 UiCad）
 #include "PropertiesPanelWidget.h"        // PropertiesPanelWidget
 #include "DrawToolBarWidget.h"              // UiShell 原生绘图工具栏
 #include "UI2D/Operation/CommandCatalog.h"       // LeftToolbar / TopToolbar 命令表面
@@ -281,10 +281,13 @@ namespace Apr
             bar->setMovable(false);
             bar->setFloatable(false);
 
+            // TODO(P1 WP2): 色块数据源改由 UiCad 的 createLayerColorBar(parent, services) 提供。
+            // 本 WP 只切换动作接口，不保留 layerManager()/layerManagerBridge() 直连；
+            // 数据源接线留待 Kit/Layers 工厂就绪后补齐。
+            bar->setLayerManager(nullptr, nullptr);
+
             if (m_layerServices)
             {
-                bar->setLayerManager(m_layerServices->layerManager(), m_layerServices->layerManagerBridge());
-
                 QObject::connect(bar, &RightToolBar::sigLayerSelected, bar, [this, bar](int layerId) {
                     if (!m_layerServices)
                         return;
@@ -310,11 +313,6 @@ namespace Apr
                         m_layerServices->openLayerManager(bar->window());
                 });
             }
-            else
-            {
-                // 未注入服务时保持空色块条，避免显示过期图层。
-                bar->setLayerManager(nullptr, nullptr);
-            }
             return bar;
         }
 
@@ -322,7 +320,7 @@ namespace Apr
         // 控件不再自己 new QAction，也不直接连业务信号；旧框架的自建菜单仅在无 host 时保留。
         if (id == QLatin1String("scene") || id == QLatin1String("sceneTree") || id == QLatin1String("sceneTreePanel"))
         {
-            auto* tree = new Apr::SceneTreePanel(parent);
+            auto* tree = new CadUi::SceneTreePanel(parent);
             tree->setObjectName(QStringLiteral("panel:") + id);
             tree->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
             if (info.host)
@@ -334,7 +332,7 @@ namespace Apr
 
             // 场景树只把点选结果写回选择集；属性面板由统一选择通知刷新，
             // 与视口点选、图层条程序化选择共用同一条链路。
-            QObject::connect(tree, &Apr::SceneTreePanel::selectionChanged, tree,
+            QObject::connect(tree, &CadUi::SceneTreePanel::selectionChanged, tree,
                 [this](const QStringList& ids) {
                     if (m_selectionServices)
                         m_selectionServices->setSelectedEntityIds(ids);
@@ -435,7 +433,7 @@ namespace Apr
         }
     }
 
-    void PanelFactory::setSelectionServices(ISelectionServices* services)
+    void PanelFactory::setSelectionServices(CadUi::ISelectionPanel* services)
     {
         m_selectionServices = services;
         m_selectionSubscription.reset();

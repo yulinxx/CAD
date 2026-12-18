@@ -38,13 +38,31 @@ file(GLOB_RECURSE _uicad_services_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.h")
 
+# 客户迁移进 UiCad 的标准客户端适配（P1 WP2）：场景树/拖放/命令状态/面板适配/急停。
+file(GLOB_RECURSE _uicad_client_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Client/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Client/*.h")
+
+# 阵列算法纵切片（P1 WP2）：从 April/algorithm 迁入，内部可依赖 Engine。
+file(GLOB_RECURSE _uicad_algorithms_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.h")
+
 target_sources(UiCad PRIVATE
     ${_uicad_ui_sources}
     ${_uicad_shared_sources}
     ${_uicad_services_sources}
+    ${_uicad_client_sources}
+    ${_uicad_algorithms_sources}
     ${_uicad_runtime_sources}
     # 公共头中的 Q_OBJECT 类需纳入 AUTOMOC 扫描。
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h")
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Kit/SceneTreePanel.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/SceneTreeBinding.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/FileDropHandler.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/CommandStateBridge.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/EmergencyStopOverlay.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/EmergencyStopShellBinding.h")
 
 set_target_properties(UiCad PROPERTIES
     AUTOMOC ON

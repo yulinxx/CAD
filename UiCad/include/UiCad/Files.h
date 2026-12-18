@@ -42,6 +42,13 @@ public:
     virtual ImportResult importFile(const QString& path, const FileImportOptions& options) = 0;
     // 拖放图片：插入当前场景并归入当前图层。
     virtual ImportResult importImageAt(const QString& path, double worldX, double worldY) = 0;
+    // 是否为图片扩展名（如 "png"/"jpg"；不含点）。拖放据此在 importImageAt 与
+    // importFileWithProgress 之间分流（原 ImportService::isImageExtension）。
+    virtual bool isImageExtension(const QString& extension) const = 0;
+    // 带进度对话框的同步导入（内部局部事件循环；原 ImportProgressRunner::run）。
+    // 未接线或导入服务缺失时回退为 importFile(path, options)。
+    virtual ImportResult importFileWithProgress(const QString& path, const FileImportOptions& options,
+                                                QWidget* parent) = 0;
     // file.import_* 命令：文件对话框 + 导入；返回 true 表示命令已处理（含用户取消）。
     virtual bool dispatchImportCommand(const QString& commandId, QWidget* parent) = 0;
     using WorkbenchSwitchCallback = std::function<void(const QString& workbenchId)>;

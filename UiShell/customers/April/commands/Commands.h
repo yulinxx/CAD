@@ -10,7 +10,6 @@
 #include <functional>
 
 #include "UiShell/Contract/Command.h"   // AA::ICommandCatalog / ICommandInvoker / ICommandState
-#include "algorithm/ArrayCommandInterceptor.h"
 
 #include "OperationCommandSink.h"       // M6：不再依赖旧 ClientConfig/IUiCommandDispatcher
 
@@ -46,7 +45,10 @@ namespace Apr
         int registerFromProfile(const QByteArray& profileJson) override;  ///< AA::ICommandProfileRegistrar
         void setSink(ICommandSink* sink);        ///< 客户侧命令出口
         ICommandSink* sink() const;
-        ArrayCommandInterceptor& arrayInterceptor() { return m_arrayInterceptor; }
+
+        // 阵列命令拦截钩子（由 UiCad 阵列纵切片注入）；返回 true 表示命令已被接管。
+        using ArrayHook = std::function<bool(const QString& commandId, const QVariantMap& params)>;
+        void setArrayHook(ArrayHook hook) { m_arrayHook = std::move(hook); }
 
         const QList<AA::CommandView>& commands() const;
 
@@ -55,7 +57,7 @@ namespace Apr
 
         QList<AA::CommandView> m_commands;
         ICommandSink* m_sink = nullptr;
-        ArrayCommandInterceptor m_arrayInterceptor;
+        ArrayHook m_arrayHook;
         StateResolver m_stateResolver;
     };
 }  // namespace Apr

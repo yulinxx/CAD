@@ -389,11 +389,10 @@ if(_main_tests AND GTest_FOUND)
         )
     endif()
 
-    # Customer wiring under test: compile the production April workbench port and
-    # left-toolbar registry directly so their regression tests exercise shipped code.
+    # Customer wiring under test: compile the production April workbench port directly.
+    # P1 WP2：DrawToolSwitchRegistry 已删除，工具激活改走 ICommandExecutor::setActiveToolHandler。
     list(APPEND MAIN_TEST_SOURCES
         "${PROJECT_ROOT}/UiShell/customers/April/panels/AprilWorkbench.cpp"
-        "${PROJECT_ROOT}/UiShell/customers/April/ports/DrawToolSwitchRegistry.cpp"
     )
 
     if(NOT BUILD_UI3D)

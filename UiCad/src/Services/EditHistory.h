@@ -1,10 +1,9 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 
 #include "UiCad/Edit.h"
-
-class QObject;
 
 namespace CadUi
 {
@@ -15,22 +14,23 @@ class EditHistory final : public IEditHistory
 public:
     using StateCallback = std::function<bool()>;
     using ActionCallback = std::function<void()>;
+    using SubscribeCallback = std::function<std::unique_ptr<IEditHistorySubscription>(std::function<void()>)>;
 
     EditHistory(StateCallback canUndo, StateCallback canRedo,
                 ActionCallback undo, ActionCallback redo,
-                QObject* notifier);
+                SubscribeCallback subscribe);
 
     bool canUndo() const override;
     bool canRedo() const override;
     void undo() override;
     void redo() override;
-    QObject* changeNotifier() override;
+    std::unique_ptr<IEditHistorySubscription> subscribeChanged(std::function<void()> handler) override;
 
 private:
     StateCallback m_canUndo;
     StateCallback m_canRedo;
     ActionCallback m_undo;
     ActionCallback m_redo;
-    QObject* m_notifier;
+    SubscribeCallback m_subscribe;
 };
 } // namespace CadUi

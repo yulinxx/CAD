@@ -14,6 +14,7 @@ public:
     using ApplyCallback = std::function<void(const ViewRequest&)>;
     using ToggleQuery = std::function<bool(const QString&)>;
     using ActionHandler = std::function<void(const QString&)>;
+    using AvailableQuery = std::function<bool()>;
 
     ViewAdapter(RefreshCallback refresh, ApplyCallback applyView);
 
@@ -25,10 +26,14 @@ public:
     void setWorkbenchIdProvider(std::function<QString()> provider) override;
     bool isToggleEnabled(const QString& toggle) const override;
     void handleAction(const QString& action) override;
+    bool isAvailable() const override;
+    bool isThreeD() const override;
+    void setThreeD(bool threeD) override;
 
     void setViewportFactory(CadPorts::IViewportFactory* factory);
     void setToggleQuery(ToggleQuery query);
     void setActionHandler(ActionHandler handler);
+    void setAvailableQuery(AvailableQuery query);
 
 private:
     RefreshCallback m_refresh;
@@ -39,5 +44,7 @@ private:
     std::function<QString()> m_workbenchIdProvider;
     ToggleQuery m_toggleQuery;
     ActionHandler m_actionHandler;
+    AvailableQuery m_availableQuery;
+    bool m_threeD{ false };
 };
 } // namespace CadUi

@@ -1,6 +1,6 @@
 #include <QtTest/QtTest>
 
-#include "algorithm/ArrayCommandInterceptor.h"
+#include "Algorithms/Array/ArrayCommandInterceptor.h"
 #include "commands/Commands.h"
 
 class ArrayCommandInterceptorTest : public QObject
@@ -156,14 +156,20 @@ void ArrayCommandInterceptorTest::commandsFallbackPreservesOldSink()
     Apr::Commands commands;
     commands.setSink(&sink);
     int submissions = 0;
-    commands.arrayInterceptor().setSubmit([&](const QJsonObject&) { ++submissions; });
+
+    // 阵列拦截改由 UiCad 纵切片提供的 hook 注入（Commands 不再持有 interceptor）。
+    Apr::ArrayCommandInterceptor interceptor;
+    interceptor.setSubmit([&](const QJsonObject&) { ++submissions; });
+    commands.setArrayHook([&interceptor](const QString& commandId, const QVariantMap& params) {
+        return interceptor.dispatch(commandId, params);
+    });
 
     commands.invoke(QStringLiteral("algo.array"));
     QCOMPARE(sink.calls, 1);
     QCOMPARE(sink.commandId, QStringLiteral("algo.array"));
     QCOMPARE(submissions, 0);
 
-    commands.arrayInterceptor().setEnabled(true);
+    interceptor.setEnabled(true);
     commands.invokeWithArgs(QStringLiteral("algo.array"),
         { { QStringLiteral("params"), QJsonObject{ { QStringLiteral("rows"), 2 } } } });
     QCOMPARE(submissions, 1);
@@ -175,7 +181,7 @@ void ArrayCommandInterceptorTest::commandsFallbackPreservesOldSink()
     QCOMPARE(sink.commandId, QStringLiteral("algo.offset"));
     QCOMPARE(sink.params.value(QStringLiteral("distance")).toDouble(), 4.0);
 
-    commands.arrayInterceptor().setEnabled(false);
+    interceptor.setEnabled(false);
     commands.invokeWithArgs(QStringLiteral("algo.array"),
         { { QStringLiteral("rows"), 3 } });
     QCOMPARE(sink.calls, 3);

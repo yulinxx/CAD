@@ -8,15 +8,17 @@
 
 #include "UiShell/Contract/WidgetFactory.h"   // AA::IWidgetFactory / AA::PanelCreateRequest
 #include "PropertiesPanelWidget.h"           // UiShell 原生属性面板（面板只消费数据模型）
-#include "ports/IPropertyPanelServices.h"     // Apr::IPropertyPanelServices（窄接口）
-#include "ports/ILayerPanelServices.h"        // Apr::ILayerPanelServices（图层色块面板窄接口）
-#include "ports/ISelectionServices.h"         // Apr::ISelectionServices（统一选择通知）
+#include "UiCad/Client/PanelServices.h"       // CadUi::IPropertyPanel/ILayerPanel/ISelectionPanel
 
 class QAction;
 
-namespace Apr
+namespace CadUi
 {
     class SceneTreePanel;
+}
+
+namespace Apr
+{
     // M2/M3：April 客户的中央视图。
     // 继承 M3 的 AprilWorkbench：把现有 CAD 工作台/视口框架移植到 UiShell。
     // createCenterView 返回现有 RenderViewport2D / Viewport3D 宿主。
@@ -45,15 +47,14 @@ namespace Apr
         // 状态栏需要视口坐标反馈；由客户模块注入 workbench，工厂只负责建控件并注册 sink。
         void setWorkbench(AprilWorkbench* workbench) { m_workbench = workbench; }
 
-        // 属性面板由算法适配层供给 PropertyModel / IPropertyEditTarget；面板不再自建数据。
-        void setPropertyServices(IPropertyPanelServices* services) { m_propertyServices = services; }
+        // 属性面板由 UiCad 面板适配器供给 PropertyModel / IPropertyEditTarget。
+        void setPropertyServices(CadUi::IPropertyPanel* services) { m_propertyServices = services; }
 
-        // 图层面板的数据源与激活动作由组合根适配层提供；面板只渲染色块并上报点击。
-        void setLayerServices(ILayerPanelServices* services) { m_layerServices = services; }
+        // 图层面板的切层/激活动作由 UiCad 面板适配器提供；面板只渲染色块并上报点击。
+        void setLayerServices(CadUi::ILayerPanel* services) { m_layerServices = services; }
 
-        // 选择模型：场景树写回选择集，属性面板订阅统一选择变更通知刷新，
-        // 不依赖具体触发入口（场景树 / 视口 / 图层条程序化选择）。
-        void setSelectionServices(ISelectionServices* services);
+        // 选择模型：场景树写回选择集，属性面板订阅统一选择变更通知刷新。
+        void setSelectionServices(CadUi::ISelectionPanel* services);
 
         // 视口形态：属性面板在 2D/3D 之间切换数据源与工作台模式。
         void setThreeD(bool is3D);
@@ -67,14 +68,14 @@ namespace Apr
         void refreshPropertiesPanel(bool force = false);
 
         AprilWorkbench* m_workbench = nullptr;
-        IPropertyPanelServices* m_propertyServices = nullptr;
-        ILayerPanelServices* m_layerServices = nullptr;
-        ISelectionServices* m_selectionServices = nullptr;
+        CadUi::IPropertyPanel* m_propertyServices = nullptr;
+        CadUi::ILayerPanel* m_layerServices = nullptr;
+        CadUi::ISelectionPanel* m_selectionServices = nullptr;
         AA::IAlgorithmService* m_algorithmService = nullptr;
-        std::unique_ptr<ISelectionSubscription> m_selectionSubscription;
+        std::unique_ptr<CadUi::ISelectionSubscription> m_selectionSubscription;
         QPointer<PropertiesPanelWidget> m_propertiesPanel;
         // 场景树同样订阅统一选择通知：视口/程序化选择要反选到树上。
-        QPointer<SceneTreePanel> m_sceneTreePanel;
+        QPointer<CadUi::SceneTreePanel> m_sceneTreePanel;
         // 顶部工具栏是同一个控件：保存 2D/3D 两套动作，切模式时重建（含分隔符，nullptr 表示分隔符）。
         QPointer<QToolBar> m_topToolBarPanel;
         QVector<QAction*> m_topToolBarActions2D;

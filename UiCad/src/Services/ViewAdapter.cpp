@@ -74,4 +74,24 @@ void ViewAdapter::setActionHandler(ActionHandler handler)
 {
     m_actionHandler = std::move(handler);
 }
+
+bool ViewAdapter::isAvailable() const
+{
+    return m_availableQuery ? m_availableQuery() : false;
+}
+
+bool ViewAdapter::isThreeD() const
+{
+    return m_threeD;
+}
+
+void ViewAdapter::setThreeD(bool threeD)
+{
+    m_threeD = threeD;
+}
+
+void ViewAdapter::setAvailableQuery(AvailableQuery query)
+{
+    m_availableQuery = std::move(query);
+}
 } // namespace CadUi

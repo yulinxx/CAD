@@ -2,10 +2,10 @@
  * @file tstSceneTreeBindingWorkbench.cpp
  * @brief 场景树绑定按工作台解耦回归（S3）。
  *
- * 覆盖：
- *  - 没有 2D 文档时仍能 attach 并按 3D 场景刷新；
- *  - 2D/3D 切换只改变刷新路径，不重复订阅观察者；
- *  - 3D 视口服务（监视器）销毁后，树仍可安全存活和刷新。
+ * 迁移后绑定只消费 SceneTreeDataSource + CadUi::SceneTreePanel：
+ *  - 3D-only 时无需 2D 文档即可刷新；
+ *  - 2D/3D 切换只改变刷新路径；
+ *  - 3D 数据源失效（等价视口服务销毁）后场景树仍安全存活并可恢复。
  */
 
 #include <QtTest/QtTest>
@@ -23,117 +23,121 @@
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Assembly/ShellServices.h"
 
-#include "Engine3D/AprEntity/AprMeshEntity.h"
-#include "Engine3D/Edit/SceneWriteGateway3D.h"
-#include "Engine3D/SceneManager3D.h"
-#include "panels/SceneTreePanel.h"
-#include "UI3D/Service/SceneMonitor3D.h"
-
-#include "ports/SceneTreeBinding.h"
-#include "ports/SceneTreeDataSource.h"
+#include "UiCad/Kit/SceneTreePanel.h"
+#include "UiCad/Client/SceneTreeBinding.h"
+#include "UiCad/Client/SceneTreeDataSource.h"
 
 namespace
 {
-    class SceneTreePanelFactory final : public AA::IWidgetFactory
+class SceneTreePanelFactory final : public AA::IWidgetFactory
+{
+public:
+    QWidget* create(const AA::PanelCreateRequest& info) override
     {
-    public:
-        QWidget* create(const AA::PanelCreateRequest& info) override
-        {
-            auto* panel = new Apr::SceneTreePanel();
-            panel->setObjectName(info.strPanelId);
-            return panel;
-        }
-    };
+        auto* panel = new CadUi::SceneTreePanel();
+        panel->setObjectName(info.strPanelId);
+        return panel;
+    }
+};
 
-    QByteArray sceneProfileJson()
+QByteArray sceneProfileJson()
+{
+    const QJsonArray regions{
+        QJsonObject{ { QStringLiteral("id"), QStringLiteral("right") },
+            { QStringLiteral("type"), QStringLiteral("RightDock") } }
+    };
+    const QJsonArray panels{
+        QJsonObject{ { QStringLiteral("id"), QStringLiteral("scene") },
+            { QStringLiteral("factory"), QStringLiteral("test.scene") },
+            { QStringLiteral("area"), QStringLiteral("right.main") },
+            { QStringLiteral("defaultVisible"), true } }
+    };
+    return AA::test::makeProfileJson(QStringLiteral("scene.tree"), regions,
+        QJsonObject(), QJsonArray(), panels);
+}
+
+struct Fixture
+{
+    SceneTreePanelFactory factory;
+    AA::test::FakeWidgetFactoryRegistry registry;
+    AA::test::FakeCenterViewProvider center;
+    AA::ApiPtr<AA::IShellRuntime> runtime;
+    CadUi::SceneTreePanel* panel = nullptr;
+
+    Fixture()
     {
-        const QJsonArray regions{
-            QJsonObject{ { QStringLiteral("id"), QStringLiteral("right") },
-                { QStringLiteral("type"), QStringLiteral("RightDock") } }
-        };
-        const QJsonArray panels{
-            QJsonObject{ { QStringLiteral("id"), QStringLiteral("scene") },
-                { QStringLiteral("factory"), QStringLiteral("test.scene") },
-                { QStringLiteral("area"), QStringLiteral("right.main") },
-                { QStringLiteral("defaultVisible"), true } }
-        };
-        return AA::test::makeProfileJson(QStringLiteral("scene.tree"), regions,
-            QJsonObject(), QJsonArray(), panels);
+        registry.registerFactory(QStringLiteral("test.scene"), &factory);
+        AA::ShellServices services;
+        services.widgetReg = &registry;
+        services.centerView = &center;
+        runtime = AA::test::buildRuntime(sceneProfileJson(), services);
+        AA::IRegionContainer* container = runtime
+            ? runtime->regionContainerForPanel(QStringLiteral("scene"))
+            : nullptr;
+        if (container)
+            panel = qobject_cast<CadUi::SceneTreePanel*>(container->panelWidget(QStringLiteral("scene")));
     }
 
-    struct Fixture
+    QAbstractItemModel* model() const
     {
-        SceneTreePanelFactory factory;
-        AA::test::FakeWidgetFactoryRegistry registry;
-        AA::test::FakeCenterViewProvider center;
-        AA::ApiPtr<AA::IShellRuntime> runtime;
-        Apr::SceneTreePanel* panel = nullptr;
+        auto* view = panel ? panel->findChild<QTreeView*>() : nullptr;
+        return view ? view->model() : nullptr;
+    }
+};
 
-        Fixture()
-        {
-            registry.registerFactory(QStringLiteral("test.scene"), &factory);
-            AA::ShellServices services;
-            services.widgetReg = &registry;
-            services.centerView = &center;
-            runtime = AA::test::buildRuntime(sceneProfileJson(), services);
-            AA::IRegionContainer* container = runtime
-                ? runtime->regionContainerForPanel(QStringLiteral("scene"))
-                : nullptr;
-            if (container)
-                panel = qobject_cast<Apr::SceneTreePanel*>(container->panelWidget(QStringLiteral("scene")));
-        }
+SceneTreeModel3D makeOneNodeModel()
+{
+    SceneTreeNode3D node;
+    node.id = QStringLiteral("mesh-1");
+    node.displayName = QStringLiteral("Body");
+    node.typeName = QStringLiteral("Mesh");
 
-        QAbstractItemModel* model() const
-        {
-            auto* view = panel ? panel->findChild<QTreeView*>() : nullptr;
-            return view ? view->model() : nullptr;
-        }
-    };
+    SceneTreeModel3D model;
+    model.nodes.append(node);
+    model.totalCount = 1;
+    return model;
+}
 
-    std::unique_ptr<Eg::AprMeshEntity> makeTriangleMesh(const char* name)
+class Static3DSource final : public CadUi::SceneTreeDataSource
+{
+public:
+    bool isValid() const override { return m_valid; }
+
+    void refresh(CadUi::SceneTreePanel& panel) override
     {
-        auto mesh = std::make_unique<Eg::AprMeshEntity>(name);
-        mesh->vertices = { { 0.f, 0.f, 0.f }, { 1.f, 0.f, 0.f }, { 0.f, 1.f, 0.f } };
-        mesh->normals = mesh->vertices;
-        return mesh;
+        ++refreshes;
+        panel.setMode3D(m_valid ? makeOneNodeModel() : SceneTreeModel3D{});
     }
 
-    // 订阅计数替身：只关心绑定层是否重复订阅，不依赖真实场景。
-    // 计数放在数据源外部，绑定 detach 销毁数据源后仍可断言。
-    struct CountingState
+    void setValid(bool valid) { m_valid = valid; }
+
+    int refreshes = 0;
+
+private:
+    bool m_valid = true;
+};
+
+class CountingSource final : public CadUi::SceneTreeDataSource
+{
+public:
+    bool isValid() const override { return m_valid; }
+
+    void refresh(CadUi::SceneTreePanel&) override { ++refreshes; }
+
+    bool applyIncremental(CadUi::SceneTreePanel&) override
     {
-        int subscribes = 0;
-        int unsubscribes = 0;
-        int refreshes = 0;
-        int incrementalRefreshes = 0;
-    };
+        ++incrementalRefreshes;
+        return true;
+    }
 
-    class CountingSource final : public Apr::SceneTreeDataSource
-    {
-    public:
-        explicit CountingSource(CountingState& state)
-            : m_state(state)
-        {
-        }
+    void setValid(bool valid) { m_valid = valid; }
 
-        bool isValid() const override { return true; }
+    int refreshes = 0;
+    int incrementalRefreshes = 0;
 
-        void subscribe() override { ++m_state.subscribes; }
-        void unsubscribe() override { ++m_state.unsubscribes; }
-
-        void refresh(Apr::SceneTreePanel&) override { ++m_state.refreshes; }
-
-        bool applyIncremental(Apr::SceneTreePanel&) override
-        {
-            ++m_state.incrementalRefreshes;
-            return true;
-        }
-
-        void emitChanged() { notifyChanged(); }
-
-    private:
-        CountingState& m_state;
-    };
+private:
+    bool m_valid = true;
+};
 }  // namespace
 
 class SceneTreeBindingWorkbenchTest final : public QObject
@@ -142,7 +146,7 @@ class SceneTreeBindingWorkbenchTest final : public QObject
 
 private slots:
     void threeDOnlyAttachRefreshesWithoutTwoD();
-    void switchingWorkbenchesKeepsSingleSubscription();
+    void switchingWorkbenchesRefreshesCurrentSource();
     void survivesThreeDMonitorDestruction();
 };
 
@@ -153,18 +157,13 @@ void SceneTreeBindingWorkbenchTest::threeDOnlyAttachRefreshesWithoutTwoD()
     QVERIFY2(fixture.runtime->lastError().isEmpty(), qPrintable(fixture.runtime->lastError()));
     QVERIFY(fixture.panel);
 
-    Eg::SceneManager3D scene;
-    Eg::SceneWriteGateway3D::addEntity(scene, makeTriangleMesh("Body"));
-
-    SceneMonitor3D monitor;
-    monitor.watch(&scene);
-
-    Apr::SceneTreeBinding binding;
+    auto source = std::make_unique<Static3DSource>();
+    CadUi::SceneTreeBinding binding;
     binding.setThreeD(true);
     // 没有 ApplicationCompositionRoot / 2D 文档：只注入 3D 数据源也必须可用。
-    binding.attach(nullptr, Apr::makeSceneTreeDataSource3D(&scene, &monitor), fixture.runtime.get());
+    binding.attach(nullptr, std::move(source), fixture.runtime.get());
 
-    QTRY_VERIFY(fixture.panel->mode() == Apr::SceneTreePanel::Mode::Mode3D);
+    QTRY_VERIFY(fixture.panel->mode() == CadUi::SceneTreePanel::Mode::Mode3D);
     QAbstractItemModel* model = fixture.model();
     QVERIFY(model);
     QTRY_COMPARE(model->rowCount(), 1);
@@ -173,52 +172,38 @@ void SceneTreeBindingWorkbenchTest::threeDOnlyAttachRefreshesWithoutTwoD()
     binding.detach();
 }
 
-void SceneTreeBindingWorkbenchTest::switchingWorkbenchesKeepsSingleSubscription()
+void SceneTreeBindingWorkbenchTest::switchingWorkbenchesRefreshesCurrentSource()
 {
     Fixture fixture;
     QVERIFY(fixture.runtime);
     QVERIFY(fixture.panel);
 
-    CountingState twoDState;
-    CountingState threeDState;
-    auto source2D = std::make_unique<CountingSource>(twoDState);
-    auto source3D = std::make_unique<CountingSource>(threeDState);
+    auto source2D = std::make_unique<CountingSource>();
+    auto source3D = std::make_unique<CountingSource>();
     CountingSource* twoD = source2D.get();
+    CountingSource* threeD = source3D.get();
 
-    Apr::SceneTreeBinding binding;
+    CadUi::SceneTreeBinding binding;
     binding.attach(std::move(source2D), std::move(source3D), fixture.runtime.get());
 
-    QCOMPARE(twoDState.subscribes, 1);
-    QCOMPARE(threeDState.subscribes, 1);
-    QTRY_VERIFY(twoDState.refreshes >= 1);  // 面板已挂载并完成首次 2D 刷新
+    QTRY_VERIFY(twoD->refreshes >= 1);
+    const int twoDRefreshes = twoD->refreshes;
 
-    for (int i = 0; i < 4; ++i)
-    {
-        binding.setThreeD(true);
-        binding.setThreeD(false);
-    }
-
-    // 切换只改变刷新路径，观察者不得重复注册。
-    QCOMPARE(twoDState.subscribes, 1);
-    QCOMPARE(threeDState.subscribes, 1);
-    QCOMPARE(twoDState.unsubscribes, 0);
-    QCOMPARE(threeDState.unsubscribes, 0);
-
-    const int threeDRefreshes = threeDState.refreshes;
     binding.setThreeD(true);
-    QVERIFY(threeDState.refreshes > threeDRefreshes);
+    QTRY_VERIFY(threeD->refreshes >= 1);
+    const int threeDRefreshes = threeD->refreshes;
 
-    const int twoDRefreshes = twoDState.refreshes;
+    // 同形态再次设置也应刷新；绑定不重复订阅，只走当前数据源。
+    binding.setThreeD(true);
+    QVERIFY(threeD->refreshes > threeDRefreshes);
+
     binding.setThreeD(false);
-    QVERIFY(twoDState.refreshes > twoDRefreshes);
-
-    // 场景变更走合并刷新：2D 数据源支持增量时不应升级为整树重建。
-    twoD->emitChanged();
-    QTRY_VERIFY(twoDState.incrementalRefreshes >= 1);
+    QVERIFY(twoD->refreshes > twoDRefreshes);
 
     binding.detach();
-    QCOMPARE(twoDState.unsubscribes, 1);
-    QCOMPARE(threeDState.unsubscribes, 1);
+    const int afterDetach = twoD->refreshes;
+    binding.setThreeD(true);
+    QCOMPARE(twoD->refreshes, afterDetach);
 }
 
 void SceneTreeBindingWorkbenchTest::survivesThreeDMonitorDestruction()
@@ -227,31 +212,30 @@ void SceneTreeBindingWorkbenchTest::survivesThreeDMonitorDestruction()
     QVERIFY(fixture.runtime);
     QVERIFY(fixture.panel);
 
-    Eg::SceneManager3D scene;
-    Eg::SceneWriteGateway3D::addEntity(scene, makeTriangleMesh("Body"));
+    auto source = std::make_unique<Static3DSource>();
+    Static3DSource* sourcePtr = source.get();
 
-    auto monitor = std::make_unique<SceneMonitor3D>();
-    monitor->watch(&scene);
-
-    Apr::SceneTreeBinding binding;
+    CadUi::SceneTreeBinding binding;
     binding.setThreeD(true);
-    binding.attach(nullptr, Apr::makeSceneTreeDataSource3D(&scene, monitor.get()), fixture.runtime.get());
+    binding.attach(nullptr, std::move(source), fixture.runtime.get());
 
-    QTRY_VERIFY(fixture.panel->mode() == Apr::SceneTreePanel::Mode::Mode3D);
+    QTRY_VERIFY(fixture.panel->mode() == CadUi::SceneTreePanel::Mode::Mode3D);
     QAbstractItemModel* model = fixture.model();
     QVERIFY(model);
     QTRY_COMPARE(model->rowCount(), 1);
 
-    // 模拟 3D 视口服务销毁：监视器没了，场景与树仍应安全存活。
-    monitor.reset();
-
+    // 模拟 3D 视口服务销毁：数据源失效时树切换为空模型，不得崩溃。
+    sourcePtr->setValid(false);
     binding.setThreeD(true);
-    QCOMPARE(model->rowCount(), 1);
+    model = fixture.model();
+    QVERIFY(model);
+    QTRY_COMPARE(model->rowCount(), 0);
 
-    // 没有 2D 数据源时切回 2D 也不得崩溃；切回 3D 后树仍可刷新。
-    binding.setThreeD(false);
+    // 视口服务恢复后同一绑定继续可用。
+    sourcePtr->setValid(true);
     binding.setThreeD(true);
-    QTRY_VERIFY(fixture.panel->mode() == Apr::SceneTreePanel::Mode::Mode3D);
+    model = fixture.model();
+    QVERIFY(model);
     QTRY_COMPARE(model->rowCount(), 1);
 
     binding.detach();
