@@ -118,3 +118,28 @@ public:
 - `IMultiDocumentHost` 是否已具备 3D 场景/监视器访问（否则 3D 段另行设计）。
 
 以上为设计草案；接口细节以代码使用为准。确认后按 §5 实施任务分解推进。
+
+## 6. 设计补充：CommandExecutor 撤销/操作完成通知（命令状态桥的前置）
+
+`CommandStateBridge` 当前的触发源（2D `OperationBus::undoStateChanged`、
+`OperationBus::operationCompleted(success)`；3D 同理）没有等价的
+`ICommandExecutor` 接口。为让命令状态桥能改用 `Services::commandExecutor()`，
+建议：
+
+1. `ICommandExecutor`（`UiCad/Commands.h`）新增一个回调槽（名称草案）：
+
+```cpp
+// 撤销栈状态变化或某个操作成功时触发一次刷新请求。
+virtual void setStateChangedHandler(std::function<void()> handler) = 0;
+```
+
+2. `CommandExecutor`（实现在 `UiCad/src/Services/CommandExecutor.cpp`）在构造时
+   订阅 `m_root.operationBus()` 的 `undoStateChanged` 与 `operationCompleted`
+   （`success == true` 时触发）；同时订阅 3D bus（`OperationBus3D`）同名信号
+   （`BUILD_UI3D` 条件）。
+3. 回调清空（handler 传 nullptr）等效于 detach；重复设置安全覆盖。
+4. `CommandStateBridge` 迁移为只依赖 `services.commandExecutor()` 的
+   `setStateChangedHandler`，并删除 `CommandStateSources` 中的
+   `bus2D`/`bus3D` 来源；图层桥信号与场景监视器订阅改用
+   `layers().changeNotifier()`（需先修正 `LayerService::changeNotifier()` 的
+   返回源，见 §3.3）与 `selectionEvents()` 订阅。
