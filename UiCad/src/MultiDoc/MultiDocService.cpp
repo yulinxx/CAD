@@ -1,0 +1,742 @@
+#include "MultiDoc/MultiDocService.h"
+
+#include "Composition/ApplicationCompositionRoot.h"
+#include "MultiDoc/DocumentOperationBindings.h"
+#include "UI/Services/SelectionService.h"
+#include "UI/Services/ViewportActionHub.h"
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Edit/SceneEditService.h"
+#include "Engine2D/Interaction/LayerManager.h"
+#include "Import/ImportDispatcher.h"
+#include "Import/ImportOptions.h"
+#include "Import/ImportResult.h"
+#include "Import/ImportService.h"
+#include "UiCad/Kit/Properties.h"
+#include "UiCad/Kit/SceneTree.h"
+#include "UiCad/Services.h"
+#include "../../ports/DefaultViewportFactory.h"
+#include "UI2D/Service/EntityPropertyEditSession2D.h"
+#include "UI2D/Service/EntityPropertyModel2D.h"
+#include "UI/Documents/SceneTreeBuilder2D.h"
+#include "UI/Documents/SceneTreeBuilder3D.h"
+
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "Engine3D/Selection/SelectionManager3D.h"
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Service/EntityPropertyEditSession3D.h"
+#include "UI3D/Service/SceneMonitor3D.h"
+#include "../../ports/Viewport3DServices.h"
+#endif
+
+#include <QMainWindow>
+#include <QWidget>
+
+#include <algorithm>
+
+namespace CadUi
+{
+namespace
+{
+QString displayNameForRow(const SceneTreeRowMeta2D& meta)
+{
+    if (!meta.displayName.isEmpty())
+        return meta.displayName;
+    return meta.typeName;
+}
+
+QVariantMap propertyToMap(const PropertyItem& item)
+{
+    QVariantMap m;
+    m.insert(QStringLiteral("category"), item.category);
+    m.insert(QStringLiteral("name"), item.name);
+    m.insert(QStringLiteral("value"), item.value);
+    m.insert(QStringLiteral("tooltip"), item.tooltip);
+    m.insert(QStringLiteral("editable"), item.editable);
+    switch (item.editType)
+    {
+    case PropertyEditType::Text: m.insert(QStringLiteral("type"), QStringLiteral("text")); break;
+    case PropertyEditType::Number: m.insert(QStringLiteral("type"), QStringLiteral("number")); break;
+    case PropertyEditType::Integer: m.insert(QStringLiteral("type"), QStringLiteral("integer")); break;
+    case PropertyEditType::CheckBox: m.insert(QStringLiteral("type"), QStringLiteral("bool")); break;
+    case PropertyEditType::Color: m.insert(QStringLiteral("type"), QStringLiteral("color")); break;
+    default: m.insert(QStringLiteral("type"), QStringLiteral("readonly")); break;
+    }
+    return m;
+}
+
+std::vector<EntityId> parseIds(const QString& id)
+{
+    std::vector<EntityId> out;
+    bool ok = false;
+    const qlonglong v = id.toLongLong(&ok);
+    if (ok)
+        out.push_back(static_cast<EntityId>(v));
+    return out;
+}
+
+void collectSelectedId2D(const char* id, void* context)
+{
+    auto* ids = static_cast<std::vector<EntityId>*>(context);
+    if (!id)
+        return;
+    auto parsed = parseEntityId(std::string(id));
+    if (parsed)
+        ids->push_back(*parsed);
+}
+} // namespace
+
+class MultiDocService::IdentitySource final : public IDocumentIdentitySource
+{
+public:
+    explicit IdentitySource(MultiDocService& owner) : m_owner(owner) {}
+    QString activeDocumentId() const override { return m_owner.m_activeDocumentId; }
+    bool containsDocument(const QString& documentId) const override
+    {
+        return m_owner.m_documentIds.contains(documentId);
+    }
+    bool isThreeD(const QString& documentId) const override { return m_owner.m_threeDById.value(documentId, false); }
+
+private:
+    MultiDocService& m_owner;
+};
+
+MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
+    : m_root(root)
+    , m_identity(std::make_unique<IdentitySource>(*this))
+{
+    m_store.setIdentitySource(m_identity.get());
+    m_store.contextCreated = [this](const QString& id) {
+        if (m_lifecycleCallbacks.contextCreated)
+            m_lifecycleCallbacks.contextCreated(id);
+        notifyChanged();
+    };
+    m_store.context3DReady = [this](const QString& id) {
+        if (m_lifecycleCallbacks.context3DReady)
+            m_lifecycleCallbacks.context3DReady(id);
+        notifyChanged();
+    };
+    m_store.contextReleasing = [this](const QString& id) {
+        if (m_lifecycleCallbacks.contextReleasing)
+            m_lifecycleCallbacks.contextReleasing(id);
+        notifyChanged();
+    };
+    m_store.documentDirtyChanged = [this](const QString&, bool) { notifyChanged(); };
+}
+
+MultiDocService::~MultiDocService()
+{
+    // 先断观察回调，再释放视口与场景上下文。
+    m_changeHandler = {};
+    m_lifecycleCallbacks = {};
+    m_viewports.clear();
+    m_store.beginShutdown();
+    // Store 的生命周期宿主会排队 release；这里显式清理残余上下文以保证析构期安全。
+    for (const QString& id : m_documentIds)
+        m_store.remove(id);
+}
+
+void MultiDocService::ensureSharedServices()
+{
+    if (m_sharedReady)
+        return;
+    DocumentSharedServices shared;
+    shared.clipboard = m_root.clipboard();
+    shared.viewportActionHub = m_root.viewportActionHub();
+    shared.unitManager = m_root.unitManager();
+    shared.captureService = m_root.captureService();
+    shared.parentWidget = static_cast<QWidget*>(m_root.mainWindow());
+    shared.importDispatcher = m_root.importDispatcher();
+    shared.exportDispatcher = m_root.exportDispatcher();
+    shared.createOperationBindings = [this](DocumentSceneContext& context) {
+        return createDocumentOperationBindings(context, m_store.sharedServices(), m_store);
+    };
+    m_store.setSharedServices(shared);
+    m_sharedReady = true;
+}
+
+void MultiDocService::notifyChanged()
+{
+    if (m_changeHandler)
+        m_changeHandler();
+}
+
+QString MultiDocService::createDocument()
+{
+    ensureSharedServices();
+    const QString id = QStringLiteral("doc-%1").arg(m_nextId++);
+    m_documentIds.push_back(id);
+    m_threeDById.insert(id, false);
+    if (m_activeDocumentId.isEmpty())
+        m_activeDocumentId = id;
+    m_store.ensure2D(id);
+    if (m_lifecycleCallbacks.contextCreated)
+        m_lifecycleCallbacks.contextCreated(id);
+    notifyChanged();
+    return id;
+}
+
+bool MultiDocService::closeDocument(const QString& documentId)
+{
+    if (!m_documentIds.contains(documentId))
+        return false;
+    destroyViewport(documentId, nullptr);
+    m_store.closeDocument(documentId);
+    m_store.remove(documentId);
+    m_documentIds.removeAll(documentId);
+    m_threeDById.remove(documentId);
+    if (m_activeDocumentId == documentId)
+        m_activeDocumentId = m_documentIds.isEmpty() ? QString() : m_documentIds.back();
+    notifyChanged();
+    return true;
+}
+
+QStringList MultiDocService::documentIds() const
+{
+    return m_documentIds;
+}
+
+QString MultiDocService::activeDocumentId() const
+{
+    return m_activeDocumentId;
+}
+
+bool MultiDocService::activateDocument(const QString& documentId)
+{
+    if (!m_documentIds.contains(documentId))
+        return false;
+    if (m_activeDocumentId == documentId)
+        return true;
+    m_activeDocumentId = documentId;
+    m_store.rebindActiveFillGeometry();
+    if (m_lifecycleCallbacks.activeChanged)
+        m_lifecycleCallbacks.activeChanged(documentId);
+    notifyChanged();
+    return true;
+}
+
+bool MultiDocService::isThreeD(const QString& documentId) const
+{
+    return m_threeDById.value(documentId, false);
+}
+
+bool MultiDocService::setThreeD(const QString& documentId, bool threeD)
+{
+    if (!m_documentIds.contains(documentId))
+        return false;
+    m_threeDById.insert(documentId, threeD);
+    ensureSharedServices();
+    if (threeD)
+        m_store.ensure3D(documentId);
+    else
+        m_store.ensure2D(documentId);
+    if (m_activeDocumentId == documentId)
+        m_store.rebindActiveFillGeometry();
+    notifyChanged();
+    return true;
+}
+
+QWidget* MultiDocService::createViewport(const QString& documentId, QWidget* parent,
+                                         const DocumentViewportCallbacks& callbacks)
+{
+    ensureSharedServices();
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx)
+        return new QWidget(parent);
+
+    auto entry = std::make_unique<ViewportEntry>();
+    entry->factory = std::make_unique<CadPorts::DefaultViewportFactory>();
+    std::unique_ptr<CadPorts::ICadViewport> viewport;
+
+    const bool want3D = isThreeD(documentId);
+#if BUILD_UI3D
+    if (want3D)
+    {
+        entry->factory->setServices3D(ctx->services3D.get());
+        viewport = entry->factory->create3D(parent);
+    }
+    else
+#endif
+    {
+        entry->factory->setSceneDocument2D(ctx->document2D.get());
+        entry->factory->setOperationBus(ctx->operationBus2D.get());
+        entry->factory->setSelectionService(ctx->selectionService2D.get());
+        entry->factory->setLayerManager(ctx->layerManager2D.get());
+        entry->factory->setLayerManagerBridge(ctx->layerBridge2D.get());
+        entry->factory->setViewportActionHub(m_root.viewportActionHub());
+        viewport = entry->factory->create2D(parent);
+    }
+    (void)want3D;
+
+    if (!viewport || !viewport->widget())
+        return new QWidget(parent);
+
+    QWidget* widget = viewport->widget();
+    widget->setObjectName(QStringLiteral("cad.viewport.%1").arg(documentId));
+    if (callbacks.onCursor2D)
+        viewport->setPositionCallback(callbacks.onCursor2D);
+    if (callbacks.onCursor3D)
+        viewport->setPosition3DCallback(callbacks.onCursor3D);
+    if (callbacks.onActiveToolChanged)
+        viewport->setActiveToolCallback(callbacks.onActiveToolChanged);
+
+    entry->widget = widget;
+    entry->viewport = std::move(viewport);
+    m_store.setViewportAttached(documentId, true);
+    CadPorts::ICadViewport* attached = entry->viewport.get();
+    m_viewports[documentId] = std::move(entry);
+    if (m_activeDocumentId == documentId)
+        attached->makeActive();
+    return widget;
+}
+
+void MultiDocService::destroyViewport(const QString& documentId, QWidget* viewport)
+{
+    const auto it = m_viewports.find(documentId);
+    if (it != m_viewports.end())
+    {
+        it->second->viewport.reset();
+        delete viewport;
+        m_viewports.erase(it);
+        m_store.markViewportDetached(documentId);
+        return;
+    }
+    delete viewport;
+    m_store.markViewportDetached(documentId);
+}
+
+CadPorts::ICadViewport* MultiDocService::viewportForDocument(const QString& documentId) const
+{
+    const auto it = m_viewports.find(documentId);
+    return it == m_viewports.end() ? nullptr : it->second->viewport.get();
+}
+
+void MultiDocService::activateViewport(const QString& documentId)
+{
+    const auto it = m_viewports.find(documentId);
+    if (it == m_viewports.end() || !it->second->viewport)
+        return;
+    if (m_root.viewportActionHub())
+        m_root.viewportActionHub()->clearViewport();
+    it->second->viewport->makeActive();
+}
+
+bool MultiDocService::importFile(const QString& documentId, const QString& path, QString* error)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx || !ctx->operationBindings2D)
+    {
+        if (error)
+            *error = QStringLiteral("Document is not available.");
+        return false;
+    }
+    return ctx->operationBindings2D->importFile(path, error);
+}
+
+void MultiDocService::exportFile(const QString& documentId, const DocumentExportRequest& request,
+                                 std::function<void(bool, const QString&)> completion)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx || !ctx->exportBinding)
+    {
+        if (completion)
+            completion(false, QStringLiteral("Document is not available."));
+        return;
+    }
+    DocumentExportRequestInternal internal;
+    internal.filePath = request.filePath;
+    internal.threeD = isThreeD(documentId) || request.format.compare(QStringLiteral("3d"), Qt::CaseInsensitive) == 0;
+    internal.selectionOnly = false;
+    internal.overwrite = true;
+    ctx->exportBinding->exportFile(internal, std::move(completion));
+}
+
+CadCommandResult MultiDocService::executeCommand(const QString& documentId, const QString& commandId,
+                                                 const QVariantMap& params)
+{
+    CadCommandResult result;
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx)
+    {
+        result.state = CadCommandState::Failed;
+        result.operationResult.message = QStringLiteral("Document is not available.");
+        return result;
+    }
+
+    const bool want3D = isThreeD(documentId) || params.value(QStringLiteral("kind")).toString() == QLatin1String("3D");
+#if BUILD_UI3D
+    if (want3D)
+    {
+        DocumentSceneContext* ctx3d = resolveContext(documentId, true);
+        if (!ctx3d || !ctx3d->services3D || !ctx3d->services3D->operationBus())
+        {
+            result.state = CadCommandState::Failed;
+            result.operationResult.message = QStringLiteral("3D context is not available.");
+            return result;
+        }
+        // 3D dispatch is handled by the port/command adapter; keep a safe failure here for now.
+        result.state = CadCommandState::Failed;
+            result.operationResult.message = QStringLiteral("3D command dispatch is not wired in MultiDocService yet.");
+        return result;
+    }
+#else
+    if (want3D)
+    {
+        result.state = CadCommandState::Failed;
+        result.operationResult.message = QStringLiteral("3D is not available.");
+        return result;
+    }
+#endif
+
+    if (!ctx->operationBus2D)
+    {
+        result.state = CadCommandState::MissingBus;
+        result.operationResult.message = QStringLiteral("2D operation bus is not available.");
+        return result;
+    }
+
+    // Minimal 2D dispatch: tool command goes to viewport active tool when present.
+    (void)commandId;
+    (void)params;
+    result.state = CadCommandState::Failed;
+        result.operationResult.message = QStringLiteral("2D command dispatch is not wired in MultiDocService yet.");
+    return result;
+}
+
+void MultiDocService::setLifecycleCallbacks(DocumentLifecycleCallbacks callbacks)
+{
+    m_lifecycleCallbacks = std::move(callbacks);
+}
+
+DocumentSceneContext* MultiDocService::resolveContext(const QString& documentId) const
+{
+    const QString id = documentId.isEmpty() ? m_activeDocumentId : documentId;
+    if (id.isEmpty())
+        return const_cast<DocumentSceneStore&>(m_store).activeContext();
+    return const_cast<DocumentSceneStore&>(m_store).find(id);
+}
+
+DocumentSceneContext* MultiDocService::resolveContext(const QString& documentId, bool wantThreeD) const
+{
+    const QString id = documentId.isEmpty() ? m_activeDocumentId : documentId;
+    if (id.isEmpty())
+        return nullptr;
+    if (wantThreeD)
+        return const_cast<DocumentSceneStore&>(m_store).ensure3D(id);
+    return const_cast<DocumentSceneStore&>(m_store).ensure2D(id);
+}
+
+void MultiDocService::setChangeHandler(ChangeHandler handler)
+{
+    m_changeHandler = std::move(handler);
+}
+
+void MultiDocService::refresh()
+{
+    notifyChanged();
+}
+
+QVariantList MultiDocService::sceneItems(const QString& documentId) const
+{
+    QVariantList out;
+    const DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    if (!ctx)
+        return out;
+    if (want3D)
+    {
+#if BUILD_UI3D
+        if (!ctx->scene3D)
+            return out;
+        const auto model = SceneTreeBuilder3D::build(ctx->scene3D.get());
+        for (const auto& node : model.nodes)
+        {
+            QVariantMap m;
+            m.insert(QStringLiteral("id"), node.id);
+            m.insert(QStringLiteral("name"), node.displayName.isEmpty() ? node.typeName : node.displayName);
+            m.insert(QStringLiteral("typeName"), node.typeName);
+            m.insert(QStringLiteral("kind"), QStringLiteral("entity"));
+            m.insert(QStringLiteral("visible"), node.visible);
+            m.insert(QStringLiteral("locked"), node.locked);
+            out.push_back(m);
+        }
+#else
+        Q_UNUSED(want3D);
+#endif
+        return out;
+    }
+
+    Eg::SceneManager* scene = ctx->scene2D.get();
+    if (!scene)
+        return out;
+    const auto topology = SceneTreeBuilder2D::buildTopology(scene);
+    LayerManager* layers = ctx->layerManager2D.get();
+    for (const auto& row : topology.topLevel)
+    {
+        const auto meta = SceneTreeBuilder2D::rowMeta(scene, layers, row);
+        QVariantMap m;
+        m.insert(QStringLiteral("id"), QString::number(static_cast<qlonglong>(row.id)));
+        m.insert(QStringLiteral("name"), displayNameForRow(meta));
+        m.insert(QStringLiteral("typeName"), meta.typeName);
+        m.insert(QStringLiteral("kind"), row.isGroup ? QStringLiteral("group") : QStringLiteral("entity"));
+        m.insert(QStringLiteral("visible"), meta.visible);
+        m.insert(QStringLiteral("locked"), meta.locked);
+        out.push_back(m);
+    }
+    return out;
+}
+
+QVariantList MultiDocService::propertyItems(const QString& documentId) const
+{
+    QVariantList out;
+    const DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    if (!ctx)
+        return out;
+    if (want3D)
+    {
+#if BUILD_UI3D
+        if (!ctx->scene3D)
+            return out;
+        std::vector<EntityId> ids;
+        ctx->scene3D->forEachSelectedEntityId([](EntityId id, void* context) {
+            static_cast<std::vector<EntityId>*>(context)->push_back(id);
+            return true;
+        }, &ids);
+        if (ids.empty())
+            return out;
+        SceneEditService3D* edit3D = ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+        EntityPropertyEditSession3D session(ctx->scene3D.get(), ids, edit3D);
+        const PropertyModel model = session.buildModel();
+        for (const auto& item : model.items)
+            out.push_back(propertyToMap(item));
+#endif
+        return out;
+    }
+
+    if (!ctx->selectionService2D || !ctx->sceneEdit2D)
+        return out;
+    std::vector<EntityId> ids;
+    ctx->selectionService2D->visitSelectedIds(&collectSelectedId2D, &ids);
+    if (ids.empty())
+        return out;
+    EntityPropertyEditSession2D session(ctx->sceneEdit2D.get(), ids);
+    const PropertyModel model = session.buildModel();
+    for (const auto& item : model.items)
+    {
+        QVariantMap row = propertyToMap(item);
+        row.insert(QStringLiteral("typeName"), model.typeName);
+        out.push_back(row);
+    }
+    return out;
+}
+
+int MultiDocService::selectedCount(const QString& documentId) const
+{
+    const DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    if (!ctx)
+        return 0;
+    if (want3D)
+    {
+#if BUILD_UI3D
+        if (!ctx->scene3D)
+            return 0;
+        int count = 0;
+        ctx->scene3D->forEachSelectedEntityId([](EntityId, void* context) {
+            ++(*static_cast<int*>(context));
+            return true;
+        }, &count);
+        return count;
+#else
+        return 0;
+#endif
+    }
+    if (!ctx->selectionService2D)
+        return 0;
+    std::vector<EntityId> ids;
+    ctx->selectionService2D->visitSelectedIds(&collectSelectedId2D, &ids);
+    return static_cast<int>(ids.size());
+}
+
+QString MultiDocService::selectionSummary(const QString& documentId) const
+{
+    const int n = selectedCount(documentId);
+    if (n <= 0)
+        return {};
+    return QStringLiteral("%1 selected").arg(n);
+}
+
+bool MultiDocService::select(const QString& documentId, const QString& entityId, bool additive)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    if (!ctx)
+        return false;
+    auto ids = parseIds(entityId);
+    if (ids.empty())
+        return false;
+    if (want3D)
+    {
+#if BUILD_UI3D
+        if (!ctx->scene3D)
+            return false;
+        if (!additive)
+            ctx->scene3D->clearSelection();
+        for (EntityId eid : ids)
+        {
+            if (auto* mesh = ctx->scene3D->findMeshById(eid))
+                ctx->scene3D->selectionManager().select(mesh);
+        }
+        notifyChanged();
+        return true;
+#else
+        return false;
+#endif
+    }
+    if (!ctx->selectionService2D)
+        return false;
+    if (!additive)
+        ctx->selectionService2D->clear();
+    const QByteArray utf8 = entityId.toUtf8();
+    ctx->selectionService2D->select(utf8.constData());
+    notifyChanged();
+    return true;
+}
+
+bool MultiDocService::setVisible(const QString& documentId, const QString& entityId, bool visible)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    auto ids = parseIds(entityId);
+    if (!ctx || ids.empty())
+        return false;
+    if (want3D)
+    {
+#if BUILD_UI3D
+        SceneEditService3D* edit3D = ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+        if (!edit3D)
+            return false;
+        edit3D->setEntitiesVisible(ids, visible);
+        notifyChanged();
+        return true;
+#else
+        return false;
+#endif
+    }
+    if (!ctx->sceneEdit2D)
+        return false;
+    ctx->sceneEdit2D->setEntitiesVisible(ids, visible);
+    notifyChanged();
+    return true;
+}
+
+bool MultiDocService::setLocked(const QString& documentId, const QString& entityId, bool locked)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    auto ids = parseIds(entityId);
+    if (!ctx || ids.empty())
+        return false;
+    if (want3D)
+    {
+#if BUILD_UI3D
+        SceneEditService3D* edit3D = ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+        if (!edit3D)
+            return false;
+        edit3D->setEntitiesLocked(ids, locked);
+        notifyChanged();
+        return true;
+#else
+        return false;
+#endif
+    }
+    if (!ctx->sceneEdit2D)
+        return false;
+    ctx->sceneEdit2D->setEntitiesLocked(ids, locked);
+    notifyChanged();
+    return true;
+}
+
+bool MultiDocService::rename(const QString& documentId, const QString& entityId, const QString& name)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    auto ids = parseIds(entityId);
+    if (!ctx || ids.empty())
+        return false;
+    const std::string utf8Name = name.toStdString();
+    if (want3D)
+    {
+#if BUILD_UI3D
+        SceneEditService3D* edit3D = ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+        if (!edit3D)
+            return false;
+        for (EntityId eid : ids)
+            edit3D->renameEntity(eid, utf8Name);
+        notifyChanged();
+        return true;
+#else
+        return false;
+#endif
+    }
+    if (!ctx->sceneEdit2D)
+        return false;
+    for (EntityId eid : ids)
+        ctx->sceneEdit2D->renameEntity(eid, utf8Name);
+    notifyChanged();
+    return true;
+}
+
+bool MultiDocService::setProperty(const QString& documentId, const QString& name, const QVariant& value)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    const bool want3D = isThreeD(documentId.isEmpty() ? m_activeDocumentId : documentId);
+    if (!ctx)
+        return false;
+    PropertyItem item;
+    item.name = name;
+    item.editable = true;
+    if (name == QStringLiteral("Name") || name == QStringLiteral("Text") || name == QStringLiteral("Layer"))
+        item.editType = PropertyEditType::Text;
+    else if (name == QStringLiteral("Visible") || name == QStringLiteral("Locked"))
+        item.editType = PropertyEditType::CheckBox;
+    else
+        item.editType = PropertyEditType::Number;
+
+    if (want3D)
+    {
+#if BUILD_UI3D
+        if (!ctx->scene3D)
+            return false;
+        std::vector<EntityId> ids;
+        ctx->scene3D->forEachSelectedEntityId([](EntityId id, void* context) {
+            static_cast<std::vector<EntityId>*>(context)->push_back(id);
+            return true;
+        }, &ids);
+        if (ids.empty())
+            return false;
+        SceneEditService3D* edit3D = ctx->services3D ? ctx->services3D->sceneEditService() : nullptr;
+        EntityPropertyEditSession3D session(ctx->scene3D.get(), ids, edit3D);
+        const bool ok = session.editValue(item, value);
+        if (ok)
+            notifyChanged();
+        return ok;
+#else
+        return false;
+#endif
+    }
+
+    if (!ctx->selectionService2D || !ctx->sceneEdit2D)
+        return false;
+    std::vector<EntityId> ids;
+    ctx->selectionService2D->visitSelectedIds(&collectSelectedId2D, &ids);
+    if (ids.empty())
+        return false;
+    EntityPropertyEditSession2D session(ctx->sceneEdit2D.get(), ids);
+    const bool ok = session.editValue(item, value);
+    if (ok)
+        notifyChanged();
+    return ok;
+}
+} // namespace CadUi

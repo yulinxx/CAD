@@ -1,0 +1,99 @@
+#pragma once
+
+#include "UiCad/MultiDocument.h"
+#include "UiCad/Commands.h"
+#include "MultiDoc/DocumentSceneStore.h"
+
+#include <QHash>
+#include <QPointer>
+#include <QStringList>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+class ApplicationCompositionRoot;
+class QWidget;
+
+namespace CadPorts
+{
+class ICadViewport;
+class DefaultViewportFactory;
+} // namespace CadPorts
+
+namespace CadUi
+{
+// S2：多文档宿主 + 场景绑定的真实实现（内部持有 DocumentSceneStore）。
+// 目标：替换 CadServices 中的空壳，使 Services::multiDocument()/sceneBinding() 可用。
+class MultiDocService final : public IMultiDocumentHost, public ISceneBinding
+{
+public:
+    explicit MultiDocService(ApplicationCompositionRoot& root);
+    ~MultiDocService() override;
+
+    MultiDocService(const MultiDocService&) = delete;
+    MultiDocService& operator=(const MultiDocService&) = delete;
+
+    // IMultiDocumentHost
+    QString createDocument() override;
+    bool closeDocument(const QString& documentId) override;
+    QStringList documentIds() const override;
+    QString activeDocumentId() const override;
+    bool activateDocument(const QString& documentId) override;
+    bool isThreeD(const QString& documentId) const override;
+    bool setThreeD(const QString& documentId, bool threeD) override;
+    QWidget* createViewport(const QString& documentId, QWidget* parent,
+                            const DocumentViewportCallbacks& callbacks) override;
+    void destroyViewport(const QString& documentId, QWidget* viewport) override;
+    CadPorts::ICadViewport* viewportForDocument(const QString& documentId) const override;
+    void activateViewport(const QString& documentId) override;
+    bool importFile(const QString& documentId, const QString& path, QString* error) override;
+    void exportFile(const QString& documentId, const DocumentExportRequest& request,
+                    std::function<void(bool, const QString&)> completion) override;
+    CadCommandResult executeCommand(const QString& documentId, const QString& commandId,
+                                    const QVariantMap& params) override;
+    void setLifecycleCallbacks(DocumentLifecycleCallbacks callbacks) override;
+
+    // ISceneBinding
+    void setChangeHandler(ChangeHandler handler) override;
+    void refresh() override;
+    QVariantList sceneItems(const QString& documentId) const override;
+    QVariantList propertyItems(const QString& documentId) const override;
+    int selectedCount(const QString& documentId) const override;
+    QString selectionSummary(const QString& documentId) const override;
+    bool select(const QString& documentId, const QString& entityId, bool additive) override;
+    bool setVisible(const QString& documentId, const QString& entityId, bool visible) override;
+    bool setLocked(const QString& documentId, const QString& entityId, bool locked) override;
+    bool rename(const QString& documentId, const QString& entityId, const QString& name) override;
+    bool setProperty(const QString& documentId, const QString& name, const QVariant& value) override;
+
+    DocumentSceneStore& store() { return m_store; }
+    const DocumentSceneStore& store() const { return m_store; }
+
+private:
+    struct ViewportEntry
+    {
+        std::unique_ptr<CadPorts::DefaultViewportFactory> factory;
+        std::unique_ptr<CadPorts::ICadViewport> viewport;
+        QPointer<QWidget> widget;
+    };
+
+    class IdentitySource;
+    DocumentSceneContext* resolveContext(const QString& documentId) const;
+    DocumentSceneContext* resolveContext(const QString& documentId, bool wantThreeD) const;
+    void ensureSharedServices();
+    void notifyChanged();
+
+    ApplicationCompositionRoot& m_root;
+    std::unique_ptr<IdentitySource> m_identity;
+    DocumentSceneStore m_store;
+    DocumentLifecycleCallbacks m_lifecycleCallbacks;
+    ChangeHandler m_changeHandler;
+    QStringList m_documentIds;
+    QString m_activeDocumentId;
+    QHash<QString, bool> m_threeDById;
+    std::unordered_map<QString, std::unique_ptr<ViewportEntry>> m_viewports;
+    int m_nextId = 1;
+    bool m_sharedReady = false;
+};
+} // namespace CadUi

@@ -1,7 +1,7 @@
 # P1 WP3：AprilX 多文档引擎核心迁移设计（偏差修正）
 
 - 日期：2026-12-18
-- 状态：进行中（S1 骨架迁移启动）
+- 状态：进行中（S1 完成，S2 接线中）
 - 关联：`2026-12-17-p1-remove-composition-ports-backdoor.md` §3.7 / WP3；`2026-12-17-p1-baseline.txt`
 
 ## 1. 计划偏差（已核实）
@@ -37,9 +37,11 @@ P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁�
 - `UiCad/CMakeLists.txt`：新增 `src/MultiDoc` glob 并加入 `UiCad` target sources（私有）。
 - AprilX 侧本批**不删除原文件**（先并存），仅确保 UiCad 新增代码可编译；后续批次再切换引用并删除。
 
-### S2：视口工厂与 MultiDocumentHost/SceneBinding 真实实现
+### S2：视口工厂与 MultiDocumentHost/SceneBinding 真实实现（进行中）
 - 迁入 `CadDocumentViewportFactory` 核心为 `UiCad/src/MultiDoc/DocumentViewportFactory.*`（去掉对 AprilX `DocumentManager/DocumentSession/AprilXBridge` 的直接依赖，改为回调/接口注入）。
 - 在 `UiCad/src/MultiDoc/` 实现 `MultiDocumentHostService`（实现 `IMultiDocumentHost`）与 `SceneBindingService`（实现 `ISceneBinding`），内部持有 `DocumentSceneStore`。
+- [x] 已落地 `MultiDocService`（同时实现 `IMultiDocumentHost` + `ISceneBinding`）并接入 `CadServices`；SceneBinding 查询/选择/可见锁定/重命名/属性已真实走 `DocumentSceneStore`。
+- [ ] `executeCommand` 仍为占位（需接入 CadCommandExecution/CadCommandPort 分发逻辑）；viewport/命令完整闭环待 S2 后续/S3。
 - `CadServices` 用真实实现替换空壳（保持 `Services` 接口不变）。
 
 ### S3：AprilX 端口切薄/删除 + 组装收口

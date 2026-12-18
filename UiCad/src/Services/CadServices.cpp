@@ -1,6 +1,7 @@
 #include "Services/CadServices.h"
 
 #include "Services/CommandExecutor.h"
+#include "MultiDoc/MultiDocService.h"
 #include "Services/LayerService.h"
 #include "Services/SelectionEvents.h"
 #include "Composition/ApplicationCompositionRoot.h"
@@ -513,48 +514,6 @@ private:
     AA::AlgorithmCatalog m_catalog;
 };
 
-class CadServices::MultiDocumentHost final : public IMultiDocumentHost
-{
-public:
-    explicit MultiDocumentHost(ApplicationCompositionRoot& root) : m_root(root) {}
-    QString createDocument() override { return {}; }
-    bool closeDocument(const QString&) override { return false; }
-    QStringList documentIds() const override { return {}; }
-    QString activeDocumentId() const override { return {}; }
-    bool activateDocument(const QString&) override { return false; }
-    bool isThreeD(const QString&) const override { return false; }
-    bool setThreeD(const QString&, bool) override { return false; }
-    QWidget* createViewport(const QString&, QWidget*, const DocumentViewportCallbacks&) override { return nullptr; }
-    void destroyViewport(const QString&, QWidget*) override {}
-    CadPorts::ICadViewport* viewportForDocument(const QString&) const override { return nullptr; }
-    void activateViewport(const QString&) override {}
-    bool importFile(const QString&, const QString&, QString* error) override { if (error) *error = QStringLiteral("Not implemented."); return false; }
-    void exportFile(const QString&, const DocumentExportRequest&, std::function<void(bool, const QString&)> completion) override { if (completion) completion(false, QStringLiteral("Not implemented.")); }
-    CadCommandResult executeCommand(const QString&, const QString&, const QVariantMap&) override { return {}; }
-    void setLifecycleCallbacks(DocumentLifecycleCallbacks) override {}
-private:
-    ApplicationCompositionRoot& m_root;
-};
-
-class CadServices::SceneBinding final : public ISceneBinding
-{
-public:
-    explicit SceneBinding(ApplicationCompositionRoot& root) : m_root(root) {}
-    void setChangeHandler(ChangeHandler) override {}
-    void refresh() override {}
-    QVariantList sceneItems(const QString&) const override { return {}; }
-    QVariantList propertyItems(const QString&) const override { return {}; }
-    int selectedCount(const QString&) const override { return 0; }
-    QString selectionSummary(const QString&) const override { return {}; }
-    bool select(const QString&, const QString&, bool) override { return false; }
-    bool setVisible(const QString&, const QString&, bool) override { return false; }
-    bool setLocked(const QString&, const QString&, bool) override { return false; }
-    bool rename(const QString&, const QString&, const QString&) override { return false; }
-    bool setProperty(const QString&, const QString&, const QVariant&) override { return false; }
-private:
-    ApplicationCompositionRoot& m_root;
-};
-
 CadServices::CadServices(ApplicationCompositionRoot& root)
     : m_root(root)
     , m_view(
@@ -659,8 +618,7 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_layers(std::make_unique<LayerService>(root))
     , m_selectionEvents(std::make_unique<SelectionEvents>())
     , m_algorithms(std::make_unique<AlgorithmHost>(root))
-    , m_multiDocument(std::make_unique<MultiDocumentHost>(root))
-    , m_sceneBinding(std::make_unique<SceneBinding>(root))
+    , m_multiDoc(std::make_unique<MultiDocService>(root))
     , m_sceneTree2D(std::make_unique<SceneTreeSource2D>(root))
     , m_sceneTree3D(std::make_unique<SceneTreeSource3D>(m_defaultViewportFactory))
 {
@@ -938,12 +896,12 @@ IAlgorithmHost& CadServices::algorithms()
 
 IMultiDocumentHost& CadServices::multiDocument()
 {
-    return *m_multiDocument;
+    return *m_multiDoc;
 }
 
 ISceneBinding& CadServices::sceneBinding()
 {
-    return *m_sceneBinding;
+    return *m_multiDoc;
 }
 
 ISceneTree2D& CadServices::sceneTree2D()
