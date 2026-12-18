@@ -52,7 +52,7 @@ void AppInitializer::initialize()
     AprLogger::SetLogPathCallback(&appLogPathThunk, nullptr);
 
     // 运行期产品身份以 QCoreApplication 为准（入口按 UI_CUSTOMER 设置），
-    // MainApp::appName() 只是编译期兜底，避免 AprilX 进程的日志仍显示 April。
+    // MainApp::appName() 只是编译期兜底，避免运行期日志仍显示编译期默认名。
     const QString runtimeProduct = QCoreApplication::applicationName();
     const std::string productName = runtimeProduct.isEmpty()
         ? MainApp::appName()

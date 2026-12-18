@@ -75,7 +75,6 @@ target_include_directories(UiCad
         "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Widgets"
         "${CMAKE_CURRENT_SOURCE_DIR}/ports"
         "${CMAKE_CURRENT_SOURCE_DIR}/commands"
-        "${CMAKE_SOURCE_DIR}/UiShell/customers/_compat"
         "${CMAKE_SOURCE_DIR}/Main/Src"
         "${CAD_GENERATED_INCLUDE_DIR}")
 
@@ -158,7 +157,6 @@ if(BUILD_TESTS)
             "${CMAKE_SOURCE_DIR}/UI/2D/Include"
             "${CMAKE_SOURCE_DIR}/FileIO/FileIO/Include"
             "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-            "${CMAKE_SOURCE_DIR}/UiShell/customers/_compat"
             "${CAD_GENERATED_INCLUDE_DIR}")
         # 文档服务端口测试需要 UnitManager（UI2D）与 Import/Export dispatcher（Main → FileIO）
         # 的完整类型；只给这一个测试补依赖，不放宽 UiCad 的公共依赖。

@@ -9,17 +9,17 @@
 #include "UiShell/Export.h"
 #include "UiCad/Ports/ICadViewport.h"
 
-class RenderViewport2D;   // AprilUi；只在 .cpp 里 include
-class SceneDocument2D;    // AprilUi/AprilCore；不暴露 raw 给 UiShell
-class OperationBus;       // UI2D/AprilCore
-class ISelectionService;  // AprilUi/AprilCore
+class RenderViewport2D;   // 只在 .cpp 里 include
+class SceneDocument2D;    // 不暴露 raw 给 UiShell
+class OperationBus;       // UI2D
+class ISelectionService;  // UICommon
 class LayerManager;       // Engine2D
 class QtLayerManagerBridge;  // UI2D
 class ViewportActionHub;  // UI2D 服务；视图命令（zoom_in 等）的活动视口指针
 
 namespace CadPorts
 {
-    // 把 AprilUi::RenderViewport2D 藏在 port 后面；UI 不 include 它。
+    // 把 RenderViewport2D 藏在 port 后面；UI 不 include 它。
     class UI_CUSTOMER_API RenderViewport2DAdapter final : public ICadViewport
     {
     public:

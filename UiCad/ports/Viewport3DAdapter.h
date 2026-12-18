@@ -10,7 +10,7 @@
 #include <QPoint>
 
 class QObject;
-class Viewport3D;              // AprilUi；只在 .cpp 里 include
+class Viewport3D;              // 只在 .cpp 里 include
 class SceneDocument3D;         // UI3D；只在 .cpp 里 include
 class CameraController3D;      // UI3D；只在 .cpp 里 include
 class SceneEditService3D;      // UI3D；只在 .cpp 里 include
@@ -22,7 +22,7 @@ namespace CadPorts
 {
     struct ViewDisplayState3D;
 
-    // 把 AprilUi::Viewport3D 藏在 port 后面；UI 不 include 它。
+    // 把 Viewport3D 藏在 port 后面；UI 不 include 它。
     class UI_CUSTOMER_API Viewport3DAdapter final : public ICadViewport
     {
     public:

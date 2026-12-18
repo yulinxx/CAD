@@ -29,7 +29,7 @@ CommandExecutor::CommandExecutor(ApplicationCompositionRoot& root)
 
 CadCommandResult CommandExecutor::execute2D(const QString& commandId, const QVariantMap& params)
 {
-    // 保留 April 旧路径：裸 operation 即使缺 handler 也交给 bus 记录。
+    // 保留兼容路径：裸 operation 即使缺 handler 也交给 bus 记录。
     return CadPorts::executeSingle2D(commandId, m_root.operationBus(), params,
         CadPorts::BareOperationPolicy::RunMissingThroughBus);
 }

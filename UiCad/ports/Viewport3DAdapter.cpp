@@ -7,7 +7,7 @@
 
 #include <utility>
 
-// ---- AprilUi 3D 视口：只在 adapter 内部 include ----
+// ---- 3D 视口实现：只在 adapter 内部 include ----
 #include "UI/Render/UiViewport3D.h"   // Viewport3D
 
 #if BUILD_UI3D

@@ -10,13 +10,13 @@ set(_forbidden "Engine::|IUndoRedoManager|IPersistenceService|ApplicationComposi
 
 # 扩充禁用词（P3 WP1）：内部实现/引擎类型不得进入公共头。
 # 存量按文件+计数冻结（只减不增）；新文件出现即失败。
-# 2026-12-17 基线（去注释后，已移除 Eg:: 再计数）：
-#   Document.h=1, Safety.h=1, Services.h=1, Ports/CompositionPorts.h=14, Ports/LaserProcess.h=6
+# 2026-12-17 基线（去注释后，按完整标识符计数，已移除 Eg:: 再计数）：
+#   Ports/CompositionPorts.h=14, Ports/LaserProcess.h=6
+# （Layers.h 的 openLayerManager 是公共方法名，按完整词匹配不再误报。）
 set(_internal_type_caps
-    "Layers.h=1"  # false positive: method name openLayerManager contains LayerManager
     "Ports/CompositionPorts.h=14"
     "Ports/LaserProcess.h=6")
-set(_internal_type_regex
+set(_internal_type_tokens
     "Engine2D|Engine3D|SceneDocument2D|SceneManager|OperationBus|LayerManager|QtLayerManagerBridge|FileDialogService|EmergencyStopController")
 
 # Eg:: 存量基线（只减不增）：公共端口对引擎场景类型的前向声明。
@@ -33,17 +33,15 @@ set(_relative_forward_total_cap 0)
 
 # 内部 UI 实现头转发基线（只减不增）：允许公共聚合头与 Kit 头转发
 # UI/Common 窄接口，但转发面不得继续扩大。
-# 2026-12-17 真实值（去注释口径）：7 个文件、14 行。
-# （历史 cap 曾为 11 文件/26 行，含陈旧条目；本次按真实值重设。）
+# 2026-12-17 P3 WP2 清理后实测（去注释口径）：5 个文件、13 行。
+# Services.h / View.h 已不再转发内部实现头。
 set(_ui_forward_caps
     "Commands.h=4"
     "Properties.h=1"
     "Selection.h=1"
-    "Services.h=1"
-    "View.h=1"
     "Kit/Properties.h=3"
     "Kit/Widgets.h=4")
-set(_ui_forward_total_cap 15)
+set(_ui_forward_total_cap 13)
 set(_ui_forward_total 0)
 set(_relative_forward_total 0)
 
@@ -117,9 +115,11 @@ foreach(_header IN LISTS _headers)
         list(APPEND _violations "${_rel}: leaks internal type (${_forbidden})")
     endif()
 
-    # 扩充禁用词：冻结存量，0 新增。
-    string(REGEX MATCHALL "${_internal_type_regex}" _internal_hits "${_content}")
-    list(LENGTH _internal_hits _internal_count)
+    # 扩充禁用词：冻结存量，0 新增。按完整标识符匹配，避免
+    # openLayerManager 之类公共方法名被误判为 LayerManager 类型。
+    string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*" _ident_tokens "${_content}")
+    list(FILTER _ident_tokens INCLUDE REGEX "^(${_internal_type_tokens})$")
+    list(LENGTH _ident_tokens _internal_count)
     if(_internal_count GREATER 0)
         set(_internal_cap -1)
         foreach(_cap IN LISTS _internal_type_caps)

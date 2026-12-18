@@ -23,7 +23,7 @@
 
 class DeviceHost;
 
-// 由客户库（UiApril）编译；测试直接实例化，故类级导出。
+// 由共享库编译；测试直接实例化，故类级导出。
 class UI_CUSTOMER_API EmergencyStopController : public QObject
 {
     Q_OBJECT

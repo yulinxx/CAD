@@ -22,7 +22,7 @@ class OperationBus3D;
 namespace CadPorts
 {
     // 3D 视口的文档/相机/编辑服务所有权（客户层）。
-    // - SceneManager3D 由 AprilCore 组合根持有，这里只借用；
+    // - SceneManager3D 由组合根持有，这里只借用；
     // - 其余 3D 服务与视口工厂同寿命；
     // - BUILD_UI3D 关闭时保持空实现，调用方用 isValid() 判断。
     class Viewport3DServices final

@@ -8,9 +8,8 @@
 
 namespace CadPorts
 {
-    // 低耦合 port：UI 不直接持有 SceneDocument2D/OperationBus/SceneManager。
-    // customers/April 提供 adapter（RenderViewport2DAdapter / Viewport3DAdapter）把旧 CAD 视口藏起来；
-    // UI 只发“意图”，算法/场景编辑仍在 AprilCore::OperationBus/SceneDocument2D。
+    // 低耦合 port：UI 不直接持有场景文档、操作总线或场景管理器实现。
+    // 视口适配器由共享层内部提供；UI 只发“意图”，算法/场景编辑留在共享实现内部。
     class ICadViewport
     {
     public:
@@ -60,7 +59,7 @@ namespace CadPorts
         virtual bool supportsMeasure() const = 0;
         virtual bool supportsActiveTool() const = 0;
 
-        // UI 意图 -> 算法层（不暴露 SceneManager/SceneDocument2D）
+        // UI 意图 -> 算法/编辑层（不暴露具体实现类型）
         virtual void resetView() = 0;
         virtual void zoomToSelection() = 0;
         // 返回 false 表示当前视口不支持该意图（例如 3D 没有绘图/测量会话）。
@@ -78,8 +77,8 @@ namespace CadPorts
         virtual ICadViewport* cadViewport() const = 0;
     };
 
-    // 视口工厂：UI 不知道 RenderViewport2D/Viewport3D。
-    // 返回的 port 所有权交给调用方（AprilWorkbench），由它在视口重建时销毁旧实例。
+    // 视口工厂：UI 不知道具体视口实现。
+    // 返回的 port 所有权交给调用方（工作台），由它在视口重建时销毁旧实例。
     class IViewportFactory
     {
     public:

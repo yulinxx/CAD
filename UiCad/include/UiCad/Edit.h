@@ -4,8 +4,7 @@ class QObject;
 
 namespace CadUi
 {
-// 撤销/重做窄接口：只暴露状态、操作与变更通知源，
-// 不暴露引擎的 IUndoRedoManager。
+// 撤销/重做窄接口：只暴露状态、操作与变更通知源。
 class IEditHistory
 {
 public:

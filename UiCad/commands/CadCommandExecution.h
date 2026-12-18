@@ -43,9 +43,9 @@ namespace CadPorts
 
     enum class BareOperationPolicy
     {
-        // April 的旧路径：即使 handler 缺失也调用 bus->run()，由总线记录缺失。
+        // 兼容路径 A：即使 handler 缺失也调用 bus->run()，由总线记录缺失。
         RunMissingThroughBus,
-        // AprilX 的旧路径：裸 operation 在调用总线前检查 handler。
+        // 兼容路径 B：裸 operation 在调用总线前检查 handler。
         RequireHandler,
     };
 

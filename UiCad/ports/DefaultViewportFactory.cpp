@@ -8,7 +8,7 @@ namespace CadPorts
     std::unique_ptr<ICadViewport> DefaultViewportFactory::create2D(QWidget* parent)
     {
         auto adapter = std::make_unique<RenderViewport2DAdapter>(parent);
-        // 低耦合转发：AprilCore 服务 -> RenderViewport2D；不暴露 raw 给 UiShell。
+        // 低耦合转发：组合根服务 -> RenderViewport2D；不暴露 raw 给 UiShell。
         adapter->setSceneDocument2D(m_sceneDocument2D);
         adapter->setOperationBus(m_operationBus);
         adapter->setSelectionService(m_selectionService);

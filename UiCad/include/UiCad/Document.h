@@ -7,7 +7,7 @@ class QObject;
 
 namespace CadUi
 {
-// 场景变更的种类（位掩码）。与引擎的 Eg::SceneChangeKind 保持同一语义，
+// 场景变更的种类（位掩码）；语义与共享实现内部的场景变更位保持一致，
 // 客户只依赖本枚举，不包含 Engine 头。
 enum class DocumentChangeKind : std::uint32_t
 {

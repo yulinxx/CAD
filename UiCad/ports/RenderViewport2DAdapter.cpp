@@ -6,7 +6,7 @@
 #include <QContextMenuEvent>
 #include <QWidget>
 
-// ---- AprilUi 旧视口：只在 adapter 内部 include ----
+// ---- 旧视口实现：只在 adapter 内部 include ----
 #include "UI/Render/RenderViewport2D.h"
 #include "UI/Documents/SceneDocument2D.h"
 #include "UI2D/Operation/OperationBus.h"
