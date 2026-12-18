@@ -61,6 +61,7 @@ if(APRILX_WITH_CAD_APPLICATION)
         endif()
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+    "${CMAKE_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/Main/Src"
     "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
     "${CMAKE_SOURCE_DIR}/UiCad/ports"
@@ -80,7 +81,9 @@ else()
     target_sources(${UI_CUSTOMER_TARGET} PRIVATE
         "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp")
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CMAKE_SOURCE_DIR}/UiCad/commands")
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/UiCad/commands"
+        "${CMAKE_SOURCE_DIR}/UI/2D/Include")
 endif()
 
 # 纯逻辑单测：直接编译 model/laser/bridge/commands 源文件（端口分离的收益之一：
@@ -130,6 +133,7 @@ if(BUILD_TESTS)
             UI_CUSTOMER_EXPORTS=1
             BUILD_UI3D=$<IF:$<BOOL:${BUILD_UI3D}>,1,0>)
         target_include_directories(AprilXSceneDomainTests PRIVATE
+            "${CMAKE_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "${CMAKE_SOURCE_DIR}/Main/Src"
             "${CMAKE_SOURCE_DIR}/UiCad/src"

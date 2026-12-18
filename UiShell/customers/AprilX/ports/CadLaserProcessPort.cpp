@@ -13,7 +13,7 @@
 #include "UiCad/Services.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UiCad/Safety.h"
-#include "../../../../UiCad/src/UI/Safety/EmergencyStopController.h"
+#include "UiCad/src/UI/Safety/EmergencyStopController.h"
 #include "laser/LaserParams.h"
 
 namespace AprX

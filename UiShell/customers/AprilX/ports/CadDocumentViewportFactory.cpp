@@ -9,12 +9,14 @@
 #include <QWidget>
 
 #include "DefaultViewportFactory.h"
+#include "UiCad/src/UI/Services/SelectionService.h"
+#include "UiCad/src/UI/Services/ViewportActionHub.h"
 #include "UiCad/Ports/ICadViewport.h"
 #include "bridge/AprilXBridge.h"
 #include "UiCad/Services.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
-#include "../../../../UiCad/commands/CadCommandExecution.h"
+#include "UiCad/commands/CadCommandExecution.h"
 
 namespace AprX
 {

@@ -145,8 +145,10 @@ namespace AprX
             {
                 *alive = false;
                 // 回调捕获本客户的文档仓库，必须在成员开始析构前解除。
+#if APRILX_WITH_CAD_APPLICATION
                 if (cadWiring.ports)
                     cadWiring.ports->setWorkbenchIdProvider({});
+#endif
             }
 
             void destroy() override

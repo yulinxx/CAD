@@ -6,7 +6,7 @@
 
 #if APRILX_WITH_CAD_APPLICATION
 
-#include "../../../../UiCad/ports/DefaultViewportFactory.h"
+#include "UiCad/ports/DefaultViewportFactory.h"
 
 namespace CadUi
 {

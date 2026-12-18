@@ -10,7 +10,7 @@
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ICadCommandPort.h"
-#include "../../../../UiCad/commands/CadCommandExecution.h"
+#include "UiCad/commands/CadCommandExecution.h"
 
 namespace AprX
 {

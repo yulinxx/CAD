@@ -6,10 +6,10 @@
 
 #include "DocumentOperationBindings.h"
 
-#include "../../../../UiCad/src/Composition/AlgorithmOperationRegistry.h"
-#include "../../../../UiCad/src/Composition/EditOperationRegistry.h"
-#include "../../../../UiCad/src/Composition/ImportExportServiceSetup.h"
-#include "../../../../UiCad/src/Composition/ViewOperationRegistry.h"
+#include "UiCad/src/Composition/AlgorithmOperationRegistry.h"
+#include "UiCad/src/Composition/EditOperationRegistry.h"
+#include "UiCad/src/Composition/ImportExportServiceSetup.h"
+#include "UiCad/src/Composition/ViewOperationRegistry.h"
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
 #include "Export/ExportDispatcher.h"
@@ -24,7 +24,7 @@
 #include "ports/DocumentSceneStore.h"
 
 #if BUILD_UI3D
-#include "../../../../UiCad/ports/Viewport3DServices.h"
+#include "UiCad/ports/Viewport3DServices.h"
 #endif
 
 namespace AprX
