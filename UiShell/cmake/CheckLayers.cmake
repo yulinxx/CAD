@@ -475,16 +475,15 @@ set(_customer_uicad_internal_caps
     "customers/April/ports/EmergencyStopOverlay.cpp=1"
     "customers/April/ports/EmergencyStopShellBinding.cpp=2"
     "customers/April/ports/SceneTreeDataSource.cpp=2"
-    "customers/AprilX/commands/AprilXCommandSink.cpp=1"
     "customers/AprilX/composition/CadComposition.h=1"
     "customers/AprilX/ports/CadCommandPort.cpp=2"
-    "customers/AprilX/ports/CadDocumentViewportFactory.cpp=3"
+    "customers/AprilX/ports/CadDocumentViewportFactory.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.h=1"
     "customers/AprilX/ports/CadLaserProcessPort.cpp=1"
     "customers/AprilX/ports/CadSceneBindingPort.cpp=4"
     "customers/AprilX/ports/DocumentOperationBindings.cpp=5"
     "customers/AprilX/ports/DocumentSceneStore.cpp=4")
-set(_customer_uicad_internal_total_cap 33)
+set(_customer_uicad_internal_total_cap 31)
 set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
@@ -528,9 +527,9 @@ endif()
 # 注意：file(STRINGS REGEX) 在含 CJK/; 的行上可能返回片段，故不做注释过滤，
 # 直接按匹配行数冻结（含注释行）；P3 WP5 清理时一并下调。
 set(_customer_cmake_private_include_caps
-    "customers/April/CMakeLists.txt=13"
-    "customers/AprilX/CMakeLists.txt=14")
-set(_customer_cmake_private_include_total_cap 27)
+    "customers/April/CMakeLists.txt=4"
+    "customers/AprilX/CMakeLists.txt=5")
+set(_customer_cmake_private_include_total_cap 9)
 set(_customer_cmake_private_include_total 0)
 file(GLOB_RECURSE _cust_cmake_files "${UI_SOURCE_DIR}/customers/*/CMakeLists.txt" "${UI_SOURCE_DIR}/customers/*/*/CMakeLists.txt")
 list(FILTER _cust_cmake_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

@@ -22,10 +22,6 @@ if(TARGET UICommon)
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UICommon)
 endif()
 
-# UiCad 公共头（命令执行/端口契约）在 OFF/ON 模式都需要。
-target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-    "${CMAKE_SOURCE_DIR}/UiCad/include")
-
 # ---------------------------------------------------------------------------
 # Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 完全相同的装配方式：
 # CAD UI 与共享端口层由 UiCad 持有，客户库只链接 UiCad；关闭时回退 Phase 1 的
@@ -61,15 +57,12 @@ if(APRILX_WITH_CAD_APPLICATION)
         endif()
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-    "${CMAKE_SOURCE_DIR}"
-    "${CMAKE_SOURCE_DIR}/Main/Src"
-    "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
-    "${CMAKE_SOURCE_DIR}/UiCad/ports"
-    "${CMAKE_SOURCE_DIR}/UiCad/commands"
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Main/Src"
+        "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
         "${CAD_GENERATED_INCLUDE_DIR}")
     if(BUILD_UI3D)
         target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
             "${CMAKE_SOURCE_DIR}/UI/3D/Src")
     else()
         target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
@@ -77,12 +70,11 @@ if(APRILX_WITH_CAD_APPLICATION)
     endif()
 else()
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=0)
-    # OFF 模式不链接 UiCad，但命令分发仍复用共享命令执行器。
-    target_sources(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp")
+    # OFF 模式不链接 UiCad，但命令 ID 映射仍复用共享轻量目标。
+    if(TARGET UiCadCommandIds)
+        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UiCadCommandIds)
+    endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CMAKE_SOURCE_DIR}"
-        "${CMAKE_SOURCE_DIR}/UiCad/commands"
         "${CMAKE_SOURCE_DIR}/UI/2D/Include")
 endif()
 
@@ -102,8 +94,7 @@ if(BUILD_TESTS)
             commands/Commands.cpp
             bridge/AprilXBridge.cpp)
         target_include_directories(AprilXLogicTests PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${CMAKE_SOURCE_DIR}/Main/Src")
+            "${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(AprilXLogicTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test)
         if(TARGET ${UI_CONTRACT_TARGET})
@@ -136,9 +127,6 @@ if(BUILD_TESTS)
             "${CMAKE_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "${CMAKE_SOURCE_DIR}/Main/Src"
-            "${CMAKE_SOURCE_DIR}/UiCad/src"
-            "${CMAKE_SOURCE_DIR}/UiCad/src/UI"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
             "${CMAKE_SOURCE_DIR}/UI/3D/Src")
         target_link_libraries(AprilXSceneDomainTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core

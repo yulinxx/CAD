@@ -2,8 +2,6 @@
 msUiAddCustomerLibrary(${UI_CUSTOMER_TARGET})
 
 # ---------------------------------------------------------------------------
-# CAD 客户实现（UiCad/src/UI/**、组合根与启动接线）与共享端口层
-# （UiCad/ports、UiCad/commands）统一由 UiCad 持有：客户库只链接一份，
 # 不再自己编译同一批源。CadApplication 只提供领域/应用服务。
 # ---------------------------------------------------------------------------
 target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UiCad)
@@ -48,18 +46,12 @@ if(BUILD_CRASHHANDLER)
 endif()
 
 # UiShell 原生场景树复用 Main 的 SceneTreeModel2D/3D + LanguageManager；
-# 不再复用 UiCad/src/UI/Widgets 的旧 SceneTreePanel 实现。
-# Main/Src 由 UiCad 的公共 include 根提供；客户不再自己拼接旧 UI 目录。
 target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
     "${CMAKE_SOURCE_DIR}/Main/Src"
     "${CMAKE_SOURCE_DIR}/UiShell/customers/April"
     "${CAD_GENERATED_INCLUDE_DIR}"
   )
-if(BUILD_UI3D)
-    target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-        "${CMAKE_SOURCE_DIR}/UI/3D/Src")
-else()
+if(NOT BUILD_UI3D)
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
         "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
 endif()
@@ -82,9 +74,6 @@ if(BUILD_UI3D)
     if(TARGET GeoModelCore)
         target_link_libraries(UiAprilTestSupport INTERFACE GeoModelCore)
     endif()
-    target_include_directories(UiAprilTestSupport INTERFACE
-        "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-        "${CMAKE_SOURCE_DIR}/UI/3D/Src")
 else()
     target_include_directories(UiAprilTestSupport INTERFACE
         "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")

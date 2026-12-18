@@ -8,7 +8,6 @@
 
 #include <QWidget>
 
-#include "DefaultViewportFactory.h"
 #include "UiCad/src/UI/Services/SelectionService.h"
 #include "UiCad/src/UI/Services/ViewportActionHub.h"
 #include "UiCad/Ports/ICadViewport.h"
@@ -16,7 +15,7 @@
 #include "UiCad/Services.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
-#include "UiCad/commands/CadCommandExecution.h"
+#include "UiCad/CommandIds.h"
 
 namespace AprX
 {
@@ -61,7 +60,7 @@ namespace AprX
                 return;
             if (DocumentSession* doc = m_documents->documentById(documentId))
             {
-                const QString commandId = CadPorts::commandIdForToolName(toolName);
+                const QString commandId = CadUi::commandIdForToolName(toolName);
                 doc->setActiveTool(commandId.isEmpty() ? toolName : commandId);
             }
         });
@@ -127,7 +126,7 @@ namespace AprX
         m_viewports.emplace(session->id(), std::move(entry));
         if (!session->threeD())
         {
-            const QString toolName = CadPorts::toolNameForCommandId(session->activeTool());
+            const QString toolName = CadUi::toolNameForCommandId(session->activeTool());
             if (!toolName.isEmpty())
                 attached->setActiveTool(toolName);
         }

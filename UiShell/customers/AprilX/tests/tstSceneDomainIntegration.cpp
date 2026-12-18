@@ -1029,7 +1029,6 @@ private slots:
         QCOMPARE(b->scene2D->entityCount(), size_t(0));
 
         UnitManager unitManager;
-        Ui::ViewCaptureService captureService;
         ViewportActionHub actionHub;
         CadPorts::RenderViewport2DAdapter viewport;
         viewport.bindViewportActionHub(&actionHub);
@@ -1044,7 +1043,6 @@ private slots:
         DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
-        shared.captureService = &captureService;
         shared.importDispatcher = &importDispatcher;
         shared.exportDispatcher = &exportDispatcher;
 
