@@ -13,7 +13,7 @@
 #include "Services/EditHistory.h"
 #include "panels/AprilWorkbench.h"
 #include "ports/CompositionRootAdapter.h"
-#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "../../../../UiCad/ports/DefaultViewportFactory.h"
 #include "UiCad/Ports/ICadViewport.h"
 #include "../../../../UiCad/ports/RenderViewport2DAdapter.h"
 #include "../../../../UiCad/ports/Viewport3DAdapter.h"

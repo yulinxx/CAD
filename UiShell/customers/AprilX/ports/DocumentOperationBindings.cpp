@@ -24,7 +24,7 @@
 #include "ports/DocumentSceneStore.h"
 
 #if BUILD_UI3D
-#include "UiCad/Ports/Viewport3DServices.h"
+#include "../../../../UiCad/ports/Viewport3DServices.h"
 #endif
 
 namespace AprX

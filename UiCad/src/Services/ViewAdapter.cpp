@@ -1,6 +1,6 @@
 #include "Services/ViewAdapter.h"
 
-#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "ports/DefaultViewportFactory.h"
 
 #include <cassert>
 

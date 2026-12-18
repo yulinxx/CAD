@@ -185,12 +185,7 @@ if(BUILD_TESTS)
     # P3 WP1：全量遍历（不再手写 8 个）。若某头当前不自包含，先登记到
     # 豁免清单（只减不增）并注明 owner/迁移任务；新增公共头自动纳入。
     set(_public_header_probe_exemptions
-        # P3 WP1：相对转发头（../ -> src/ports/commands）依赖内部 include 路径，
-        # 在 P3 WP2/WP3 删除/内化前豁免（只减不增）。owner: P3 WP2/WP3。
-        "CadCommandExecution.h"
-        "Kit/SceneTree.h"
-        "Ports/DefaultViewportFactory.h"
-        "Ports/Viewport3DServices.h"
+        # P3 WP1：所有公共头均已自包含；此清单保持为空（只减不增）。
     )
     file(GLOB_RECURSE _public_headers_all
         RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad"

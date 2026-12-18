@@ -25,6 +25,8 @@
 #include "Engine2D/Interaction/LayerManager.h"
 #include "UiCad/Kit/Properties.h"
 #include "UiCad/Kit/SceneTree.h"
+#include "../../../../UiCad/src/UI/Documents/SceneTreeBuilder2D.h"
+#include "../../../../UiCad/src/UI/Documents/SceneTreeBuilder3D.h"
 #include "UiCad/Selection.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 #include "UI2D/Service/EntityPropertyModel2D.h"
@@ -32,7 +34,7 @@
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
 #include "Engine3D/Selection/SelectionManager3D.h"
-#include "UiCad/Ports/Viewport3DServices.h"
+#include "../../../../UiCad/ports/Viewport3DServices.h"
 #include "UI3D/Edit/SceneEditService3D.h"
 #include "UI3D/Service/EntityPropertyEditSession3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"

@@ -2,7 +2,7 @@
 
 #include <QVariantMap>
 
-#include "UiCad/CadCommandExecution.h"
+#include "../../../../UiCad/commands/CadCommandExecution.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UiDialogs/AboutDialogs.h"

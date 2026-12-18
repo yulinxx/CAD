@@ -10,6 +10,8 @@
 #include "Engine2D/Core/SceneNotifier.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "UiCad/Kit/SceneTree.h"
+#include "../../../../UiCad/src/UI/Documents/SceneTreeBuilder2D.h"
+#include "../../../../UiCad/src/UI/Documents/SceneTreeBuilder3D.h"
 #include "panels/SceneTreePanel.h"
 
 #if BUILD_UI3D

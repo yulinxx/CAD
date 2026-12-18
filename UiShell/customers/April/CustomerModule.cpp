@@ -23,7 +23,7 @@
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"   // CompositionRootWiring：adapter/viewportFactory 的持有者
-#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "../../../UiCad/ports/DefaultViewportFactory.h"
 #include "UiCad/Ports/ICadViewport.h"
 #include "ports/DrawToolSwitchRegistry.h"  // 左侧工具栏 → OperationBus → 视口
 #include "ports/EmergencyStopShellBinding.h"  // 急停浮层 → UiShell 宿主窗口

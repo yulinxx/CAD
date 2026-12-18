@@ -10,13 +10,13 @@
 #include <QFileDialog>
 #include <QSet>
 
-#include "UiCad/CadCommandExecution.h"
+#include "../../../../UiCad/commands/CadCommandExecution.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/DocumentSceneStore.h"
 #include "ports/DocumentExportBinding.h"
 
 #if BUILD_UI3D
-#include "UiCad/Ports/Viewport3DServices.h"
+#include "../../../../UiCad/ports/Viewport3DServices.h"
 #include "UI3D/Operation/OperationBus3D.h"
 #endif
 

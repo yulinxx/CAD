@@ -27,13 +27,9 @@ set(_eg_allow_caps
     "Ports/CompositionPorts.h=3")
 
 # 相对转发基线（只减不增，P3 WP1 冻结）：公共头不得用 ../ 转发内部实现。
-# 2026-12-17 实测：23 个文件、27 行。每清理一个文件/一行就同步下调/删除。
-set(_relative_forward_caps
-    "CadCommandExecution.h=1"
-    "Kit/SceneTree.h=4"
-    "Ports/DefaultViewportFactory.h=1"
-    "Ports/Viewport3DServices.h=1")
-set(_relative_forward_total_cap 7)
+# 2026-12-17 实测：23 个文件、27 行；逐批清理后当前为 0（cap 保持 0）。
+set(_relative_forward_caps)
+set(_relative_forward_total_cap 0)
 
 # 内部 UI 实现头转发基线（只减不增）：允许公共聚合头与 Kit 头转发
 # UI/Common 窄接口，但转发面不得继续扩大。

@@ -19,7 +19,7 @@
 #include <QString>
 #include <QVector>
 
-#include "SceneTreeModel2D.h"
+#include "UiCad/Kit/SceneTreeModel2D.h"
 #include "UiShell/Export.h"
 
 namespace Eg

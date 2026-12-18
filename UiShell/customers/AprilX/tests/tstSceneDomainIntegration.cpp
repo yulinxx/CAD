@@ -30,7 +30,7 @@
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/CadCommandPort.h"
-#include "UiCad/CadCommandExecution.h"
+#include "../../../../UiCad/commands/CadCommandExecution.h"
 #include "UI2D/DrawTools/ToolManager.h"
 #include "UI2D/ViewWidget/ToolInitializer.h"
 #include "ports/CadSceneBindingPort.h"
@@ -66,7 +66,7 @@
 #include "UI3D/Edit/UndoRedoManager3D.h"
 #include "UI3D/Render3D/Camera3D.h"
 #include "UI3D/Service/CameraController3D.h"
-#include "UiCad/Ports/Viewport3DServices.h"
+#include "../../../../UiCad/ports/Viewport3DServices.h"
 #endif
 
 using namespace AprX;

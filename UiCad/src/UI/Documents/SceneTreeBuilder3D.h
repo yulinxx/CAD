@@ -13,7 +13,7 @@
 
 #include <QSet>
 
-#include "SceneTreeModel3D.h"
+#include "UiCad/Kit/SceneTreeModel3D.h"
 
 namespace Eg
 {

@@ -4,7 +4,7 @@
 #include "ports/CompositionRootAdapter.h"
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
-#include "UiCad/CadCommandExecution.h"
+#include "../../../UiCad/commands/CadCommandExecution.h"
 #include "ports/DrawToolSwitchRegistry.h"
 
 

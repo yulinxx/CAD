@@ -18,8 +18,8 @@
 #include <QImage>
 #include <QTreeView>
 
-#include "UI/Documents/SceneTreeModel2D.h"
-#include "UI/Documents/SceneTreeModel3D.h"
+#include "UiCad/Kit/SceneTreeModel2D.h"
+#include "UiCad/Kit/SceneTreeModel3D.h"
 #include "SceneTreePanel.h"
 
 namespace

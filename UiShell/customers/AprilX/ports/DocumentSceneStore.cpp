@@ -32,7 +32,7 @@
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
-#include "UiCad/Ports/Viewport3DServices.h"
+#include "../../../../UiCad/ports/Viewport3DServices.h"
 #include "UI3D/Algorithm/AlgorithmTaskRegistration3D.h"
 #include "UI3D/Operation/AlgorithmRunner3D.h"
 #include "UI3D/Operation/IOperation3D.h"
