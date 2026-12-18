@@ -63,17 +63,8 @@ target_include_directories(UiCad
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Adapters"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Interaction"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Documents"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Entities"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Render"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Services"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Widgets"
-        "${CMAKE_CURRENT_SOURCE_DIR}/ports"
         "${CMAKE_CURRENT_SOURCE_DIR}/commands"
         "${CMAKE_SOURCE_DIR}/Main/Src"
         "${CAD_GENERATED_INCLUDE_DIR}")
@@ -88,8 +79,7 @@ set_target_properties(UiCadCommandIds PROPERTIES
     UNITY_BUILD OFF
     POSITION_INDEPENDENT_CODE ON)
 target_include_directories(UiCadCommandIds
-    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/commands")
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(UiCadCommandIds
     PUBLIC Qt${QT_VERSION_MAJOR}::Core
     PRIVATE UI2D)

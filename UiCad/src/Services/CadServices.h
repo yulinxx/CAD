@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "Services/CompositionPorts.h"
-#include "ports/DefaultViewportFactory.h"
+#include "../ports/DefaultViewportFactory.h"
 #include "Services/EditHistory.h"
 #include "Services/FilesAdapter.h"
 #include "Services/KitAdapter.h"
