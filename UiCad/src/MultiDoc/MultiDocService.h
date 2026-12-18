@@ -2,7 +2,7 @@
 
 #include "UiCad/MultiDocument.h"
 #include "UiCad/Commands.h"
-#include "MultiDoc/DocumentSceneStore.h"
+#include "DocumentSceneStore.h"
 
 #include <QHash>
 #include <QPointer>

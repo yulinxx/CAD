@@ -6,7 +6,7 @@
 
 #include <QString>
 
-#include "MultiDoc/DocumentSceneStore.h"
+#include "DocumentSceneStore.h"
 #include "Export/ExportContext.h"
 
 class ExportDispatcher;

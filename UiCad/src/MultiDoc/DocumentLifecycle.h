@@ -8,7 +8,7 @@
 #include <memory>
 #include <unordered_map>
 
-#include "MultiDoc/DocumentIdentity.h"
+#include "DocumentIdentity.h"
 
 namespace CadUi
 {
@@ -209,8 +209,14 @@ signals:
 private:
     void scheduleRelease(const QString& documentId, quint64 generation)
     {
-        // 排队到事件循环：让发出 releaseReady 的信号/槽栈先完整退回。
         QTimer::singleShot(0, this, [this, documentId, generation]() {
+            auto it = m_entries.find(documentId);
+            if (it == m_entries.end())
+                return;
+            DocumentLifecycle* item = it->second.get();
+            if (item->generation() != generation || !item->canRelease())
+                return;
+            // 保留 closing 条目供 teardown 查询；接收者完成后调用 releaseLifecycle。
             emit releaseConfirmed(documentId, generation);
         });
     }

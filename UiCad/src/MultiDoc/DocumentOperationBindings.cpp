@@ -1,4 +1,4 @@
-#include "MultiDoc/DocumentOperationBindings.h"
+#include "DocumentOperationBindings.h"
 
 #include "Composition/AlgorithmOperationRegistry.h"
 #include "Composition/EditOperationRegistry.h"
@@ -14,8 +14,8 @@
 #include "UiCad/Services.h"
 #include "UiCad/View.h"
 #include "UI2D/Manager/UnitManager.h"
-#include "MultiDoc/DocumentExportBinding.h"
-#include "MultiDoc/DocumentSceneStore.h"
+#include "DocumentExportBinding.h"
+#include "DocumentSceneStore.h"
 
 #if BUILD_UI3D
 #include "../../ports/Viewport3DServices.h"

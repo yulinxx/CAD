@@ -15,9 +15,10 @@
 #include <vector>
 
 #include "ISceneBindingPort.h"
+#include "DocumentSceneStore.h"
 #include "UiCad/Ports/EntityId.h"
 
-namespace AprX { class DocumentSceneStore; struct DocumentSceneContext; }
+namespace AprX { }
 
 namespace CadUi
 {

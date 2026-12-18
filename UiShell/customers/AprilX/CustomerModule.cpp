@@ -353,6 +353,12 @@ namespace AA
         // 组合根的唯一 owner 是 CadUi::Runtime：客户只创建/持有 Runtime，
         // 再从它产出的 Services 取 CAD 能力，不自建或查找进程级组合根。
         parts->cadRuntime.reset(CadUi::createRuntime());
+        if (parts->cadRuntime)
+        {
+            // 统一多文档 store：使用 UiCad MultiDocService 持有的 store，避免双 store。
+            if (void* store = CadUi::multiDocumentStoreOpaque(parts->cadRuntime->services()))
+                parts->cadViewportFactory.setSceneStore(static_cast<AprX::DocumentSceneStore*>(store));
+        }
         // 装配 Runtime 并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
         if (parts->cadRuntime)
             AprX::buildAndWireCad(parts->cadWiring, *parts->cadRuntime, parts->cadPort, parts->cadViewportFactory);
@@ -369,7 +375,12 @@ namespace AA
             CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
                 [docs](const QString& id) { return docs->isThreeD(id); });
         }
-        parts->bridge.setCloseGuard(&parts->cadViewportFactory.sceneStore().lifecycleHost());
+        {
+            auto* store = &parts->cadViewportFactory.sceneStore();
+            parts->bridge.setCloseGuard([store](const QString& id) {
+                return store->lifecycleHost().closeBlockReason(id);
+            });
+        }
         parts->cadViewportFactory.setBridge(&parts->bridge);
         parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
         parts->cadPort.setConnected(true);

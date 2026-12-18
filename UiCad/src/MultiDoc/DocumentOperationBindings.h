@@ -2,7 +2,7 @@
 
 #include <memory>
 
-#include "MultiDoc/DocumentSceneStore.h"
+#include "DocumentSceneStore.h"
 
 namespace CadUi
 {

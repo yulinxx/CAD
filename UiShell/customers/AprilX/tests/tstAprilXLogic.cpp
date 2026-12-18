@@ -240,7 +240,7 @@ private slots:
         AprX::AprilXBridge bridge;
         FakeCloseGuard guard;
         bridge.setDocumentManager(&docs);
-        bridge.setCloseGuard(&guard);
+        bridge.setCloseGuard([&guard](const QString& id) { return guard.closeBlockReason(id); });
         const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
 
         guard.reason = QStringLiteral("Import in progress");
@@ -286,7 +286,7 @@ private slots:
         AprX::AprilXBridge bridge;
         FakeCloseGuard guard;
         bridge.setDocumentManager(&docs);
-        bridge.setCloseGuard(&guard);
+        bridge.setCloseGuard([&guard](const QString& id) { return guard.closeBlockReason(id); });
         QSignalSpy confirmed(&bridge, &AprX::AprilXBridge::applicationCloseConfirmed);
 
         const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
@@ -321,7 +321,7 @@ private slots:
         AprX::AprilXBridge bridge;
         FakeCloseGuard guard;
         bridge.setDocumentManager(&docs);
-        bridge.setCloseGuard(&guard);
+        bridge.setCloseGuard([&guard](const QString& id) { return guard.closeBlockReason(id); });
         QSignalSpy confirmed(&bridge, &AprX::AprilXBridge::applicationCloseConfirmed);
 
         QVERIFY(bridge.prepareApplicationClose());
@@ -340,7 +340,7 @@ private slots:
         AprX::AprilXBridge cancelBridge;
         FakeCloseGuard cancelGuard;
         cancelBridge.setDocumentManager(&cancelDocs);
-        cancelBridge.setCloseGuard(&cancelGuard);
+        cancelBridge.setCloseGuard([&cancelGuard](const QString& id) { return cancelGuard.closeBlockReason(id); });
         const QString id = cancelDocs.createDocument(AprX::DocumentKind::TwoD);
         cancelDocs.markDirty(id, true);
         QVERIFY(!cancelBridge.prepareApplicationClose());

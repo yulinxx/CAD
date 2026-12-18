@@ -260,17 +260,13 @@ endforeach()
 # 任一文件超过自己的上限、或总量超过 52，立即失败。要调整上限必须先删除等量
 # 旧 include 并经 review。
 # 测试目录不计入（与 Task 19 的结构验收口径一致：rg -v '/tests/'）。
-# P1 WP2：April 客户侧 Engine 依赖已全部迁入 UiCad，债务清单只剩 AprilX。
+# P1 WP2/WP3：April 客户侧已清零；AprilX 仅剩未迁移文件。
 set(_customer_engine_debt
-    "customers/AprilX/ports/CadSceneBindingPort.cpp"
-    "customers/AprilX/ports/DocumentOperationBindings.cpp"
-    "customers/AprilX/ports/DocumentSceneStore.cpp")
+    "customers/AprilX/ports/CadSceneBindingPort.cpp")
 
 # 逐文件计数基线（与上面的白名单一一对应，见文件头说明）。格式：路径=上限。
 set(_customer_engine_debt_caps
-    "customers/AprilX/ports/CadSceneBindingPort.cpp=6"
-    "customers/AprilX/ports/DocumentOperationBindings.cpp=2"
-    "customers/AprilX/ports/DocumentSceneStore.cpp=8")
+    "customers/AprilX/ports/CadSceneBindingPort.cpp=6")
 
 # 只减不增的硬上限：当前 13 条。新增债务必须同时删除旧条目（review 把关）。
 list(LENGTH _customer_engine_debt _customer_engine_debt_count)
@@ -281,7 +277,7 @@ endif()
 
 # 逐文件/总量计数上限：文件白名单不能阻止同一文件内继续加 include。
 set(_customer_engine_debt_total 0)
-set(_customer_engine_debt_total_cap 52)
+set(_customer_engine_debt_total_cap 42)
 
 file(GLOB_RECURSE _UI_customer_files "${UI_SOURCE_DIR}/customers/*")
 list(FILTER _UI_customer_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
@@ -451,21 +447,24 @@ endforeach()
 # 2026-12-17 P3 相对转发清理后，存量客户实现暂以根相对/相对路径引用内部头；
 # 冻结为 shrink-only 债务，待 P1 WP2/WP3 迁到公共接口后逐条删除（只减不增）。
 set(_customer_uicad_internal_caps
-    "customers/April/CompositionRoot.cpp=3"
+    "customers/April/CompositionRoot.cpp=0"
     "customers/April/CustomerModule.cpp=1"
-    "customers/April/commands/OperationCommandSink.cpp=1"
+    "customers/April/commands/OperationCommandSink.cpp=0"
     "customers/April/ports/CompositionRootAdapter.h=1"
     "customers/April/ports/EmergencyStopOverlay.cpp=1"
     "customers/April/ports/EmergencyStopShellBinding.cpp=2"
     "customers/April/ports/SceneTreeDataSource.cpp=2"
     "customers/AprilX/composition/CadComposition.h=1"
+    "customers/AprilX/model/DocumentLifecycle.h=1"
+    "customers/AprilX/model/IDocumentIdentitySource.h=1"
     "customers/AprilX/ports/CadCommandPort.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.h=1"
     "customers/AprilX/ports/CadSceneBindingPort.cpp=4"
-    "customers/AprilX/ports/DocumentOperationBindings.cpp=5"
-    "customers/AprilX/ports/DocumentSceneStore.cpp=4")
-set(_customer_uicad_internal_total_cap 30)
+    "customers/AprilX/ports/DocumentExportBinding.h=1"
+    "customers/AprilX/ports/DocumentOperationBindings.h=1"
+    "customers/AprilX/ports/DocumentSceneStore.h=1")
+set(_customer_uicad_internal_total_cap 23)
 set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

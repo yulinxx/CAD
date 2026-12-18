@@ -11,6 +11,7 @@
 #include <QString>
 
 #include "ILaserProcessPort.h"
+#include "DocumentSceneStore.h"
 #include "UiCad/Ports/LaserProcess.h"
 
 namespace CadUi
@@ -28,7 +29,6 @@ namespace Eg
 
 namespace AprX
 {
-    class DocumentSceneStore;
 
     // 加工服务的窄转发接口：桌面实现直接转发 ProcessingJobService，
     // 测试可注入记录来源场景的桩，不需要装配硬件。

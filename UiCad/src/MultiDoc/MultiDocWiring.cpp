@@ -1,6 +1,6 @@
 #include "UiCad/MultiDocWiring.h"
 
-#include "MultiDoc/MultiDocService.h"
+#include "MultiDocService.h"
 #include "UiCad/Services.h"
 
 namespace CadUi

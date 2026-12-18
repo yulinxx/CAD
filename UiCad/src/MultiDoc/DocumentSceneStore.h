@@ -6,7 +6,7 @@
 #include <memory>
 #include <unordered_map>
 
-#include "MultiDoc/DocumentLifecycle.h"
+#include "DocumentLifecycle.h"
 
 namespace Eg
 {

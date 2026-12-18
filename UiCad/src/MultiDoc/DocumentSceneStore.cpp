@@ -1,4 +1,4 @@
-#include "MultiDoc/DocumentSceneStore.h"
+#include "DocumentSceneStore.h"
 
 #include <QCoreApplication>
 #include <QTimer>

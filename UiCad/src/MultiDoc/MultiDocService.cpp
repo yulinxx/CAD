@@ -1,7 +1,7 @@
-#include "MultiDoc/MultiDocService.h"
+#include "MultiDocService.h"
 
 #include "Composition/ApplicationCompositionRoot.h"
-#include "MultiDoc/DocumentOperationBindings.h"
+#include "DocumentOperationBindings.h"
 #include "UI/Services/SelectionService.h"
 #include "UI/Services/ViewportActionHub.h"
 #include "CadCommandExecution.h"

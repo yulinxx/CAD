@@ -91,9 +91,10 @@ if(BUILD_TESTS)
             commands/Commands.cpp
             bridge/AprilXBridge.cpp)
         target_include_directories(AprilXLogicTests PRIVATE
+            "${CMAKE_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(AprilXLogicTests PRIVATE
-            Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test)
+            Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test UiCad)
         if(TARGET ${UI_CONTRACT_TARGET})
             target_link_libraries(AprilXLogicTests PRIVATE ${UI_CONTRACT_TARGET})
         endif()

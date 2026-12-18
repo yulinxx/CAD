@@ -11,10 +11,10 @@
 #include <functional>
 
 #include "ICadCommandPort.h"
+#include "DocumentSceneStore.h"
 
 namespace AprX
 {
-    class DocumentSceneStore;
 
     // 真实 CAD 命令端口：把 AprilX 命令分流到 OperationBus（2D）/OperationBus3D（3D）/
     // ImportService，与 April 的 OperationCommandSink 共用同一套 CommandCatalog 映射。
