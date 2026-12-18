@@ -70,6 +70,15 @@ public:
     DocumentSceneStore& store() { return m_store; }
     const DocumentSceneStore& store() const { return m_store; }
 
+    // AprilX 组合层受控接线入口（内部）：复用外部身份源/激活态，不暴露到 public Services。
+    void bindIdentitySource(const IDocumentIdentitySource* identity);
+    void bindIdentityCallbacks(std::function<QString()> activeId,
+                               std::function<bool(const QString&)> contains,
+                               std::function<bool(const QString&)> isThreeD);
+    void syncDocumentIds(const QStringList& ids);
+    void setActiveDocumentId(const QString& documentId);
+    void setDocumentThreeD(const QString& documentId, bool threeD);
+
 private:
     struct ViewportEntry
     {
@@ -86,6 +95,7 @@ private:
 
     ApplicationCompositionRoot& m_root;
     std::unique_ptr<IdentitySource> m_identity;
+    std::unique_ptr<IDocumentIdentitySource> m_externalIdentity;
     DocumentSceneStore m_store;
     DocumentLifecycleCallbacks m_lifecycleCallbacks;
     ChangeHandler m_changeHandler;

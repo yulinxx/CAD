@@ -486,6 +486,79 @@ void MultiDocService::setLifecycleCallbacks(DocumentLifecycleCallbacks callbacks
     m_lifecycleCallbacks = std::move(callbacks);
 }
 
+void MultiDocService::bindIdentitySource(const IDocumentIdentitySource* identity)
+{
+    // 外部身份源优先；为空则退回内置 identity。
+    m_store.setIdentitySource(identity ? identity : m_identity.get());
+}
+
+void MultiDocService::bindIdentityCallbacks(std::function<QString()> activeId,
+                                            std::function<bool(const QString&)> contains,
+                                            std::function<bool(const QString&)> isThreeD)
+{
+    class CallbackIdentitySource final : public IDocumentIdentitySource
+    {
+    public:
+        CallbackIdentitySource(std::function<QString()> a,
+                               std::function<bool(const QString&)> c,
+                               std::function<bool(const QString&)> t)
+            : m_active(std::move(a)), m_contains(std::move(c)), m_threeD(std::move(t)) {}
+        QString activeDocumentId() const override { return m_active ? m_active() : QString(); }
+        bool containsDocument(const QString& id) const override { return m_contains && m_contains(id); }
+        bool isThreeD(const QString& id) const override { return m_threeD && m_threeD(id); }
+    private:
+        std::function<QString()> m_active;
+        std::function<bool(const QString&)> m_contains;
+        std::function<bool(const QString&)> m_threeD;
+    };
+
+    if (!activeId && !contains && !isThreeD)
+    {
+        m_externalIdentity.reset();
+        m_store.setIdentitySource(m_identity.get());
+        return;
+    }
+    m_externalIdentity = std::make_unique<CallbackIdentitySource>(
+        std::move(activeId), std::move(contains), std::move(isThreeD));
+    m_store.setIdentitySource(m_externalIdentity.get());
+}
+
+void MultiDocService::syncDocumentIds(const QStringList& ids)
+{
+    m_documentIds = ids;
+    for (const QString& id : ids)
+    {
+        if (!m_threeDById.contains(id))
+            m_threeDById.insert(id, false);
+    }
+    // 清理已不存在的缓存 id。
+    for (auto it = m_threeDById.begin(); it != m_threeDById.end(); )
+    {
+        if (!m_documentIds.contains(it.key()))
+            it = m_threeDById.erase(it);
+        else
+            ++it;
+    }
+    if (!m_documentIds.contains(m_activeDocumentId))
+        m_activeDocumentId = m_documentIds.isEmpty() ? QString() : m_documentIds.back();
+}
+
+void MultiDocService::setActiveDocumentId(const QString& documentId)
+{
+    if (documentId.isEmpty() || !m_documentIds.contains(documentId))
+        return;
+    m_activeDocumentId = documentId;
+}
+
+void MultiDocService::setDocumentThreeD(const QString& documentId, bool threeD)
+{
+    if (documentId.isEmpty())
+        return;
+    if (!m_documentIds.contains(documentId))
+        m_documentIds.push_back(documentId);
+    m_threeDById.insert(documentId, threeD);
+}
+
 DocumentSceneContext* MultiDocService::resolveContext(const QString& documentId) const
 {
     const QString id = documentId.isEmpty() ? m_activeDocumentId : documentId;
