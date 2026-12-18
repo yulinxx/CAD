@@ -463,19 +463,65 @@ endforeach()
 # P3 WP1：客户边界棘轮（不改变代码，只冻结存量）
 # ============================================================
 
-# 客户生产代码不得 include UiCad 内部源码目录（UiCad/src|ports|commands 小写路径）。
+# 客户生产代码不得新增 include UiCad 内部源码目录（UiCad/src|ports|commands 小写路径）。
 # 公共头 UiCad/Ports/*（大写 P）属于 include/UiCad，P3 WP3 再下线。
+# 2026-12-17 P3 相对转发清理后，存量客户实现暂以根相对/相对路径引用内部头；
+# 冻结为 shrink-only 债务，待 P1 WP2/WP3 迁到公共接口后逐条删除（只减不增）。
+set(_customer_uicad_internal_caps
+    "customers/April/CompositionRoot.cpp=3"
+    "customers/April/CustomerModule.cpp=1"
+    "customers/April/commands/OperationCommandSink.cpp=1"
+    "customers/April/ports/CompositionRootAdapter.h=1"
+    "customers/April/ports/EmergencyStopOverlay.cpp=1"
+    "customers/April/ports/EmergencyStopShellBinding.cpp=2"
+    "customers/April/ports/SceneTreeDataSource.cpp=2"
+    "customers/AprilX/commands/AprilXCommandSink.cpp=1"
+    "customers/AprilX/composition/CadComposition.h=1"
+    "customers/AprilX/ports/CadCommandPort.cpp=2"
+    "customers/AprilX/ports/CadDocumentViewportFactory.cpp=3"
+    "customers/AprilX/ports/CadDocumentViewportFactory.h=1"
+    "customers/AprilX/ports/CadLaserProcessPort.cpp=1"
+    "customers/AprilX/ports/CadSceneBindingPort.cpp=4"
+    "customers/AprilX/ports/DocumentOperationBindings.cpp=5"
+    "customers/AprilX/ports/DocumentSceneStore.cpp=4")
+set(_customer_uicad_internal_total_cap 33)
+set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
 foreach(_file IN LISTS _cust_src_files)
     file(STRINGS "${_file}" _lines REGEX "^[ \t]*#include")
+    set(_file_internal_hits 0)
     foreach(_line IN LISTS _lines)
-        if(_line MATCHES "#include[ \t]*\"UiCad/(src|ports|commands)/")
-            file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
-            list(APPEND _violations "${_rel}: includes UiCad internal source dir (forbidden): ${_line}")
+        if(_line MATCHES "#include[ \t]*\"((\\.\\./)+)?UiCad/(src|ports|commands)/")
+            math(EXPR _file_internal_hits "${_file_internal_hits} + 1")
         endif()
     endforeach()
+    if(_file_internal_hits GREATER 0)
+        file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+        set(_cap_found FALSE)
+        foreach(_cap IN LISTS _customer_uicad_internal_caps)
+            string(REPLACE "=" ";" _cap_parts "${_cap}")
+            list(GET _cap_parts 0 _cap_path)
+            list(GET _cap_parts 1 _cap_count)
+            if(_cap_path STREQUAL _rel)
+                set(_cap_found TRUE)
+                math(EXPR _customer_uicad_internal_total "${_customer_uicad_internal_total} + ${_file_internal_hits}")
+                if(_file_internal_hits GREATER _cap_count)
+                    list(APPEND _violations
+                        "${_rel}: UiCad internal includes grew to ${_file_internal_hits} (cap ${_cap_count}, P1 WP2/WP3 shrink-only)")
+                endif()
+            endif()
+        endforeach()
+        if(NOT _cap_found)
+            list(APPEND _violations
+                "${_rel}: includes UiCad internal source dir (forbidden, P1 WP2/WP3): ${_file_internal_hits}")
+        endif()
+    endif()
 endforeach()
+if(_customer_uicad_internal_total GREATER _customer_uicad_internal_total_cap)
+    list(APPEND _violations
+        "customer UiCad internal includes total ${_customer_uicad_internal_total} (cap ${_customer_uicad_internal_total_cap}, P1 WP2/WP3 shrink-only)")
+endif()
 
 # 客户 CMakeLists 不得把 UiCad/src|ports|commands、Main/Src、UI/3D/Include|Src、Stubs
 # 加进 target_include_directories（P3 WP5 清零）。存量冻结：只减不增。
