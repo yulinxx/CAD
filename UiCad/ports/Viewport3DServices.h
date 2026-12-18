@@ -37,6 +37,9 @@ namespace CadPorts
         // 换场景（同一组合根生命周期内通常只调用一次）。
         void setSceneManager(Eg::SceneManager3D* sceneManager);
 
+        // 补齐 3D 编辑操作集（撤销/选择/变换等）；客户无需接触 UI3D 内部头。
+        void registerEditOperations();
+
         bool isValid() const { return m_document && m_camera; }
         Eg::SceneManager3D* sceneManager() const { return m_sceneManager; }
         SceneDocument3D* sceneDocument() const { return m_document.get(); }

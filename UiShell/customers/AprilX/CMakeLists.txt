@@ -61,10 +61,7 @@ if(APRILX_WITH_CAD_APPLICATION)
         "${CMAKE_SOURCE_DIR}/Main/Src"
         "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
         "${CAD_GENERATED_INCLUDE_DIR}")
-    if(BUILD_UI3D)
-        target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-            "${CMAKE_SOURCE_DIR}/UI/3D/Src")
-    else()
+    if(NOT BUILD_UI3D)
         target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
             "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
     endif()
@@ -126,8 +123,7 @@ if(BUILD_TESTS)
         target_include_directories(AprilXSceneDomainTests PRIVATE
             "${CMAKE_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${CMAKE_SOURCE_DIR}/Main/Src"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Src")
+            "${CMAKE_SOURCE_DIR}/Main/Src")
         target_link_libraries(AprilXSceneDomainTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core
             Qt${QT_VERSION_MAJOR}::Gui

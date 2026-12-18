@@ -528,8 +528,8 @@ endif()
 # 直接按匹配行数冻结（含注释行）；P3 WP5 清理时一并下调。
 set(_customer_cmake_private_include_caps
     "customers/April/CMakeLists.txt=4"
-    "customers/AprilX/CMakeLists.txt=5")
-set(_customer_cmake_private_include_total_cap 9)
+    "customers/AprilX/CMakeLists.txt=3")
+set(_customer_cmake_private_include_total_cap 7)
 set(_customer_cmake_private_include_total 0)
 file(GLOB_RECURSE _cust_cmake_files "${UI_SOURCE_DIR}/customers/*/CMakeLists.txt" "${UI_SOURCE_DIR}/customers/*/*/CMakeLists.txt")
 list(FILTER _cust_cmake_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

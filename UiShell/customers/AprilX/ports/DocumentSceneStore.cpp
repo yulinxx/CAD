@@ -37,7 +37,6 @@
 #include "UI3D/Operation/AlgorithmRunner3D.h"
 #include "UI3D/Operation/IOperation3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
-#include "Operation/EditOperations3D.h"
 #include "UI3D/Edit/UndoRedoManager3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
 #endif
@@ -259,7 +258,7 @@ namespace AprX
             OperationBus3D* operationBus = slot->services3D->operationBus();
             // 补齐全选、变换与微调等既有编辑操作；撤销、删除等已由 Viewport3DServices 注册，
             // 注册表采用先到优先，因此不会替换这些文档安全实现。
-            EditOperations3D::registerAll(*operationBus);
+            slot->services3D->registerEditOperations();
             operationBus->context().algorithmRunner = slot->algorithmRunner3D.get();
             const auto registerAlgorithm = [operationBus](OperationId3D operation) {
                 operationBus->registerOperation(std::make_unique<LambdaOperation3D>(operation,

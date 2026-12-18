@@ -15,6 +15,7 @@
 #include "UI3D/Operation/CommandRegistry3D.h"
 #include "UI3D/Render3D/Camera3D.h"
 #include "UI3D/Render3D/IViewport3DFacade.h"
+#include "Operation/EditOperations3D.h"
 #include "UI3D/Service/CameraController3D.h"
 #include "UI3D/Service/SceneDocument3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
@@ -188,6 +189,14 @@ namespace CadPorts
     }
 
     Viewport3DServices::~Viewport3DServices() = default;
+
+    void Viewport3DServices::registerEditOperations()
+    {
+#if BUILD_UI3D
+        if (m_operationBus)
+            EditOperations3D::registerAll(*m_operationBus);
+#endif
+    }
 
     void Viewport3DServices::setSceneManager(Eg::SceneManager3D* sceneManager)
     {
