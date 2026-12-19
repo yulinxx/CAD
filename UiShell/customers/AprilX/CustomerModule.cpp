@@ -358,6 +358,7 @@ namespace AA
             // 统一多文档 store：使用 UiCad MultiDocService 持有的 store，避免双 store。
             if (void* store = CadUi::multiDocumentStoreOpaque(parts->cadRuntime->services()))
                 parts->cadViewportFactory.setSceneStore(static_cast<AprX::DocumentSceneStore*>(store));
+            parts->cadViewportFactory.attach(*parts->cadRuntime);
         }
         // 装配 Runtime 并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
         if (parts->cadRuntime)
