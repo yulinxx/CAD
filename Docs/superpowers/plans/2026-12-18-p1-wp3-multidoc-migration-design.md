@@ -62,6 +62,14 @@ P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁�
 - 收紧 `_customer_uicad_internal_caps` / `_customer_cmake_private_include_caps` 中 AprilX 项。
 - 全量构建 + 门禁 + AprilX 测试通过后提交推送。
 
+### 回归审计补漏（2026-12-19）
+- [x] April 图层色条/管理器：新增 `UiCad/include/UiCad/Kit/Layers.h::createLayerColorBar`（内部接线 `RightToolBar` + 图层端口），`ILayerPanel::createColorBar` 转发；`LayerService::openLayerManager` 改走既有 `OperationId::View_LayerManager`，April `PanelFactory` 不再直连 `RightToolBar`/图层管理器；`UiBoundaryCheck` 无新增 allowlist。
+- [x] 场景树面板存活：`SceneTreeDataSource::refreshGuarded` + `SceneTreeBinding` 共享存活标记，`detach()` 后懒加载回调返回空元数据/空子项，修复 `e2e14PanelOutlivesBinding` SIGSEGV。
+- [x] 命令快照与 3D 显示态：`CommandExecutor::snapshot2D` 补 `canUndo/canRedo`；`snapshot3D` 从跨视口 `ViewDisplayState3D` 填 `wireframe/grid/bbox/floor/toolpathXray`；新增 `CadPorts::ToolpathXrayControl3D` + `View_ToolpathXray` 注册（补齐 SE/SW/NE/NW 等轴测预设），April `CompositionRoot` 补 `toolpathXray` checkable 映射。
+- [x] 混合选择几何归属：Engine `Eg::emitEntityGeometry` 在能力分发前恢复 `sink.setCurrentEntityId(entity.id)`。
+- [x] 回归测试：`tstCommandExecutor`（2D 撤销态 / 3D 显示态 / ToolpathXray 操作）、`tstLayerService`（色条色块与切层 / 图层管理器经操作总线）、`tstSceneTreeSource`（存活守卫）、April `tstInteraction` 图层工厂接线。
+- 验证：April 114/114、AprilX 104/104 全量 ctest 通过（AprilX `-j8` 亦通过）；April 门禁 19/19、AprilX 门禁 6/6。
+
 ## 4. 关键约束
 - `UiCad/include/UiCad/MultiDocument.h` 是已落地的公共契约，本次迁移**不改签名**；若发现缺口，先更新 P1 §3.7 再改代码。
 - Engine/Engine2D/Engine3D/FileIO/CAM/Hardware 头只允许出现在 `UiCad/src/**`（私有实现）与既有允许位置，不进入 `UiCad/include/**` 公共头。
