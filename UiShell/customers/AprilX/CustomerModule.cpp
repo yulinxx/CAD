@@ -435,7 +435,6 @@ namespace AA
             if (AprX::DocumentSession* session = documents->documentById(id))
                 session->setDirty(dirty);
         };
-        parts->laserPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
 #endif
         parts->bridge.setSceneBindingPort(&parts->scenePort);
 

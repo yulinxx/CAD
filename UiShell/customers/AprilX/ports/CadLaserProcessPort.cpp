@@ -11,6 +11,7 @@
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
 #include "UiCad/Safety.h"
+#include "UiCad/MultiDocWiring.h"
 #include "laser/LaserParams.h"
 
 namespace AprX
@@ -90,6 +91,8 @@ namespace AprX
     void CadLaserProcessPort::attach(CadUi::Runtime& runtime)
     {
         m_services = &runtime.services();
+        if (void* store = CadUi::multiDocumentStoreOpaque(*m_services))
+            m_sceneStore = static_cast<DocumentSceneStore*>(store);
     }
 
     CadUi::ILaserJobService* CadLaserProcessPort::jobService() const
