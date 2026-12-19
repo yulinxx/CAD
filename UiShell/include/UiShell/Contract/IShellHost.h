@@ -5,6 +5,7 @@
 #include <QString>
 
 #include "UiShell/Contract/DialogRegistry.h"
+#include "UiShell/Contract/IFileDropHandler.h"
 
 class QAction;
 class QWidget;
@@ -46,5 +47,12 @@ namespace AA
 
         // 打开对话框
         virtual DialogResult openDialog(const QString& dialogId, QWidget* parent, const QJsonObject& params = {}) = 0;
+
+        // 注册/撤下文件拖放处理器：shell 拥有全应用唯一的事件过滤器，只转发给当前 handler。
+        // 默认空实现让既有宿主实现/测试 fake 无需改造；生产宿主应覆盖此入口。
+        virtual void setDropHandler(IFileDropHandler* handler)
+        {
+            Q_UNUSED(handler);
+        }
     };
 }  // namespace AA

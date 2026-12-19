@@ -323,7 +323,7 @@ sequenceDiagram
 
 ### ABI 版本
 
-- `kUiApiVersion = 3`（2 起 `CustomerModule` 带 `owner`；3 起 `CommandView` 带快捷键 / 提示 / checkable，新增 `ICommandState`，`IShellHost` 增加 `invokeWithArgs` / `commandAction` / `refreshCommands`），定义在 `include/UiShell/Contract/IApiObject.h`，只作为构建指纹里的 `api=` 字段；
+- `kUiApiVersion = 5`（2 起 `CustomerModule` 带 `owner`；3 起 `CommandView` 带快捷键 / 提示 / checkable，新增 `ICommandState`，`IShellHost` 增加 `invokeWithArgs` / `commandAction` / `refreshCommands`；4 起 `CustomerModule` 公开布局变化；5 起 `IShellHost` 增加 `setDropHandler`），定义在 `include/UiShell/Contract/IApiObject.h`，只作为构建指纹里的 `api=` 字段；
 - 改动跨 DLL 的结构体（`CustomerModule`、`ShellServices`、`TitleBarSpec`、`HostContext` 等）布局或接口虚函数表时提升它，便于从指纹与构建清单看出契约代际；
 - 跨 DLL 的结构体不带版本 / 大小头，`createShellRuntime()` / `createTitleBar()` 也不做这类校验：指纹一致即双方用同一份头文件编译；
 - 跨 DLL 传递的对象继承 `IApiObject`，由 `ApiPtr` 调用 `destroy()` 释放，避免跨 CRT `delete`；接口析构函数是 protected，直接 `delete` 编译不过（见下节「跨模块规则」）；

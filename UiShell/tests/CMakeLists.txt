@@ -238,6 +238,15 @@ msUiAddTest(NAME ModalDialog
     LABELS unit
     GUI)
 
+# 拖放路由器（shell 内部类，直接编源码）：无 handler 透传、有 handler 消费、撤下后停止转发。
+msUiAddTest(NAME DropEventRouter
+    SOURCES unit/Assembly/tstDropEventRouter.cpp
+    LIBS ${UI_SHELL_TARGET}
+    LABELS unit
+    GUI)
+msUiTestTargetName(_tstDropEventRouter DropEventRouter)
+target_include_directories(${_tstDropEventRouter} PRIVATE "${UI_SHELL_SOURCE_DIR}/src")
+
 # ------------------------------------------------------------
 # 客户自定义关于框：样例客户源码已移入 tests/fixtures/customers，仅作为测试夹具编译。
 # 仅依赖契约、UiDialogs 与 Qt（GoodLaser 另需 Qt Quick），不链接 shell 与客户库。

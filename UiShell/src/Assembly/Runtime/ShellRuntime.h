@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "Assembly/Runtime/DropEventRouter.h"
 #include "Assembly/Runtime/ProfilePipeline.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Assembly/ShellServices.h"
@@ -110,6 +111,9 @@ namespace AA
         void showMessage(const QString& text) override;
         DialogResult openDialog(const QString& dialogId, QWidget* parent, const QJsonObject& params = {}) override;
 
+        // IShellHost：拖放处理器注册/撤下，委托给 m_dropRouter。
+        void setDropHandler(IFileDropHandler* handler) override;
+
         void destroy() override
         {
             delete this;
@@ -182,6 +186,11 @@ namespace AA
                 return m_runtime.openDialog(dialogId, parent, params);
             }
 
+            void setDropHandler(IFileDropHandler* handler) override
+            {
+                m_runtime.setDropHandler(handler);
+            }
+
         private:
             ShellRuntime& m_runtime;
         };
@@ -216,11 +225,19 @@ namespace AA
         std::unique_ptr<DialogController> m_dlgCtrl;    // 对话框
         std::unique_ptr<CommandActions> m_cmdActions;   // 命令动作
 
+        // 文件拖放：全应用唯一过滤器的持有者；客户经 setDropHandler 注册/撤下 handler。
+        DropEventRouter m_dropRouter;
+
         QPointer<QMainWindow> m_window;  // M5：brand 变化后重刷窗口标题/图标
         QString m_translationDir;        // M5：profile 自带翻译目录（可为空）
 
         // 开关订阅：store 变化时重新规划；析构时退订。
         FeatureObserver m_ftObserver{ *this };
         quint64 m_ftSubscriptionId = 0;
+
+    public:
+        // 观测缝（同 info() 先例）：仅供测试与调试断言拖注册状态，不上 IShellHost 接口。
+        DropEventRouter& dropRouter() { return m_dropRouter; }
+        const DropEventRouter& dropRouter() const { return m_dropRouter; }
     };
 }  // namespace AA
