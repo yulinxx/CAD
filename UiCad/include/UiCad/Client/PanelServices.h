@@ -31,6 +31,8 @@ class ILayerPanel
 {
 public:
     virtual ~ILayerPanel() = default;
+    // 创建右侧图层色块条（内部经 UiCad/Kit/Layers 完成数据源与交互接线）。
+    virtual QWidget* createColorBar(QWidget* parent) = 0;
     virtual int currentLayerId() const = 0;
     virtual bool setCurrentLayer(int layerId) = 0;
     virtual bool applyLayerActivation(int layerId) = 0;

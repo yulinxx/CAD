@@ -1,5 +1,6 @@
 #include "Client/StandardPanelAdapters/LayerPanelAdapter.h"
 
+#include "UiCad/Kit/Layers.h"
 #include "UiCad/Services.h"
 
 namespace CadUi
@@ -7,6 +8,11 @@ namespace CadUi
 LayerPanelAdapter::LayerPanelAdapter(Services& services)
     : m_services(services)
 {
+}
+
+QWidget* LayerPanelAdapter::createColorBar(QWidget* parent)
+{
+    return createLayerColorBar(parent, m_services);
 }
 
 int LayerPanelAdapter::currentLayerId() const

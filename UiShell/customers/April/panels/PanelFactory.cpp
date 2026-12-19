@@ -3,7 +3,6 @@
 
 #include <QAction>
 #include <QActionGroup>
-#include <QApplication>
 #include <QPoint>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -11,7 +10,6 @@
 #include <QPointer>
 #include <QSizePolicy>
 #include <QStringList>
-#include <QTimer>
 #include <QToolBar>
 #include <QVector>
 
@@ -24,7 +22,6 @@
 #include "DrawToolBarWidget.h"              // UiShell 原生绘图工具栏
 #include "UI2D/Operation/CommandCatalog.h"       // LeftToolbar / TopToolbar 命令表面
 #include "UI2D/StatusBar/StatusBar.h"            // StatusBar
-#include "UI2D/ToolBar/RightToolBar.h"           // 右侧图层色块条
 #include "UI2D/ToolBar/TopToolBar.h"             // TopToolBar
 
 namespace
@@ -269,49 +266,21 @@ namespace Apr
             return createTopToolBar(info);
         }
 
-        // 右侧图层色块条（旧 UI2D RightToolBar）：纯视图，只渲染色块并上报点击。
-        // 切当前层 / 选整层 / 把选中移到该层 / 打开图层管理器由图层端口背后的组合根执行。
+        // 右侧图层色块条：由 UiCad 的 Kit 工厂构造并在内部完成数据源与图层端口接线。
+        // 切当前层 / 选整层 / 打开图层管理器都经 ILayerPanel 背后的组合根执行。
         if (kind == QLatin1String("layers") || id == QLatin1String("layers")
             || id == QLatin1String("layerTools") || id == QLatin1String("right.layers")
             || id == QLatin1String("rightToolBar"))
         {
-            auto* bar = new RightToolBar(parent);
+            QWidget* bar = m_layerServices ? m_layerServices->createColorBar(parent) : nullptr;
+            if (!bar)
+                return nullptr;
             bar->setObjectName(QStringLiteral("panel:") + id);
             // 色块条是固定位置的图层入口：禁止拖动/浮动，避免被拖走后右侧只剩空白。
-            bar->setMovable(false);
-            bar->setFloatable(false);
-
-            // TODO(P1 WP2): 色块数据源改由 UiCad 的 createLayerColorBar(parent, services) 提供。
-            // 本 WP 只切换动作接口，不保留 layerManager()/layerManagerBridge() 直连；
-            // 数据源接线留待 Kit/Layers 工厂就绪后补齐。
-            bar->setLayerManager(nullptr, nullptr);
-
-            if (m_layerServices)
+            if (auto* toolBar = qobject_cast<QToolBar*>(bar))
             {
-                QObject::connect(bar, &RightToolBar::sigLayerSelected, bar, [this, bar](int layerId) {
-                    if (!m_layerServices)
-                        return;
-                    // 单击立即切换当前层（轻量，不受锁定限制）。
-                    m_layerServices->setCurrentLayer(layerId);
-
-                    // 双击会在双击间隔内再到达一次：选中/移动延迟执行，
-                    // 期间发生双击或又点了别的色块时，序号变化即作废本次动作。
-                    const int sequence = ++m_layerClickSequence;
-                    QPointer<RightToolBar> alive(bar);
-                    QTimer::singleShot(QApplication::doubleClickInterval(), bar,
-                        [this, layerId, sequence, alive]() {
-                            if (!alive || sequence != m_layerClickSequence || !m_layerServices)
-                                return;
-                            m_layerServices->applyLayerActivation(layerId);
-                        });
-                });
-
-                // 双击色块：取消挂起的单击动作，打开图层管理器。
-                QObject::connect(bar, &RightToolBar::sigLayerDoubleClicked, bar, [this, bar](int) {
-                    ++m_layerClickSequence;
-                    if (m_layerServices)
-                        m_layerServices->openLayerManager(bar->window());
-                });
+                toolBar->setMovable(false);
+                toolBar->setFloatable(false);
             }
             return bar;
         }

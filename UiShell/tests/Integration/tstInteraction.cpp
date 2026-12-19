@@ -45,6 +45,9 @@
 #include "UiDialogs/AboutDialogs.h"
 
 #if defined(UI_CUSTOMER_IS_APRIL)
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
+#include "UiCad/Client/PanelServices.h"
 #include "panels/PanelFactory.h"
 #include "UI2D/ToolBar/RightToolBar.h"
 #endif
@@ -1761,7 +1764,13 @@ void InteractionTest::externalProfileBrandFeedsAboutDialog()
 // 而不是空占位：面板 id/kind 任一命中都要落到同一控件。
 void InteractionTest::aprilLayerPanelFactoryCreatesSwatchStrip()
 {
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+
     Apr::PanelFactory factory;
+    std::unique_ptr<CadUi::ILayerPanel> layerServices =
+        CadUi::createLayerPanelAdapter(runtime->services());
+    factory.setLayerServices(layerServices.get());
 
     AA::PanelCreateRequest request;
     request.strPanelId = QStringLiteral("layers");
@@ -1772,6 +1781,10 @@ void InteractionTest::aprilLayerPanelFactoryCreatesSwatchStrip()
     auto* bar = qobject_cast<RightToolBar*>(panel.get());
     QVERIFY2(bar != nullptr, "layers panel must be a RightToolBar swatch strip");
     QCOMPARE(bar->objectName(), QStringLiteral("panel:layers"));
+
+    panel.reset();
+    layerServices.reset();
+    CadUi::destroyRuntime(runtime);
 }
 
 // 复合 Select/Pan 按钮的唯一状态源是 tool.select 的勾选态：

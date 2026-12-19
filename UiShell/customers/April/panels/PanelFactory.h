@@ -80,8 +80,6 @@ namespace Apr
         QPointer<QToolBar> m_topToolBarPanel;
         QVector<QAction*> m_topToolBarActions2D;
         QVector<QAction*> m_topToolBarActions3D;
-        // 单击延迟动作的序号：双击或后续单击会作废前一次挂起的动作。
-        int m_layerClickSequence = 0;
         bool m_threeD = false;
         QStringList m_lastPropertyIds;
     };

@@ -14,6 +14,7 @@ class LayerPanelAdapter final : public ILayerPanel
 public:
     explicit LayerPanelAdapter(Services& services);
 
+    QWidget* createColorBar(QWidget* parent) override;
     int currentLayerId() const override;
     bool setCurrentLayer(int layerId) override;
     bool applyLayerActivation(int layerId) override;

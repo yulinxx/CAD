@@ -6,6 +6,8 @@
 #include "Engine2D/Interaction/LayerManager.h"
 #include "UI/Services/ISelectionService.h"
 #include "UI2D/Edit/QtLayerManagerBridge.h"
+#include "UI2D/Operation/OperationBus.h"
+#include "UI2D/Operation/OperationId.h"
 
 #include <QMetaObject>
 
@@ -110,6 +112,9 @@ bool LayerService::applyLayerActivation(int layerId)
 void LayerService::openLayerManager(QWidget* parent)
 {
     (void)parent;
-    // TODO(P1 WP2): 用 UiCad/Kit/Layers.h 工厂打开图层管理对话框。
+    // 图层管理对话框走既有 View_LayerManager 操作（组合根注册、持有本文档的
+    // LayerEditService），避免在 Services 层新增绕过对话框端口的直接弹框。
+    if (OperationBus* bus = m_root.operationBus())
+        bus->run(OperationId::View_LayerManager, {}, OperationSource::Menu);
 }
 } // namespace CadUi
