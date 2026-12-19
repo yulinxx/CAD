@@ -1,12 +1,13 @@
 # 后续任务：客户侧 S9 边界债务收口（3 条）
 
 - 日期：2026-12-19
-- 状态：待排期
-- 关联：`Tools/ui_boundary_allowlist.txt`；`Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md` §4.2
+- 状态：方案已定，待评审通过后排期实施
+- 关联：`Tools/ui_boundary_allowlist.txt`；`Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md` §4.2；
+  设计文档 `Docs/superpowers/specs/2026-12-19-s9-boundary-debt-closure-design.md`
 
 ## 1. 现状（2026-12-19 审计确认）
 
-客户层仅剩 3 条已登记债务（`UiBoundaryCheck` 其余 54 条为共享层债务）：
+客户层仅剩 3 条已登记债务（`UiBoundaryCheck` 输出中其余已登记违规均在共享层）：
 
 | 文件 | 规则 | 说明 |
 |---|---|---|

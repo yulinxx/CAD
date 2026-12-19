@@ -626,6 +626,192 @@ private slots:
         runtime->shutdown();
     }
 
+    // S9 收口：导入无路径时不再直连 QFileDialog/activeWindow，而是用注入的文件选择回调。
+    // 夹具与 commandRoutingKeepsLegacyMenuAndMissingHandlerBoundaries 同款真实 Runtime。
+    void importWithoutPathUsesInjectedDialogCallback()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+
+        ImportDispatcher importDispatcher;
+        importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
+        UnitManager unitManager;
+        ViewportActionHub actionHub;
+        DocumentSharedServices shared;
+        shared.viewportActionHub = &actionHub;
+        shared.unitManager = &unitManager;
+        shared.importDispatcher = &importDispatcher;
+        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
+            -> std::unique_ptr<IDocumentOperationBindings>
+        {
+            return createDocumentOperationBindings(context, shared, *store);
+        };
+        store->setSharedServices(shared);
+        DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx && ctx->operationBindings2D);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString importPath = dir.filePath(QStringLiteral("input.dxf"));
+        QFile importFile(importPath);
+        QVERIFY(importFile.open(QIODevice::WriteOnly));
+        importFile.write("test reader container");
+        importFile.close();
+
+        int dialogCalls = 0;
+        QString seenTitle;
+        QString seenFilter;
+        CadCommandPort port;
+        port.attach(*runtime);
+        port.setImportDialogCallback([&](const QString& title, const QString& filter) {
+            ++dialogCalls;
+            seenTitle = title;
+            seenFilter = filter;
+            return importPath;
+        });
+        const QVariantMap target{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        QVERIFY(port.dispatch(QStringLiteral("file.import_dxf"), target));
+        QCOMPARE(dialogCalls, 1);
+        QCOMPARE(seenTitle, QStringLiteral("Import DXF"));
+        QCOMPARE(seenFilter, QStringLiteral("DXF (*.dxf)"));
+        // TwoLineImportReader 每次读入 2 条线（对照 operationBindingsReceivePerDocumentServices：
+        // 该用例场景先有 1 条线，导入后共 3 条）。
+        QCOMPARE(ctx->scene2D->entityCount(), size_t(2));
+        runtime->shutdown();
+    }
+
+    void importDialogCancelCountsAsHandledWithoutImport()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+
+        ImportDispatcher importDispatcher;
+        importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
+        UnitManager unitManager;
+        ViewportActionHub actionHub;
+        DocumentSharedServices shared;
+        shared.viewportActionHub = &actionHub;
+        shared.unitManager = &unitManager;
+        shared.importDispatcher = &importDispatcher;
+        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
+            -> std::unique_ptr<IDocumentOperationBindings>
+        {
+            return createDocumentOperationBindings(context, shared, *store);
+        };
+        store->setSharedServices(shared);
+        DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
+        QVERIFY(ctx && ctx->operationBindings2D);
+
+        int dialogCalls = 0;
+        CadCommandPort port;
+        port.attach(*runtime);
+        port.setImportDialogCallback([&dialogCalls](const QString&, const QString&) {
+            ++dialogCalls;
+            return QString();  // 用户取消
+        });
+        const QVariantMap target{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        QVERIFY(port.dispatch(QStringLiteral("file.import_dxf"), target));  // 取消也算已处理
+        QCOMPARE(dialogCalls, 1);
+        QCOMPARE(ctx->scene2D->entityCount(), size_t(0));
+        runtime->shutdown();
+    }
+
+    void importDialogCallbackUnwiredFailsLoud()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+
+        ImportDispatcher importDispatcher;
+        importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
+        UnitManager unitManager;
+        ViewportActionHub actionHub;
+        DocumentSharedServices shared;
+        shared.viewportActionHub = &actionHub;
+        shared.unitManager = &unitManager;
+        shared.importDispatcher = &importDispatcher;
+        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
+            -> std::unique_ptr<IDocumentOperationBindings>
+        {
+            return createDocumentOperationBindings(context, shared, *store);
+        };
+        store->setSharedServices(shared);
+        QVERIFY(store->ensure2D(QStringLiteral("A")));
+
+        CadCommandPort port;
+        port.attach(*runtime);
+        const QVariantMap target{{QStringLiteral("documentId"), QStringLiteral("A")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        // 未注入回调是漏接线：qWarning + 返回未处理，不许伪装成用户取消。
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(".*not wired.*")));
+        QVERIFY(!port.dispatch(QStringLiteral("file.import_dxf"), target));
+        runtime->shutdown();
+    }
+
     void toolCommandsResolveCatalogNamesAndStayInTargetDocument()
     {
         TestIdentity identity;

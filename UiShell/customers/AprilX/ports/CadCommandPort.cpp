@@ -6,8 +6,6 @@
 
 #include "CadCommandPort.h"
 
-#include <QApplication>
-#include <QFileDialog>
 #include <QSet>
 
 #include "UiCad/commands/CadCommandExecution.h"
@@ -46,8 +44,14 @@ namespace AprX
             return false;
         if (m_importDispatcher)
             return m_importDispatcher(commandId, params);
-        const QString path = QFileDialog::getOpenFileName(
-            QApplication::activeWindow(), QString::fromUtf8(spec->title), QString(), QString::fromUtf8(spec->filter));
+        if (!m_importDialog)
+        {
+            // 不伪装成"用户取消"：漏接线要让上层知道命令未被处理。
+            qWarning().noquote() << "[AprilX/CadCommandPort] import dialog callback not wired; refusing to prompt for"
+                                 << commandId;
+            return false;
+        }
+        const QString path = m_importDialog(spec->title, spec->filter);
         if (path.isEmpty())
             return true;   // 用户取消也算已处理
         if (!ctx->lifecycle->beginSynchronousOperation())

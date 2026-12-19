@@ -27,11 +27,15 @@ namespace AprX
     {
     public:
         using ImportDispatcher = std::function<bool(const QString&, const QVariantMap&)>;
+        // 导入无路径时的文件选择回调缝：返回选中路径；空串按"用户取消"处理。
+        // 由 CustomerModule 经 shell dialog.file.open 注入，端口不触碰文件对话框 API。
+        using ImportDialogCallback = std::function<QString(const QString& title, const QString& filter)>;
 
         void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
         void setConnected(bool connected) { m_connected = connected; }
         void attach(CadUi::Runtime& runtime);
         void setImportDispatcher(ImportDispatcher dispatcher) { m_importDispatcher = std::move(dispatcher); }
+        void setImportDialogCallback(ImportDialogCallback callback) { m_importDialog = std::move(callback); }
         void setToolCommandHandler(std::function<bool(const QString&, const QString&)> handler)
         {
             m_toolCommandHandler = std::move(handler);
@@ -45,6 +49,7 @@ namespace AprX
 
         DocumentSceneStore* m_sceneStore = nullptr;
         ImportDispatcher m_importDispatcher;
+        ImportDialogCallback m_importDialog;
         std::function<bool(const QString&, const QString&)> m_toolCommandHandler;
         bool m_connected = false;
         CadUi::Services* m_services = nullptr;

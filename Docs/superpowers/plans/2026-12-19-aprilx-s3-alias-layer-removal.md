@@ -1,7 +1,7 @@
 # 后续任务：AprilX S3 别名转发层最终移除
 
 - 日期：2026-12-19
-- 状态：待排期（设计决策后才能动代码）
+- 状态：待排期（设计决策已选定 façade 收口方向；等任务 B 完成后开工，详见 `specs/2026-12-19-s9-boundary-debt-closure-design.md` §7 的接口约定）
 - 关联：`2026-12-18-p1-wp3-multidoc-migration-design.md` S3/S4；`2026-12-17-p1-remove-composition-ports-backdoor.md` WP3
 
 ## 1. 背景：2026-12-19 已完成的部分

@@ -17,6 +17,7 @@
 #include "UiShell/Contract/IRuntimeBinding.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiDialogs/AboutDialogs.h"
+#include "UiDialogs/FileDialogs.h"
 
 #include "bridge/AprilXBridge.h"
 #include "commands/AprilXCommandSink.h"
@@ -200,6 +201,14 @@ namespace AprX
                 // 外壳运行时晚于客户模块创建；解绑时显式清空，避免 Runtime 留下悬空宿主指针。
                 if (cadRuntime)
                     cadRuntime->setShellHost(shellRuntime);
+                // S9：文件选择统一走 shell 对话框注册表（dialog.file.open）；端口不触碰
+                // QFileDialog，父窗口由 shell 解析（openDialog 传 nullptr 时回退 shell 窗口）。
+                if (shellRuntime)
+                    cadPort.setImportDialogCallback([this](const QString& title, const QString& filter) {
+                        return openImportFileDialog(title, filter);
+                    });
+                else
+                    cadPort.setImportDialogCallback({});
 #endif
                 if (!shellRuntime)
                 {
@@ -271,6 +280,20 @@ namespace AprX
                     });
                 if (DocumentSession* active = documents.activeDocument())
                     runtime->setActiveWorkbenchId(active->kindText());
+            }
+
+            // S9：文件选择统一走 shell 对话框注册表（dialog.file.open）；父窗口由 shell 解析
+            // （openDialog 传 nullptr 时回退 shell 窗口），客户不再取 activeWindow。
+            QString openImportFileDialog(const QString& title, const QString& filter)
+            {
+                if (!runtime)
+                    return QString();
+                const AA::DialogResult result = runtime->openDialog(AA::filedialog::kFileOpenDlgId, nullptr,
+                    {{QString::fromLatin1(AA::filedialog::Param::Title), title},
+                        {QString::fromLatin1(AA::filedialog::Param::Filter), filter}});
+                if (result.status != AA::DialogResult::Accepted)
+                    return QString();
+                return result.data.value(QString::fromLatin1(AA::filedialog::Result::FilePath)).toString();
             }
         };
     }  // namespace
