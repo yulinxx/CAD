@@ -155,6 +155,10 @@ if(BUILD_TESTS)
         get_filename_component(_test_name "${_test_src}" NAME_WE)
         add_executable(UiCad_${_test_name} "${_test_src}")
         target_link_libraries(UiCad_${_test_name} PRIVATE UiCad Qt${QT_VERSION_MAJOR}::Test)
+        # 内部测试与库使用一致的维度编译宏：3D 快照/场景树测试需要 BUILD_UI3D。
+        if(BUILD_UI3D)
+            target_compile_definitions(UiCad_${_test_name} PRIVATE BUILD_UI3D=1)
+        endif()
         # 测试在 UiCad 内部可见实现头（生产库自身仍是 PRIVATE include）。
         target_include_directories(UiCad_${_test_name} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}"

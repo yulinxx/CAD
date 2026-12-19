@@ -73,6 +73,7 @@ namespace Apr
                         case OperationId3D::View_Grid: status.bChecked = snapshot.grid; break;
                         case OperationId3D::View_BBox: status.bChecked = snapshot.bbox; break;
                         case OperationId3D::View_Floor: status.bChecked = snapshot.floor; break;
+                        case OperationId3D::View_ToolpathXray: status.bChecked = snapshot.toolpathXray; break;
                         default: break;
                         }
                     }

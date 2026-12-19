@@ -82,6 +82,11 @@ CommandUiSnapshotBase CommandExecutor::snapshot2D() const
     CommandUiSnapshotBase snapshot;
     if (auto* clipboard = m_root.clipboard())
         snapshot.hasClipboard = clipboard->hasContent();
+    if (IUndoRedoManager* undoRedo = m_root.undoRedoManager())
+    {
+        snapshot.canUndo = undoRedo->canUndo();
+        snapshot.canRedo = undoRedo->canRedo();
+    }
 
     SceneEditService* edit = m_root.sceneEditService();
     Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
@@ -165,6 +170,17 @@ CommandUiSnapshot3D CommandExecutor::snapshot3D() const
     {
         snapshot.canUndo = undo->canUndo();
         snapshot.canRedo = undo->canRedo();
+    }
+    if (services)
+    {
+        // 显示开关跨视口保存在 Viewport3DServices；3D 命令的 checkable 动作
+        // 必须读取与视口实际状态同一份来源，否则切换后 QAction 勾选态不翻转。
+        const CadPorts::ViewDisplayState3D& display = services->displayState3D();
+        snapshot.wireframe = display.wireframe;
+        snapshot.grid = display.showGrid;
+        snapshot.bbox = display.showBBox;
+        snapshot.floor = display.showFloor;
+        snapshot.toolpathXray = display.toolpathXray;
     }
     return snapshot;
 }
