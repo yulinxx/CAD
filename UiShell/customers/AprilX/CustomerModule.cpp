@@ -239,7 +239,6 @@ namespace AprX
                                     return;
                                 }
                             }
-                            cadPort.setConnected(false);
                             laserPort.setSceneStore(nullptr);
                             scenePort.refreshActiveContext();
                             DocumentSceneStore& store = cadViewportFactory.sceneStore();
@@ -356,8 +355,6 @@ namespace AA
         if (parts->cadRuntime)
         {
             // 统一多文档 store：使用 UiCad MultiDocService 持有的 store，避免双 store。
-            if (void* store = CadUi::multiDocumentStoreOpaque(parts->cadRuntime->services()))
-                parts->cadViewportFactory.setSceneStore(static_cast<AprX::DocumentSceneStore*>(store));
             parts->cadViewportFactory.attach(*parts->cadRuntime);
         }
         // 装配 Runtime 并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
@@ -385,9 +382,6 @@ namespace AA
         parts->cadViewportFactory.setBridge(&parts->bridge);
         if (parts->cadRuntime)
             parts->cadPort.attach(*parts->cadRuntime);
-        // 兼容遗留路径/测试：仍暴露 store；attach() 已自动绑定。
-        parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
-        parts->cadPort.setConnected(true);
         parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
             const QString& documentId, const QString& commandId) {
             CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);
