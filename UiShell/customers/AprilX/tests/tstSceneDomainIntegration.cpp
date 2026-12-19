@@ -488,10 +488,29 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         // 注册与生产组合层相同的真实撤销操作，而不是只统计回调次数。
@@ -507,7 +526,7 @@ private slots:
         QVERIFY(!b->document2D->createLine(QPointF(10, 10), QPointF(11, 11)).isEmpty());
 
         CadCommandPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         QVariantMap targetA{{QStringLiteral("documentId"), QStringLiteral("A")},
             {QStringLiteral("kind"), QStringLiteral("2D")}};
         QVariantMap targetB = targetA;
@@ -547,19 +566,38 @@ private slots:
             QCOMPARE(a->scene2D->isDirty(), dirtyA);
         }
 
-        store.closeDocument(QStringLiteral("B"));
+        store->closeDocument(QStringLiteral("B"));
         QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), targetB));
         QCOMPARE(b->scene2D->entityCount(), size_t(0));
         QCOMPARE(b->undoRedo2D->redoCount(), size_t(1));
+        runtime->shutdown();
     }
 
     void commandRoutingKeepsLegacyMenuAndMissingHandlerBoundaries()
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
         QVERIFY(ctx && ctx->operationBus2D);
 
         // 菜单命令即使没有可执行操作，也保持既有“已路由”语义，不落入导入流程。
@@ -568,7 +606,7 @@ private slots:
         QVERIFY(!ctx->operationBus2D->registry().has(OperationId::Edit_Copy));
         int importCalls = 0;
         CadCommandPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         port.setImportDispatcher([&importCalls](const QString&, const QVariantMap&) {
             ++importCalls;
             return true;
@@ -585,6 +623,7 @@ private slots:
             == OperationId::Tool_Line);
         QVERIFY(ctx->operationBus2D->registry().has(OperationId::Tool_Line));
         QVERIFY(!port.dispatch(QStringLiteral("2d.draw_line"), target));
+        runtime->shutdown();
     }
 
     void toolCommandsResolveCatalogNamesAndStayInTargetDocument()
@@ -593,10 +632,29 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         QCOMPARE(CadPorts::toolNameForCommandId(QStringLiteral("tool.line")), QStringLiteral("LineTool"));
@@ -622,7 +680,7 @@ private slots:
         QStringList calls;
         bool acceptDirectTool = true;
         CadCommandPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         port.setToolCommandHandler([&calls, &acceptDirectTool](const QString& documentId, const QString& toolName) {
             calls.append(documentId + QLatin1Char(':') + toolName);
             return acceptDirectTool;
@@ -638,12 +696,12 @@ private slots:
 
         // Esc 等 OperationBus 入口也必须落到所属文档，不能使用全局活动视口。
         bool acceptBusTool = true;
-        DocumentSharedServices services;
-        services.activateTool = [&calls, &acceptBusTool](const QString& documentId, const QString& toolName) {
+        DocumentSharedServices shared;
+        shared.activateTool = [&calls, &acceptBusTool](const QString& documentId, const QString& toolName) {
             calls.append(QStringLiteral("bus:") + documentId + QLatin1Char(':') + toolName);
             return acceptBusTool;
         };
-        store.setSharedServices(services);
+        store->setSharedServices(shared);
         QVERIFY(a->operationBus2D->run(OperationId::Tool_Select).success);
         QCOMPARE(calls.last(), QStringLiteral("bus:A:SelectTool"));
         QVERIFY(b->operationBus2D->run(OperationId::Tool_Arc).success);
@@ -653,6 +711,7 @@ private slots:
         acceptBusTool = false;
         QVERIFY(!port.dispatch(QStringLiteral("tool.line"), targetA));
         QVERIFY(!a->operationBus2D->run(OperationId::Tool_Line).success);
+        runtime->shutdown();
     }
 
     void deleteCommandUsesTargetDocumentAndSupportsUndo()
@@ -661,10 +720,29 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         for (DocumentSceneContext* ctx : {a, b})
         {
@@ -693,7 +771,7 @@ private slots:
         b->scene2D->selectEntity(rawB);
 
         CadCommandPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         QVERIFY(port.dispatch(QStringLiteral("edit.delete"),
             {{QStringLiteral("documentId"), QStringLiteral("A")},
                 {QStringLiteral("kind"), QStringLiteral("2D")}}));
@@ -707,6 +785,7 @@ private slots:
                 {QStringLiteral("kind"), QStringLiteral("2D")}}));
         QCOMPARE(a->scene2D->getEntityCount(), size_t(1));
         QCOMPARE(b->scene2D->getEntityCount(), size_t(1));
+        runtime->shutdown();
     }
 
     void catalogToolNamesAreAcceptedByRealToolManager()
@@ -797,13 +876,32 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
-        a = store.ensure3D(QStringLiteral("A"));
-        b = store.ensure3D(QStringLiteral("B"));
+        a = store->ensure3D(QStringLiteral("A"));
+        b = store->ensure3D(QStringLiteral("B"));
         QVERIFY(a && b);
         QVERIFY(a->scene3D && b->scene3D);
         QVERIFY(a->scene3D != b->scene3D);
@@ -814,7 +912,7 @@ private slots:
         QVERIFY(a->algorithmRunner3D && b->algorithmRunner3D);
 
         QHash<QString, bool> dirtyStates;
-        store.documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
+        store->documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
             dirtyStates.insert(id, dirty);
         };
 
@@ -831,13 +929,13 @@ private slots:
         b->scene3D->clearSelection();
         QCOMPARE(a->scene3D->selectionManager().selectionCount(), size_t(1));
 
-        store.refreshDocumentDirty();
+        store->refreshDocumentDirty();
         QCOMPARE(dirtyStates.value(QStringLiteral("A"), false), true);
         QVERIFY(!dirtyStates.contains(QStringLiteral("B")));
 
         QStringList directToolCalls;
         CadCommandPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         port.setToolCommandHandler([&directToolCalls](const QString& id, const QString& tool) {
             directToolCalls.append(id + QLatin1Char(':') + tool);
             return true;
@@ -873,14 +971,15 @@ private slots:
         QVERIFY(!port.dispatch(QStringLiteral("edit.align_left"), targetA));
         QCOMPARE(twoDExecutions, 0);
 
-        store.closeDocument(QStringLiteral("B"));
+        store->closeDocument(QStringLiteral("B"));
         identity.ids.remove(QStringLiteral("B"));
         QVERIFY(!port.dispatch(QStringLiteral("edit.undo"), targetB));
-        QVERIFY(store.findForTeardown(QStringLiteral("B")) == b);
+        QVERIFY(store->findForTeardown(QStringLiteral("B")) == b);
         QCoreApplication::processEvents();
-        QVERIFY(store.findForTeardown(QStringLiteral("B")) == nullptr);
-        QVERIFY(store.find(QStringLiteral("A")) == a);
+        QVERIFY(store->findForTeardown(QStringLiteral("B")) == nullptr);
+        QVERIFY(store->find(QStringLiteral("A")) == a);
         QCOMPARE(a->scene3D->getEntityCount(), size_t(1));
+        runtime->shutdown();
     }
 #endif
 
@@ -1153,10 +1252,29 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         auto handler = std::make_unique<BarrierBackgroundHandler>();
         BarrierBackgroundHandler* rawHandler = handler.get();
@@ -1172,7 +1290,7 @@ private slots:
 
         int releasesA = 0;
         QEventLoop releaseLoop;
-        store.contextReleasing = [&releasesA, &releaseLoop](const QString& id) {
+        store->contextReleasing = [&releasesA, &releaseLoop](const QString& id) {
             if (id == QStringLiteral("A"))
             {
                 ++releasesA;
@@ -1186,17 +1304,17 @@ private slots:
         QCOMPARE(a->lifecycle->algorithmTasks(), 1);
 
         identity.ids.remove(QStringLiteral("A"));
-        store.closeDocument(QStringLiteral("A"));
-        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
-        QVERIFY(store.findForTeardown(QStringLiteral("A")) == a);
+        store->closeDocument(QStringLiteral("A"));
+        QVERIFY(store->find(QStringLiteral("A")) == nullptr);
+        QVERIFY(store->findForTeardown(QStringLiteral("A")) == a);
         QCOMPARE(a->lifecycle->algorithmTasks(), 1);
         QCOMPARE(completions, 0);
 
         CadCommandPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         QVERIFY(!port.dispatch(QStringLiteral("edit.undo"),
             {{QStringLiteral("documentId"), QStringLiteral("A")}, {QStringLiteral("kind"), QStringLiteral("2D")}}));
-        QVERIFY(store.find(QStringLiteral("B")) == b);
+        QVERIFY(store->find(QStringLiteral("B")) == b);
 
         rawHandler->releaseCompute();
         QTimer::singleShot(15000, &releaseLoop, &QEventLoop::quit);
@@ -1204,9 +1322,10 @@ private slots:
         QCOMPARE(releasesA, 1);
         QCOMPARE(completions, 1);
         QCOMPARE(applyCallsAtCompletion, 1);
-        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
-        QVERIFY(store.find(QStringLiteral("B")) == b);
+        QVERIFY(store->findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store->find(QStringLiteral("B")) == b);
         QCOMPARE(b->scene2D->entityCount(), size_t(0));
+        runtime->shutdown();
     }
 
     void backgroundResultApplierUsesSourceTwoDContextAfterDocumentSwitch()

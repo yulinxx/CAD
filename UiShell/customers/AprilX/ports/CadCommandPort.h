@@ -42,8 +42,6 @@ namespace AprX
 
     private:
         bool tryDispatchImport(const QString& commandId, const QVariantMap& params);
-        bool tryDispatchExport(const QString& commandId, const QVariantMap& params,
-            const QString& documentId, bool want3D);
 
         DocumentSceneStore* m_sceneStore = nullptr;
         ImportDispatcher m_importDispatcher;

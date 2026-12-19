@@ -495,6 +495,17 @@ CadCommandResult MultiDocService::executeCommand(const QString& documentId, cons
             result.operationResult.message = QStringLiteral("3D context is not available.");
             return result;
         }
+        // 通用 SEL 在 3D 中只退出变换 gizmo，不清除选择集；该操作没有独立菜单命令 ID。
+        if (commandId == QLatin1String("tool.select")
+            && ctx3d->services3D->operationBus()->hasOperation(OperationId3D::Edit_TransformNone))
+        {
+            const OperationResult3D r3 = ctx3d->services3D->operationBus()->run(
+                OperationId3D::Edit_TransformNone, OperationSource3D::Menu);
+            result.mapped = true;
+            result.state = r3.success ? CadCommandState::Succeeded : CadCommandState::Failed;
+            result.operationResult.success = r3.success;
+            return result;
+        }
         return CadPorts::executeSingle3D(commandId, ctx3d->services3D->operationBus(), params);
     }
 #else
@@ -544,7 +555,12 @@ CadCommandResult MultiDocService::executeCommand(const QString& documentId, cons
         return out;
     }
     if (result2d.route == CadCommandRoute::Menu || result2d.route == CadCommandRoute::Dialog)
-        return result2d;
+    {
+        CadCommandResult out = result2d;
+        out.state = CadCommandState::Succeeded; // 已路由（菜单/对话框）即视为已处理
+        out.operationResult.success = true;
+        return out;
+    }
     if (result2d.state == CadCommandState::Unmapped)
     {
         if (commandId.startsWith(QLatin1String("file.import")))
