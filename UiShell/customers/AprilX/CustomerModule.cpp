@@ -150,7 +150,7 @@ namespace AprX
 #if APRILX_WITH_CAD_APPLICATION
                 if (cadWiring.ports)
                     cadWiring.ports->setWorkbenchIdProvider({});
-                DocumentSceneStore& store = cadViewportFactory.sceneStore();
+                CadUi::DocumentSceneStore& store = cadViewportFactory.sceneStore();
                 store.contextCreated = {};
                 store.context3DReady = {};
                 store.contextReleasing = {};
@@ -248,7 +248,7 @@ namespace AprX
                             }
                             laserPort.setSceneStore(nullptr);
                             scenePort.refreshActiveContext();
-                            DocumentSceneStore& store = cadViewportFactory.sceneStore();
+                            CadUi::DocumentSceneStore& store = cadViewportFactory.sceneStore();
                             store.shutdownCompleted = [this, requestWindowClose]() {
                                 cadPort.setSceneStore(nullptr);
                                 scenePort.refreshActiveContext();
@@ -416,7 +416,7 @@ namespace AA
                 if (!activeId.isEmpty() && !parts->documents.isThreeD(activeId))
                     parts->cadViewportFactory.activateDocument(activeId);
             });
-        AprX::DocumentSceneStore& sceneStore = parts->cadViewportFactory.sceneStore();
+        CadUi::DocumentSceneStore& sceneStore = parts->cadViewportFactory.sceneStore();
         QObject::connect(&parts->documents, &AprX::DocumentManager::documentChanged, &parts->scenePort,
             [parts](const QString& id) {
                 if (!parts->cadRuntime)

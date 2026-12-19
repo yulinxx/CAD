@@ -15,7 +15,7 @@
 
 #include "UiShell/Contract/IShellHost.h"
 
-// ---- AprilUi / UI2D 旧界面部件（UiCad/src/UI/Widgets + UI/2D）----
+// ---- 共享界面部件（UiCad/src/UI/Widgets + UI/2D）----
 #include "UiCad/Commands.h"      // Cmd::hasSurface
 #include "UiCad/Kit/SceneTreePanel.h"   // CadUi::SceneTreePanel（P1 WP2 迁入 UiCad）
 #include "PropertiesPanelWidget.h"        // PropertiesPanelWidget
@@ -286,7 +286,7 @@ namespace Apr
         }
 
         // 场景树：右键只报告上下文与坐标，菜单项 / 状态由外壳按 profile 命令统一构建。
-        // 控件不再自己 new QAction，也不直接连业务信号；旧框架的自建菜单仅在无 host 时保留。
+        // 控件不再自己 new QAction，也不直接连业务信号；自建菜单仅作无 host 时的兜底（SceneTreePanel 内部）。
         if (id == QLatin1String("scene") || id == QLatin1String("sceneTree") || id == QLatin1String("sceneTreePanel"))
         {
             auto* tree = new CadUi::SceneTreePanel(parent);

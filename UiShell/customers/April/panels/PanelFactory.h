@@ -26,17 +26,17 @@ namespace Apr
     {
     };
 
-    // 把“旧 UI 的界面部分”放进 UiShell 新框架：
-    // 实现 AA::IWidgetFactory，按 panelId 产出现有旧界面部件（AprilUi / UI2D），
-    // 而不是重写一个新的。factoryId = "april.panel"。
+    // 把现有界面部件接进 UiShell 新框架：
+    // 实现 AA::IWidgetFactory，按 panelId 产出共享界面部件（UiCad Kit/Widgets + UI2D），
+    // 而不是为客户重写一套。factoryId = "april.panel"。
     //
-    // panelId 约定（与 ui.json regions/areas 对应；旧 Workbench2D 用同名面板）：
+    // panelId 约定（与 ui.json regions/areas 对应；历史 Workbench2D 同名面板）：
     //   drawTools / tools -> DrawToolBarWidget     （左侧绘图工具栏，绑定 shell QAction）
     //   editToolbar       -> TopToolBar            （顶部编辑工具栏，2D/3D 命令来自 props.commands / props.commands3D）
-    //   scene             -> SceneTreePanel        （旧场景树；service 注入后 setMode2D/3D）
-    //   inspector         -> PropertiesPanelWidget （旧属性面板）
-    //   layers            -> RightToolBar           （旧右侧图层色块条，数据源来自图层端口）
-    //   status            -> StatusBar             （旧状态栏，UI2D）
+    //   scene             -> SceneTreePanel        （共享场景树；service 注入后 setMode2D/3D）
+    //   inspector         -> PropertiesPanelWidget （属性面板）
+    //   layers            -> RightToolBar           （右侧图层色块条，数据源来自图层端口）
+    //   status            -> StatusBar             （状态栏，UI2D）
     // props.kind 是显式的面板类型，优先于 panelId 的历史映射。
     // 未识别 panelId：返回空 QWidget 占位。
     class PanelFactory : public AA::IWidgetFactory
@@ -59,7 +59,7 @@ namespace Apr
         // 视口形态：属性面板在 2D/3D 之间切换数据源与工作台模式。
         void setThreeD(bool is3D);
 
-        // 供客户面板/子工厂复用的算法端口；不暴露 AprilCore 的具体算法类。
+        // 供客户面板/子工厂复用的算法端口；不暴露 UiCad/引擎侧的具体算法类。
         AA::IAlgorithmService* algorithmService() const { return m_algorithmService; }
 
     private:

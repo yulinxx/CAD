@@ -56,7 +56,7 @@ namespace AprX
 
         // clipboard / viewportActionHub 由 UiCad::MultiDocService::ensureSharedServices()
         // 从组合根自取（与 CadServices::clipboard2D()/viewportActionHub() 同源），客户不再注入。
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.parentWidget = parentWidget;
         shared.unitManager = operations.unitManager;
         shared.captureService = operations.captureService;
@@ -67,18 +67,18 @@ namespace AprX
             CadPorts::ICadViewport* viewport = documentViewports->viewportForDocument(documentId);
             return viewport && viewport->setActiveTool(toolName);
         };
-        DocumentSceneStore* sceneStore = &documents.sceneStore();
+        CadUi::DocumentSceneStore* sceneStore = &documents.sceneStore();
         ports->setWorkbenchIdProvider([sceneStore]() {
             if (!sceneStore->activeContext())
                 return QString();
             return sceneStore->activeIsThreeD()
                 ? QStringLiteral("3D") : QStringLiteral("2D");
         });
-        shared.createOperationBindings = [sceneStore](DocumentSceneContext& context)
-            -> std::unique_ptr<IDocumentOperationBindings>
+        shared.createOperationBindings = [sceneStore](CadUi::DocumentSceneContext& context)
+            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
         {
-            const DocumentSharedServices shared = sceneStore->sharedServices();
-            return createDocumentOperationBindings(context, shared, *sceneStore);
+            const CadUi::DocumentSharedServices shared = sceneStore->sharedServices();
+            return CadUi::createDocumentOperationBindings(context, shared, *sceneStore);
         };
         documents.sceneStore().setSharedServices(shared);
         return true;

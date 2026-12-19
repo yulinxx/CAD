@@ -110,9 +110,6 @@ if(BUILD_TESTS)
         add_executable(AprilXSceneDomainTests
             tests/tstSceneDomainIntegration.cpp
             model/DocumentLifecycle.h
-            ports/DocumentSceneStore.cpp
-            ports/DocumentOperationBindings.cpp
-            ports/DocumentExportBinding.cpp
             ports/CadCommandPort.cpp
             ports/CadSceneBindingPort.cpp
             ports/CadLaserProcessPort.cpp
