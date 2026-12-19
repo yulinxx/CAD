@@ -92,10 +92,14 @@ private:
     };
 
     class IdentitySource;
+    struct SceneObserver2D;
+    struct SceneObserver3D;
     DocumentSceneContext* resolveContext(const QString& documentId) const;
     DocumentSceneContext* resolveContext(const QString& documentId, bool wantThreeD) const;
     void ensureSharedServices();
     void notifyChanged();
+    void bindObservers(const QString& documentId);
+    void unbindObservers(const QString& documentId);
 
     ApplicationCompositionRoot& m_root;
     std::unique_ptr<IdentitySource> m_identity;
@@ -107,6 +111,8 @@ private:
     QString m_activeDocumentId;
     QHash<QString, bool> m_threeDById;
     std::unordered_map<QString, std::unique_ptr<ViewportEntry>> m_viewports;
+    std::unordered_map<QString, std::unique_ptr<SceneObserver2D>> m_sceneObservers2D;
+    std::unordered_map<QString, std::unique_ptr<SceneObserver3D>> m_sceneObservers3D;
     int m_nextId = 1;
     bool m_sharedReady = false;
 };

@@ -43,7 +43,8 @@ P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁�
 - [x] 已落地 `MultiDocService`（同时实现 `IMultiDocumentHost` + `ISceneBinding`）并接入 `CadServices`；SceneBinding 查询/选择/可见锁定/重命名/属性已真实走 `DocumentSceneStore`。
 - [x] `executeCommand` 已接入 `CadPorts::executeSingle2D/3D` + import/export 分支（S2b）。
 - [x] S3（进行中）：AprilX `ports/DocumentSceneStore|DocumentOperationBindings|DocumentExportBinding` 改为 UiCad MultiDoc 别名/薄壳；`model/DocumentLifecycle|IDocumentIdentitySource` 别名到 UiCad；CustomerModule 注入 MultiDocService store + 身份同步；CheckLayers caps 收缩/归整。
-- [ ] S3 待续：`CadSceneBindingPort`/`CadCommandPort`/`CadDocumentViewportFactory` 仍含 Engine 直依赖与命令绑定逻辑，待切薄到 `services.multiDocument()/sceneBinding()` 后删除遗留实现并清 `_customer_engine_debt`（CadSceneBindingPort.cpp）与对应 internal/cmake caps。
+- [x] `CadSceneBindingPort` 已薄适配到 `services.sceneBinding()/multiDocument()`；`MultiDocService` 补 2D scene 变更观察与通知；AprilXSceneDomain 两条 scene-binding 用例改为 `Runtime->build()` + `MultiDocWiring` store。`_customer_engine_debt` 清零。
+- [ ] S3 待续：`CadCommandPort` 旧回退路径/Engine 直连仍在（生产已优先委托 `executeCommand()`）；`CadDocumentViewportFactory` 仍承载 Engine 组装逻辑，后续切薄/删遗留并继续收缩 internal/cmake caps。
 - `CadServices` 用真实实现替换空壳（保持 `Services` 接口不变）。
 
 ### S3：AprilX 端口切薄/删除 + 组装收口

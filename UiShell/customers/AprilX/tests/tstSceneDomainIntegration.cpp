@@ -55,6 +55,7 @@
 #include "UiCad/View.h"
 #include "UI2D/Manager/UnitManager.h"
 #include "UiCad/Runtime.h"
+#include "UiCad/MultiDocWiring.h"
 #include "Engine2D/AprEntity/AprLine.h"
 
 #if BUILD_UI3D
@@ -1846,17 +1847,39 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         const QString aEntityId = a->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
         const QString bEntityId = b->document2D->createLine(QPointF(5, 5), QPointF(6, 6));
         QVERIFY(!aEntityId.isEmpty() && !bEntityId.isEmpty());
 
         CadSceneBindingPort port;
-        port.setSceneStore(&store);
+        port.attach(*runtime);
         int changes = 0;
         port.setChangeHandler([&changes]() { ++changes; });
         port.refreshActiveContext();
@@ -1869,6 +1892,9 @@ private slots:
         QCOMPARE(changes, 1);
 
         identity.activeId = QStringLiteral("B");
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
         port.refreshActiveContext();
         QCOMPARE(port.sceneItems().size(), 1);
         QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), bEntityId);
@@ -1882,6 +1908,9 @@ private slots:
         QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), bEntityId);
 
         identity.activeId = QStringLiteral("A");
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
         port.refreshActiveContext();
         QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), aEntityId);
         changes = 0;
@@ -1891,6 +1920,7 @@ private slots:
         a->scene2D->notifySceneChanged();
         QCoreApplication::processEvents();
         QCOMPARE(changes, 1);
+        runtime->shutdown();
     }
 
     void closingFirstDocumentKeepsSecondDocumentServicesAndReleasesFirst()
@@ -1900,47 +1930,59 @@ private slots:
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
 
-        DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         const QString aEntityId = a->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
         const QString bEntityId = b->document2D->createLine(QPointF(5, 5), QPointF(6, 6));
         QVERIFY(!aEntityId.isEmpty() && !bEntityId.isEmpty());
 
-        // Runtime 由客户拥有；本用例不装配真实组合根，只验证端口依赖的 Services 聚合
-        // 不绑死任何一份文档的寿命。
-        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
-            CadUi::createRuntime(), &CadUi::destroyRuntime);
-        QVERIFY(runtime != nullptr);
-
         CadSceneBindingPort port;
-        port.setSceneStore(&store);
         port.attach(*runtime);
-        // 生产接线（CustomerModule）：context 释放前让端口先解绑旧文档的场景。
-        store.contextReleasing = [&port](const QString&) { port.refreshActiveContext(); };
         QCOMPARE(port.sceneItems().size(), 1);
         QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), aEntityId);
 
-        // QPointer 监视文档内 QObject：上下文释放后必须为空，之后的任何访问都是 UAF。
         QPointer<OperationBus> busA(a->operationBus2D.get());
         QPointer<OperationBus> busB(b->operationBus2D.get());
         QVERIFY(!busA.isNull());
         QVERIFY(!busB.isNull());
 
-        // 关闭 A：身份先移除（与 DocumentManager 一致），释放仍走生命周期闸门。
         identity.activeId = QStringLiteral("B");
         identity.ids.remove(QStringLiteral("A"));
-        store.closeDocument(QStringLiteral("A"));
-        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        store->closeDocument(QStringLiteral("A"));
+        QVERIFY(store->find(QStringLiteral("A")) == nullptr);
         QCoreApplication::processEvents();
-        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store->findForTeardown(QStringLiteral("A")) == nullptr);
 
         QVERIFY(busA.isNull());
         QVERIFY(!busB.isNull());
 
-        // 第二个文档的视口/选择服务仍可用：场景树、选择写入都落在 B。
         port.refreshActiveContext();
         QCOMPARE(port.sceneItems().size(), 1);
         QCOMPARE(port.sceneItems().first().toMap().value(QStringLiteral("id")).toString(), bEntityId);
@@ -1950,9 +1992,9 @@ private slots:
         QCOMPARE(port.selectedCount(), 1);
         QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
 
-        // B 的生命周期不受 A 关闭影响；A 也不会被隐式重建。
-        QVERIFY(store.find(QStringLiteral("B")) == b);
-        QVERIFY(store.ensure2D(QStringLiteral("A")) == nullptr);
+        QVERIFY(store->find(QStringLiteral("B")) == b);
+        QVERIFY(store->ensure2D(QStringLiteral("A")) == nullptr);
+        runtime->shutdown();
     }
 
     // 生产接线：Runtime 装配后，激光端口必须经 Services 的加工作业域判定为已连接。

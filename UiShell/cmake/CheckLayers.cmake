@@ -260,13 +260,11 @@ endforeach()
 # 任一文件超过自己的上限、或总量超过 52，立即失败。要调整上限必须先删除等量
 # 旧 include 并经 review。
 # 测试目录不计入（与 Task 19 的结构验收口径一致：rg -v '/tests/'）。
-# P1 WP2/WP3：April 客户侧已清零；AprilX 仅剩未迁移文件。
-set(_customer_engine_debt
-    "customers/AprilX/ports/CadSceneBindingPort.cpp")
+# P1 WP2/WP3：April/AprilX 客户侧 Engine include 已清零。
+set(_customer_engine_debt)
 
 # 逐文件计数基线（与上面的白名单一一对应，见文件头说明）。格式：路径=上限。
-set(_customer_engine_debt_caps
-    "customers/AprilX/ports/CadSceneBindingPort.cpp=6")
+set(_customer_engine_debt_caps)
 
 # 只减不增的硬上限：当前 13 条。新增债务必须同时删除旧条目（review 把关）。
 list(LENGTH _customer_engine_debt _customer_engine_debt_count)
@@ -277,7 +275,7 @@ endif()
 
 # 逐文件/总量计数上限：文件白名单不能阻止同一文件内继续加 include。
 set(_customer_engine_debt_total 0)
-set(_customer_engine_debt_total_cap 42)
+set(_customer_engine_debt_total_cap 0)
 
 file(GLOB_RECURSE _UI_customer_files "${UI_SOURCE_DIR}/customers/*")
 list(FILTER _UI_customer_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
@@ -460,11 +458,10 @@ set(_customer_uicad_internal_caps
     "customers/AprilX/ports/CadCommandPort.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.cpp=2"
     "customers/AprilX/ports/CadDocumentViewportFactory.h=1"
-    "customers/AprilX/ports/CadSceneBindingPort.cpp=4"
     "customers/AprilX/ports/DocumentExportBinding.h=1"
     "customers/AprilX/ports/DocumentOperationBindings.h=1"
     "customers/AprilX/ports/DocumentSceneStore.h=1")
-set(_customer_uicad_internal_total_cap 23)
+set(_customer_uicad_internal_total_cap 19)
 set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

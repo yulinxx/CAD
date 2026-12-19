@@ -41,4 +41,3 @@ UiShell/customers/AprilX/ports/CadCommandPort.cpp|active_window|aprilx-customer|
 
 # --- 共享端口层 ---
 UiCad/ports/DeleteSelected3DResultApplier.cpp|ui_mutates_scene|ui-shared-ports|S4|IResultApplier 是设计 §4.2 允许的统一落库点
-UiShell/customers/AprilX/ports/CadSceneBindingPort.cpp|ui_mutates_scene|aprilx-customer|S10|AprilX 场景面板显隐/锁定走 SceneEditService（与 April SceneTreeBinding 同类债务，待命令化）

@@ -7,6 +7,7 @@
 #include "CadCommandExecution.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/SceneNotifier.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Interaction/LayerManager.h"
 #include "Import/ImportDispatcher.h"
@@ -115,6 +116,24 @@ private:
     MultiDocService& m_owner;
 };
 
+struct MultiDocService::SceneObserver2D final : public Eg::SceneNotifier::IObserver
+{
+    MultiDocService* owner = nullptr;
+    QString documentId;
+    SceneObserver2D(MultiDocService* o, QString id) : owner(o), documentId(std::move(id)) {}
+    int observerPriority() const override { return Eg::ObserverPriority::SceneTree; }
+    void onSceneChanged() override { if (owner && owner->m_activeDocumentId == documentId) owner->notifyChanged(); }
+    void onSelectionChanged() override { if (owner && owner->m_activeDocumentId == documentId) owner->notifyChanged(); }
+    void onEntityAdded(Eg::AprEntity*) override { if (owner && owner->m_activeDocumentId == documentId) owner->notifyChanged(); }
+    void onEntityRemoved() override { if (owner && owner->m_activeDocumentId == documentId) owner->notifyChanged(); }
+    void onEntityReplaced(Eg::AprEntity*, Eg::AprEntity*) override { if (owner && owner->m_activeDocumentId == documentId) owner->notifyChanged(); }
+};
+
+struct MultiDocService::SceneObserver3D
+{
+    // 3D 观察暂不需要；占位以保持头文件一致。
+};
+
 MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
     : m_root(root)
     , m_identity(std::make_unique<IdentitySource>(*this))
@@ -122,6 +141,7 @@ MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
     s_instances().insert(this);
     m_store.setIdentitySource(m_identity.get());
     m_store.contextCreated = [this](const QString& id) {
+        bindObservers(id);
         if (m_lifecycleCallbacks.contextCreated)
             m_lifecycleCallbacks.contextCreated(id);
         notifyChanged();
@@ -132,6 +152,7 @@ MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
         notifyChanged();
     };
     m_store.contextReleasing = [this](const QString& id) {
+        unbindObservers(id);
         if (m_lifecycleCallbacks.contextReleasing)
             m_lifecycleCallbacks.contextReleasing(id);
         notifyChanged();
@@ -157,6 +178,13 @@ MultiDocService::~MultiDocService()
     // 先断观察回调，再释放视口与场景上下文。
     m_changeHandler = {};
     m_lifecycleCallbacks = {};
+    for (auto it = m_sceneObservers2D.begin(); it != m_sceneObservers2D.end(); )
+    {
+        if (DocumentSceneContext* ctx = m_store.find(it->first))
+            if (ctx->scene2D && it->second)
+                ctx->scene2D->removeObserver(it->second.get());
+        it = m_sceneObservers2D.erase(it);
+    }
     m_viewports.clear();
     m_store.beginShutdown();
     // Store 的生命周期宿主会排队 release；这里显式清理残余上下文以保证析构期安全。
@@ -187,6 +215,30 @@ void MultiDocService::notifyChanged()
 {
     if (m_changeHandler)
         m_changeHandler();
+}
+
+void MultiDocService::bindObservers(const QString& documentId)
+{
+    if (m_sceneObservers2D.count(documentId))
+        return;
+    DocumentSceneContext* ctx = m_store.find(documentId);
+    if (!ctx || !ctx->scene2D)
+        return;
+    auto obs = std::make_unique<SceneObserver2D>(this, documentId);
+    ctx->scene2D->addObserver(obs.get());
+    m_sceneObservers2D.emplace(documentId, std::move(obs));
+}
+
+void MultiDocService::unbindObservers(const QString& documentId)
+{
+    auto it = m_sceneObservers2D.find(documentId);
+    if (it != m_sceneObservers2D.end())
+    {
+        if (DocumentSceneContext* ctx = m_store.find(documentId))
+            if (ctx->scene2D)
+                ctx->scene2D->removeObserver(it->second.get());
+        m_sceneObservers2D.erase(it);
+    }
 }
 
 QString MultiDocService::createDocument()
@@ -609,6 +661,8 @@ void MultiDocService::setChangeHandler(ChangeHandler handler)
 
 void MultiDocService::refresh()
 {
+    if (!m_activeDocumentId.isEmpty())
+        bindObservers(m_activeDocumentId);
     notifyChanged();
 }
 
