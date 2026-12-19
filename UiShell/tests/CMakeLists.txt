@@ -224,6 +224,13 @@ msUiAddTest(NAME AboutDialog
 msUiTestTargetName(_tstAboutDialog AboutDialog)
 target_include_directories(${_tstAboutDialog} PRIVATE "${UI_SHELL_SOURCE_DIR}/dialogs/src")
 
+# 默认文件打开对话框（UiDialogs）：offscreen 下经 QTimer 驱动 QFileDialog 断言参数映射与结果三态。
+msUiAddTest(NAME FileDialog
+    SOURCES unit/Dialogs/tstFileDialog.cpp
+    LIBS ${UI_DIALOGS_TARGET}
+    LABELS unit
+    GUI)
+
 # 对话框打开方式（契约层 runModalDialog）：所有对话框工厂共用，验证确定、取消、父窗口被销毁场景。
 msUiAddTest(NAME ModalDialog
     SOURCES unit/Dialogs/tstModalDialog.cpp
