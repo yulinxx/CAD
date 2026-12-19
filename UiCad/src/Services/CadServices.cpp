@@ -898,6 +898,12 @@ IMultiDocumentHost& CadServices::multiDocument()
     return *m_multiDoc;
 }
 
+IActiveSceneAccess& CadServices::activeSceneAccess()
+{
+    // m_multiDoc 同时实现 IActiveSceneAccess；未 build() 时回退到默认空实现。
+    return m_multiDoc ? static_cast<IActiveSceneAccess&>(*m_multiDoc) : Services::activeSceneAccess();
+}
+
 ISceneBinding& CadServices::sceneBinding()
 {
     return *m_multiDoc;

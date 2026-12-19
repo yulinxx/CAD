@@ -61,6 +61,7 @@ public:
     IAlgorithmHost& algorithms() override;
     IMultiDocumentHost& multiDocument() override;
     ISceneBinding& sceneBinding() override;
+    IActiveSceneAccess& activeSceneAccess() override;
     ISceneTree2D& sceneTree2D() override;
     ISceneTreeEvents2D& sceneTreeEvents2D() override;
     ISceneTree3D& sceneTree3D() override;

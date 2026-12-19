@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UiCad/ActiveSceneAccess.h"
 #include "UiCad/MultiDocument.h"
 #include "UiCad/Commands.h"
 #include "DocumentSceneStore.h"
@@ -25,7 +26,7 @@ namespace CadUi
 {
 // S2：多文档宿主 + 场景绑定的真实实现（内部持有 DocumentSceneStore）。
 // 目标：替换 CadServices 中的空壳，使 Services::multiDocument()/sceneBinding() 可用。
-class MultiDocService final : public IMultiDocumentHost, public ISceneBinding
+class MultiDocService final : public IMultiDocumentHost, public ISceneBinding, public IActiveSceneAccess
 {
 public:
     explicit MultiDocService(ApplicationCompositionRoot& root);
@@ -57,6 +58,10 @@ public:
     CadCommandResult executeCommand(const QString& documentId, const QString& commandId,
                                     const QVariantMap& params) override;
     void setLifecycleCallbacks(DocumentLifecycleCallbacks callbacks) override;
+
+    // IActiveSceneAccess
+    bool importFileGuarded(const QString& documentId, const QString& path, QString* error) override;
+    bool withActiveScene2D(const ActiveSceneOp& op, QString* error) override;
 
     // ISceneBinding
     void setChangeHandler(ChangeHandler handler) override;

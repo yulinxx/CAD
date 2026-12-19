@@ -1,5 +1,6 @@
 #pragma once
 
+#include "UiCad/ActiveSceneAccess.h"
 #include "UiCad/Algorithms.h"
 #include "UiCad/Commands.h"
 #include "UiCad/Document.h"
@@ -55,6 +56,13 @@ public:
     virtual IAlgorithmHost& algorithms() = 0;
     virtual IMultiDocumentHost& multiDocument() = 0;
     virtual ISceneBinding& sceneBinding() = 0;
+
+    // 活动场景窄访问口（导入/加工读点）。默认空实现，避免波及仅有测试用的 Services 派生类。
+    virtual IActiveSceneAccess& activeSceneAccess()
+    {
+        static NullActiveSceneAccess nullAccess;
+        return nullAccess;
+    }
 
     // 场景树域（实现：UiCad/src/Client/SceneTree/SceneTreeSource2D.* / SceneTreeSource3D.*）。
     virtual ISceneTree2D& sceneTree2D() = 0;

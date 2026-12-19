@@ -427,6 +427,43 @@ bool MultiDocService::importFile(const QString& documentId, const QString& path,
     return ctx->operationBindings2D->importFile(path, error);
 }
 
+bool MultiDocService::importFileGuarded(const QString& documentId, const QString& path, QString* error)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx || !ctx->operationBindings2D || !ctx->lifecycle
+        || !ctx->lifecycle->beginSynchronousOperation())
+    {
+        if (error)
+            *error = QStringLiteral("Document is not available or is closing.");
+        return false;
+    }
+    struct CloseGuard
+    {
+        DocumentLifecycle* lifecycle;
+        ~CloseGuard() { lifecycle->endSynchronousOperation(); }
+    } closeGuard{ctx->lifecycle};
+    return ctx->operationBindings2D->importFile(path, error);
+}
+
+bool MultiDocService::withActiveScene2D(const ActiveSceneOp& op, QString* error)
+{
+    DocumentSceneContext* ctx = m_store.activeContext();
+    if (!ctx || !ctx->scene2D || !ctx->lifecycle
+        || !ctx->lifecycle->beginSynchronousOperation())
+    {
+        if (error)
+            *error = QStringLiteral("No active 2D scene is available or it is closing.");
+        return false;
+    }
+    struct CloseGuard
+    {
+        DocumentLifecycle* lifecycle;
+        ~CloseGuard() { lifecycle->endSynchronousOperation(); }
+    } closeGuard{ctx->lifecycle};
+    ActiveSceneHandle handle{ctx->scene2D.get(), ctx->layerManager2D.get()};
+    return op(handle);
+}
+
 void MultiDocService::exportFile(const QString& documentId, const DocumentExportRequest& request,
                                  std::function<void(bool, const QString&)> completion)
 {

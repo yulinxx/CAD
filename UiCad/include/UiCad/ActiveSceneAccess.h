@@ -1,0 +1,56 @@
+#pragma once
+
+#include <QString>
+
+#include <functional>
+
+namespace CadUi
+{
+// 活动场景窄访问口：供客户端口（导入/加工）在不持有 DocumentSceneStore 的前提下
+// 取活动文档的场景/图层，并在生命周期同步守卫内执行操作。
+//
+// 不暴露 DocumentSceneStore / DocumentSceneContext / 引擎类型；场景与图层以不透明
+// 句柄传递，由客户侧按 ILaserJobService::startJob 的既有约定 cast 回具体类型。
+// 回调式设计让 lifecycle RAII 守卫留在 UiCad 侧，客户不直接持有 DocumentLifecycle*。
+struct ActiveSceneHandle
+{
+    void* scene = nullptr;   // Eg::SceneManager*（客户侧按既有约定解释）
+    void* layers = nullptr;  // LayerManager*（可为空）
+};
+
+// 在生命周期守卫内对活动场景执行操作；返回操作是否成功。
+using ActiveSceneOp = std::function<bool(const ActiveSceneHandle&)>;
+
+class IActiveSceneAccess
+{
+public:
+    virtual ~IActiveSceneAccess() = default;
+
+    // 取 ctx + lifecycle 同步守卫 + 导入；文档不可用/关闭中返回 false 并填 error。
+    virtual bool importFileGuarded(const QString& documentId, const QString& path,
+                                   QString* error) = 0;
+
+    // 在 lifecycle 守卫内把活动文档的场景/图层句柄交给回调。
+    // op 返回是否成功；无活动文档/无 scene/关闭中返回 false 且不调 op。
+    virtual bool withActiveScene2D(const ActiveSceneOp& op, QString* error) = 0;
+};
+
+// 空实现：未接线客户与测试用；两操作均失败并给出原因。
+class NullActiveSceneAccess final : public IActiveSceneAccess
+{
+public:
+    bool importFileGuarded(const QString&, const QString&, QString* error) override
+    {
+        if (error)
+            *error = QStringLiteral("Active scene access is not available.");
+        return false;
+    }
+
+    bool withActiveScene2D(const ActiveSceneOp&, QString* error) override
+    {
+        if (error)
+            *error = QStringLiteral("Active scene access is not available.");
+        return false;
+    }
+};
+} // namespace CadUi
