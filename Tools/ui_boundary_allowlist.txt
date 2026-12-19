@@ -32,12 +32,5 @@ UiCad/src/UI/Services/FileDialogService.cpp|direct_dialog|ui-services|S9|文件�
 # --- UiShell：入口允许的最小例外 ---
 UiShell/main/Launcher/StartupSession.cpp|direct_dialog|ui-shell|keep|启动失败诊断框，设计 §4.2 明确允许
 
-# --- April 客户 ---
-UiShell/customers/April/CustomerModule.cpp|drop_event_filter|april-customer|S9|拖放导入暂以应用级事件过滤器兜底（违规 #10）
-
-# --- AprilX 客户 ---
-UiShell/customers/AprilX/ports/CadCommandPort.cpp|direct_dialog|aprilx-customer|S9|与 April OperationCommandSink 同源的导入实现，待接文件对话框端口
-UiShell/customers/AprilX/ports/CadCommandPort.cpp|active_window|aprilx-customer|S9|同上，待由 shell 传入父窗口
-
 # --- 共享端口层 ---
 UiCad/ports/DeleteSelected3DResultApplier.cpp|ui_mutates_scene|ui-shared-ports|S4|IResultApplier 是设计 §4.2 允许的统一落库点
