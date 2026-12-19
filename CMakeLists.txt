@@ -365,18 +365,24 @@ if(BUILD_METAL_VIEWPORT_PROTO)
     add_subdirectory(Tools/MetalViewportProto)
 endif()
 
-# 8. 应用入口
+# 8. 配置驱动 UI 外壳开关（产物落在 <build>/bin_Qt6/shell）。
+#    生产宿主与客户模块均由 UiShell 提供；Main 只保留 CadApplication 能力库。
+#    不需要时 -DBUILD_UI_SHELL=OFF。
+#    必须在 add_subdirectory(Main) 之前声明：MainTests 依据该开关决定是否链接
+#    UiCad（承载已迁入的共享 UI 实现）。若放到 Main 之后，首次 configure 时
+#    Main 读到的是未定义变量 → 跳过链接，libUiCad.a 中的符号在链接期全部未解析；
+#    第二次 configure 因缓存已写入 ON 才“自愈”，导致问题只在干净构建树复现。
+option(BUILD_UI_SHELL "Build the SampleFrame-style UiShell subsystem" ON)
+
+# 9. 应用入口
 add_subdirectory(Main)
 
-# 8.1 配置驱动 UI 外壳（示例框架架构）。
-# 生产宿主与客户模块均由 UiShell 提供；Main 只保留 CadApplication 能力库。
-# 不需要时 -DBUILD_UI_SHELL=OFF。产物落在 <build>/bin_Qt6/shell。
-option(BUILD_UI_SHELL "Build the SampleFrame-style UiShell subsystem" ON)
+# 10. 配置驱动 UI 外壳
 if(BUILD_UI_SHELL AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/UiShell/CMakeLists.txt")
     add_subdirectory(UiShell)
 endif()
 
-# 9. 客户 UI 插件（Clients/<clientId> 独立仓库 / submodule）
+# 11. 客户 UI 插件（Clients/<clientId> 独立仓库 / submodule）
 option(APR_BUILD_CLIENT_PLUGINS "Build per-client UI plugins from Clients/*" ON)
 if(APR_BUILD_CLIENT_PLUGINS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Clients/CMakeLists.txt")
     add_subdirectory(Clients)
