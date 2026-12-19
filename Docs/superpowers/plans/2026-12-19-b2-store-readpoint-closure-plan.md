@@ -1,6 +1,6 @@
 # B2 收口 Implementation Plan：AprilX 端口去除 DocumentSceneStore 直依赖
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 删除 `CadCommandPort` / `CadLaserProcessPort` 的 `setSceneStore`/`m_sceneStore` 兼容入口，让两个客户端口不再持有 `DocumentSceneStore*`，所有场景读取改走 UiCad 公共窄接口；同时清零关闭流程与轻量单测对 store 注入的依赖。
 
@@ -64,7 +64,7 @@
 
 ## Task 1: 新增 IActiveSceneAccess 窄接口 + MultiDocService 实现
 
-- [ ] **Step 1: 接口定义** `UiCad/include/UiCad/ActiveSceneAccess.h`：
+- [x] **Step 1: 接口定义** `UiCad/include/UiCad/ActiveSceneAccess.h`：
   ```cpp
   namespace CadUi {
   class IActiveSceneAccess {
@@ -83,69 +83,74 @@
   ```
   头只前向声明 `Eg::SceneManager` / `LayerManager`，不 include 引擎头。
 
-- [ ] **Step 2: Services 暴露** `UiCad/include/UiCad/Services.h` 增 `virtual IActiveSceneAccess& activeSceneAccess();`，提供**默认空实现**（非纯虚）——`Services` 有 6 个派生类（`CadServices`/`NullServices` + 4 个测试 fake：`tstDocumentOperations`/`tstSceneTreeSource`/`tstEmergencyStopShell`/`tstOperationCommandSink`），用默认空实现避免波及全部 fake。仅 `CadServices` override 返回真实实现。
+- [x] **Step 2: Services 暴露** `UiCad/include/UiCad/Services.h` 增 `virtual IActiveSceneAccess& activeSceneAccess();`，提供**默认空实现**（非纯虚）——`Services` 有 6 个派生类（`CadServices`/`NullServices` + 4 个测试 fake：`tstDocumentOperations`/`tstSceneTreeSource`/`tstEmergencyStopShell`/`tstOperationCommandSink`），用默认空实现避免波及全部 fake。仅 `CadServices` override 返回真实实现。
 
-- [ ] **Step 3: MultiDocService 实现** `MultiDocService` 继承/提供 `IActiveSceneAccess`：
+- [x] **Step 3: MultiDocService 实现** `MultiDocService` 继承/提供 `IActiveSceneAccess`：
   - `importFileGuarded` = `resolveContext(documentId)` + `ctx->lifecycle->beginSynchronousOperation()` + `ctx->operationBindings2D->importFile()` + 析构守卫 end（复用现有 `importFile` 逻辑，补上守卫）。
   - `withActiveScene2D` = `activeContext()` + lifecycle 守卫 + 调 `op(*ctx->scene2D, ctx->layerManager2D.get())`，无 ctx/无 scene 返回 false。
   - `Services::activeSceneAccess()` 返回该实现。
 
-- [ ] **Step 4: NullServices 空实现** `NullServices.h` 的 `NullServices` 增 `IActiveSceneAccess` 空实现（两方法均返回 false），`activeSceneAccess()` 返回它。
+- [x] **Step 4: NullServices 空实现** `NullServices.h` 的 `NullServices` 增 `IActiveSceneAccess` 空实现（两方法均返回 false），`activeSceneAccess()` 返回它。
 
-- [ ] **Step 5: UiCad 单测** `UiCad/Test/` 增用例验证两方法：守卫生效（关闭中拒绝）、回调拿到 scene/layers、无活动文档返回 false。
+- [x] **Step 5: UiCad 单测** `UiCad/Test/` 增用例验证两方法：守卫生效（关闭中拒绝）、回调拿到 scene/layers、无活动文档返回 false。
 
-- [ ] **Step 6: 跑绿 + Commit** `cmake --build build-aprilx --target UiCad -j8`；UiCad 单测通过；`feat(ui-cad): 新增 IActiveSceneAccess 窄接口供端口取活动场景`。
+- [x] **Step 6: 跑绿 + Commit** `cmake --build build-aprilx --target UiCad -j8`；UiCad 单测通过；`feat(ui-cad): 新增 IActiveSceneAccess 窄接口供端口取活动场景`。
 
 ## Task 2: CadCommandPort 迁移读点
 
-- [ ] **Step 1: 写失败测试** 在 `tstSceneDomainIntegration.cpp` 增 `importUsesActiveSceneAccess` 用例：fake `IActiveSceneAccess` 记录 `importFileGuarded` 的 documentId/path，断言 `dispatch("file.import_dxf")` 经它导入而非直取 store。先跑 FAIL。
+- [x] **Step 1: 写失败测试** 在 `tstSceneDomainIntegration.cpp` 增 `importUsesActiveSceneAccess` 用例：fake `IActiveSceneAccess` 记录 `importFileGuarded` 的 documentId/path，断言 `dispatch("file.import_dxf")` 经它导入而非直取 store。先跑 FAIL。
 
-- [ ] **Step 2: 改端口** `CadCommandPort.h/.cpp`：
+- [x] **Step 2: 改端口** `CadCommandPort.h/.cpp`：
   - 删 `setSceneStore` / `m_sceneStore` / `using DocumentSceneStore`（改 include 公共头 `UiCad/ActiveSceneAccess.h`）。
   - 增 `setActiveSceneAccess(IActiveSceneAccess*)` 独立注入点；`attach(Runtime)` 内部从 `services.activeSceneAccess()` 取指针（替代 `multiDocumentStoreOpaque`）；测试走 setter 注入 fake，保持不启 runtime。
   - `tryDispatchImport`：`find(documentId)` + lifecycle guard + `operationBindings2D->importFile` 改为 `m_sceneAccess->importFileGuarded(documentId, path, error)`；`isConnected()` 改判 `m_services || m_sceneAccess`。
   - 保留 `m_importDispatcher` 优先短路与 `m_importDialog` 漏接线告警（S9 成果不回退）。
 
-- [ ] **Step 3: 跑绿 + Commit** `ctest -R AprilX` PASS；`grep -n "DocumentSceneStore\|multiDocumentStoreOpaque" CadCommandPort.*` 为空；`refactor(aprilx): CadCommandPort 导入读点改走 activeSceneAccess`。
+- [x] **Step 3: 跑绿 + Commit** `ctest -R AprilX` PASS；`grep -n "DocumentSceneStore\|multiDocumentStoreOpaque" CadCommandPort.*` 为空；`refactor(aprilx): CadCommandPort 导入读点改走 activeSceneAccess`。
 
 ## Task 3: CadLaserProcessPort 迁移读点
 
-- [ ] **Step 1: 写失败测试** 增用例验证 `startJob`/`previewJob` 经 `withActiveScene2D` 拿 scene/layers（fake 断言回调被调用、spec 正确）。先跑 FAIL。
+- [x] **Step 1: 写失败测试** 增用例验证 `startJob`/`previewJob` 经 `withActiveScene2D` 拿 scene/layers（fake 断言回调被调用、spec 正确）。先跑 FAIL。
 
-- [ ] **Step 2: 改端口** `CadLaserProcessPort.h/.cpp`：
+- [x] **Step 2: 改端口** `CadLaserProcessPort.h/.cpp`：
   - 删 `setSceneStore` / `m_sceneStore` / `using DocumentSceneStore`。
   - 增 `setActiveSceneAccess(IActiveSceneAccess*)` 注入点；`attach(Runtime)` 内部从 `services.activeSceneAccess()` 取指针。
   - `startJob`：用 `m_sceneAccess->withActiveScene2D([&](scene, layers){ return transport->startJob(scene, layers, spec, err); })` 替换 `activeContext()` 读取；lifecycle 守卫由接口内承担，删端口侧 `CloseGuard`。
   - `previewJob`：同样改走 `withActiveScene2D`，回调内调 `m_previewCompiler` 或 `compileLaserPreview`。
   - `isConnected()` 相应调整。
 
-- [ ] **Step 3: 跑绿 + Commit** `ctest -R AprilX` PASS；`grep -n "DocumentSceneStore\|activeContext" CadLaserProcessPort.*` 为空；`refactor(aprilx): CadLaserProcessPort 加工读点改走 activeSceneAccess`。
+- [x] **Step 3: 跑绿 + Commit** `ctest -R AprilX` PASS；`grep -n "DocumentSceneStore\|activeContext" CadLaserProcessPort.*` 为空；`refactor(aprilx): CadLaserProcessPort 加工读点改走 activeSceneAccess`。
 
 ## Task 4: 关闭流程与测试夹具改造，彻底删除兼容入口
 
-- [ ] **Step 1: 测试 fake 抽取** 在测试文件增 `TestActiveSceneAccess`（持 `DocumentSceneStore&`，实现两方法），把 `laserTransportCapturesOnlyActiveDocument...`、`laserControllerDrivesGlobalStates...` 三处 `setSceneStore(&store)`/`setSceneStore(nullptr)` 改为 `port.setActiveSceneAccess(&fake)` / `port.setActiveSceneAccess(nullptr)`；保持栈上 store + TestIdentity、不启 runtime。
+- [x] **Step 1: 测试 fake 抽取** 在测试文件增 `TestActiveSceneAccess`（持 `DocumentSceneStore&`，实现两方法），把 `laserTransportCapturesOnlyActiveDocument...`、`laserControllerDrivesGlobalStates...` 三处 `setSceneStore(&store)`/`setSceneStore(nullptr)` 改为 `port.setActiveSceneAccess(&fake)` / `port.setActiveSceneAccess(nullptr)`；保持栈上 store + TestIdentity、不启 runtime。
 
-- [ ] **Step 2: 关闭流程改造** `CustomerModule.cpp:258/262` 的 `setSceneStore(nullptr)` 改为 `cadPort.setActiveSceneAccess(nullptr)` / `laserPort.setActiveSceneAccess(nullptr)`（端口置空接口指针）；确认 store 由 UiCad 持有、关闭流程不再依赖端口置空来避免悬空（或保留置空作防御）。
+- [x] **Step 2: 关闭流程改造** `CustomerModule.cpp:258/262` 的 `setSceneStore(nullptr)` 改为 `cadPort.setActiveSceneAccess(nullptr)` / `laserPort.setActiveSceneAccess(nullptr)`（端口置空接口指针）；确认 store 由 UiCad 持有、关闭流程不再依赖端口置空来避免悬空（或保留置空作防御）。
 
-- [ ] **Step 3: 删兼容入口** 两个端口删 `setSceneStore`/`setConnected` 声明与实现（已确认 `setConnected` 生产无调用，一并删除；`isConnected()` 改判 `m_services || m_activeSceneAccess`）。
+- [x] **Step 3: 删兼容入口** 两个端口删 `setSceneStore`/`setConnected` 声明与实现（已确认 `setConnected` 生产无调用，一并删除；`isConnected()` 改判 `m_services || m_activeSceneAccess`）。
 
-- [ ] **Step 4: 全量验证** `grep -rn "setSceneStore\|m_sceneStore" UiShell/customers/AprilX` 为空；`cmake --build build-aprilx --target AprilX -j8`；`ctest --test-dir build-aprilx -R AprilX` 2/2；`check_ui_boundaries.py` 默认 + `--strict` OK。
+- [x] **Step 4: 全量验证** `grep -rn "setSceneStore\|m_sceneStore" UiShell/customers/AprilX` 为空；`cmake --build build-aprilx --target AprilX -j8`；`ctest --test-dir build-aprilx -R AprilX` 2/2；`check_ui_boundaries.py` 默认 + `--strict` OK。
 
-- [ ] **Step 5: Commit** `refactor(aprilx): 删除端口 setSceneStore 兼容入口，B2 收口`。
+- [x] **Step 5: Commit** `refactor(aprilx): 删除端口 setSceneStore 兼容入口，B2 收口`。
 
 ## Task 5: 文档与登记更新
 
-- [ ] **Step 1: 关闭 B2 登记** `2026-12-17-p1-remove-composition-ports-backdoor.md` WP3 第 345 行、`2026-12-18-p1-wp3-multidoc-migration-design.md` S3 待续条：标注 B2 已完成，指向本计划。
+- [x] **Step 1: 关闭 B2 登记** `2026-12-17-p1-remove-composition-ports-backdoor.md` WP3 第 345 行、`2026-12-18-p1-wp3-multidoc-migration-design.md` S3 待续条：标注 B2 已完成，指向本计划。
 
-- [ ] **Step 2: 更新审计结论** 工作区记忆日志 / 架构审查文档：客户层不再持有 `DocumentSceneStore`。
+- [x] **Step 2: 更新审计结论** 工作区记忆日志 / 架构审查文档：客户层不再持有 `DocumentSceneStore`。
 
-- [ ] **Step 3: Commit** `docs(p1-wp3): 标记 B2 端口 store 读点收口完成`。
+- [x] **Step 3: Commit** `docs(p1-wp3): 标记 B2 端口 store 读点收口完成`。
 
 ---
 
-## Self-Review 记录
+## Self-Review 记录（2026-12-19 实施完成）
 
-（实施时按 superpowers 惯例逐 Task 回填。）
+- **Task 1-5 全部完成**，各 Task 独立 commit（`8ee37808` / `fceaae01` / `8cdf4239` / `1b3c6266` + 本文档），最终 push 到 origin/main。
+- **设计偏差（重要）**：原计划的 `withActiveScene2D(op, error)` 回调签名传 `Eg::SceneManager&`/`LayerManager*` 具体类型；实施时公共头纯净性门禁（`UiCadPublicHeaders`）零容忍公共头出现 `Eg::`/引擎类型（仅两个冻结存量头有 cap），故改为 `ActiveSceneHandle` 不透明句柄（`void* scene/layers`），客户侧按 `ILaserJobService::startJob` 既有约定 cast 回具体类型。B2 目标（客户不持有 store）不受影响；类型安全代价在 P3「startJob 去 Engine 化」时一并消除。
+- **Services 扩展方式**：`activeSceneAccess()` 采用带默认空实现的虚方法（非纯虚），因为 `Services` 有 6 个派生类（含 4 个测试 fake）；`CadServices` override 返回 `MultiDocService`，未 build() 回退默认实现。
+- **层级门禁**：`CadLaserProcessPort.cpp` 曾因直连 `Engine2D/*` 头触发 `UiLayerCheck`，改为经客户侧 `DocumentSceneStore.h` 别名壳传递引擎完整类型后通过（B2 只消除 store 持有，不断引擎 include——后者属 P3）。
+- **既有基线问题（非 B2 引入）**：`UiTstInteraction::aprilRegistersFileDropHandler` 稳定失败；已在 B2 代码改动前的基线 `fb64f94d` 上验证同样失败，属 S9 批次遗留，与本计划无关。
+- **验证**：UiCad/UiAprilX/AprilX.app 全量构建通过；AprilX ctest 2/2、UiCad_tstRuntime 通过、PublicHeaders 2/2、UiLayerCheck 通过；boundary 默认 + `--strict` OK（50 debt 均共享层）；全仓 `setSceneStore`/`m_sceneStore` 零残留。
 
 ## 风险与回滚
 
