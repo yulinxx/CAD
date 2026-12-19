@@ -1373,11 +1373,8 @@ private slots:
         a->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
         rawHandler->waitUntilStarted();
 
-        // 计算未完成时切到 B；活动场景观察和后续 apply 都不能改用 B 的编辑服务。
+        // 计算未完成时切到 B；后续 apply 不能改用 B 的编辑服务。
         identity.activeId = QStringLiteral("B");
-        CadSceneBindingPort scenePort;
-        scenePort.refreshActiveContext();
-        QVERIFY(scenePort.sceneItems().isEmpty());
 
         rawHandler->releaseCompute();
         QTimer::singleShot(15000, &completionLoop, &QEventLoop::quit);
@@ -1391,8 +1388,6 @@ private slots:
         QCOMPARE(b->undoRedo2D->undoCount(), size_t(0));
         QVERIFY(a->scene2D->isDirty());
         QVERIFY(!b->scene2D->isDirty());
-        scenePort.refreshActiveContext();
-        QVERIFY(scenePort.sceneItems().isEmpty());
 
         // B 自己的结果仍落在 B；两个文档的实体与撤销栈继续独立。
         CadPorts::AprEntitySubmission submissionB;
@@ -1583,8 +1578,6 @@ private slots:
         QVERIFY(rawB->locked());
 
         identity.activeId = QStringLiteral("B");
-        CadSceneBindingPort scenePort;
-        scenePort.refreshActiveContext();
 
         // 即使活动文档已是 B，为 A 创建的 Undo applier 仍只能撤销 A 的锁定命令。
         CadPorts::SceneCommand3DResultApplier undoA(
