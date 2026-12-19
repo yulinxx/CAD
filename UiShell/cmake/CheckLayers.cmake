@@ -452,7 +452,7 @@ set(_customer_uicad_internal_caps
     "customers/April/ports/EmergencyStopOverlay.cpp=1"
     "customers/April/ports/EmergencyStopShellBinding.cpp=2"
     "customers/April/ports/SceneTreeDataSource.cpp=2"
-    "customers/AprilX/composition/CadComposition.h=1"
+    "customers/AprilX/composition/CadComposition.h=0"
     "customers/AprilX/model/DocumentLifecycle.h=1"
     "customers/AprilX/model/IDocumentIdentitySource.h=1"
     "customers/AprilX/ports/CadCommandPort.cpp=1"
@@ -461,7 +461,7 @@ set(_customer_uicad_internal_caps
     "customers/AprilX/ports/DocumentExportBinding.h=1"
     "customers/AprilX/ports/DocumentOperationBindings.h=1"
     "customers/AprilX/ports/DocumentSceneStore.h=1")
-set(_customer_uicad_internal_total_cap 15)
+set(_customer_uicad_internal_total_cap 14)
 set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

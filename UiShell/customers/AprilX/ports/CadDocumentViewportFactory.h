@@ -28,7 +28,6 @@ namespace AprX
     {
     public:
         void attach(CadUi::Runtime& runtime);
-        void setViewportFactory(void* /*legacy*/) {}
         void setDocumentManager(DocumentManager* manager);
         void setBridge(AprilXBridge* bridge);
         void setThemeId(const QString& themeId);
@@ -36,7 +35,6 @@ namespace AprX
         bool available() const { return m_services != nullptr; }
         CadPorts::ICadViewport* viewportForDocument(const QString& documentId) const;
         void activateDocument(const QString& documentId);
-        void setSceneStore(DocumentSceneStore* store) { m_storePtr = store ? store : &m_ownedStore; }
         DocumentSceneStore& sceneStore() { return *m_storePtr; }
         const DocumentSceneStore& sceneStore() const { return *m_storePtr; }
 

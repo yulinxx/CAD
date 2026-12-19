@@ -44,15 +44,9 @@ namespace AprX
         if (!wiring.built || !ports)
             return false;
 
-        CadPorts::DefaultViewportFactory& factory = wiring.viewportFactory;
-        factory.setSceneDocument2D(ports->document2D());
-        factory.setOperationBus(ports->operationBus2D());
-        factory.setSelectionService(ports->selectionService());
-        factory.setLayerManager(ports->layerManager());
-        factory.setLayerManagerBridge(ports->layerManagerBridge());
-        // 视图命令（zoom_in/out/fit/reset/pan）的唯一落点是组合根动作中枢，必须注入。
-        factory.setViewportActionHub(ports->viewportActionHub());
-        // AprilX 的 3D 场景只能来自文档 Context，禁止把 root 3D 作为隐式回退。
+        // build() 之后 Runtime 才产出真实 CadServices；视口工厂必须在此时绑定 Services/store，
+        // 提前绑定会拿到 NullServices 并退回占位面。
+        documents.attach(runtime);
 
         auto* clipboard = ports->clipboard2D();
         auto* viewportActionHub = ports->viewportActionHub();
@@ -70,6 +64,11 @@ namespace AprX
         shared.captureService = operations.captureService;
         shared.importDispatcher = operations.importDispatcher;
         shared.exportDispatcher = operations.exportDispatcher;
+        CadDocumentViewportFactory* documentViewports = &documents;
+        shared.activateTool = [documentViewports](const QString& documentId, const QString& toolName) {
+            CadPorts::ICadViewport* viewport = documentViewports->viewportForDocument(documentId);
+            return viewport && viewport->setActiveTool(toolName);
+        };
         DocumentSceneStore* sceneStore = &documents.sceneStore();
         ports->setWorkbenchIdProvider([sceneStore]() {
             if (!sceneStore->activeContext())
@@ -84,7 +83,6 @@ namespace AprX
             return createDocumentOperationBindings(context, shared, *sceneStore);
         };
         documents.sceneStore().setSharedServices(shared);
-        documents.setViewportFactory(&factory);
         return true;
     }
 }  // namespace AprX

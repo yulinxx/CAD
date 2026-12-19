@@ -145,10 +145,17 @@ namespace AprX
             ~ModuleParts() override
             {
                 *alive = false;
-                // 回调捕获本客户的文档仓库，必须在成员开始析构前解除。
+                // 回调捕获本客户的文档仓库/端口，必须在成员开始析构前解除；
+                // Runtime 析构 remove() 会同步触发 contextReleasing，不能留悬空回调。
 #if APRILX_WITH_CAD_APPLICATION
                 if (cadWiring.ports)
                     cadWiring.ports->setWorkbenchIdProvider({});
+                DocumentSceneStore& store = cadViewportFactory.sceneStore();
+                store.contextCreated = {};
+                store.context3DReady = {};
+                store.contextReleasing = {};
+                store.documentDirtyChanged = {};
+                store.shutdownCompleted = {};
 #endif
             }
 
@@ -352,12 +359,8 @@ namespace AA
         // 组合根的唯一 owner 是 CadUi::Runtime：客户只创建/持有 Runtime，
         // 再从它产出的 Services 取 CAD 能力，不自建或查找进程级组合根。
         parts->cadRuntime.reset(CadUi::createRuntime());
-        if (parts->cadRuntime)
-        {
-            // 统一多文档 store：使用 UiCad MultiDocService 持有的 store，避免双 store。
-            parts->cadViewportFactory.attach(*parts->cadRuntime);
-        }
-        // 装配 Runtime 并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
+        // 装配 Runtime 并注入真实视口工厂/命令端口；build 成功后由 buildAndWireCad
+        // 在真实 Services 上 attach 视口工厂；失败则回退占位面（工厂内部已处理）。
         if (parts->cadRuntime)
             AprX::buildAndWireCad(parts->cadWiring, *parts->cadRuntime, parts->cadPort, parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
@@ -414,7 +417,11 @@ namespace AA
                 if (!activeId.isEmpty() && !parts->documents.isThreeD(activeId))
                     parts->cadViewportFactory.activateDocument(activeId);
             });
-        parts->cadViewportFactory.sceneStore().contextCreated = [parts](const QString& id) {
+        AprX::DocumentSceneStore& sceneStore = parts->cadViewportFactory.sceneStore();
+        const auto previousContextCreated = sceneStore.contextCreated;
+        sceneStore.contextCreated = [parts, previousContextCreated](const QString& id) {
+            if (previousContextCreated)
+                previousContextCreated(id);
             if (id == parts->documents.activeDocumentId())
             {
                 parts->scenePort.refreshActiveContext();
@@ -423,15 +430,24 @@ namespace AA
                     parts->cadViewportFactory.activateDocument(id);
             }
         };
-        parts->cadViewportFactory.sceneStore().context3DReady = [parts](const QString& id) {
+        const auto previousContext3DReady = sceneStore.context3DReady;
+        sceneStore.context3DReady = [parts, previousContext3DReady](const QString& id) {
+            if (previousContext3DReady)
+                previousContext3DReady(id);
             if (parts->documents.activeDocumentId() == id)
                 parts->scenePort.refreshActiveContext();
         };
-        parts->cadViewportFactory.sceneStore().contextReleasing = [scenePort = &parts->scenePort](const QString&) {
+        const auto previousContextReleasing = sceneStore.contextReleasing;
+        sceneStore.contextReleasing = [scenePort = &parts->scenePort, previousContextReleasing](const QString& id) {
+            if (previousContextReleasing)
+                previousContextReleasing(id);
             scenePort->refreshActiveContext();
         };
-        parts->cadViewportFactory.sceneStore().documentDirtyChanged = [documents = &parts->documents](
+        const auto previousDirtyChanged = sceneStore.documentDirtyChanged;
+        sceneStore.documentDirtyChanged = [documents = &parts->documents, previousDirtyChanged](
             const QString& id, bool dirty) {
+            if (previousDirtyChanged)
+                previousDirtyChanged(id, dirty);
             if (AprX::DocumentSession* session = documents->documentById(id))
                 session->setDirty(dirty);
         };

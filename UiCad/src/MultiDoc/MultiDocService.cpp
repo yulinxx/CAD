@@ -196,17 +196,29 @@ void MultiDocService::ensureSharedServices()
 {
     if (m_sharedReady)
         return;
-    DocumentSharedServices shared;
-    shared.clipboard = m_root.clipboard();
-    shared.viewportActionHub = m_root.viewportActionHub();
-    shared.unitManager = m_root.unitManager();
-    shared.captureService = m_root.captureService();
-    shared.parentWidget = static_cast<QWidget*>(m_root.mainWindow());
-    shared.importDispatcher = m_root.importDispatcher();
-    shared.exportDispatcher = m_root.exportDispatcher();
-    shared.createOperationBindings = [this](DocumentSceneContext& context) {
-        return createDocumentOperationBindings(context, m_store.sharedServices(), m_store);
-    };
+    // 组合层可能已先写入 activateTool/createOperationBindings 等共享回调；
+    // 这里只补默认值，避免首次创建视口时把组合层接线覆盖成空实现。
+    DocumentSharedServices shared = m_store.sharedServices();
+    if (!shared.clipboard)
+        shared.clipboard = m_root.clipboard();
+    if (!shared.viewportActionHub)
+        shared.viewportActionHub = m_root.viewportActionHub();
+    if (!shared.unitManager)
+        shared.unitManager = m_root.unitManager();
+    if (!shared.captureService)
+        shared.captureService = m_root.captureService();
+    if (!shared.parentWidget)
+        shared.parentWidget = static_cast<QWidget*>(m_root.mainWindow());
+    if (!shared.importDispatcher)
+        shared.importDispatcher = m_root.importDispatcher();
+    if (!shared.exportDispatcher)
+        shared.exportDispatcher = m_root.exportDispatcher();
+    if (!shared.createOperationBindings)
+    {
+        shared.createOperationBindings = [this](DocumentSceneContext& context) {
+            return createDocumentOperationBindings(context, m_store.sharedServices(), m_store);
+        };
+    }
     m_store.setSharedServices(shared);
     m_sharedReady = true;
 }

@@ -50,8 +50,9 @@ namespace AprX
 
     void CadDocumentViewportFactory::activateDocument(const QString& documentId)
     {
+        // 与旧工厂语义对齐：切换标签时更新动作中枢的活动视口，而不是改文档激活态。
         if (m_services)
-            m_services->multiDocument().activateDocument(documentId);
+            m_services->multiDocument().activateViewport(documentId);
     }
 
     QWidget* CadDocumentViewportFactory::createViewport(DocumentSession* session, QWidget* parent)
@@ -90,18 +91,19 @@ namespace AprX
         };
 
         QWidget* widget = m_services->multiDocument().createViewport(documentId, parent, callbacks);
-        if (!widget)
+        CadPorts::ICadViewport* attached = m_services->multiDocument().viewportForDocument(documentId);
+        if (!widget || !attached)
+        {
+            delete widget;
             return m_fallback.createViewport(session, parent);
+        }
         widget->setObjectName(QStringLiteral("aprilx.viewport.%1").arg(documentId));
 
-        if (CadPorts::ICadViewport* attached = m_services->multiDocument().viewportForDocument(documentId))
+        if (!session->threeD())
         {
-            if (!session->threeD())
-            {
-                const QString toolName = CadUi::toolNameForCommandId(session->activeTool());
-                if (!toolName.isEmpty())
-                    attached->setActiveTool(toolName);
-            }
+            const QString toolName = CadUi::toolNameForCommandId(session->activeTool());
+            if (!toolName.isEmpty())
+                attached->setActiveTool(toolName);
         }
         if (m_documents && m_documents->activeDocumentId() == session->id()
             && !m_documents->isThreeD(session->id()))
