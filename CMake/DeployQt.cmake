@@ -48,7 +48,10 @@ qt_deploy_runtime_dependencies(
             if(WIN32)
                 string(APPEND _content "    DEPLOY_TOOL_OPTIONS --qmldir \"${_qml_dir}\"\n")
             elseif(APPLE)
-                string(APPEND _content "    DEPLOY_TOOL_OPTIONS -qmldir=\"${_qml_dir}\"\n")
+                # macdeployqt 只识别 attached 形式 -qmldir=<path>；且整个选项必须是一个
+                # token，否则内嵌的双引号会原样传给 qmlimportscanner，报
+                # "No such file or directory: ""<path>""" 并导致 cpack 失败。
+                string(APPEND _content "    DEPLOY_TOOL_OPTIONS \"-qmldir=${_qml_dir}\"\n")
             endif()
         endif()
     endif()
