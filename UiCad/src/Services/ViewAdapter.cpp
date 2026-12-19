@@ -44,11 +44,6 @@ void ViewAdapter::setContextMenuHandler3D(std::function<void(const QPoint&)> han
         dvf->setContextMenuHandler3D(m_ctx3d);
 }
 
-void ViewAdapter::setWorkbenchIdProvider(std::function<QString()> provider)
-{
-    m_workbenchIdProvider = std::move(provider);
-}
-
 bool ViewAdapter::isToggleEnabled(const QString& toggle) const
 {
     return m_toggleQuery ? m_toggleQuery(toggle) : false;

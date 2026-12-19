@@ -784,7 +784,6 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     m_defaultViewportFactory.setLayerManagerBridge(m_root.layerManagerBridge());
     m_defaultViewportFactory.setViewportActionHub(m_root.viewportActionHub());
     m_defaultViewportFactory.setSceneManager3D(m_root.sceneManager3D());
-    m_view.setWorkbenchIdProvider([this]() { return m_root.currentWorkbenchId(); });
     m_view.setAvailableQuery([&root]() {
         return root.document2D() != nullptr && root.operationBus() != nullptr;
     });

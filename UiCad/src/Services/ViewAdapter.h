@@ -23,7 +23,6 @@ public:
     CadPorts::IViewportFactory& viewportFactory() override;
     void setContextMenuHandler2D(std::function<void(const QPoint&)> handler) override;
     void setContextMenuHandler3D(std::function<void(const QPoint&)> handler) override;
-    void setWorkbenchIdProvider(std::function<QString()> provider) override;
     bool isToggleEnabled(const QString& toggle) const override;
     void handleAction(const QString& action) override;
     bool isAvailable() const override;
@@ -41,7 +40,6 @@ private:
     CadPorts::IViewportFactory* m_factory{ nullptr };
     std::function<void(const QPoint&)> m_ctx2d;
     std::function<void(const QPoint&)> m_ctx3d;
-    std::function<QString()> m_workbenchIdProvider;
     ToggleQuery m_toggleQuery;
     ActionHandler m_actionHandler;
     AvailableQuery m_availableQuery;

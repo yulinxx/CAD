@@ -36,7 +36,6 @@ public:
 
     virtual void setContextMenuHandler2D(std::function<void(const QPoint&)> handler) = 0;
     virtual void setContextMenuHandler3D(std::function<void(const QPoint&)> handler) = 0;
-    virtual void setWorkbenchIdProvider(std::function<QString()> provider) = 0;
 
     // grid_visible / snap_enabled / ortho_mode / angle_snap 等开关态。
     virtual bool isToggleEnabled(const QString& toggle) const = 0;

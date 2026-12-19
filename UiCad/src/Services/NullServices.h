@@ -106,7 +106,6 @@ private:
         CadPorts::IViewportFactory& viewportFactory() override { return s_viewportFactory; }
         void setContextMenuHandler2D(std::function<void(const QPoint&)>) override {}
         void setContextMenuHandler3D(std::function<void(const QPoint&)>) override {}
-        void setWorkbenchIdProvider(std::function<QString()>) override {}
         bool isToggleEnabled(const QString&) const override { return false; }
         void handleAction(const QString&) override {}
         bool isAvailable() const override { return false; }
