@@ -48,7 +48,7 @@ P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁�
 - [x] `CadDocumentViewportFactory` 薄适配：attach(runtime) 后委托 `IMultiDocumentHost::createViewport/viewportForDocument/activateDocument/destroyViewport`，仅保留 AprilX bridge 回调与占位降级；移除 DefaultViewportFactory/SelectionService/ViewportActionHub 内部 include，internal cap `2+1 -> 0+0`（total `18->15`）。
 - [x] 视口真实接线修正：`CadDocumentViewportFactory::attach` 移到 `runtime.build()` 成功之后（此前绑定到 NullServices，真实 2D/3D 视口退化为占位面）；`CadComposition` 移除未使用的 root `DefaultViewportFactory` 装配并恢复 `activateTool`，`CadComposition.h` internal cap `1->0`（total `15->14`）；`MultiDocService` 保留组合层共享回调、`CadDocumentViewportFactory::activateDocument` 委托 `activateViewport`；CustomerModule store 回调改为链式保留内部观察者，并在模块析构前清空回调。
 - [x] 3D 视口仍出 2D 修正：`MultiDocService::isThreeD` 改为读取 store 身份源实时维度（不再用滞后于 documentCreated/documentChanged 的 `m_threeDById` 缓存），CustomerModule 在 `documentChanged` 同步多文档状态并刷新填充几何/场景端口。
-- [ ] S3 待续：`AprilX/CMakeLists.txt` private include cap=3 仍为真实构建依赖（Main/Src/Stubs）；`CadCommandPort` 仍保留 `setSceneStore/setConnected` 兼容入口（关闭流程/测试使用），`CadLaserProcessPort`/`CadSceneBindingPort` 的 `setSceneStore` 仍由测试/兼容路径使用。
+- [ ] S3 待续：`AprilX/CMakeLists.txt` private include cap=3 仍为真实构建依赖（Main/Src/Stubs）；`CadCommandPort` 仍保留 `setSceneStore/setConnected`、`CadLaserProcessPort` 仍保留 `setSceneStore`（关闭流程 + 依赖栈上 store 的轻量激光单测使用）。**注（2026-12-19）**：`CadSceneBindingPort::setSceneStore` 已是死入口（m_store 零使用），已随残留清理批次 A 删除；余下 command/laser 两入口的收口需先扩 `IMultiDocumentHost` 窄接口并重构这两个单测，详见 `2026-12-17-p1-remove-composition-ports-backdoor.md` WP3。
 - `CadServices` 用真实实现替换空壳（保持 `Services` 接口不变）。
 
 ### S3：AprilX 端口切薄/删除 + 组装收口
