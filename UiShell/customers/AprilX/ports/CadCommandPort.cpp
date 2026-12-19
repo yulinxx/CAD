@@ -33,7 +33,7 @@ namespace AprX
 
     bool CadCommandPort::isConnected() const
     {
-        return m_connected && m_sceneStore != nullptr;
+        return m_connected && (m_services != nullptr || m_sceneStore != nullptr);
     }
 
     bool CadCommandPort::tryDispatchImport(const QString& commandId, const QVariantMap& params)

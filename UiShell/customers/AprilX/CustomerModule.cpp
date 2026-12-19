@@ -384,6 +384,8 @@ namespace AA
         parts->cadViewportFactory.setBridge(&parts->bridge);
         parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
         parts->cadPort.setConnected(true);
+        if (parts->cadRuntime)
+            parts->cadPort.attach(*parts->cadRuntime);
         parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
             const QString& documentId, const QString& commandId) {
             CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);
