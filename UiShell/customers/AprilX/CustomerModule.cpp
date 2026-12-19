@@ -382,10 +382,11 @@ namespace AA
             });
         }
         parts->cadViewportFactory.setBridge(&parts->bridge);
-        parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
-        parts->cadPort.setConnected(true);
         if (parts->cadRuntime)
             parts->cadPort.attach(*parts->cadRuntime);
+        // 兼容遗留路径/测试：仍暴露 store；attach() 已自动绑定。
+        parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
+        parts->cadPort.setConnected(true);
         parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
             const QString& documentId, const QString& commandId) {
             CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);

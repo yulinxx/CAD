@@ -16,6 +16,7 @@
 #include "ports/DocumentExportBinding.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
+#include "UiCad/MultiDocWiring.h"
 
 #if BUILD_UI3D
 #include "UiCad/ports/Viewport3DServices.h"
@@ -29,6 +30,9 @@ namespace AprX
     {
         m_services = &runtime.services();
         m_connected = true;
+        // 兼容：从 MultiDocService 取回 store，供仍走 store-direct 的导入对话框/遗留路径使用。
+        if (void* store = CadUi::multiDocumentStoreOpaque(*m_services))
+            m_sceneStore = static_cast<DocumentSceneStore*>(store);
     }
 
     bool CadCommandPort::isConnected() const
