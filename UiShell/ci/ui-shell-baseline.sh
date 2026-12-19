@@ -3,7 +3,7 @@
 #
 # 用法：
 #   BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh
-#   UI_CUSTOMER=AprilX BUILD_DIR=build-aprilx bash UiShell/ci/ui-shell-baseline.sh
+#   UI_CUSTOMER=AprilX BUILD_DIR=build-AprilX bash UiShell/ci/ui-shell-baseline.sh
 #   UI_SHELL_RUN_E2E=1 BUILD_DIR=build bash UiShell/ci/ui-shell-baseline.sh  # 需真实 GUI
 #
 # 关键参数不可省略：

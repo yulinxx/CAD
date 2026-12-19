@@ -28,12 +28,29 @@
 > 下文 M1–M6 中出现的 `AprilUi` / `AprilCore` 名称属于迁移过程的历史记录；
 > M7–M10 仍是设计草案，见 `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md`。
 >
+> **2026-12-19 客户侧收口补漏**：删除 AprilX 三个 S3 空壳转发源（`ports/DocumentSceneStore.cpp` /
+> `DocumentExportBinding.cpp` / `DocumentOperationBindings.cpp`，实现早已在 UiCad），
+> `CustomerModule` / `CadComposition` / 测试中的 `AprX::` 别名用法改直 `CadUi::`；
+> 清理 April/AprilX 注释中的旧框架措辞（AprilUi/AprilCore/旧框架自建菜单等）；
+> 修正 `CMake/DeployQt.cmake` macOS `-qmldir` 选项内嵌双引号导致 cpack 失败的打包缺陷；
+> 客户构建预设统一为大写开头的 `April` / `AprilX`（构建目录 `build-April*`）。
+> 5 个 S3 别名转发头因 `CheckLayers` 内部头配额与公共接口缺口暂保留，最终移除见
+> `Docs/superpowers/plans/2026-12-19-aprilx-s3-alias-layer-removal.md`；
+> 客户侧 3 条 S9 边界债务收口见 `2026-12-19-s9-boundary-debt-closure.md`。
+>
 > **2026-12-12 客户层收敛**：`customers/April` 与 `customers/AprilX` 原本各有一份
 > 约 1.9k 行的 CAD 端口实现（视口适配器 / 算法结果落库 / 视口 3D 服务），差异只有
-> 命名空间。现统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，
+> 命名空间。当时曾统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，
 > 两个客户都经 `msUiAddSharedCadPorts()` 编译它；客户目录只保留本客户的面板、
 > 组合根与桥接接线。`Apr::` / `AprX::` 名称通过 `CadPortsAliases.h` 的命名空间别名
 > 继续可用，新代码建议直接写 `CadPorts::`。
+>
+> **更正（2026-12-19）**：上述 `customers/_shared/ports` / `msUiAddSharedCadPorts()` /
+> `CadPortsAliases.h` 是中途形态，随后随共享层整体并入 `UiCad` 而取消（见
+> `acd2dea2 refactor(ui): consolidate UiCad shared layer and tighten customer boundaries`）。
+> 当前树的实际形态：`CadPorts` 命名空间的共享端口实现在 `UiCad/ports/` 与
+> `UiCad/include/UiCad/Ports/`，`customers/` 下只有各客户自己的面板、组合根与桥接接线，
+> 不存在 `customers/_shared/` 目录。
 >
 > **2026-12-12 M7–M10 门禁 A/B 落地**：新增 `Tools/check_ui_boundaries.py`
 > （禁止项扫描 + `Tools/ui_boundary_allowlist.txt` 债务登记）与
