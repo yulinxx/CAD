@@ -33,7 +33,6 @@ namespace AprX
 
         // B2：活动场景访问口——生产由 attach() 从 services 取，测试经此 setter 注入 fake。
         void setActiveSceneAccess(CadUi::IActiveSceneAccess* access) { m_sceneAccess = access; }
-        void setConnected(bool connected) { m_connected = connected; }
         void attach(CadUi::Runtime& runtime);
         void setImportDispatcher(ImportDispatcher dispatcher) { m_importDispatcher = std::move(dispatcher); }
         void setImportDialogCallback(ImportDialogCallback callback) { m_importDialog = std::move(callback); }
@@ -52,7 +51,6 @@ namespace AprX
         ImportDispatcher m_importDispatcher;
         ImportDialogCallback m_importDialog;
         std::function<bool(const QString&, const QString&)> m_toolCommandHandler;
-        bool m_connected = false;
         CadUi::Services* m_services = nullptr;
     };
 }  // namespace AprX

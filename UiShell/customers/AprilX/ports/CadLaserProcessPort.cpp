@@ -6,8 +6,8 @@
 
 #include "CadLaserProcessPort.h"
 
-#include "Engine2D/Core/SceneManager.h"
-#include "Engine2D/Interaction/LayerManager.h"
+// 经客户侧别名壳传递引擎完整类型（层级白名单允许）；不直接 include Engine2D/*。
+#include "DocumentSceneStore.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
 #include "UiCad/Safety.h"

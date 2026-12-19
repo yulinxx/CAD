@@ -18,14 +18,13 @@ namespace AprX
     void CadCommandPort::attach(CadUi::Runtime& runtime)
     {
         m_services = &runtime.services();
-        m_connected = true;
         // B2：经 Services 的活动场景访问口取能力，不再持有 DocumentSceneStore。
         m_sceneAccess = &m_services->activeSceneAccess();
     }
 
     bool CadCommandPort::isConnected() const
     {
-        return m_connected && (m_services != nullptr || m_sceneAccess != nullptr);
+        return m_services != nullptr || m_sceneAccess != nullptr;
     }
 
     bool CadCommandPort::tryDispatchImport(const QString& commandId, const QVariantMap& params)
