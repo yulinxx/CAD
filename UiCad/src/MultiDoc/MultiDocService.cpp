@@ -309,7 +309,9 @@ bool MultiDocService::activateDocument(const QString& documentId)
 
 bool MultiDocService::isThreeD(const QString& documentId) const
 {
-    return m_threeDById.value(documentId, false);
+    // 身份源（AprilX DocumentManager）是实时真源；m_threeDById 仅作为同步缓存，
+    // documentCreated/documentChanged 时可能尚未经 activeChanged 刷新。
+    return m_store.isThreeD(documentId);
 }
 
 bool MultiDocService::setThreeD(const QString& documentId, bool threeD)

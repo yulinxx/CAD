@@ -418,6 +418,21 @@ namespace AA
                     parts->cadViewportFactory.activateDocument(activeId);
             });
         AprX::DocumentSceneStore& sceneStore = parts->cadViewportFactory.sceneStore();
+        QObject::connect(&parts->documents, &AprX::DocumentManager::documentChanged, &parts->scenePort,
+            [parts](const QString& id) {
+                if (!parts->cadRuntime)
+                    return;
+                auto* docs = &parts->documents;
+                QStringList ids;
+                for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
+                CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                    [docs](const QString& sid) { return docs->isThreeD(sid); });
+                if (id == docs->activeDocumentId())
+                {
+                    parts->cadViewportFactory.sceneStore().rebindActiveFillGeometry();
+                    parts->scenePort.refreshActiveContext();
+                }
+            });
         const auto previousContextCreated = sceneStore.contextCreated;
         sceneStore.contextCreated = [parts, previousContextCreated](const QString& id) {
             if (previousContextCreated)

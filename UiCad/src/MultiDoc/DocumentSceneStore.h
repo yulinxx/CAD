@@ -136,6 +136,11 @@ namespace CadUi
             return m_identity && m_identity->containsDocument(sessionId);
         }
         QString activeDocumentId() const { return m_identity ? m_identity->activeDocumentId() : QString(); }
+        // 实时读取身份源维度：客户模型切换 2D/3D 时立即生效，不依赖异步状态缓存。
+        bool isThreeD(const QString& sessionId) const
+        {
+            return m_identity && m_identity->isThreeD(sessionId);
+        }
         bool isClosing(const QString& sessionId) const { return m_lifecycle.isClosing(sessionId); }
         void setSharedServices(const DocumentSharedServices& services) { m_shared = services; }
         const DocumentSharedServices& sharedServices() const { return m_shared; }
