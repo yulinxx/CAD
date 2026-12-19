@@ -30,6 +30,7 @@
 #include "UiCad/Client/FileDropHandler.h"
 #include "UiCad/Client/CommandStateBridge.h"
 #include "ports/CommandStateBridgeRuntime.h"
+#include "ports/FileDropHandlerAdapter.h"
 #include "UiCad/Client/EmergencyStopShellBinding.h"
 #include "UiCad/ArrayAlgorithm.h"
 
@@ -69,6 +70,7 @@ namespace Apr
             AA::about::AboutDialogFactory aboutDialog;
 
             CadUi::FileDropHandler fileDropHandler;
+            FileDropHandlerAdapter dropAdapter{fileDropHandler};  // 外壳 drop 路由器的契约适配
             CadUi::SceneTreeBinding sceneTree;
 
             // 面板窄接口适配器：由 UiCad 标准工厂创建，寿命随 ModuleParts。
@@ -90,6 +92,7 @@ namespace Apr
             // 回调先检查这个令牌，避免访问已销毁的 ModuleParts。
             std::shared_ptr<bool> alive = std::make_shared<bool>(true);
             AA::IShellRuntime* runtime = nullptr;
+            AA::IShellRuntime* dropRegisteredWith = nullptr;  // dropAdapter 已注册的宿主
 
             ~ModuleParts() override
             {
@@ -117,9 +120,11 @@ namespace Apr
                         sceneTree.attach(*wiring.services, shellRuntime);
                     bindEmergencyStop(shellRuntime);
                     centerView.setViewportKind(centerView.kind());
+                    registerDropHandler(shellRuntime);
                 }
                 else
                 {
+                    unregisterDropHandler();
                     if (commandStateBridge)
                         commandStateBridge->detach();
                     sceneTree.detach();
@@ -136,6 +141,26 @@ namespace Apr
                 if (!emergencyStop)
                     emergencyStop = std::make_unique<CadUi::EmergencyStopShellBinding>();
                 emergencyStop->attach(shellRuntime, *wiring.services);
+            }
+
+            // 拖放 handler 注册/撤下：记录已注册的宿主，重绑时先从旧宿主撤下，避免路由器
+            // 持有悬空 handler（ShellRuntime 析构也会 reset，但那是时序巧合，不当契约用）。
+            void registerDropHandler(AA::IShellRuntime* shellRuntime)
+            {
+                if (dropRegisteredWith == shellRuntime)
+                    return;
+                unregisterDropHandler();
+                shellRuntime->setDropHandler(&dropAdapter);
+                dropRegisteredWith = shellRuntime;
+            }
+
+            void unregisterDropHandler()
+            {
+                if (dropRegisteredWith)
+                {
+                    dropRegisteredWith->setDropHandler(nullptr);
+                    dropRegisteredWith = nullptr;
+                }
             }
         };
     }  // namespace
@@ -247,11 +272,11 @@ namespace AA
                 parts->selectionPanel->notifySelectionChanged();
             });
 
-            // 文件拖放导入：应用级事件过滤器兜底。
+            // 文件拖放导入：handler 注册给外壳的唯一 drop 过滤器（S9 收口，客户不再自己装
+            // 应用级事件过滤器）；过滤器与扩展名知识都在共享/外壳侧，客户只注册契约适配器。
             parts->fileDropHandler.setServices(services);
             parts->fileDropHandler.setCurrentWorkbenchId(
                 parts->centerView.kind() == Apr::ViewportKind::ThreeD ? QStringLiteral("3D") : QStringLiteral("2D"));
-            parts->fileDropHandler.installAppEventFilter();
 
             // 导入后切换工作台并适配视图（延后到事件循环，避免 drop 事件中销毁视口）。
             auto pendingWorkbench = std::make_shared<QString>();

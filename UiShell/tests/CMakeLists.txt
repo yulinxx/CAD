@@ -431,6 +431,7 @@ msUiAddTest(NAME Interaction
     LABELS integration
     GUI)
 msUiTestTargetName(_tstInteraction Interaction)
+target_include_directories(${_tstInteraction} PRIVATE "${UI_SHELL_SOURCE_DIR}/src")
 target_compile_definitions(${_tstInteraction} PRIVATE
     UI_TEST_TRANSLATIONS_DIR="${UI_QM_DIR}")
 add_dependencies(${_tstInteraction} ${UI_TRANSLATIONS_TARGET})

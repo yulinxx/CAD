@@ -30,6 +30,7 @@
 #include <memory>
 
 #include "TestHelpers.h"
+#include "Assembly/Runtime/ShellRuntime.h"  // UiShell 内部头（src）：断言 drop 注册状态
 #include "UiShell/Assembly/IRegionContainer.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Assembly/ShellServices.h"
@@ -39,6 +40,7 @@
 #include "UiShell/Contract/CustomerModule.h"
 #include "UiShell/Contract/FeatureFlag.h"
 #include "UiShell/Contract/HostContext.h"
+#include "UiShell/Contract/IRuntimeBinding.h"
 #include "UiShell/Titlebar/ITitleBarView.h"
 #include "UiShell/i18n/IQtTextProvider.h"
 #include "UiShell/i18n/ITranslationService.h"
@@ -501,6 +503,7 @@ private slots:
     void customerDialogBindingsAreValid();
     void aprilDoesNotRegisterSampleArtifacts();
     void customerRegistersAboutDialog();
+    void aprilRegistersFileDropHandler();
     void menuAndToolbarShareOneAction();
     void commandStateSyncsAllEntries();
     void contextMenuUsesSharedCommandActions();
@@ -1973,6 +1976,25 @@ void InteractionTest::customerRegistersAboutDialog()
             registered = binding.factory != nullptr;
     }
     QVERIFY(registered);
+}
+
+// 拖放收口（S9）：客户不再自己装应用级过滤器；bindRuntime 时把 FileDropHandler 适配注册到
+// shell 的唯一 DropEventRouter，拆线（nullptr）时撤下。
+void InteractionTest::aprilRegistersFileDropHandler()
+{
+    const CustomerModule module = createCustomerModule();
+    ApiPtr<IApiObject> owner(module.owner);
+    ApiPtr<IShellRuntime> runtime(createShellRuntime(ShellServices{}));
+    QVERIFY(runtime);
+    auto* concrete = dynamic_cast<ShellRuntime*>(runtime.get());
+    QVERIFY(concrete);
+    QVERIFY(concrete->dropRouter().handler() == nullptr);
+
+    module.runtimeBinding->bindRuntime(runtime.get());
+    QVERIFY(concrete->dropRouter().handler() != nullptr);
+
+    module.runtimeBinding->bindRuntime(nullptr);
+    QVERIFY(concrete->dropRouter().handler() == nullptr);
 }
 
 
