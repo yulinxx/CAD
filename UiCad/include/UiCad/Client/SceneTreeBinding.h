@@ -64,6 +64,7 @@ private:
     std::unique_ptr<SceneTreeDataSource> m_source3D;
     std::unique_ptr<ISceneTreeSubscription> m_events2D;
     std::unique_ptr<ISceneTreeSubscription> m_events3D;
+    std::shared_ptr<bool> m_alive;
 
     bool m_threeD = false;
 };

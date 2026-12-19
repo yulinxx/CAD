@@ -2,6 +2,7 @@
 
 #include <QVector>
 
+#include <functional>
 #include <memory>
 
 #include "UiCad/SceneTree.h"
@@ -26,6 +27,14 @@ public:
 
     // 全量刷新到面板。
     virtual void refresh(SceneTreePanel& panel) = 0;
+
+    // 带存活守卫的全量刷新：面板可能比绑定活得更久，懒加载回调在 isAlive()
+    // 返回 false 时必须返回空数据而不是解引用已经销毁的底层场景。
+    virtual void refreshGuarded(SceneTreePanel& panel, const std::function<bool()>& isAlive)
+    {
+        (void)isAlive;
+        refresh(panel);
+    }
 
     // 增量刷新；返回 false 表示需要调用方退化为全量 refresh()。
     virtual bool applyIncremental(SceneTreePanel& panel) { return false; }

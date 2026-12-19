@@ -38,6 +38,7 @@ void SceneTreeBinding::attach(Services& services, AA::IShellRuntime* runtime)
     if (!m_source2D && !m_source3D)
         return;
 
+    m_alive = std::make_shared<bool>(true);
     m_services = &services;
     const auto onChange = [this]() { scheduleRefresh(); };
     if (m_source2D)
@@ -61,6 +62,7 @@ void SceneTreeBinding::attach(std::unique_ptr<SceneTreeDataSource> source2D,
     if (!m_source2D && !m_source3D)
         return;
 
+    m_alive = std::make_shared<bool>(true);
     startRefreshTimer(runtime);
 }
 
@@ -80,6 +82,11 @@ void SceneTreeBinding::startRefreshTimer(AA::IShellRuntime* runtime)
 
 void SceneTreeBinding::detach()
 {
+    // 先让模型里的懒加载回调失效，再释放数据源；面板可能比绑定活得更久。
+    if (m_alive)
+        *m_alive = false;
+    m_alive.reset();
+
     // 先释放订阅句柄再释放数据源（句柄回调捕获 this，回调里只碰刷新定时器）。
     m_events2D.reset();
     m_events3D.reset();
@@ -187,7 +194,9 @@ void SceneTreeBinding::refresh()
     if (!m_panel || !m_source2D || !m_source2D->isValid())
         return;
 
-    m_source2D->refresh(*m_panel);
+    // 面板/模型可能比本绑定活得久：懒加载回调通过共享存活标记防护。
+    const std::shared_ptr<bool> alive = m_alive ? m_alive : std::make_shared<bool>(false);
+    m_source2D->refreshGuarded(*m_panel, [alive]() { return *alive; });
 }
 
 void SceneTreeBinding::refresh3D()

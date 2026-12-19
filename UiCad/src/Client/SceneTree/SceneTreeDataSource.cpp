@@ -31,15 +31,24 @@ public:
 
     void refresh(SceneTreePanel& panel) override
     {
+        refreshGuarded(panel, {});
+    }
+
+    void refreshGuarded(SceneTreePanel& panel, const std::function<bool()>& isAlive) override
+    {
         if (!m_tree.isAvailable())
             return;
 
         ISceneTree2D* tree = &m_tree;
         panel.setMode2D(tree->buildTopology(),
-            [tree](qint64 id, bool isGroup) {
+            [tree, isAlive](qint64 id, bool isGroup) {
+                if (isAlive && !isAlive())
+                    return SceneTreeRowMeta2D{};
                 return tree->rowMeta(SceneTreeRow2D{ id, isGroup });
             },
-            [tree](qint64 groupId) {
+            [tree, isAlive](qint64 groupId) {
+                if (isAlive && !isAlive())
+                    return QVector<SceneTreeRow2D>{};
                 return tree->groupMembers(static_cast<EntityId>(groupId));
             });
 

@@ -148,6 +148,7 @@ class TstSceneTreeSource : public QObject
 private slots:
     void nullServicesExposeEmptySceneTrees();
     void sourcesRefreshPanelsFromDomainModels();
+    void deadCallbackGuardReturnsEmptyMeta();
     void subscriptionsAreRaiiHandles();
 };
 
@@ -188,6 +189,26 @@ void TstSceneTreeSource::sourcesRefreshPanelsFromDomainModels()
     QVERIFY(panel.mode() == CadUi::SceneTreePanel::Mode::Mode3D);
     QCOMPARE(view->model()->rowCount(), 1);
 #endif
+}
+
+void TstSceneTreeSource::deadCallbackGuardReturnsEmptyMeta()
+{
+    FakeServices services;
+    auto source2D = CadUi::makeSceneTreeDataSource2D(services);
+    QVERIFY(source2D);
+
+    CadUi::SceneTreePanel panel;
+    auto alive = std::make_shared<bool>(true);
+    source2D->refreshGuarded(panel, [alive]() { return *alive; });
+    auto* view = panel.findChild<QTreeView*>();
+    QVERIFY(view && view->model());
+    QCOMPARE(view->model()->rowCount(), 1);
+    QCOMPARE(view->model()->index(0, 1).data().toString(), QStringLiteral("Entity-1"));
+
+    *alive = false;
+    QCOMPARE(view->model()->rowCount(), 1);
+    QVERIFY(view->model()->index(0, 1).data().toString().isEmpty());
+    QVERIFY(view->model()->index(0, 2).data().toString().isEmpty());
 }
 
 void TstSceneTreeSource::subscriptionsAreRaiiHandles()
