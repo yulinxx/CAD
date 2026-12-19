@@ -1376,7 +1376,6 @@ private slots:
         // 计算未完成时切到 B；活动场景观察和后续 apply 都不能改用 B 的编辑服务。
         identity.activeId = QStringLiteral("B");
         CadSceneBindingPort scenePort;
-        scenePort.setSceneStore(&store);
         scenePort.refreshActiveContext();
         QVERIFY(scenePort.sceneItems().isEmpty());
 
@@ -1585,7 +1584,6 @@ private slots:
 
         identity.activeId = QStringLiteral("B");
         CadSceneBindingPort scenePort;
-        scenePort.setSceneStore(&store);
         scenePort.refreshActiveContext();
 
         // 即使活动文档已是 B，为 A 创建的 Undo applier 仍只能撤销 A 的锁定命令。

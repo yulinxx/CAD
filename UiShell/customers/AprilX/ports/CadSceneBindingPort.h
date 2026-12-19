@@ -12,7 +12,7 @@
 
 #include "ISceneBindingPort.h"
 
-namespace CadUi { class Runtime; class Services; class DocumentSceneStore; }
+namespace CadUi { class Runtime; class Services; }
 namespace AprX
 {
 // 薄适配：把 AprilX QML 场景绑定接口转发到 CadUi::ISceneBinding（按活动文档）。
@@ -24,7 +24,6 @@ public:
 
     void attach(CadUi::Runtime& runtime);
     void refreshActiveContext();
-    void setSceneStore(CadUi::DocumentSceneStore* store) { m_store = store; }
 
     bool isConnected() const override;
     void setChangeHandler(ChangeHandler handler) override { m_onChanged = std::move(handler); }
@@ -44,7 +43,6 @@ private:
     void notifyChanged();
 
     CadUi::Services* m_services = nullptr;
-    CadUi::DocumentSceneStore* m_store = nullptr; // 兼容旧装配入口；后续移除
     ChangeHandler m_onChanged;
 };
 }  // namespace AprX

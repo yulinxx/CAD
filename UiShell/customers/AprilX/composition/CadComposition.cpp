@@ -48,17 +48,15 @@ namespace AprX
         // 提前绑定会拿到 NullServices 并退回占位面。
         documents.attach(runtime);
 
-        auto* clipboard = ports->clipboard2D();
-        auto* viewportActionHub = ports->viewportActionHub();
         QWidget* parentWidget = AA::hostMainWindow();
 
         // 共享服务全部经 UiCad 端口取得；客户不再接触组合根。
         const CadUi::DocumentOperationServices operations =
             CadUi::documentOperationServices(services);
 
+        // clipboard / viewportActionHub 由 UiCad::MultiDocService::ensureSharedServices()
+        // 从组合根自取（与 CadServices::clipboard2D()/viewportActionHub() 同源），客户不再注入。
         DocumentSharedServices shared;
-        shared.clipboard = clipboard;
-        shared.viewportActionHub = viewportActionHub;
         shared.parentWidget = parentWidget;
         shared.unitManager = operations.unitManager;
         shared.captureService = operations.captureService;

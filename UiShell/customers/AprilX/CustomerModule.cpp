@@ -398,7 +398,6 @@ namespace AA
             parts->laserTransport.attach(parts->cadRuntime->services());
             parts->laserPort.setJobTransport(&parts->laserTransport);
         }
-        parts->scenePort.setSceneStore(&parts->cadViewportFactory.sceneStore());
         // 禁止沿用组合根场景的填充回调；首个活动文档 context 就绪后再绑定。
         parts->cadViewportFactory.sceneStore().unbindFillGeometry();
         QObject::connect(&parts->documents, &AprX::DocumentManager::activeChanged, &parts->scenePort,
