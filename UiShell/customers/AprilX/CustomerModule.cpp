@@ -255,7 +255,7 @@ namespace AprX
                                     return;
                                 }
                             }
-                            laserPort.setSceneStore(nullptr);
+                            laserPort.setActiveSceneAccess(nullptr);
                             scenePort.refreshActiveContext();
                             CadUi::DocumentSceneStore& store = cadViewportFactory.sceneStore();
                             store.shutdownCompleted = [this, requestWindowClose]() {

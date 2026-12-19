@@ -6,12 +6,11 @@
 
 #include "CadLaserProcessPort.h"
 
-#include "model/DocumentLifecycle.h"
-#include "DocumentSceneStore.h"
+#include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Interaction/LayerManager.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
 #include "UiCad/Safety.h"
-#include "UiCad/MultiDocWiring.h"
 #include "laser/LaserParams.h"
 
 namespace AprX
@@ -91,8 +90,8 @@ namespace AprX
     void CadLaserProcessPort::attach(CadUi::Runtime& runtime)
     {
         m_services = &runtime.services();
-        if (void* store = CadUi::multiDocumentStoreOpaque(*m_services))
-            m_sceneStore = static_cast<DocumentSceneStore*>(store);
+        // B2：经 Services 的活动场景访问口取能力，不再持有 DocumentSceneStore。
+        m_sceneAccess = &m_services->activeSceneAccess();
     }
 
     CadUi::ILaserJobService* CadLaserProcessPort::jobService() const
@@ -119,33 +118,25 @@ namespace AprX
                 *error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        DocumentSceneContext* ctx = m_sceneStore ? m_sceneStore->activeContext() : nullptr;
-        auto* scene = ctx ? ctx->scene2D.get() : nullptr;
-        auto* layers = ctx ? ctx->layerManager2D.get() : nullptr;
-        if (!ctx || !ctx->lifecycle || !ctx->lifecycle->beginSynchronousOperation())
-        {
-            if (error)
-                *error = QStringLiteral("The target document is closing or unavailable.");
-            return false;
-        }
-        struct CloseGuard
-        {
-            DocumentLifecycle* lifecycle;
-            ~CloseGuard() { lifecycle->endSynchronousOperation(); }
-        } closeGuard{ctx->lifecycle};
-        if (!scene)
-        {
-            if (error)
-                *error = QStringLiteral("Processing service or scene is unavailable.");
-            return false;
-        }
+        // B2：取活动场景 + lifecycle 守卫下沉到 IActiveSceneAccess；句柄按既有约定 cast 回引擎类型。
         CadUi::LaserJobSpec spec = makeSpec(params, false);
-        QString err;
-        const bool ok = m_jobTransport
-            ? m_jobTransport->startJob(*scene, layers, spec, err)
-            : jobs->startJob(*scene, layers, spec, err);
-        if (!ok && error)
-            *error = err.isEmpty() ? QStringLiteral("Failed to start laser job.") : err;
+        QString sceneError;
+        const bool ok = m_sceneAccess && m_sceneAccess->withActiveScene2D(
+            [&](const CadUi::ActiveSceneHandle& handle) {
+                auto* scene = static_cast<Eg::SceneManager*>(handle.scene);
+                auto* layers = static_cast<LayerManager*>(handle.layers);
+                if (!scene)
+                    return false;
+                QString err;
+                const bool started = m_jobTransport
+                    ? m_jobTransport->startJob(*scene, layers, spec, err)
+                    : jobs->startJob(*scene, layers, spec, err);
+                if (!started && error)
+                    *error = err.isEmpty() ? QStringLiteral("Failed to start laser job.") : err;
+                return started;
+            }, &sceneError);
+        if (!ok && error && error->isEmpty())
+            *error = sceneError.isEmpty() ? QStringLiteral("The target document is closing or unavailable.") : sceneError;
         return ok;
     }
 
@@ -226,20 +217,13 @@ namespace AprX
     {
         // 预览使用与真实加工相同的 CAM 输入和参数，只执行编译检查，
         // 不产生设备运动，也不启动 ProcessingJobService。
-        DocumentSceneContext* ctx = m_sceneStore ? m_sceneStore->activeContext() : nullptr;
         const bool runtimeReady = m_services != nullptr;
-        if ((!runtimeReady && !m_previewCompiler) || !ctx || !ctx->scene2D || !ctx->lifecycle
-            || !ctx->lifecycle->beginSynchronousOperation())
+        if ((!runtimeReady && !m_previewCompiler) || !m_sceneAccess)
         {
             if (error)
                 *error = QStringLiteral("CAD scene is not connected or is closing for preview.");
             return false;
         }
-        struct CloseGuard
-        {
-            DocumentLifecycle* lifecycle;
-            ~CloseGuard() { lifecycle->endSynchronousOperation(); }
-        } closeGuard{ctx->lifecycle};
         if (!params.isValid())
         {
             if (error)
@@ -247,30 +231,32 @@ namespace AprX
             return false;
         }
         const CadUi::LaserJobSpec spec = makeSpec(params, true);
-        if (m_previewCompiler)
-        {
-            QString compileError;
-            const bool compiled = m_previewCompiler(*ctx->scene2D, ctx->layerManager2D.get(), spec, compileError);
-            if (!compiled)
-            {
-                if (error)
-                    *error = compileError.isEmpty() ? QStringLiteral("CAM compile failed.") : compileError;
-                return false;
-            }
-            if (error)
-                error->clear();
-            return true;
-        }
-        QString compileError;
-        if (!CadUi::compileLaserPreview(*ctx->scene2D, ctx->layerManager2D.get(), spec, compileError))
-        {
-            if (error)
-                *error = compileError;
-            return false;
-        }
-        if (error)
+        QString sceneError;
+        const bool ok = m_sceneAccess->withActiveScene2D(
+            [&](const CadUi::ActiveSceneHandle& handle) {
+                auto* scene = static_cast<Eg::SceneManager*>(handle.scene);
+                auto* layers = static_cast<LayerManager*>(handle.layers);
+                if (!scene)
+                    return false;
+                if (m_previewCompiler)
+                {
+                    QString compileError;
+                    const bool compiled = m_previewCompiler(*scene, layers, spec, compileError);
+                    if (!compiled && error)
+                        *error = compileError.isEmpty() ? QStringLiteral("CAM compile failed.") : compileError;
+                    return compiled;
+                }
+                QString compileError;
+                const bool compiled = CadUi::compileLaserPreview(*scene, layers, spec, compileError);
+                if (!compiled && error)
+                    *error = compileError;
+                return compiled;
+            }, &sceneError);
+        if (ok && error)
             error->clear();
-        return true;
+        if (!ok && error && error->isEmpty())
+            *error = sceneError.isEmpty() ? QStringLiteral("CAD scene is not connected or is closing for preview.") : sceneError;
+        return ok;
     }
 }  // namespace AprX
 

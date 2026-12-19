@@ -107,6 +107,25 @@ namespace
         bool withActiveScene2D(const CadUi::ActiveSceneOp& op, QString* error) override
         {
             ++sceneCalls;
+            if (boundStore)
+            {
+                // 绑定 store 时动态取活动文档（与生产 MultiDocService 同语义），保持轻单测。
+                DocumentSceneContext* ctx = boundStore->activeContext();
+                if (!ctx || !ctx->scene2D || !ctx->lifecycle
+                    || !ctx->lifecycle->beginSynchronousOperation())
+                {
+                    if (error)
+                        *error = QStringLiteral("fake active scene is closing or unavailable");
+                    return false;
+                }
+                struct CloseGuard
+                {
+                    DocumentLifecycle* lifecycle;
+                    ~CloseGuard() { lifecycle->endSynchronousOperation(); }
+                } guard{ctx->lifecycle};
+                CadUi::ActiveSceneHandle handle{ctx->scene2D.get(), ctx->layerManager2D.get()};
+                return op(handle);
+            }
             if (!sceneHandle.scene)
             {
                 if (error)
@@ -122,6 +141,7 @@ namespace
         QString seenPath;
         bool importResult = true;
         CadUi::ActiveSceneHandle sceneHandle;
+        DocumentSceneStore* boundStore = nullptr;
     };
 
     class CaptureExportWriter final : public IExportWriter
@@ -1666,6 +1686,35 @@ private slots:
         QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
     }
 
+    // B2：加工读点走注入的 IActiveSceneAccess，端口不再持有 store。
+    void laserStartJobUsesInjectedActiveSceneAccess()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        DocumentSceneStore store;
+        store.setIdentitySource(&identity);
+        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        QVERIFY(a && a->scene2D);
+
+        TestActiveSceneAccess access;
+        access.sceneHandle.scene = a->scene2D.get();
+        access.sceneHandle.layers = a->layerManager2D.get();
+
+        RecordingLaserTransport transport;
+        CadLaserProcessPort port;
+        port.setActiveSceneAccess(&access);
+        port.setJobTransport(&transport);
+        QVERIFY(port.isConnected());
+
+        LaserParams params;
+        QString error;
+        QVERIFY(port.startJob(params, &error));
+        QCOMPARE(access.sceneCalls, 1);
+        QCOMPARE(transport.starts.size(), size_t(1));
+        QCOMPARE(transport.starts.front().scene, a->scene2D.get());
+    }
+
     void laserTransportCapturesOnlyActiveDocumentAndKeepsInFlightData()
     {
         TestIdentity identity;
@@ -1693,8 +1742,10 @@ private slots:
         QVERIFY(addCircle(b, 10.0, 3.0));
 
         RecordingLaserTransport transport;
+        TestActiveSceneAccess access;
+        access.boundStore = &store;
         CadLaserProcessPort port;
-        port.setSceneStore(&store);
+        port.setActiveSceneAccess(&access);
         port.setJobTransport(&transport);
         QVERIFY(port.isConnected());
 
@@ -1769,8 +1820,10 @@ private slots:
         QVERIFY(a);
 
         RecordingLaserTransport transport;
+        TestActiveSceneAccess access;
+        access.boundStore = &store;
         CadLaserProcessPort port;
-        port.setSceneStore(&store);
+        port.setActiveSceneAccess(&access);
         port.setJobTransport(&transport);
         AprX::LaserJobController controller(&port);
         QCOMPARE(controller.state(), AprX::LaserJobState::Ready);
@@ -1799,7 +1852,7 @@ private slots:
 
         LaserParams params;
         QString error;
-        port.setSceneStore(nullptr);
+        port.setActiveSceneAccess(nullptr);
         QVERIFY(!port.startJob(params, &error));
         QVERIFY(!port.previewJob(params, &error));
     }

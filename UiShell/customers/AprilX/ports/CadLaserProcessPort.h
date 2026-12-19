@@ -11,7 +11,7 @@
 #include <QString>
 
 #include "ILaserProcessPort.h"
-#include "DocumentSceneStore.h"
+#include "UiCad/ActiveSceneAccess.h"
 #include "UiCad/Ports/LaserProcess.h"
 
 namespace CadUi
@@ -76,7 +76,8 @@ namespace AprX
     {
     public:
         void attach(CadUi::Runtime& runtime);
-        void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
+        // B2：活动场景访问口——生产由 attach() 从 services 取，测试经此 setter 注入 fake。
+        void setActiveSceneAccess(CadUi::IActiveSceneAccess* access) { m_sceneAccess = access; }
         void setJobTransport(ILaserJobTransport* transport) { m_jobTransport = transport; }
         void setPreviewCompiler(LaserPreviewCompiler compiler) { m_previewCompiler = std::move(compiler); }
 
@@ -92,7 +93,7 @@ namespace AprX
         CadUi::ILaserJobService* jobService() const;
 
         CadUi::Services* m_services = nullptr;
-        DocumentSceneStore* m_sceneStore = nullptr;
+        CadUi::IActiveSceneAccess* m_sceneAccess = nullptr;
         ILaserJobTransport* m_jobTransport = nullptr;
         LaserPreviewCompiler m_previewCompiler;
     };
