@@ -9,11 +9,8 @@
 #include <QSet>
 
 #include "UiCad/commands/CadCommandExecution.h"
-#include "ports/DocumentSceneStore.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
-#include "UiCad/MultiDocWiring.h"
-
 
 
 namespace AprX
@@ -22,14 +19,13 @@ namespace AprX
     {
         m_services = &runtime.services();
         m_connected = true;
-        // 兼容：从 MultiDocService 取回 store，供仍走 store-direct 的导入对话框/遗留路径使用。
-        if (void* store = CadUi::multiDocumentStoreOpaque(*m_services))
-            m_sceneStore = static_cast<DocumentSceneStore*>(store);
+        // B2：经 Services 的活动场景访问口取能力，不再持有 DocumentSceneStore。
+        m_sceneAccess = &m_services->activeSceneAccess();
     }
 
     bool CadCommandPort::isConnected() const
     {
-        return m_connected && (m_services != nullptr || m_sceneStore != nullptr);
+        return m_connected && (m_services != nullptr || m_sceneAccess != nullptr);
     }
 
     bool CadCommandPort::tryDispatchImport(const QString& commandId, const QVariantMap& params)
@@ -38,12 +34,10 @@ namespace AprX
         if (!spec)
             return false;
         const QString documentId = params.value(QStringLiteral("documentId")).toString();
-        DocumentSceneStore* store = m_sceneStore;
-        DocumentSceneContext* ctx = store ? store->find(documentId) : nullptr;
-        if (!ctx || !ctx->operationBindings2D || !ctx->lifecycle)
-            return false;
         if (m_importDispatcher)
             return m_importDispatcher(commandId, params);
+        if (!m_sceneAccess)
+            return false;
         if (!m_importDialog)
         {
             // 不伪装成"用户取消"：漏接线要让上层知道命令未被处理。
@@ -54,15 +48,9 @@ namespace AprX
         const QString path = m_importDialog(spec->title, spec->filter);
         if (path.isEmpty())
             return true;   // 用户取消也算已处理
-        if (!ctx->lifecycle->beginSynchronousOperation())
-            return false;
-        struct CloseGuard
-        {
-            DocumentLifecycle* lifecycle;
-            ~CloseGuard() { lifecycle->endSynchronousOperation(); }
-        } closeGuard{ctx->lifecycle};
+        // B2：取 ctx/lifecycle 守卫/导入下沉到 UiCad 的 IActiveSceneAccess。
         QString error;
-        if (!ctx->operationBindings2D->importFile(path, &error) && !error.isEmpty())
+        if (!m_sceneAccess->importFileGuarded(documentId, path, &error) && !error.isEmpty())
             qWarning().noquote() << "[AprilX/CadCommandPort] Import failed:" << error;
         return true;
     }

@@ -88,6 +88,42 @@ namespace
         QString activeId;
     };
 
+    // B2：端口不再持有 store，测试经此 fake 注入活动场景访问口。
+    class TestActiveSceneAccess final : public CadUi::IActiveSceneAccess
+    {
+    public:
+        bool importFileGuarded(const QString& documentId, const QString& path, QString* error) override
+        {
+            ++importCalls;
+            seenDocumentId = documentId;
+            seenPath = path;
+            if (importResult)
+                return true;
+            if (error)
+                *error = QStringLiteral("fake import refused");
+            return false;
+        }
+
+        bool withActiveScene2D(const CadUi::ActiveSceneOp& op, QString* error) override
+        {
+            ++sceneCalls;
+            if (!sceneHandle.scene)
+            {
+                if (error)
+                    *error = QStringLiteral("fake has no scene");
+                return false;
+            }
+            return op(sceneHandle);
+        }
+
+        int importCalls = 0;
+        int sceneCalls = 0;
+        QString seenDocumentId;
+        QString seenPath;
+        bool importResult = true;
+        CadUi::ActiveSceneHandle sceneHandle;
+    };
+
     class CaptureExportWriter final : public IExportWriter
     {
     public:
@@ -699,6 +735,39 @@ private slots:
         // TwoLineImportReader 每次读入 2 条线（对照 operationBindingsReceivePerDocumentServices：
         // 该用例场景先有 1 条线，导入后共 3 条）。
         QCOMPARE(ctx->scene2D->entityCount(), size_t(2));
+        runtime->shutdown();
+    }
+
+    // B2：导入读点走注入的 IActiveSceneAccess，端口不再持有 store（本用例不 attach runtime）。
+    void importUsesInjectedActiveSceneAccess()
+    {
+        // dispatch 整体依赖 services（view/export/tool 命令），故仍 build runtime；
+        // 但导入读点用 setter 覆盖为 fake，验证端口不再直取 store。
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        TestActiveSceneAccess access;
+        CadCommandPort port;
+        port.attach(*runtime);
+        port.setActiveSceneAccess(&access);   // 覆盖 attach 取到的真实 access
+        port.setImportDialogCallback([](const QString&, const QString&) {
+            return QStringLiteral("chosen.dxf");
+        });
+
+        const QVariantMap target{{QStringLiteral("documentId"), QStringLiteral("doc-42")},
+            {QStringLiteral("kind"), QStringLiteral("2D")}};
+        QVERIFY(port.dispatch(QStringLiteral("file.import_dxf"), target));
+        QCOMPARE(access.importCalls, 1);
+        QCOMPARE(access.seenDocumentId, QStringLiteral("doc-42"));
+        QCOMPARE(access.seenPath, QStringLiteral("chosen.dxf"));
         runtime->shutdown();
     }
 

@@ -11,7 +11,7 @@
 #include <functional>
 
 #include "ICadCommandPort.h"
-#include "DocumentSceneStore.h"
+#include "UiCad/ActiveSceneAccess.h"
 
 namespace CadUi { class Runtime; class Services; }
 
@@ -31,7 +31,8 @@ namespace AprX
         // 由 CustomerModule 经 shell dialog.file.open 注入，端口不触碰文件对话框 API。
         using ImportDialogCallback = std::function<QString(const QString& title, const QString& filter)>;
 
-        void setSceneStore(DocumentSceneStore* store) { m_sceneStore = store; }
+        // B2：活动场景访问口——生产由 attach() 从 services 取，测试经此 setter 注入 fake。
+        void setActiveSceneAccess(CadUi::IActiveSceneAccess* access) { m_sceneAccess = access; }
         void setConnected(bool connected) { m_connected = connected; }
         void attach(CadUi::Runtime& runtime);
         void setImportDispatcher(ImportDispatcher dispatcher) { m_importDispatcher = std::move(dispatcher); }
@@ -47,7 +48,7 @@ namespace AprX
     private:
         bool tryDispatchImport(const QString& commandId, const QVariantMap& params);
 
-        DocumentSceneStore* m_sceneStore = nullptr;
+        CadUi::IActiveSceneAccess* m_sceneAccess = nullptr;
         ImportDispatcher m_importDispatcher;
         ImportDialogCallback m_importDialog;
         std::function<bool(const QString&, const QString&)> m_toolCommandHandler;

@@ -259,7 +259,7 @@ namespace AprX
                             scenePort.refreshActiveContext();
                             CadUi::DocumentSceneStore& store = cadViewportFactory.sceneStore();
                             store.shutdownCompleted = [this, requestWindowClose]() {
-                                cadPort.setSceneStore(nullptr);
+                                cadPort.setActiveSceneAccess(nullptr);
                                 scenePort.refreshActiveContext();
                                 bridge.completeApplicationClose();
                                 requestWindowClose();
