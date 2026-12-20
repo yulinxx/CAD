@@ -24,13 +24,18 @@
    端口/组合层的具体类型需求逐个转成 `UiCad` 公共窄接口（参照 `IActiveSceneAccess` +
    `ActiveSceneHandle{void*}` 不透明句柄先例），**不**把 `DocumentSceneStore` 等具体类型导出
    公共头（公共头纯净性门禁约束）；个别点确实绕不过时局部放行并记债。
-2. **② 视口工厂去 store 持有（按 (a) 立项）**：`CadDocumentViewportFactory` 不再按值持有
-   `DocumentSceneStore m_ownedStore`（`.h:49-50`），`sceneStore()` 访问器与生产消费方
-   （CustomerModule 的回调挂载点）一并迁到窄接口/回调注入；OFF 模式占位降级的独立 store
-   需求改由 Null 实现覆盖。
-3. **③ CustomerModule 回调迁移（按 (a) 立项）**：`contextCreated` / `context3DReady` /
-   `contextReleasing` / `documentDirtyChanged` / `shutdownCompleted` / closeGuard 六处直挂
-   store 的回调，迁到公共回调面（扩展 `DocumentLifecycleCallbacks` 或新增窄注册接口）。
+2. ~~**② 视口工厂去 store 持有**~~ **✅ 完成（2026-12-20）**：`CadDocumentViewportFactory` 不再持有
+   `DocumentSceneStore m_ownedStore`/`sceneStore()`（工厂 4 个 store 调用清零：`setIdentitySource`
+   由 `bindMultiDocumentIdentity` 公共接线承担、`ensure2D/3D` 由 `MultiDocService::createViewport`
+   内部 resolveContext 承担、`markViewportDetached` 死路径随 fallback 收敛删除）。
+3. ~~**③ CustomerModule 回调迁移**~~ **✅ 完成（2026-12-20）**：6 处直挂 store 的回调/查询全部走公共面——
+   `DocumentLifecycleCallbacks` 补 `documentDirtyChanged`/`shutdownCompleted` 两字段（经
+   `setLifecycleCallbacks` 注册，MultiDocService 内部观察者自持，客户不再手动链式包 previous*）；
+   `closeBlockReason`/`rebindActiveFillGeometry`/`unbindFillGeometry`/`beginShutdown` 入
+   `IActiveSceneAccess` 窄接口（默认空实现，Null 兼容）；`closeDocument` 走 `IMultiDocumentHost` 既有方法。
+   CadComposition 的 `DocumentSharedServices` 手工组装整体删除：组装收进
+   `MultiDocService::ensureSharedServices`（含 `activateTool` 默认实现经自身视口映射），
+   workbenchIdProvider 改查 `multiDocument().activeDocumentId()/isThreeD()`。
 4. **① 删 5 个别名转发头**（依赖 ②③ 完成）：`ports/DocumentSceneStore.h`、
    `ports/DocumentExportBinding.h`（已无生产读者，测试读者可先行改直）、
    `ports/DocumentOperationBindings.h`、`model/DocumentLifecycle.h`、`model/IDocumentIdentitySource.h`。

@@ -57,6 +57,22 @@ public:
             *error = QStringLiteral("Image import is not available.");
         return false;
     }
+
+    // ---- 生命周期/场景维护窄操作（S3 ③：客户不再直挂 DocumentSceneStore）----
+    // 默认空实现保持既有实现/替身零改动；生产实现由 MultiDocService 提供。
+
+    // 活动文档的填充几何重新绑定（切文档/切维度后刷新派生几何）。
+    virtual void rebindActiveFillGeometry() {}
+    // 解绑填充几何（拆线/关停前调用）。
+    virtual void unbindFillGeometry() {}
+    // 关闭闸门原因：非空表示文档当前不可关闭（异步算法/未完成视口拆除等）。
+    virtual QString closeBlockReason(const QString& documentId) const
+    {
+        Q_UNUSED(documentId);
+        return QString();
+    }
+    // 启动全部文档关停编排；完成后经 DocumentLifecycleCallbacks::shutdownCompleted 通知。
+    virtual void beginShutdown() {}
 };
 
 // 空实现：未接线客户与测试用；两操作均失败并给出原因。

@@ -66,6 +66,11 @@ public:
     bool withActiveScene2D(const ActiveSceneOp& op, QString* error) override;
     bool importImageAtGuarded(const QString& documentId, const QString& path,
                               double worldX, double worldY, QString* error) override;
+    // S3 ③：生命周期/场景维护窄操作（客户不再直挂 store）。
+    void rebindActiveFillGeometry() override;
+    void unbindFillGeometry() override;
+    QString closeBlockReason(const QString& documentId) const override;
+    void beginShutdown() override;
 
     // ISceneBinding
     void setChangeHandler(ChangeHandler handler) override;

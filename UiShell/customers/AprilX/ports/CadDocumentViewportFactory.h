@@ -12,7 +12,6 @@
 
 #include "IDocumentViewportFactory.h"
 #include "PlaceholderViewportFactory.h"
-#include "ports/DocumentSceneStore.h"
 #include "UiCad/Ports/ICadViewport.h"
 
 namespace CadUi { class Runtime; class Services; }
@@ -35,8 +34,6 @@ namespace AprX
         bool available() const { return m_services != nullptr; }
         CadPorts::ICadViewport* viewportForDocument(const QString& documentId) const;
         void activateDocument(const QString& documentId);
-        DocumentSceneStore& sceneStore() { return *m_storePtr; }
-        const DocumentSceneStore& sceneStore() const { return *m_storePtr; }
 
         QWidget* createViewport(DocumentSession* session, QWidget* parent) override;
         void destroyViewport(const QString& documentId, QWidget* viewport) override;
@@ -46,8 +43,6 @@ namespace AprX
         DocumentManager* m_documents = nullptr;
         AprilXBridge* m_bridge = nullptr;
         PlaceholderViewportFactory m_fallback;
-        DocumentSceneStore m_ownedStore;
-        DocumentSceneStore* m_storePtr = &m_ownedStore;
     };
 }  // namespace AprX
 

@@ -158,7 +158,15 @@ MultiDocService::MultiDocService(ApplicationCompositionRoot& root)
             m_lifecycleCallbacks.contextReleasing(id);
         notifyChanged();
     };
-    m_store.documentDirtyChanged = [this](const QString&, bool) { notifyChanged(); };
+    m_store.documentDirtyChanged = [this](const QString& id, bool dirty) {
+        if (m_lifecycleCallbacks.documentDirtyChanged)
+            m_lifecycleCallbacks.documentDirtyChanged(id, dirty);
+        notifyChanged();
+    };
+    m_store.shutdownCompleted = [this]() {
+        if (m_lifecycleCallbacks.shutdownCompleted)
+            m_lifecycleCallbacks.shutdownCompleted();
+    };
 }
 
 MultiDocService* MultiDocService::from(IMultiDocumentHost& host)
@@ -218,6 +226,14 @@ void MultiDocService::ensureSharedServices()
     {
         shared.createOperationBindings = [this](DocumentSceneContext& context) {
             return createDocumentOperationBindings(context, m_store.sharedServices(), m_store);
+        };
+    }
+    // 工具切换默认实现：落到本服务持有的文档视口（组合层无需再注入）。
+    if (!shared.activateTool)
+    {
+        shared.activateTool = [this](const QString& documentId, const QString& toolName) {
+            CadPorts::ICadViewport* viewport = viewportForDocument(documentId);
+            return viewport && viewport->setActiveTool(toolName);
         };
     }
     m_store.setSharedServices(shared);
@@ -500,6 +516,26 @@ bool MultiDocService::withActiveScene2D(const ActiveSceneOp& op, QString* error)
     } closeGuard{ctx->lifecycle};
     ActiveSceneHandle handle{ctx->scene2D.get(), ctx->layerManager2D.get()};
     return op(handle);
+}
+
+void MultiDocService::rebindActiveFillGeometry()
+{
+    m_store.rebindActiveFillGeometry();
+}
+
+void MultiDocService::unbindFillGeometry()
+{
+    m_store.unbindFillGeometry();
+}
+
+QString MultiDocService::closeBlockReason(const QString& documentId) const
+{
+    return m_store.lifecycleHost().closeBlockReason(documentId);
+}
+
+void MultiDocService::beginShutdown()
+{
+    m_store.beginShutdown();
 }
 
 void MultiDocService::exportFile(const QString& documentId, const DocumentExportRequest& request,

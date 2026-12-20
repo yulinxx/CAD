@@ -12,9 +12,7 @@
 #include "UiShell/Assembly/HostWindow.h"
 #include "ports/CadCommandPort.h"
 #include "ports/CadDocumentViewportFactory.h"
-#include "ports/DocumentOperationBindings.h"
 #include "UiCad/Ports/CompositionPorts.h"
-#include "UiCad/Ports/DocumentOperations.h"
 #include "UiCad/ProductInfo.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
@@ -44,43 +42,21 @@ namespace AprX
         if (!wiring.built || !ports)
             return false;
 
-        // build() 之后 Runtime 才产出真实 CadServices；视口工厂必须在此时绑定 Services/store，
+        // build() 之后 Runtime 才产出真实 CadServices；视口工厂必须在此时绑定 Services，
         // 提前绑定会拿到 NullServices 并退回占位面。
         documents.attach(runtime);
 
-        QWidget* parentWidget = AA::hostMainWindow();
-
-        // 共享服务全部经 UiCad 端口取得；客户不再接触组合根。
-        const CadUi::DocumentOperationServices operations =
-            CadUi::documentOperationServices(services);
-
-        // clipboard / viewportActionHub 由 UiCad::MultiDocService::ensureSharedServices()
-        // 从组合根自取（与 CadServices::clipboard2D()/viewportActionHub() 同源），客户不再注入。
-        CadUi::DocumentSharedServices shared;
-        shared.parentWidget = parentWidget;
-        shared.unitManager = operations.unitManager;
-        shared.captureService = operations.captureService;
-        shared.importDispatcher = operations.importDispatcher;
-        shared.exportDispatcher = operations.exportDispatcher;
-        CadDocumentViewportFactory* documentViewports = &documents;
-        shared.activateTool = [documentViewports](const QString& documentId, const QString& toolName) {
-            CadPorts::ICadViewport* viewport = documentViewports->viewportForDocument(documentId);
-            return viewport && viewport->setActiveTool(toolName);
-        };
-        CadUi::DocumentSceneStore* sceneStore = &documents.sceneStore();
-        ports->setWorkbenchIdProvider([sceneStore]() {
-            if (!sceneStore->activeContext())
+        // S3 ③：共享服务组装已收进 UiCad::MultiDocService::ensureSharedServices()
+        // （unitManager/capture/dispatcher/activateTool/createOperationBindings 全部自取），
+        // 客户不再拼 DocumentSharedServices，也不再持有 store。
+        CadUi::Services* servicesPtr = &services;
+        ports->setWorkbenchIdProvider([servicesPtr]() {
+            const QString id = servicesPtr->multiDocument().activeDocumentId();
+            if (id.isEmpty())
                 return QString();
-            return sceneStore->activeIsThreeD()
+            return servicesPtr->multiDocument().isThreeD(id)
                 ? QStringLiteral("3D") : QStringLiteral("2D");
         });
-        shared.createOperationBindings = [sceneStore](CadUi::DocumentSceneContext& context)
-            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
-        {
-            const CadUi::DocumentSharedServices shared = sceneStore->sharedServices();
-            return CadUi::createDocumentOperationBindings(context, shared, *sceneStore);
-        };
-        documents.sceneStore().setSharedServices(shared);
         return true;
     }
 }  // namespace AprX

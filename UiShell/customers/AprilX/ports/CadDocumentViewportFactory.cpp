@@ -21,15 +21,15 @@ namespace AprX
 {
     void CadDocumentViewportFactory::attach(CadUi::Runtime& runtime)
     {
+        // S3 ②：不再持有 DocumentSceneStore（含占位用的自有实例）；文档/场景一律经
+        // Services 的公共口（multiDocument()/activeSceneAccess()）访问。
         m_services = &runtime.services();
-        if (void* store = CadUi::multiDocumentStoreOpaque(*m_services))
-            m_storePtr = static_cast<DocumentSceneStore*>(store);
     }
 
     void CadDocumentViewportFactory::setDocumentManager(DocumentManager* manager)
     {
+        // 身份源由 CustomerModule 经 bindMultiDocumentIdentity 公共接线注入，这里只留读者。
         m_documents = manager;
-        sceneStore().setIdentitySource(manager);
     }
 
     void CadDocumentViewportFactory::setBridge(AprilXBridge* bridge)
@@ -62,14 +62,9 @@ namespace AprX
         if (!m_services)
             return m_fallback.createViewport(session, parent);
 
-        DocumentSceneContext* ctx = sceneStore().ensure2D(session->id());
-#if BUILD_UI3D
-        if (ctx && session->threeD())
-            ctx = sceneStore().ensure3D(session->id());
-#endif
-        if (!ctx)
-            return m_fallback.createViewport(session, parent);
-
+        // S3 ②：上下文由 MultiDocService::createViewport 内部按维度解析/创建
+        // （resolveContext），工厂不再直建 ensure2D/ensure3D；失败由下方 widget/attached
+        // 判空捕获并降级占位面。
         CadUi::DocumentViewportCallbacks callbacks;
         const QString documentId = session->id();
         callbacks.onCursor2D = [this, documentId](double x, double y) {
@@ -121,7 +116,6 @@ namespace AprX
             return;
         }
         m_fallback.destroyViewport(documentId, viewport);
-        sceneStore().markViewportDetached(documentId);
     }
 }  // namespace AprX
 

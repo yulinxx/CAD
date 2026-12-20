@@ -33,6 +33,10 @@ struct DocumentLifecycleCallbacks
     std::function<void(const QString& documentId)> context3DReady;
     std::function<void(const QString& documentId)> contextReleasing;
     std::function<void(const QString& documentId)> activeChanged;
+    // 脏标志变化（documentId + 是否脏）；客户据此刻画标签/状态栏。
+    std::function<void(const QString& documentId, bool dirty)> documentDirtyChanged;
+    // 全部文档关停编排完成（shutdown 闸门放行）；客户据此收尾退出流程。
+    std::function<void()> shutdownCompleted;
 };
 
 class IMultiDocumentHost
