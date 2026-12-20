@@ -196,13 +196,14 @@ void handlerIsNotOwned();              // 路由器析构不 delete handler
 验证：AprilX 全量 ctest 106/106、April 全量 ctest 116/116；boundary 默认 + --strict /
 UiLayerCheck / UiProfile 全绿；`installAppEventFilter` 全仓库零命中；cpack dmg+zip 生成。
 
-### 已知 flaky（登记观察，不立项）
+### 已知 flaky（已定位根因，2026-12-20 修复）
 
-全新构建后第一次跑 ctest 出现过 1-2 个用例失败，复跑即绿；随后连跑 5 次全绿（116/116），
-无失败摘录可归档。疑似构建刚结束时的并行负载/时序竞态。时间敏感候选用例（供后续复现时定位）：
-`UICommonCommandKernelTests`（固定等待特征最明显）、`UiE2E`（唯一真 GUI 用例，CI 不跑）、
-`LicenseTests`（涉时钟）、`AsyncPipelineExecutorTests`、`ViewportRefreshTests`、`UiTstInteraction`。
-处置：若 CI 或后续复现（尤其 UiE2E / CommandKernel），再立项定位；建议构建后延迟/复跑一次再判失败。
+此前"全新构建后首跑偶发失败、复跑即绿"的真身是 `UiTstFileDialog`：DialogProbe 的对话框
+检索窗口只有 2s（200×10ms），并行 ctest 负载下 offscreen QFileDialog 出现慢于窗口 →
+`exec()` 永不返回 → 300s 全局超时。已修复：检索窗口加宽到 30s、超时兜底 reject 放行
+exec 并置 `timedOut` 显式失败。修复后 AprilX 并行全量连跑两次 106/106、April 116/116。
+时间敏感候选用例（若后续仍有偶发再查）：`UICommonCommandKernelTests`（固定等待）、
+`UiE2E`（唯一真 GUI 用例，CI 不跑）、`LicenseTests`（涉时钟）、`AsyncPipelineExecutorTests`。
 
 ### 真实窗口冒烟清单（唯一待办，开发机手工）
 
