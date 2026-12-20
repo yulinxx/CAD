@@ -205,14 +205,17 @@ exec 并置 `timedOut` 显式失败。修复后 AprilX 并行全量连跑两次 
 时间敏感候选用例（若后续仍有偶发再查）：`UICommonCommandKernelTests`（固定等待）、
 `UiE2E`（唯一真 GUI 用例，CI 不跑）、`LicenseTests`（涉时钟）、`AsyncPipelineExecutorTests`。
 
-### 真实窗口冒烟清单（唯一待办，开发机手工）
+### 真实窗口冒烟清单（✅ 全部通过，2026-12-20 用户在开发机验证）
 
 启动参数：AprilX 本地联调需 `APRILX_SKIP_LICENSE_GATE=1`（正式发布走许可闸门）。
+样例文件：`dist/smoke-assets/`（smoke-line.dxf / smoke-image.png / smoke-unsupported.txt）。
 
-1. **April 拖放导入**（cocoa）：拖一个 `.dxf` 进 April 主窗口（含 2D 视口内部，验证
-   QOpenGLWidget 子窗口不冒泡场景）→ 按扩展名接受并导入；拖不支持的扩展名 → 不接受（无导入）。
-2. **AprilX 拖放导入**：拖 `.dxf`/位图进 AprilX 窗口 → 落入活动文档；位图按锚点导入。
-3. **AprilX 导入对话框（选中路径）**：菜单 File → 导入 `file.import_dxf` → 弹出原生文件对话框
-   （标题 "Import DXF"、过滤器 "DXF (*.dxf)"）→ 选中文件 → 导入成功、场景更新。
-4. **AprilX 导入对话框（取消路径）**：同上 → 取消 → 命令视为已处理、无导入、无报错。
-5. **父窗口**：上述对话框均应挂在主窗口下（模态、居中于宿主），不得独立漂浮。
+1. ✅ **April 拖放导入**（cocoa）：拖 `.dxf` 进 2D 视口内部（QOpenGLWidget 子窗口不冒泡场景）
+   → 接受并导入；拖不支持的扩展名 → 不接受。
+2. ✅ **AprilX 拖放导入**：拖 `.dxf`/位图 → 落入活动文档；位图按锚点导入。
+3. ✅ **AprilX 导入对话框（选中路径）**：File → `file.import_dxf` → 弹出
+   "Import DXF / DXF (*.dxf)" 对话框（挂在主窗口下）→ 选文件 → 导入成功。
+4. ✅ **AprilX 导入对话框（取消路径）**：同上 → 取消 → 命令视为已处理、无导入、无报错。
+5. ✅ **父窗口**：对话框均挂在宿主主窗口下，未独立漂浮。
+
+后续：同场景已补 UiE2E 自动化（合成 drop + 驱动对话框选中/取消），一条命令可回归。

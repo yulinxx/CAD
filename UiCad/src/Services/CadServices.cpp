@@ -18,6 +18,7 @@
 
 #include <QCoreApplication>
 #include <QFileInfo>
+#include <QMainWindow>
 #include "Export/ExportDispatcher.h"
 #include "Import/ImportContext.h"
 #include "Import/ImportDispatcher.h"
@@ -644,8 +645,11 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         const CadUi::ImportCommandSpec* spec = CadUi::findImportCommandSpec(commandId);
         if (!spec)
             return false;
+        // 父窗口由调用方/宿主注入（S9 §2.5）：调用方未给时回退组合根主窗口，
+        // 对话框不得无主漂浮（与 AprilX dialog.file.open 的 shell 回退语义一致）。
         const QString path = FileDialogService::getOpenFileName(
-            parent, QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
+            parent ? parent : static_cast<QWidget*>(root.mainWindow()),
+            QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
         if (path.isEmpty())
             return true; // 用户取消也算已处理
         // 位图没有读取器：与拖放同一条判据分流到 ImageImporter（菜单选图不再报格式不支持）。
