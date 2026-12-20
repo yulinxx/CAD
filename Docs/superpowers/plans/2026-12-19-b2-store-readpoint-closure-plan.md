@@ -149,7 +149,7 @@
 - **设计偏差（重要）**：原计划的 `withActiveScene2D(op, error)` 回调签名传 `Eg::SceneManager&`/`LayerManager*` 具体类型；实施时公共头纯净性门禁（`UiCadPublicHeaders`）零容忍公共头出现 `Eg::`/引擎类型（仅两个冻结存量头有 cap），故改为 `ActiveSceneHandle` 不透明句柄（`void* scene/layers`），客户侧按 `ILaserJobService::startJob` 既有约定 cast 回具体类型。B2 目标（客户不持有 store）不受影响；类型安全代价在 P3「startJob 去 Engine 化」时一并消除。
 - **Services 扩展方式**：`activeSceneAccess()` 采用带默认空实现的虚方法（非纯虚），因为 `Services` 有 6 个派生类（含 4 个测试 fake）；`CadServices` override 返回 `MultiDocService`，未 build() 回退默认实现。
 - **层级门禁**：`CadLaserProcessPort.cpp` 曾因直连 `Engine2D/*` 头触发 `UiLayerCheck`，改为经客户侧 `DocumentSceneStore.h` 别名壳传递引擎完整类型后通过（B2 只消除 store 持有，不断引擎 include——后者属 P3）。
-- **既有基线问题（非 B2 引入）**：`UiTstInteraction::aprilRegistersFileDropHandler` 稳定失败；已在 B2 代码改动前的基线 `fb64f94d` 上验证同样失败，属 S9 批次遗留，与本计划无关。
+- **既有基线问题（非 B2 引入，后续批次已修复）**：`UiTstInteraction::aprilRegistersFileDropHandler` 曾在 AprilX 客户下失败。后经独立批次定位：根因不是产品 bug，而是该 April 专属断言漏了兄弟用例 `aprilDoesNotRegisterSampleArtifacts` 同款客户守卫——S9 设计明确将 AprilX 拖放列为非目标（无入口、`bindRuntime` 不注册 drop handler），AprilX 树里本应 SKIP。补 `if (module.strId != "april") QSKIP(...)` 后，April/AprilX 两棵树均绿、全量 ctest 106/106。
 - **验证**：UiCad/UiAprilX/AprilX.app 全量构建通过；AprilX ctest 2/2、UiCad_tstRuntime 通过、PublicHeaders 2/2、UiLayerCheck 通过；boundary 默认 + `--strict` OK（50 debt 均共享层）；全仓 `setSceneStore`/`m_sceneStore` 零残留。
 
 ## 风险与回滚

@@ -1984,6 +1984,10 @@ void InteractionTest::aprilRegistersFileDropHandler()
 {
     const CustomerModule module = createCustomerModule();
     ApiPtr<IApiObject> owner(module.owner);
+    // 与 aprilDoesNotRegisterSampleArtifacts 同款守卫：drop handler 注册是 April 生产客户的
+    // 专属契约；S9 设计明确将 AprilX 拖放列为非目标（无入口、bindRuntime 不注册）。
+    if (module.strId != QLatin1String("april"))
+        QSKIP("only enforced for the April production customer");
     ApiPtr<IShellRuntime> runtime(createShellRuntime(ShellServices{}));
     QVERIFY(runtime);
     auto* concrete = dynamic_cast<ShellRuntime*>(runtime.get());
