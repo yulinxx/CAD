@@ -503,7 +503,7 @@ private slots:
     void customerDialogBindingsAreValid();
     void aprilDoesNotRegisterSampleArtifacts();
     void customerRegistersAboutDialog();
-    void aprilRegistersFileDropHandler();
+    void customerRegistersFileDropHandler();
     void menuAndToolbarShareOneAction();
     void commandStateSyncsAllEntries();
     void contextMenuUsesSharedCommandActions();
@@ -1979,15 +1979,13 @@ void InteractionTest::customerRegistersAboutDialog()
 }
 
 // 拖放收口（S9）：客户不再自己装应用级过滤器；bindRuntime 时把 FileDropHandler 适配注册到
-// shell 的唯一 DropEventRouter，拆线（nullptr）时撤下。
-void InteractionTest::aprilRegistersFileDropHandler()
+// shell 的唯一 DropEventRouter，拆线（nullptr）时撤下。April（单文档）与 AprilX（多文档）都必须注册。
+void InteractionTest::customerRegistersFileDropHandler()
 {
     const CustomerModule module = createCustomerModule();
     ApiPtr<IApiObject> owner(module.owner);
-    // 与 aprilDoesNotRegisterSampleArtifacts 同款守卫：drop handler 注册是 April 生产客户的
-    // 专属契约；S9 设计明确将 AprilX 拖放列为非目标（无入口、bindRuntime 不注册）。
-    if (module.strId != QLatin1String("april"))
-        QSKIP("only enforced for the April production customer");
+    if (module.strId != QLatin1String("april") && module.strId != QLatin1String("aprilx"))
+        QSKIP("drop handler registration is enforced for the April/AprilX production customers");
     ApiPtr<IShellRuntime> runtime(createShellRuntime(ShellServices{}));
     QVERIFY(runtime);
     auto* concrete = dynamic_cast<ShellRuntime*>(runtime.get());

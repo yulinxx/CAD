@@ -48,6 +48,16 @@
 #include "Export/IExportWriter.h"
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportService.h"
+#include "Import/Readers/DxfImportReader.h"
+#include "Import/Readers/NativeImportReader.h"
+#include "Import/Readers/ObjImportReader.h"
+#include "Import/Readers/StepImportReader.h"
+#include "UiCad/Client/FileDropHandler.h"
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QImage>
+#include <QMimeData>
+#include <QUrl>
 #include "UiCad/src/UI/Documents/SceneDocument2D.h"
 #include "UiCad/src/UI/Render/SceneRefreshCoordinator.h"
 #include "UiCad/src/UI/Services/ViewportActionHub.h"
@@ -104,6 +114,29 @@ namespace
             return false;
         }
 
+        bool importFileGuarded(const QString& documentId, const QString& path,
+                               QString* error, QString* workbenchId) override
+        {
+            if (workbenchId)
+                *workbenchId = importWorkbenchId;
+            return importFileGuarded(documentId, path, error);
+        }
+
+        bool importImageAtGuarded(const QString& documentId, const QString& path,
+                                  double worldX, double worldY, QString* error) override
+        {
+            ++imageImportCalls;
+            seenImageDocumentId = documentId;
+            seenImagePath = path;
+            seenImageX = worldX;
+            seenImageY = worldY;
+            if (imageImportResult)
+                return true;
+            if (error)
+                *error = QStringLiteral("fake image import refused");
+            return false;
+        }
+
         bool withActiveScene2D(const CadUi::ActiveSceneOp& op, QString* error) override
         {
             ++sceneCalls;
@@ -140,6 +173,13 @@ namespace
         QString seenDocumentId;
         QString seenPath;
         bool importResult = true;
+        QString importWorkbenchId = QStringLiteral("2D");
+        int imageImportCalls = 0;
+        QString seenImageDocumentId;
+        QString seenImagePath;
+        double seenImageX = 0.0;
+        double seenImageY = 0.0;
+        bool imageImportResult = true;
         CadUi::ActiveSceneHandle sceneHandle;
         DocumentSceneStore* boundStore = nullptr;
     };
@@ -898,6 +938,354 @@ private slots:
         // 未注入回调是漏接线：qWarning + 返回未处理，不许伪装成用户取消。
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(".*not wired.*")));
         QVERIFY(!port.dispatch(QStringLiteral("file.import_dxf"), target));
+        runtime->shutdown();
+    }
+
+    // 带 filePath 的导入命令不经对话框，统一走活动场景访问口，并在成功后触发后处理；
+    // 位图按扩展名分流到图片导入（与拖放同一判据）。
+    void importWithFilePathUsesActiveSceneAccessAndPostImport()
+    {
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        TestActiveSceneAccess access;
+        CadCommandPort port;
+        port.attach(*runtime);
+        port.setActiveSceneAccess(&access);
+        QStringList postDocuments;
+        QStringList postWorkbenches;
+        port.setPostImportCallback([&](const QString& documentId, const QString& workbenchId) {
+            postDocuments.append(documentId);
+            postWorkbenches.append(workbenchId);
+        });
+
+        // 未注入对话框回调：显式提供 filePath 时不应要求弹窗。
+        const QVariantMap dxfTarget{{QStringLiteral("documentId"), QStringLiteral("doc-7")},
+            {QStringLiteral("kind"), QStringLiteral("2D")},
+            {QStringLiteral("filePath"), QStringLiteral("chosen.dxf")}};
+        QVERIFY(port.dispatch(QStringLiteral("file.import_dxf"), dxfTarget));
+        QCOMPARE(access.importCalls, 1);
+        QCOMPARE(access.seenDocumentId, QStringLiteral("doc-7"));
+        QCOMPARE(access.seenPath, QStringLiteral("chosen.dxf"));
+        QCOMPARE(postDocuments, QStringList{QStringLiteral("doc-7")});
+        QCOMPARE(postWorkbenches, QStringList{QStringLiteral("2D")});
+
+        const QVariantMap imageTarget{{QStringLiteral("documentId"), QStringLiteral("doc-7")},
+            {QStringLiteral("kind"), QStringLiteral("2D")},
+            {QStringLiteral("filePath"), QStringLiteral("picture.png")}};
+        QVERIFY(port.dispatch(QStringLiteral("file.import_image"), imageTarget));
+        QCOMPARE(access.imageImportCalls, 1);
+        QCOMPARE(access.seenImageDocumentId, QStringLiteral("doc-7"));
+        QCOMPARE(access.seenImagePath, QStringLiteral("picture.png"));
+        QCOMPARE(access.importCalls, 1);   // 图片不落入通用读取器导入
+        QCOMPARE(postDocuments.size(), 2);
+        QCOMPARE(postWorkbenches.last(), QStringLiteral("2D"));
+
+        // 导入失败不触发后处理（命令仍算已处理，错误由日志记录）。
+        access.importResult = false;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(".*Import failed.*")));
+        const QVariantMap failingTarget{{QStringLiteral("documentId"), QStringLiteral("doc-7")},
+            {QStringLiteral("kind"), QStringLiteral("2D")},
+            {QStringLiteral("filePath"), QStringLiteral("broken.dxf")}};
+        QVERIFY(port.dispatch(QStringLiteral("file.import_dxf"), failingTarget));
+        QCOMPARE(postDocuments.size(), 2);
+        runtime->shutdown();
+    }
+
+    // 2D/3D 工作台只能看到各自维度对应的格式：原生 .apr/.apr3d 按后缀拆分，
+    // 位图只属于 2D 工作台。
+    void importableExtensionsAreDimensionSpecific()
+    {
+        ImportDispatcher dispatcher;
+        dispatcher.registerReader(std::make_unique<DxfImportReader>());
+        dispatcher.registerReader(std::make_unique<StepImportReader>());
+        dispatcher.registerReader(std::make_unique<ObjImportReader>());
+        dispatcher.registerReader(std::make_unique<NativeImportReader>());
+
+        const QStringList exts2D = dispatcher.supportedExtensions(QStringLiteral("2D"));
+        const QStringList exts3D = dispatcher.supportedExtensions(QStringLiteral("3D"));
+        QVERIFY(exts2D.contains(QStringLiteral("dxf")));
+        QVERIFY(exts2D.contains(QStringLiteral("apr")));
+        QVERIFY(!exts2D.contains(QStringLiteral("apr3d")));
+        QVERIFY(!exts2D.contains(QStringLiteral("step")));
+        QVERIFY(!exts2D.contains(QStringLiteral("obj")));
+        QVERIFY(exts3D.contains(QStringLiteral("step")));
+        QVERIFY(exts3D.contains(QStringLiteral("obj")));
+        QVERIFY(exts3D.contains(QStringLiteral("apr3d")));
+        QVERIFY(!exts3D.contains(QStringLiteral("dxf")));
+        QVERIFY(!exts3D.contains(QStringLiteral("apr")));
+
+        ImportService service;
+        service.setDispatcher(&dispatcher);
+        const QStringList service2D = service.importableExtensions(QStringLiteral("2D"));
+        const QStringList service3D = service.importableExtensions(QStringLiteral("3D"));
+        QVERIFY(service2D.contains(QStringLiteral("dxf")));
+        QVERIFY(service2D.contains(QStringLiteral("png")));
+        QVERIFY(!service2D.contains(QStringLiteral("apr3d")));
+        QVERIFY(!service2D.contains(QStringLiteral("step")));
+        QVERIFY(service3D.contains(QStringLiteral("step")));
+        QVERIFY(service3D.contains(QStringLiteral("apr3d")));
+        QVERIFY(!service3D.contains(QStringLiteral("png")));
+        QVERIFY(!service3D.contains(QStringLiteral("dxf")));
+    }
+
+    // 多文档导入落点：2D 文件落在 2D 场景，网格文件按需懒创建 3D 场景并回报 3D 工作台。
+    void importFileGuardedReportsImportedWorkbenchAndLazilyCreates3D()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+
+        ImportDispatcher importDispatcher;
+        importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
+#if BUILD_UI3D
+        importDispatcher.registerReader(std::make_unique<OneMeshImportReader>());
+#endif
+        UnitManager unitManager;
+        ViewportActionHub actionHub;
+        DocumentSharedServices shared;
+        shared.viewportActionHub = &actionHub;
+        shared.unitManager = &unitManager;
+        shared.importDispatcher = &importDispatcher;
+        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
+            -> std::unique_ptr<IDocumentOperationBindings>
+        {
+            return createDocumentOperationBindings(context, shared, *store);
+        };
+        store->setSharedServices(shared);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        QVERIFY(a && a->operationBindings2D);
+        QVERIFY(!a->scene3D);
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString dxfPath = dir.filePath(QStringLiteral("input.dxf"));
+        {
+            QFile file(dxfPath);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("test reader container");
+        }
+        QString error;
+        QString workbenchId = QStringLiteral("unset");
+        QVERIFY2(services.activeSceneAccess().importFileGuarded(
+                     QStringLiteral("A"), dxfPath, &error, &workbenchId),
+            qPrintable(error));
+        QCOMPARE(workbenchId, QStringLiteral("2D"));
+        QCOMPARE(a->scene2D->entityCount(), size_t(2));
+        QVERIFY(!a->scene3D);
+
+#if BUILD_UI3D
+        const QString stepPath = dir.filePath(QStringLiteral("model.step"));
+        {
+            QFile file(stepPath);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("test reader container");
+        }
+        workbenchId.clear();
+        error.clear();
+        QVERIFY2(services.activeSceneAccess().importFileGuarded(
+                     QStringLiteral("A"), stepPath, &error, &workbenchId),
+            qPrintable(error));
+        QCOMPARE(workbenchId, QStringLiteral("3D"));
+        QVERIFY(a->scene3D);
+        QCOMPARE(a->scene3D->entityCount(), size_t(1));
+        QCOMPARE(a->scene2D->entityCount(), size_t(2));
+#endif
+        runtime->shutdown();
+    }
+
+    // 位图只能落到 2D 文档：2D 文档成功并可撤销，3D 文档明确拒绝。
+    void importImageAtGuardedAcceptsOnlyTwoDDocuments()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        identity.threeDIds.insert(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+
+        ImportDispatcher importDispatcher;
+        UnitManager unitManager;
+        ViewportActionHub actionHub;
+        DocumentSharedServices shared;
+        shared.viewportActionHub = &actionHub;
+        shared.unitManager = &unitManager;
+        shared.importDispatcher = &importDispatcher;
+        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
+            -> std::unique_ptr<IDocumentOperationBindings>
+        {
+            return createDocumentOperationBindings(context, shared, *store);
+        };
+        store->setSharedServices(shared);
+        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        QVERIFY(a && b);
+#if BUILD_UI3D
+        b = store->ensure3D(QStringLiteral("B"));
+        QVERIFY(b && b->scene3D);
+#endif
+
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString imagePath = dir.filePath(QStringLiteral("photo.png"));
+        QImage image(8, 8, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(imagePath));
+
+        QString error;
+        QVERIFY2(services.activeSceneAccess().importImageAtGuarded(
+                     QStringLiteral("A"), imagePath, 1.0, 2.0, &error),
+            qPrintable(error));
+        QCOMPARE(a->scene2D->entityCount(), size_t(1));
+        QVERIFY(a->scene2D->isDirty());
+
+#if BUILD_UI3D
+        error.clear();
+        QVERIFY(!services.activeSceneAccess().importImageAtGuarded(
+            QStringLiteral("B"), imagePath, 0.0, 0.0, &error));
+        QVERIFY(error.contains(QStringLiteral("2D documents")));
+        QCOMPARE(b->scene3D->entityCount(), size_t(0));
+#endif
+        runtime->shutdown();
+    }
+
+    // 拖放按当前工作台过滤扩展名，并通过文档导入回调落到活动文档（2D/3D 互斥）。
+    void fileDropHandlerFiltersByWorkbenchAndDelegatesToDocumentImport()
+    {
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        CadUi::FileDropHandler handler;
+        handler.setServices(&runtime->services());
+        handler.setCurrentWorkbenchId(QStringLiteral("2D"));
+        struct DropCall
+        {
+            QString path;
+            bool isImage = false;
+            QPointF anchor;
+        };
+        QList<DropCall> calls;
+        handler.setDocumentImportCallback([&](const QString& path, bool isImage, const QPointF& anchor) {
+            DropCall call;
+            call.path = path;
+            call.isImage = isImage;
+            call.anchor = anchor;
+            calls.append(call);
+            CadUi::ImportResult result;
+            result.ok = true;
+            result.workbenchId = isImage ? QStringLiteral("2D") : QStringLiteral("3D");
+            return result;
+        });
+
+        const QString dxfPath = QDir::temp().filePath(QStringLiteral("aprilx-drop.dxf"));
+        const QString imagePath = QDir::temp().filePath(QStringLiteral("aprilx-drop.png"));
+        const QString modelPath = QDir::temp().filePath(QStringLiteral("aprilx-drop.apr3d"));
+
+        // 2D 工作台：.apr3d 不可拖入；.dxf 与图片可拖入并分别分流。
+        {
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(modelPath)});
+            QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(!handler.handleDragEnter(&enter));
+            QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(!handler.handleDrop(&drop));
+            QVERIFY(calls.isEmpty());
+        }
+        {
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(dxfPath)});
+            QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(handler.handleDragEnter(&enter));
+            QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(handler.handleDrop(&drop));
+            QCOMPARE(calls.size(), 1);
+            QCOMPARE(calls.first().path, dxfPath);
+            QVERIFY(!calls.first().isImage);
+        }
+        {
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(imagePath)});
+            QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(handler.handleDrop(&drop));
+            QCOMPARE(calls.size(), 2);
+            QCOMPARE(calls.last().path, imagePath);
+            QVERIFY(calls.last().isImage);
+        }
+
+        // 3D 工作台：图片不可拖入；.apr3d 可拖入且按非位图导入。
+        handler.setCurrentWorkbenchId(QStringLiteral("3D"));
+        {
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(imagePath)});
+            QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(!handler.handleDragEnter(&enter));
+        }
+        {
+            QMimeData mime;
+            mime.setUrls({QUrl::fromLocalFile(modelPath)});
+            QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(handler.handleDragEnter(&enter));
+            QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QVERIFY(handler.handleDrop(&drop));
+            QCOMPARE(calls.size(), 3);
+            QCOMPARE(calls.last().path, modelPath);
+            QVERIFY(!calls.last().isImage);
+        }
         runtime->shutdown();
     }
 

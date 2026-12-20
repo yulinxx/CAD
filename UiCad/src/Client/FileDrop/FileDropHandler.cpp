@@ -38,6 +38,11 @@ void FileDropHandler::setScreenToWorldConverter(std::function<std::optional<QPoi
     m_screenToWorld = std::move(converter);
 }
 
+void FileDropHandler::setDocumentImportCallback(DocumentImportCallback callback)
+{
+    m_documentImport = std::move(callback);
+}
+
 void FileDropHandler::installAppEventFilter()
 {
     if (m_appFilterInstalled)
@@ -174,6 +179,23 @@ bool FileDropHandler::handleDrop(QDropEvent* event)
         }
 
         emit sigFileImported(filePath, false);
+
+        if (m_documentImport)
+        {
+            const ImportResult result = m_documentImport(filePath, files.isImageExtension(ext), anchorWorld);
+            if (result.ok)
+            {
+                ++successCount;
+            }
+            else
+            {
+                ++failedCount;
+                qWarning().noquote() << "[AprFileDropHandler] Document import failed:" << filePath
+                                     << result.error;
+            }
+            emit sigFileImported(filePath, result.ok);
+            continue;
+        }
 
         if (files.isImageExtension(ext))
         {

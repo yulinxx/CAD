@@ -30,9 +30,33 @@ public:
     virtual bool importFileGuarded(const QString& documentId, const QString& path,
                                    QString* error) = 0;
 
+    // 同 importFileGuarded，另经 workbenchId 返回导入实际落点工作台（"2D"/"3D"；未知为空）。
+    // 供多文档客户（AprilX）在 3D 内容落入 2D 文档时切换文档维度。
+    virtual bool importFileGuarded(const QString& documentId, const QString& path,
+                                   QString* error, QString* workbenchId)
+    {
+        if (workbenchId)
+            workbenchId->clear();
+        return importFileGuarded(documentId, path, error);
+    }
+
     // 在 lifecycle 守卫内把活动文档的场景/图层句柄交给回调。
     // op 返回是否成功；无活动文档/无 scene/关闭中返回 false 且不调 op。
     virtual bool withActiveScene2D(const ActiveSceneOp& op, QString* error) = 0;
+
+    // 在 lifecycle 守卫内把位图按世界锚点导入指定 2D 文档（拖放/菜单图片入口）。
+    // 3D 文档、文档不可用或关闭中返回 false 并填 error。
+    virtual bool importImageAtGuarded(const QString& documentId, const QString& path,
+                                      double worldX, double worldY, QString* error)
+    {
+        Q_UNUSED(documentId);
+        Q_UNUSED(path);
+        Q_UNUSED(worldX);
+        Q_UNUSED(worldY);
+        if (error)
+            *error = QStringLiteral("Image import is not available.");
+        return false;
+    }
 };
 
 // 空实现：未接线客户与测试用；两操作均失败并给出原因。

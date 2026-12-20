@@ -32,6 +32,16 @@ ImportDimension NativeImportReader::dimension() const
     return ImportDimension::Both;
 }
 
+ImportDimension NativeImportReader::dimensionForExtension(const QString& extension) const
+{
+    const QString ext = extension.toLower();
+    if (ext == QStringLiteral("apr3d"))
+        return ImportDimension::Dim3D;
+    if (ext == QStringLiteral("apr"))
+        return ImportDimension::Dim2D;
+    return ImportDimension::Both;
+}
+
 ImportResult NativeImportReader::read(const ImportContext& context, Fio::VecAprEntityPtr& outEntities)
 {
     // 检测是否为 3D 格式（.apr3d）

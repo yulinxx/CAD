@@ -31,6 +31,10 @@ public:
     bool dispatchImportCommand(const QString& commandId, QWidget* parent) override;
     void setPostImportCallbacks(WorkbenchSwitchCallback onSwitch, ViewportFitCallback onFit) override;
 
+    // 导入成功后的统一后处理（切换工作台 + 适配视图）。各导入入口内部已调用；
+    // 直连导入服务、拿不到本适配器返回值的命令路径（dispatchImportCommand）由调用方补调。
+    void notifyImportFinished(const ImportResult& result);
+
     void setExtensionsCallback(ExtensionsCallback cb) { m_extensions = std::move(cb); }
     void setImportOneCallback(ImportOneCallback cb) { m_importOne = std::move(cb); }
     void setImportImageCallback(ImportImageCallback cb) { m_importImage = std::move(cb); }

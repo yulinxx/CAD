@@ -7,6 +7,8 @@
 #include <functional>
 #include <optional>
 
+#include "UiCad/Files.h"
+
 class QDragEnterEvent;
 class QDragMoveEvent;
 class QDragLeaveEvent;
@@ -44,6 +46,12 @@ public:
     /// 设置屏幕全局坐标 → 世界坐标转换回调（用于把导入位置放到鼠标松开处）。
     void setScreenToWorldConverter(std::function<std::optional<QPointF>(const QPoint&)> converter);
 
+    /// 多文档客户（如 AprilX）：把拖放文件导入当前活动文档，而不是单文档 IImportExport。
+    /// 参数：filePath、是否位图、位图世界锚点；返回导入结果。未设置时回退 files() 单文档路径。
+    using DocumentImportCallback = std::function<ImportResult(const QString& filePath, bool isImage,
+                                                             const QPointF& anchorWorld)>;
+    void setDocumentImportCallback(DocumentImportCallback callback);
+
     // 处理 QDragEnterEvent — 仅在拖入受支持扩展名的文件时 accept
     bool handleDragEnter(QDragEnterEvent* event);
     bool handleDragMove(QDragMoveEvent* event);
@@ -64,6 +72,7 @@ private:
     Services* m_services{ nullptr };
     QString m_currentWorkbenchId;
     std::function<std::optional<QPointF>(const QPoint&)> m_screenToWorld;
+    DocumentImportCallback m_documentImport;
     bool m_appFilterInstalled{ false };
 };
 } // namespace CadUi

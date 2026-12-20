@@ -22,6 +22,8 @@ struct ImportResult
     bool ok{false};
     int documentsCreated{0};
     QString error;
+    // 导入落点工作台（"2D"/"3D"）；空表示实现未提供。拖放/菜单导入后据此切换工作台。
+    QString workbenchId;
 };
 
 struct FileImportOptions

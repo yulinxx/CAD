@@ -64,6 +64,13 @@ namespace CadUi
     struct IDocumentOperationBindings : IDocumentExportBinding
     {
         virtual bool importFile(const QString&, QString* error) { Q_UNUSED(error); return false; }
+        // 同 importFile，另经 workbenchId 返回导入实际落点工作台（"2D"/"3D"；未知为空）。
+        virtual bool importFileWithResult(const QString& path, QString* error, QString* workbenchId)
+        {
+            if (workbenchId)
+                workbenchId->clear();
+            return importFile(path, error);
+        }
         void exportFile(const DocumentExportRequestInternal& request,
             const std::function<void(bool, const QString&)>& completion) override
         {

@@ -6,6 +6,7 @@
 
 #include "CadCommandPort.h"
 
+#include <QFileInfo>
 #include <QSet>
 
 #include "UiCad/commands/CadCommandExecution.h"
@@ -37,20 +38,41 @@ namespace AprX
             return m_importDispatcher(commandId, params);
         if (!m_sceneAccess)
             return false;
-        if (!m_importDialog)
-        {
-            // 不伪装成"用户取消"：漏接线要让上层知道命令未被处理。
-            qWarning().noquote() << "[AprilX/CadCommandPort] import dialog callback not wired; refusing to prompt for"
-                                 << commandId;
-            return false;
-        }
-        const QString path = m_importDialog(spec->title, spec->filter);
+        QString path = params.value(QStringLiteral("filePath")).toString();
         if (path.isEmpty())
-            return true;   // 用户取消也算已处理
+        {
+            if (!m_importDialog)
+            {
+                // 不伪装成"用户取消"：漏接线要让上层知道命令未被处理。
+                qWarning().noquote() << "[AprilX/CadCommandPort] import dialog callback not wired; refusing to prompt for"
+                                     << commandId;
+                return false;
+            }
+            path = m_importDialog(spec->title, spec->filter);
+            if (path.isEmpty())
+                return true;   // 用户取消也算已处理
+        }
         // B2：取 ctx/lifecycle 守卫/导入下沉到 UiCad 的 IActiveSceneAccess。
+        // 位图没有读取器：与拖放同一条判据分流到图片导入（仅 2D 文档）。
         QString error;
-        if (!m_sceneAccess->importFileGuarded(documentId, path, &error) && !error.isEmpty())
+        bool ok = false;
+        QString workbenchId;
+        const QString suffix = QFileInfo(path).suffix().toLower();
+        const bool isImage = m_services && m_services->files().isImageExtension(suffix);
+        if (isImage)
+        {
+            ok = m_sceneAccess->importImageAtGuarded(documentId, path, 0.0, 0.0, &error);
+            if (ok)
+                workbenchId = QStringLiteral("2D");
+        }
+        else
+        {
+            ok = m_sceneAccess->importFileGuarded(documentId, path, &error, &workbenchId);
+        }
+        if (!ok && !error.isEmpty())
             qWarning().noquote() << "[AprilX/CadCommandPort] Import failed:" << error;
+        if (ok && m_postImport)
+            m_postImport(documentId, workbenchId);
         return true;
     }
 
@@ -97,17 +119,13 @@ namespace AprX
             && m_toolCommandHandler(documentId, toolName))
             return true;
 
-        // 导入：无 filePath 时走对话框（QML/上层未提供路径的兼容路径）。
-        if (commandId.startsWith(QLatin1String("file.import")) && params.value(QStringLiteral("filePath")).toString().isEmpty())
+        // 导入：统一经 tryDispatchImport（无 filePath 时弹对话框；位图分流到图片导入）。
+        if (commandId.startsWith(QLatin1String("file.import")))
             return tryDispatchImport(commandId, params);
 
         const auto r = m_services->multiDocument().executeCommand(documentId, commandId, params);
         if (r.state == CadUi::CadCommandState::Unmapped)
-        {
-            if (commandId.startsWith(QLatin1String("file.import")))
-                return tryDispatchImport(commandId, params);
             return false;
-        }
         return r.state == CadUi::CadCommandState::Succeeded;
     }
 }  // namespace AprX

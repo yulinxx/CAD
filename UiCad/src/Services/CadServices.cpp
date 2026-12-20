@@ -17,6 +17,7 @@
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include "Export/ExportDispatcher.h"
 #include "Import/ImportContext.h"
 #include "Import/ImportDispatcher.h"
@@ -73,6 +74,7 @@ CadUi::ImportResult toCadUiImportResult(const ::ImportResult& imported)
     out.ok = imported.success;
     out.documentsCreated = imported.entityCount;
     out.error = imported.message;
+    out.workbenchId = imported.usedWorkbenchId;
     return out;
 }
 
@@ -636,7 +638,7 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         opts.autoFit = options.autoFit;
         return toCadUiImportResult(svc->importFile(path, opts));
     });
-    m_files.setDispatchCallback([&root](const QString& commandId, QWidget* parent) {
+    m_files.setDispatchCallback([this, &root](const QString& commandId, QWidget* parent) {
         if (!CadUi::isImportCommand(commandId))
             return false;
         const CadUi::ImportCommandSpec* spec = CadUi::findImportCommandSpec(commandId);
@@ -646,6 +648,14 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
             parent, QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
         if (path.isEmpty())
             return true; // 用户取消也算已处理
+        // 位图没有读取器：与拖放同一条判据分流到 ImageImporter（菜单选图不再报格式不支持）。
+        if (ImportService::isImageExtension(QFileInfo(path).suffix().toLower()))
+        {
+            const CadUi::ImportResult imageResult = m_files.importImageAt(path, 0.0, 0.0);
+            if (!imageResult.ok)
+                qWarning().noquote() << "[FilesAdapter] Image import failed:" << imageResult.error;
+            return true;
+        }
         ImportService* svc = root.importService();
         if (!svc)
             return false;
@@ -655,6 +665,8 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         ::ImportResult result = svc->importFile(path, opts);
         if (!result.success)
             qWarning().noquote() << "[FilesAdapter] Import failed:" << result.message;
+        // 直连导入服务拿不到 FilesAdapter 的返回值，后处理（切换工作台/适配视图）在此补调。
+        m_files.notifyImportFinished(toCadUiImportResult(result));
         return true;
     });
     m_files.setIsImageExtensionCallback([&root](const QString& extension) {
@@ -674,6 +686,7 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         const bool ok = ImageImporter::importFromFile(
             path, scene, root.layerManager(), QPointF(worldX, worldY), nullptr, edit, false);
         result.ok = ok;
+        result.workbenchId = QStringLiteral("2D");
         if (!ok)
             result.error = QStringLiteral("Image import failed: %1").arg(path);
         return result;

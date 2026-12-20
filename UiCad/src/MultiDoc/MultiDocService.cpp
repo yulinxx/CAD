@@ -18,6 +18,7 @@
 #include "UiCad/Kit/SceneTree.h"
 #include "UiCad/Services.h"
 #include "../../ports/DefaultViewportFactory.h"
+#include "../../UI/2D/Src/Adapter/ImageImporter.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
 #include "UI2D/Service/EntityPropertyModel2D.h"
 #include "UI/Documents/SceneTreeBuilder2D.h"
@@ -429,8 +430,35 @@ bool MultiDocService::importFile(const QString& documentId, const QString& path,
 
 bool MultiDocService::importFileGuarded(const QString& documentId, const QString& path, QString* error)
 {
+    return importFileGuarded(documentId, path, error, nullptr);
+}
+
+bool MultiDocService::importFileGuarded(const QString& documentId, const QString& path,
+                                        QString* error, QString* workbenchId)
+{
     DocumentSceneContext* ctx = resolveContext(documentId);
     if (!ctx || !ctx->operationBindings2D || !ctx->lifecycle
+        || !ctx->lifecycle->beginSynchronousOperation())
+    {
+        if (error)
+            *error = QStringLiteral("Document is not available or is closing.");
+        if (workbenchId)
+            workbenchId->clear();
+        return false;
+    }
+    struct CloseGuard
+    {
+        DocumentLifecycle* lifecycle;
+        ~CloseGuard() { lifecycle->endSynchronousOperation(); }
+    } closeGuard{ctx->lifecycle};
+    return ctx->operationBindings2D->importFileWithResult(path, error, workbenchId);
+}
+
+bool MultiDocService::importImageAtGuarded(const QString& documentId, const QString& path,
+                                           double worldX, double worldY, QString* error)
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx || !ctx->scene2D || !ctx->sceneEdit2D || !ctx->lifecycle
         || !ctx->lifecycle->beginSynchronousOperation())
     {
         if (error)
@@ -442,7 +470,17 @@ bool MultiDocService::importFileGuarded(const QString& documentId, const QString
         DocumentLifecycle* lifecycle;
         ~CloseGuard() { lifecycle->endSynchronousOperation(); }
     } closeGuard{ctx->lifecycle};
-    return ctx->operationBindings2D->importFile(path, error);
+    if (m_store.isThreeD(ctx->documentId))
+    {
+        if (error)
+            *error = QStringLiteral("Images can only be imported into 2D documents.");
+        return false;
+    }
+    const bool ok = ImageImporter::importFromFile(path, ctx->scene2D.get(), ctx->layerManager2D.get(),
+        QPointF(worldX, worldY), nullptr, ctx->sceneEdit2D.get(), false);
+    if (!ok && error)
+        *error = QStringLiteral("Image import failed: %1").arg(path);
+    return ok;
 }
 
 bool MultiDocService::withActiveScene2D(const ActiveSceneOp& op, QString* error)

@@ -124,27 +124,32 @@ QStringList ImportDispatcher::supportedExtensions(const QString& workbenchId) co
 
     for (const auto& r : m_readers)
     {
-        const ImportDimension dim = r->dimension();
+        // 逐扩展名判定维度：原生 .apr/.apr3d 由同一读取器承载，但 2D/3D 工作台
+        // 只应看到各自对应的后缀。
+        for (const QString& ext : r->supportedExtensions())
+        {
+            const ImportDimension dim = r->dimensionForExtension(ext);
 
-        // 判断该读取器是否与当前工作台兼容
-        bool compatible = false;
-        if (dim == ImportDimension::Both)
-        {
-            // 通用格式（如图片、Native 同时支持 2D/3D）总是兼容
-            compatible = true;
-        }
-        else if (is2DWorkbench && dim == ImportDimension::Dim2D)
-        {
-            compatible = true;
-        }
-        else if (is3DWorkbench && dim == ImportDimension::Dim3D)
-        {
-            compatible = true;
-        }
+            // 判断该扩展名是否与当前工作台兼容
+            bool compatible = false;
+            if (dim == ImportDimension::Both)
+            {
+                // 通用格式（如图片、Native 同时支持 2D/3D）总是兼容
+                compatible = true;
+            }
+            else if (is2DWorkbench && dim == ImportDimension::Dim2D)
+            {
+                compatible = true;
+            }
+            else if (is3DWorkbench && dim == ImportDimension::Dim3D)
+            {
+                compatible = true;
+            }
 
-        if (compatible)
-        {
-            exts.append(r->supportedExtensions());
+            if (compatible)
+            {
+                exts.append(ext);
+            }
         }
     }
 

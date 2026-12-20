@@ -61,7 +61,11 @@ public:
 
     // IActiveSceneAccess
     bool importFileGuarded(const QString& documentId, const QString& path, QString* error) override;
+    bool importFileGuarded(const QString& documentId, const QString& path,
+                           QString* error, QString* workbenchId) override;
     bool withActiveScene2D(const ActiveSceneOp& op, QString* error) override;
+    bool importImageAtGuarded(const QString& documentId, const QString& path,
+                              double worldX, double worldY, QString* error) override;
 
     // ISceneBinding
     void setChangeHandler(ChangeHandler handler) override;

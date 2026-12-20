@@ -36,10 +36,17 @@ namespace CadUi
 
             bool importFile(const QString& path, QString* error) override
             {
+                return importFileWithResult(path, error, nullptr);
+            }
+
+            bool importFileWithResult(const QString& path, QString* error, QString* workbenchId) override
+            {
                 if (!importService)
                 {
                     if (error)
                         *error = QStringLiteral("Import service is unavailable for this document.");
+                    if (workbenchId)
+                        workbenchId->clear();
                     return false;
                 }
                 ImportOptions options;
@@ -48,6 +55,8 @@ namespace CadUi
                 const ::ImportResult result = importService->importFile(path, options);
                 if (!result.success && error)
                     *error = result.message;
+                if (workbenchId)
+                    *workbenchId = result.success ? result.usedWorkbenchId : QString();
                 return result.success;
             }
         };

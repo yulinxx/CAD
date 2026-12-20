@@ -12,6 +12,7 @@ private slots:
     void delegatesImportImageAndExtensions();
     void progressImportFallsBackToImportFile();
     void dispatchImportCommandOnlyForImportCommands();
+    void postImportCallbacksFireOnlyOnSuccess();
 };
 
 void TstFilesAdapter::delegatesImportImageAndExtensions()
@@ -87,6 +88,68 @@ void TstFilesAdapter::dispatchImportCommandOnlyForImportCommands()
     QCOMPARE(dispatchCalls, 1);
     QVERIFY(!adapter.dispatchImportCommand(QStringLiteral("edit.undo"), nullptr));
     QCOMPARE(dispatchCalls, 1);
+}
+
+void TstFilesAdapter::postImportCallbacksFireOnlyOnSuccess()
+{
+    CadUi::FilesAdapter adapter([](const QStringList&) { return CadUi::ImportResult{}; });
+    QStringList switched;
+    int fitCalls = 0;
+    adapter.setPostImportCallbacks([&](const QString& workbenchId) { switched.append(workbenchId); },
+        [&]() { ++fitCalls; });
+
+    adapter.setImportOneCallback([](const QString&, const CadUi::FileImportOptions&) {
+        CadUi::ImportResult result;
+        result.ok = false;
+        result.workbenchId = QStringLiteral("3D");
+        return result;
+    });
+    QVERIFY(!adapter.importFile(QStringLiteral("bad.step"), {}).ok);
+    QVERIFY(switched.isEmpty());
+    QCOMPARE(fitCalls, 0);
+
+    adapter.setImportOneCallback([](const QString&, const CadUi::FileImportOptions&) {
+        CadUi::ImportResult result;
+        result.ok = true;
+        result.workbenchId = QStringLiteral("3D");
+        return result;
+    });
+    QVERIFY(adapter.importFile(QStringLiteral("good.step"), {}).ok);
+    QCOMPARE(switched, QStringList{QStringLiteral("3D")});
+    QCOMPARE(fitCalls, 1);
+
+    // 未提供 workbenchId 时只适配视图，不切工作台。
+    adapter.setImportOneCallback([](const QString&, const CadUi::FileImportOptions&) {
+        CadUi::ImportResult result;
+        result.ok = true;
+        return result;
+    });
+    QVERIFY(adapter.importFile(QStringLiteral("other.dxf"), {}).ok);
+    QCOMPARE(switched.size(), 1);
+    QCOMPARE(fitCalls, 2);
+
+    // 带进度分支同样触发后处理（不重复触发）。
+    adapter.setImportWithProgressCallback([](const QString&, const CadUi::FileImportOptions&, QWidget*) {
+        CadUi::ImportResult result;
+        result.ok = true;
+        result.workbenchId = QStringLiteral("2D");
+        return result;
+    });
+    QVERIFY(adapter.importFileWithProgress(QStringLiteral("image.dxf"), {}, nullptr).ok);
+    QCOMPARE(switched.size(), 2);
+    QCOMPARE(switched.last(), QStringLiteral("2D"));
+    QCOMPARE(fitCalls, 3);
+
+    // 位图入口同样触发后处理。
+    adapter.setImportImageCallback([](const QString&, double, double) {
+        CadUi::ImportResult result;
+        result.ok = true;
+        result.workbenchId = QStringLiteral("2D");
+        return result;
+    });
+    QVERIFY(adapter.importImageAt(QStringLiteral("photo.png"), 0.0, 0.0).ok);
+    QCOMPARE(switched.size(), 3);
+    QCOMPARE(fitCalls, 4);
 }
 
 QTEST_MAIN(TstFilesAdapter)

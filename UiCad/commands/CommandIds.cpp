@@ -10,14 +10,14 @@ const ImportCommandSpec* importCommandSpecs(std::size_t& count)
 {
     static const ImportCommandSpec specs[] = {
         { "file.import_all", "Import", "All Supported (*.*)" },
-        { "file.import_model", "Import 3D Model", "3D Models (*.obj *.stl *.step *.stp *.iges *.igs)" },
+        { "file.import_model", "Import 3D Model", "3D Models (*.obj *.stl *.step *.stp *.apr3d)" },
         { "file.import_dxf", "Import DXF", "DXF (*.dxf)" },
         { "file.import_plt", "Import PLT", "PLT (*.plt *.hpgl)" },
-        { "file.import_svg", "Import SVG", "SVG (*.svg)" },
+        { "file.import_svg", "Import SVG", "SVG (*.svg *.svgz)" },
         { "file.import_pdf", "Import PDF", "PDF (*.pdf)" },
         { "file.import_ai", "Import AI", "AI (*.ai)" },
-        { "file.import_ug", "Import UG", "UG (*.prt)" },
-        { "file.import_image", "Import Image", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp)" },
+        { "file.import_ug", "Import UG", "UG (*.igs *.iges)" },
+        { "file.import_image", "Import Image", "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff *.webp *.tga)" },
         { "file.import_step", "Import STEP", "STEP (*.step *.stp)" },
         { "file.import_obj", "Import OBJ", "OBJ (*.obj)" },
         { "file.import_stl", "Import STL", "STL (*.stl)" },
