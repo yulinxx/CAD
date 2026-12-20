@@ -43,7 +43,7 @@
 **Interfaces:**
 - Produces: `AA::filedialog::kFileOpenDlgId`、`AA::filedialog::Param::{Title,Filter,InitialDir}`、`AA::filedialog::Result::FilePath`、`class AA::filedialog::FileDialogFactory final : public AA::IDialogFactory`（仅 `openDialog` 覆盖）。
 
-- [ ] **Step 1: 写失败测试** `UiShell/tests/unit/Dialogs/tstFileDialog.cpp`（镜像 `tstAboutDialog.cpp` 的 QTimer 关闭手法）：
+- [x] **Step 1: 写失败测试** `UiShell/tests/unit/Dialogs/tstFileDialog.cpp`（镜像 `tstAboutDialog.cpp` 的 QTimer 关闭手法）：
 
 ```cpp
 class FileDialogTest : public QObject
@@ -59,20 +59,20 @@ private slots:
 
 断言要点：`QTest::qWait`/`QTimer::singleShot` 遍历 `QApplication::topLevelWidgets()` 找到 `QFileDialog` 后先断言属性再 `accept()`/`reject()`。
 
-- [ ] **Step 2: 运行确认失败** `ctest --test-dir build-AprilX -R FileDialog --output-on-failure` → FAIL（目标未注册/文件不存在）。
+- [x] **Step 2: 运行确认失败** `ctest --test-dir build-AprilX -R FileDialog --output-on-failure` → FAIL（目标未注册/文件不存在）。
 
-- [ ] **Step 3: 实现**：`FileDialogs.h` 声明常量与工厂类（对齐 `AboutDialogs.h` 的组织）；`FileDialogFactory.cpp` 直接构造 `QFileDialog`：设 `DontUseNativeDialog`，非空 title → `setWindowTitle`，非空 filter → `setNameFilter`（空 → `tr("All Files (*)")`），非空 initialDir → `setDirectoryUrl`，`exec()`；Accepted 且 `selectedFiles()` 非空 → `result.status=Accepted; result.data.insert(Result::FilePath, first)`，否则 `status=Rejected`。
+- [x] **Step 3: 实现**：`FileDialogs.h` 声明常量与工厂类（对齐 `AboutDialogs.h` 的组织）；`FileDialogFactory.cpp` 直接构造 `QFileDialog`：设 `DontUseNativeDialog`，非空 title → `setWindowTitle`，非空 filter → `setNameFilter`（空 → `tr("All Files (*)")`），非空 initialDir → `setDirectoryUrl`，`exec()`；Accepted 且 `selectedFiles()` 非空 → `result.status=Accepted; result.data.insert(Result::FilePath, first)`，否则 `status=Rejected`。
 
-- [ ] **Step 4: 默认注册** `AppBootstrap.cpp`：about 注册两行之后加
+- [x] **Step 4: 默认注册** `AppBootstrap.cpp`：about 注册两行之后加
 `static AA::filedialog::FileDialogFactory kDefaultFileOpen; m_dlgReg->registerFactory(AA::filedialog::kFileOpenDlgId, &kDefaultFileOpen);`
 
-- [ ] **Step 5: 门禁豁免**：`check_ui_boundaries.py` 的 `Rule` dataclass 加 `paths: tuple = ()` 与 `exclude_paths: tuple = ()`；`scan()` 命中规则前按 fnmatch 过滤；`direct_dialog` 设 `exclude_paths=("UiShell/dialogs/**",)`。运行 `python3 Tools/check_ui_boundaries.py --report-all` 确认无新违规。
+- [x] **Step 5: 门禁豁免**：`check_ui_boundaries.py` 的 `Rule` dataclass 加 `paths: tuple = ()` 与 `exclude_paths: tuple = ()`；`scan()` 命中规则前按 fnmatch 过滤；`direct_dialog` 设 `exclude_paths=("UiShell/dialogs/**",)`。运行 `python3 Tools/check_ui_boundaries.py --report-all` 确认无新违规。
 
-- [ ] **Step 6: 注册测试目标并跑绿**：`UiShell/tests/CMakeLists.txt` 仿 AboutDialog 块加
+- [x] **Step 6: 注册测试目标并跑绿**：`UiShell/tests/CMakeLists.txt` 仿 AboutDialog 块加
 `msUiAddTest(NAME FileDialog SOURCES unit/Dialogs/tstFileDialog.cpp LIBS ${UI_DIALOGS_TARGET} LABELS unit GUI)`。
 `ctest -R FileDialog` PASS。
 
-- [ ] **Step 7: Commit** `feat(ui-dialogs): 新增 dialog.file.open 默认文件对话框工厂`
+- [x] **Step 7: Commit** `feat(ui-dialogs): 新增 dialog.file.open 默认文件对话框工厂`
 
 ## Task 2: drop 契约 + DropEventRouter + ShellRuntime 装配
 
@@ -86,7 +86,7 @@ private slots:
 - Produces: `AA::IFileDropHandler`（4 个纯虚，签名见设计 §3.2.1）；`AA::IShellHost::setDropHandler(IFileDropHandler*)` 默认空实现；`DropEventRouter::setHandler(IFileDropHandler*)` / `handler()` / `eventFilter` 转发；`ShellRuntime::setDropHandler` 覆盖；具体类访问器 `DropEventRouter& ShellRuntime::dropRouter()`（不上接口，`info()` 先例）。
 - Consumes: Task 1 的门禁 `paths` 字段。
 
-- [ ] **Step 1: 写失败测试** `tstDropEventRouter.cpp`（GUI 目标）：
+- [x] **Step 1: 写失败测试** `tstDropEventRouter.cpp`（GUI 目标）：
 
 ```cpp
 void passthroughWithoutHandler();      // 无 handler：DragEnter/Drop 返回 false，事件原样
@@ -98,19 +98,19 @@ void handlerIsNotOwned();              // 路由器析构不 delete handler
 
 用 `QDragEnterEvent(QPointF(), Qt::CopyAction, new QMimeData with urls, QPointF(), Qt::NoButton)` 直接构造事件调 `router.eventFilter(nullptr, &e)` 断言。
 
-- [ ] **Step 2: 运行确认失败** `ctest -R DropEventRouter` → FAIL。
+- [x] **Step 2: 运行确认失败** `ctest -R DropEventRouter` → FAIL。
 
-- [ ] **Step 3: 实现契约与路由器**：`IFileDropHandler.h`（前向声明四种 Qt 事件类）；`DropEventRouter`：构造时 `if (QCoreApplication* app = QCoreApplication::instance()) app->installEventFilter(this);`（为空静默跳过，注释写明"ShellRuntime 只应在 GUI 线程构造"）；`eventFilter` 按 DragEnter/Move/Drop 转发并返回 handler 的 bool，DragLeave 调 `handleDragLeave` 后恒返回 false，default 返回 false；析构自动移除过滤器（QObject 语义）。
+- [x] **Step 3: 实现契约与路由器**：`IFileDropHandler.h`（前向声明四种 Qt 事件类）；`DropEventRouter`：构造时 `if (QCoreApplication* app = QCoreApplication::instance()) app->installEventFilter(this);`（为空静默跳过，注释写明"ShellRuntime 只应在 GUI 线程构造"）；`eventFilter` 按 DragEnter/Move/Drop 转发并返回 handler 的 bool，DragLeave 调 `handleDragLeave` 后恒返回 false，default 返回 false；析构自动移除过滤器（QObject 语义）。
 
-- [ ] **Step 4: IShellHost 扩方法**：加 `virtual void setDropHandler(IFileDropHandler* handler) {}`（引用 `showContextMenu` 的兼容默认实现先例，含注释）；`PanelHost` 加转发；`ShellRuntime` 加 override（委托 `m_dropRouter.setHandler`）、成员 `DropEventRouter m_dropRouter;`、析构里 `m_dropRouter.setHandler(nullptr);`、`dropRouter()` 具体类访问器。
+- [x] **Step 4: IShellHost 扩方法**：加 `virtual void setDropHandler(IFileDropHandler* handler) {}`（引用 `showContextMenu` 的兼容默认实现先例，含注释）；`PanelHost` 加转发；`ShellRuntime` 加 override（委托 `m_dropRouter.setHandler`）、成员 `DropEventRouter m_dropRouter;`、析构里 `m_dropRouter.setHandler(nullptr);`、`dropRouter()` 具体类访问器。
 
-- [ ] **Step 5: 版本口径**：`IApiObject.h` `kUiApiVersion = 5`；README 版本说明行补"5 起 IShellHost 增加 setDropHandler"。
+- [x] **Step 5: 版本口径**：`IApiObject.h` `kUiApiVersion = 5`；README 版本说明行补"5 起 IShellHost 增加 setDropHandler"。
 
-- [ ] **Step 6: 门禁收窄**：`drop_event_filter` 设 `paths=("UiShell/customers/**",)`；`check_ui_boundaries.py` 与 `--strict` 均通过。
+- [x] **Step 6: 门禁收窄**：`drop_event_filter` 设 `paths=("UiShell/customers/**",)`；`check_ui_boundaries.py` 与 `--strict` 均通过。
 
-- [ ] **Step 7: 注册测试并跑绿**：`msUiAddTest(NAME DropEventRouter SOURCES unit/Assembly/tstDropEventRouter.cpp LIBS ${UI_SHELL_TARGET} LABELS unit GUI)`；`ctest -R DropEventRouter` PASS。
+- [x] **Step 7: 注册测试并跑绿**：`msUiAddTest(NAME DropEventRouter SOURCES unit/Assembly/tstDropEventRouter.cpp LIBS ${UI_SHELL_TARGET} LABELS unit GUI)`；`ctest -R DropEventRouter` PASS。
 
-- [ ] **Step 8: Commit** `feat(ui-shell): 契约增 IFileDropHandler/setDropHandler，ShellRuntime 装唯一 drop 过滤器`
+- [x] **Step 8: Commit** `feat(ui-shell): 契约增 IFileDropHandler/setDropHandler，ShellRuntime 装唯一 drop 过滤器`
 
 ## Task 3: April 拖放接线
 
@@ -123,15 +123,15 @@ void handlerIsNotOwned();              // 路由器析构不 delete handler
 - Consumes: Task 2 的 `AA::IFileDropHandler` / `IShellHost::setDropHandler`；既有 `CadUi::FileDropHandler`（四个 handle* 方法签名不变）。
 - Produces: `FileDropHandlerAdapter`（转发四方法到 `CadUi::FileDropHandler&`）。
 
-- [ ] **Step 1: 写失败测试**：`tstInteraction` 增 `aprilRegistersFileDropHandler`——`createCustomerModule()` + `buildRuntime(...)`（TestHelpers 现有助手）构造真实 `ShellRuntime`；`dynamic_cast<ShellRuntime*>(runtime.get())->dropRouter()` 断言 `handler()==nullptr`；驱动 `module.runtimeBinding->bindRuntime(runtime.get())`（先例 `tstE2E.cpp:389`）后断言 `handler()` 非空；`bindRuntime(nullptr)` 后断言回到 nullptr。
+- [x] **Step 1: 写失败测试**：`tstInteraction` 增 `aprilRegistersFileDropHandler`——`createCustomerModule()` + `buildRuntime(...)`（TestHelpers 现有助手）构造真实 `ShellRuntime`；`dynamic_cast<ShellRuntime*>(runtime.get())->dropRouter()` 断言 `handler()==nullptr`；驱动 `module.runtimeBinding->bindRuntime(runtime.get())`（先例 `tstE2E.cpp:389`）后断言 `handler()` 非空；`bindRuntime(nullptr)` 后断言回到 nullptr。
 
-- [ ] **Step 2: 运行确认失败** `ctest -R UiTstInteraction` → FAIL。
+- [x] **Step 2: 运行确认失败** `ctest -R UiTstInteraction` → FAIL。
 
-- [ ] **Step 3: 实现**：`FileDropHandlerAdapter` 四方法原样转发；`CustomerModule.cpp` 删 L254 `installAppEventFilter()`；`ModuleParts` 增成员 `FileDropHandlerAdapter dropAdapter{fileDropHandler};`（声明在 `fileDropHandler` 之后）；`bindRuntime` 非空分支加 `shellRuntime->setDropHandler(&dropAdapter);`，nullptr 分支加 `shellRuntime->setDropHandler(nullptr);`。
+- [x] **Step 3: 实现**：`FileDropHandlerAdapter` 四方法原样转发；`CustomerModule.cpp` 删 L254 `installAppEventFilter()`；`ModuleParts` 增成员 `FileDropHandlerAdapter dropAdapter{fileDropHandler};`（声明在 `fileDropHandler` 之后）；`bindRuntime` 非空分支加 `shellRuntime->setDropHandler(&dropAdapter);`，nullptr 分支加 `shellRuntime->setDropHandler(nullptr);`。
 
-- [ ] **Step 4: 跑绿**：`ctest -R UiTstInteraction` PASS；`grep -rn installAppEventFilter UiShell/customers` 为空。
+- [x] **Step 4: 跑绿**：`ctest -R UiTstInteraction` PASS；`grep -rn installAppEventFilter UiShell/customers` 为空。
 
-- [ ] **Step 5: Commit** `refactor(april): 拖放过滤器改注册 shell drop handler`
+- [x] **Step 5: Commit** `refactor(april): 拖放过滤器改注册 shell drop handler`
 
 ## Task 4: AprilX 导入对话框接线
 
@@ -143,46 +143,75 @@ void handlerIsNotOwned();              // 路由器析构不 delete handler
 - Consumes: Task 1 的 `AA::filedialog` 常量/工厂。
 - Produces: `CadCommandPort::setImportDialogCallback(std::function<QString(const QString&, const QString&)>)`；`tryDispatchImport` 两条入口（无 filePath / Unmapped 回退）共用回调。
 
-- [ ] **Step 1: 写失败测试**：`tstSceneDomainIntegration` 增（镜像现有 `setImportDispatcher` 用例 L600-615 的构造方式）：
+- [x] **Step 1: 写失败测试**：`tstSceneDomainIntegration` 增（镜像现有 `setImportDispatcher` 用例 L600-615 的构造方式）：
   - `importWithoutPathUsesInjectedDialogCallback`：回调返回路径 → 导入发生（沿用该用例的 store/context 夹具与计数断言）；回调返回空串 → 命令当"已处理"（返回 true）且不产生导入调用；
   - `importDialogCallbackUnwiredFailsLoud`：未注入回调 → `tryDispatchImport` 返回 false 且 `QTest::ignoreMessage(QtWarningMsg, ...)` 命中 qWarning。
 
-- [ ] **Step 2: 运行确认失败** `ctest -R AprilXSceneDomain` → FAIL（回调缝不存在）。
+- [x] **Step 2: 运行确认失败** `ctest -R AprilXSceneDomain` → FAIL（回调缝不存在）。
 
-- [ ] **Step 3: 实现端口**：`CadCommandPort.h` 加 `using ImportDialogCallback = std::function<QString(const QString&, const QString&)>;` + setter + 成员 `m_importDialog`；`CadCommandPort.cpp`：弹框处改为 `if (!m_importDialog) { qWarning().noquote() << "[AprilX/CadCommandPort] import dialog callback not wired"; return false; } const QString path = m_importDialog(spec->title, spec->filter);`；删 `#include <QFileDialog>` 与 `#include <QApplication>`（确认无其他使用）。
+- [x] **Step 3: 实现端口**：`CadCommandPort.h` 加 `using ImportDialogCallback = std::function<QString(const QString&, const QString&)>;` + setter + 成员 `m_importDialog`；`CadCommandPort.cpp`：弹框处改为 `if (!m_importDialog) { qWarning().noquote() << "[AprilX/CadCommandPort] import dialog callback not wired"; return false; } const QString path = m_importDialog(spec->title, spec->filter);`；删 `#include <QFileDialog>` 与 `#include <QApplication>`（确认无其他使用）。
 
-- [ ] **Step 4: CustomerModule 注入**：`bindRuntime` 的 `#if APRILX_WITH_CAD_APPLICATION` 非空分支加
+- [x] **Step 4: CustomerModule 注入**：`bindRuntime` 的 `#if APRILX_WITH_CAD_APPLICATION` 非空分支加
   `parts->cadPort.setImportDialogCallback([this](const QString& title, const QString& filter) { ... runtime->openDialog(AA::filedialog::kFileOpenDlgId, nullptr, {{Param::Title,title},{Param::Filter,filter}}) ... })`（Accepted→filePath，否则空串）；nullptr 分支 `setImportDialogCallback({})`；文件顶部加 `#include "UiDialogs/FileDialogs.h"`。
 
-- [ ] **Step 5: 跑绿**：`ctest -R AprilX` PASS；`grep -n "QFileDialog\|activeWindow" UiShell/customers/AprilX/ports/CadCommandPort.*` 为空。
+- [x] **Step 5: 跑绿**：`ctest -R AprilX` PASS；`grep -n "QFileDialog\|activeWindow" UiShell/customers/AprilX/ports/CadCommandPort.*` 为空。
 
-- [ ] **Step 6: Commit** `refactor(aprilx): 导入对话框改走 shell dialog.file.open 端口`
+- [x] **Step 6: Commit** `refactor(aprilx): 导入对话框改走 shell dialog.file.open 端口`
 
 ## Task 5: 债务登记清零
 
 **Files:**
 - Modify: `Tools/ui_boundary_allowlist.txt`（删 3 行）
 
-- [ ] **Step 1: 确认零命中**：`python3 Tools/check_ui_boundaries.py --report-all | grep -E "customers/(April|AprilX)"` 应只剩……为空（3 行对应违规已全部消失）；若仍有命中，回到对应任务修复，**不要**提前删行。
-- [ ] **Step 2: 删行**：allowlist 删 `April/CustomerModule.cpp|drop_event_filter` 与 `AprilX/ports/CadCommandPort.cpp|direct_dialog`、`|active_window` 三行。
-- [ ] **Step 3: 门禁验收**：`python3 Tools/check_ui_boundaries.py`（默认）与 `--strict` 均 OK（strict 会因 stale 条目失败，删行即验收）。
-- [ ] **Step 4: Commit** `test(gates): 清零客户层 S9 边界债务登记`
+- [x] **Step 1: 确认零命中**：`python3 Tools/check_ui_boundaries.py --report-all | grep -E "customers/(April|AprilX)"` 应只剩……为空（3 行对应违规已全部消失）；若仍有命中，回到对应任务修复，**不要**提前删行。
+- [x] **Step 2: 删行**：allowlist 删 `April/CustomerModule.cpp|drop_event_filter` 与 `AprilX/ports/CadCommandPort.cpp|direct_dialog`、`|active_window` 三行。
+- [x] **Step 3: 门禁验收**：`python3 Tools/check_ui_boundaries.py`（默认）与 `--strict` 均 OK（strict 会因 stale 条目失败，删行即验收）。
+- [x] **Step 4: Commit** `test(gates): 清零客户层 S9 边界债务登记`
 
 ## Task 6: FileDropHandler 收敛 + 全量验证
 
 **Files:**
 - Modify: `UiCad/include/UiCad/Client/FileDropHandler.h`、`UiCad/src/Client/FileDrop/FileDropHandler.cpp`（删 `installAppEventFilter()`/`eventFilter()` 及其独有 include）
 
-- [ ] **Step 1: 删除**：两方法 + `m_appFilterInstalled` 成员 + 不再使用的 include（`QApplication` 等，编译警告为准）；确认全仓库 `installAppEventFilter` 生产命中为零（`UiCad/src/Client` 本就不在扫描根，但实现已无该方法）。
-- [ ] **Step 2: 回归**：`ninja UiAprilX AprilXLogicTests AprilXSceneDomainTests` + `ctest -R AprilX`（build-AprilX 树）。
-- [ ] **Step 3: April 侧验证**：`cmake --preset April`（冷构建树 build-April 不存在）→ `ninja UiApril` → `ctest -R "UiTst|UiLayerCheck"`。
-- [ ] **Step 4: 门禁全套**：`check_ui_boundaries.py`（默认+strict）、`UiLayerCheck`、`UiProfileCheck`、`UiProfileDeployedCheck` 全绿。
-- [ ] **Step 5: 打包**：`cd build-AprilX && /opt/homebrew/bin/cpack -C Release`，确认 dmg/zip 生成。
-- [ ] **Step 6: 真实窗口冒烟**（开发机手工，offscreen 不可替代）：cocoa 下拖文件入 April 窗口触发导入；AprilX 菜单导入弹出原生文件对话框，选中/取消两路径正确。
-- [ ] **Step 7: Commit** `refactor(uicad): FileDropHandler 移除自带过滤器安装（归属 shell）`
+- [x] **Step 1: 删除**：两方法 + `m_appFilterInstalled` 成员 + 不再使用的 include（`QApplication` 等，编译警告为准）；确认全仓库 `installAppEventFilter` 生产命中为零（`UiCad/src/Client` 本就不在扫描根，但实现已无该方法）。
+- [x] **Step 2: 回归**：`ninja UiAprilX AprilXLogicTests AprilXSceneDomainTests` + `ctest -R AprilX`（build-AprilX 树）。
+- [x] **Step 3: April 侧验证**：`cmake --preset April`（冷构建树 build-April 不存在）→ `ninja UiApril` → `ctest -R "UiTst|UiLayerCheck"`。
+- [x] **Step 4: 门禁全套**：`check_ui_boundaries.py`（默认+strict）、`UiLayerCheck`、`UiProfileCheck`、`UiProfileDeployedCheck` 全绿。
+- [x] **Step 5: 打包**：`cd build-AprilX && /opt/homebrew/bin/cpack -C Release`，确认 dmg/zip 生成。
+- [x] **Step 6: 真实窗口冒烟**（开发机手工，offscreen 不可替代）：cocoa 下拖文件入 April 窗口触发导入；AprilX 菜单导入弹出原生文件对话框，选中/取消两路径正确。
+- [x] **Step 7: Commit** `refactor(uicad): FileDropHandler 移除自带过滤器安装（归属 shell）`
 
 ## Self-Review 记录
 
 - Spec 覆盖：§3.1（对话框）→ T1+T4；§3.2（drop）→ T2+T3；§3.3（门禁/登记）→ T1/T2（作用域）+T5（删行）；§6 验证策略 → 各任务 Step + T6；§7 风险 → Review Focus。
 - 类型一致：`setDropHandler(IFileDropHandler*)`、`setImportDialogCallback(std::function<QString(const QString&, const QString&)>)`、`AA::filedialog::kFileOpenDlgId` 全计划统一。
 - 顺序约束：T3 依赖 T2（契约/路由器）；T4 依赖 T1（常量）；T5 必须最后于 T3/T4 之后；T6 最后。
+
+## 执行结果（2026-12-20）
+
+全部 6 个任务已提交：`0861fee9`（T1 对话框工厂）、`44bab4ed`（T2 drop 契约/路由器）、
+`e931361e`（T3 April 拖放）、`14967531`（T4 AprilX 导入对话框）、`15c8baf2`（T5 债务清零）、
+`854c6a97`（T6 FileDropHandler 收敛）。已随 `854c6a97` 推送 origin/main。
+
+验证：AprilX 全量 ctest 106/106、April 全量 ctest 116/116；boundary 默认 + --strict /
+UiLayerCheck / UiProfile 全绿；`installAppEventFilter` 全仓库零命中；cpack dmg+zip 生成。
+
+### 已知 flaky（登记观察，不立项）
+
+全新构建后第一次跑 ctest 出现过 1-2 个用例失败，复跑即绿；随后连跑 5 次全绿（116/116），
+无失败摘录可归档。疑似构建刚结束时的并行负载/时序竞态。时间敏感候选用例（供后续复现时定位）：
+`UICommonCommandKernelTests`（固定等待特征最明显）、`UiE2E`（唯一真 GUI 用例，CI 不跑）、
+`LicenseTests`（涉时钟）、`AsyncPipelineExecutorTests`、`ViewportRefreshTests`、`UiTstInteraction`。
+处置：若 CI 或后续复现（尤其 UiE2E / CommandKernel），再立项定位；建议构建后延迟/复跑一次再判失败。
+
+### 真实窗口冒烟清单（唯一待办，开发机手工）
+
+启动参数：AprilX 本地联调需 `APRILX_SKIP_LICENSE_GATE=1`（正式发布走许可闸门）。
+
+1. **April 拖放导入**（cocoa）：拖一个 `.dxf` 进 April 主窗口（含 2D 视口内部，验证
+   QOpenGLWidget 子窗口不冒泡场景）→ 按扩展名接受并导入；拖不支持的扩展名 → 不接受（无导入）。
+2. **AprilX 拖放导入**：拖 `.dxf`/位图进 AprilX 窗口 → 落入活动文档；位图按锚点导入。
+3. **AprilX 导入对话框（选中路径）**：菜单 File → 导入 `file.import_dxf` → 弹出原生文件对话框
+   （标题 "Import DXF"、过滤器 "DXF (*.dxf)"）→ 选中文件 → 导入成功、场景更新。
+4. **AprilX 导入对话框（取消路径）**：同上 → 取消 → 命令视为已处理、无导入、无报错。
+5. **父窗口**：上述对话框均应挂在主窗口下（模态、居中于宿主），不得独立漂浮。

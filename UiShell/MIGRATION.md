@@ -38,6 +38,17 @@
 > `Docs/superpowers/plans/2026-12-19-aprilx-s3-alias-layer-removal.md`；
 > 客户侧 3 条 S9 边界债务收口见 `2026-12-19-s9-boundary-debt-closure.md`。
 >
+> **2026-12-20 S9 收口完成 + B2 端口读点收口**：文件对话框收口——UiDialogs 新增
+> `dialog.file.open` 默认工厂，AprilX 导入无路径时经 `IShellRuntime::openDialog` 取路径
+> （父窗口由 shell 解析）；拖放收口——契约新增 `AA::IFileDropHandler`/`setDropHandler`，
+> UiShell `DropEventRouter` 持全应用唯一拖放过滤器，April/AprilX 注册契约适配器，
+> `CadUi::FileDropHandler` 不再自装事件过滤器（S9 allowlist 客户条目清零）。
+> B2 批次：端口 `setSceneStore`/`setConnected` 全删，改走公共窄接口 `UiCad::IActiveSceneAccess`
+> （不透明句柄 `ActiveSceneHandle`），单测改注入桩。任务 A（S3 别名头移除）方向已落锤为
+> 窄接口/façade，剩余项见其计划文档；`kUiApiVersion` 升至 5。验证：AprilX 106/106、
+> April 116/116 全量 ctest；boundary/profile/layer 门禁通过；cpack dmg+zip 生成。
+> 真实窗口冒烟清单见 `2026-12-19-s9-boundary-debt-closure-plan.md` 执行结果段（唯一待办）。
+>
 > **2026-12-12 客户层收敛**：`customers/April` 与 `customers/AprilX` 原本各有一份
 > 约 1.9k 行的 CAD 端口实现（视口适配器 / 算法结果落库 / 视口 3D 服务），差异只有
 > 命名空间。当时曾统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，

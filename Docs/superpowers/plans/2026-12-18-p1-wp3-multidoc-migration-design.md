@@ -1,7 +1,9 @@
 # P1 WP3：AprilX 多文档引擎核心迁移设计（偏差修正）
 
 - 日期：2026-12-18
-- 状态：进行中（S1 完成，S2 接线中）
+- 状态：S1/S2 完成，S3 大部完成——端口读点与 `setSceneStore` 已收口（B2，`IActiveSceneAccess`），
+  剩余 S3 收尾（别名转发头移除、CustomerModule store 回调迁移、caps 收紧）见
+  `2026-12-19-aprilx-s3-alias-layer-removal.md`（方向已于 2026-12-20 落锤）；S4 的 caps 收紧未达成。
 - 关联：`2026-12-17-p1-remove-composition-ports-backdoor.md` §3.7 / WP3；`2026-12-17-p1-baseline.txt`
 
 ## 1. 计划偏差（已核实）
@@ -42,7 +44,7 @@ P1 计划 WP3 写明“`UiCad/src/MultiDoc/` 已有内部实现，核心已迁�
 - 在 `UiCad/src/MultiDoc/` 实现 `MultiDocumentHostService`（实现 `IMultiDocumentHost`）与 `SceneBindingService`（实现 `ISceneBinding`），内部持有 `DocumentSceneStore`。
 - [x] 已落地 `MultiDocService`（同时实现 `IMultiDocumentHost` + `ISceneBinding`）并接入 `CadServices`；SceneBinding 查询/选择/可见锁定/重命名/属性已真实走 `DocumentSceneStore`。
 - [x] `executeCommand` 已接入 `CadPorts::executeSingle2D/3D` + import/export 分支（S2b）。
-- [x] S3（进行中）：AprilX `ports/DocumentSceneStore|DocumentOperationBindings|DocumentExportBinding` 改为 UiCad MultiDoc 别名/薄壳；`model/DocumentLifecycle|IDocumentIdentitySource` 别名到 UiCad；CustomerModule 注入 MultiDocService store + 身份同步；CheckLayers caps 收缩/归整。
+- [x] S3（别名/薄壳批次；收尾中，2026-12-20 状态见文首）：AprilX `ports/DocumentSceneStore|DocumentOperationBindings|DocumentExportBinding` 改为 UiCad MultiDoc 别名/薄壳；`model/DocumentLifecycle|IDocumentIdentitySource` 别名到 UiCad；CustomerModule 注入 MultiDocService store + 身份同步；CheckLayers caps 收缩/归整。
 - [x] `CadSceneBindingPort` 已薄适配到 `services.sceneBinding()/multiDocument()`；`MultiDocService` 补 2D scene 变更观察与通知；AprilXSceneDomain 两条 scene-binding 用例改为 `Runtime->build()` + `MultiDocWiring` store。`_customer_engine_debt` 清零。
 - [x] 测试迁移+回退删除：AprilXSceneDomain 命令类用例迁到 `Runtime->build()`+attach/MultiDocService 路径；`CadCommandPort` 删除 store-only fallback/`tryDispatchExport`，保留 services 分发与导入对话框兼容；`MultiDocService` 补齐 3D `tool.select` 与菜单/对话框路由成功语义；`CadCommandPort.cpp` internal include cap `2->1`（total `19->18`）。
 - [x] `CadDocumentViewportFactory` 薄适配：attach(runtime) 后委托 `IMultiDocumentHost::createViewport/viewportForDocument/activateDocument/destroyViewport`，仅保留 AprilX bridge 回调与占位降级；移除 DefaultViewportFactory/SelectionService/ViewportActionHub 内部 include，internal cap `2+1 -> 0+0`（total `18->15`）。

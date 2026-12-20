@@ -1,8 +1,11 @@
 # 后续任务：AprilX S3 别名转发层最终移除
 
-- 日期：2026-12-19
-- 状态：待排期（设计决策已选定 façade 收口方向；等任务 B 完成后开工，详见 `specs/2026-12-19-s9-boundary-debt-closure-design.md` §7 的接口约定）
-- 关联：`2026-12-18-p1-wp3-multidoc-migration-design.md` S3/S4；`2026-12-17-p1-remove-composition-ports-backdoor.md` WP3
+- 日期：2026-12-19（2026-12-20 更新）
+- 状态：**方向已落锤（2026-12-20，方案 (a) 窄接口/façade）**；B2 已顺带完成端口读点收口
+  （`setSceneStore`/`setConnected` 全删，改走 `UiCad::IActiveSceneAccess` + 不透明句柄）。
+  剩余工作见 §3-2/§3-5，其中 ②③ 按 (a) 立项实施。
+- 关联：`2026-12-18-p1-wp3-multidoc-migration-design.md` S3/S4；`2026-12-17-p1-remove-composition-ports-backdoor.md` WP3；
+  `2026-12-19-b2-store-readpoint-closure-plan.md`（B2 实际走的第三条路：`IActiveSceneAccess` 窄接口）
 
 ## 1. 背景：2026-12-19 已完成的部分
 
@@ -15,17 +18,39 @@
 - 它们是 `UiShell/cmake/CheckLayers.cmake` 的 `_customer_uicad_internal_caps` 配额点（各 cap=1，总配额 14）：客户生产代码直接 include `UiCad/(src|ports|commands)/` 会被门禁拦，且该门禁「只减不增」。
 - UiCad 公共头（`MultiDocument.h` / `MultiDocWiring.h`）只导出 façade（`IMultiDocumentHost` / `ISceneBinding` / `DocumentOperationServices` / `multiDocumentStoreOpaque`），**不导出** `DocumentSceneStore` / `DocumentSceneContext` / `DocumentSharedServices` / `DocumentLifecycle` 等具体类型；而 `CadDocumentViewportFactory` 按值持有 `DocumentSceneStore`、`CadComposition` 直接组装 `DocumentSharedServices`，测试也直接构造这些类型。
 
-## 3. 剩余工作（分批）
+## 3. 剩余工作（分批；2026-12-20 按已落锤方向重排）
 
-1. **公共接口决策**（前置）：二选一——
-   - (a) 在 UiCad 公共头导出 MultiDoc 具体类型（改动小，但扩大公共面）；或
-   - (b) 客户组合/端口全部改走 façade（`IMultiDocumentHost` / `ISceneBinding` + `DocumentOperationServices`），WP3 的既定方向。
-2. 消费方切换后删除 5 个别名头：`ports/DocumentSceneStore.h`、`ports/DocumentExportBinding.h`、`ports/DocumentOperationBindings.h`、`model/DocumentLifecycle.h`、`model/IDocumentIdentitySource.h`。
-3. `CadCommandPort` / `CadLaserProcessPort` 的 `setSceneStore` 收口：先扩 `IMultiDocumentHost` 窄接口，再重构两个依赖栈上 store 的激光单测（WP3 文档已记录该前置条件）。
-4. 配额下调：`CheckLayers.cmake` 删 5 条 cap，`_customer_uicad_internal_total_cap` 14→9（或按实际再核）；`AprilX/CMakeLists.txt` private include cap=3 随 `Main/Src/Stubs` 依赖清零一并下调（WP3 S3 待续项）。
+1. ~~公共接口决策~~ **已落锤（2026-12-20）**：走窄接口/façade 方向（与 B2 实际路径一致）——
+   端口/组合层的具体类型需求逐个转成 `UiCad` 公共窄接口（参照 `IActiveSceneAccess` +
+   `ActiveSceneHandle{void*}` 不透明句柄先例），**不**把 `DocumentSceneStore` 等具体类型导出
+   公共头（公共头纯净性门禁约束）；个别点确实绕不过时局部放行并记债。
+2. **② 视口工厂去 store 持有（按 (a) 立项）**：`CadDocumentViewportFactory` 不再按值持有
+   `DocumentSceneStore m_ownedStore`（`.h:49-50`），`sceneStore()` 访问器与生产消费方
+   （CustomerModule 的回调挂载点）一并迁到窄接口/回调注入；OFF 模式占位降级的独立 store
+   需求改由 Null 实现覆盖。
+3. **③ CustomerModule 回调迁移（按 (a) 立项）**：`contextCreated` / `context3DReady` /
+   `contextReleasing` / `documentDirtyChanged` / `shutdownCompleted` / closeGuard 六处直挂
+   store 的回调，迁到公共回调面（扩展 `DocumentLifecycleCallbacks` 或新增窄注册接口）。
+4. **① 删 5 个别名转发头**（依赖 ②③ 完成）：`ports/DocumentSceneStore.h`、
+   `ports/DocumentExportBinding.h`（已无生产读者，测试读者可先行改直）、
+   `ports/DocumentOperationBindings.h`、`model/DocumentLifecycle.h`、`model/IDocumentIdentitySource.h`。
+5. **④ 配额下调**：`CheckLayers.cmake` 删 5 条别名 cap，`_customer_uicad_internal_total_cap`
+   14→9（或按实际再核）；⑤ `AprilX/CMakeLists.txt` private include cap=3 随 `Main/Src/Stubs`
+   依赖清零一并下调。
 
 ## 4. 验收标准
 
-- `customers/AprilX` 下无 `using CadUi::` 转发头；生产代码 `grep "UiCad/src"` 为零。
-- `UiLayerCheck` 通过且内部头总配额较 14 净下降。
-- `AprilXLogic` / `AprilXSceneDomain` ctest 2/2；边界/profile 门禁 OK。
+- `customers/AprilX` 下无 `using CadUi::` 转发头；生产代码 `grep "UiCad/src"` 为零
+  （当前：5 个别名头 L4 各 1 行）。
+- `UiLayerCheck` 通过且内部头总配额较 14 净下降（当前仍 14）。
+- `AprilXLogic` / `AprilXSceneDomain` ctest 通过（当前 2/2）；边界/profile 门禁 OK。
+
+## 5. 现状快照（2026-12-20，已完成的部分）
+
+- `setSceneStore` / `setConnected` / `m_sceneStore` 全删，端口改持 `IActiveSceneAccess*`
+  （`setActiveSceneAccess`，关闭流程置空走同入口）。
+- 公共头新增 `UiCad/include/UiCad/ActiveSceneAccess.h`（`IActiveSceneAccess` + 不透明句柄），
+  `MultiDocService` 实现并经 `CadServices::activeSceneAccess()` 暴露。
+- 轻量激光/导入单测改 `TestActiveSceneAccess` 注入（不启 runtime）。
+- 注意：B2 的 `void*` 句柄是类型擦除权衡（公共头纯净性门禁禁 `Eg::`），B2 计划已记录
+  "留待 P3 消除"——与 §3-1 的方向一致，不要在 ②③ 中回退成具体类型导出。
