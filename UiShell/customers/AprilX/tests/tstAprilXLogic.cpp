@@ -4,7 +4,7 @@
 #include "commands/Commands.h"
 #include "laser/LaserJobController.h"
 #include "UiCad/src/MultiDoc/DocumentLifecycle.h"
-#include "UiCad/src/MultiDoc/DocumentIdentity.h"
+#include "UiCad/DocumentIdentity.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ILaserProcessPort.h"

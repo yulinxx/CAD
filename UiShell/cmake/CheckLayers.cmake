@@ -444,6 +444,9 @@ endforeach()
 # 公共头 UiCad/Ports/*（大写 P）属于 include/UiCad，P3 WP3 再下线。
 # 2026-12-17 P3 相对转发清理后，存量客户实现暂以根相对/相对路径引用内部头；
 # 冻结为 shrink-only 债务，待 P1 WP2/WP3 迁到公共接口后逐条删除（只减不增）。
+# 2026-12-20 S3 ①④：AprilX 五个 S3 别名转发壳已删（DocumentSceneStore/DocumentExportBinding/
+# DocumentOperationBindings/DocumentLifecycle/IDocumentIdentitySource），身份接口提升为公共头
+# UiCad/DocumentIdentity.h；配额随删条目 14->8。
 set(_customer_uicad_internal_caps
     "customers/April/CompositionRoot.cpp=0"
     "customers/April/CustomerModule.cpp=1"
@@ -453,15 +456,10 @@ set(_customer_uicad_internal_caps
     "customers/April/ports/EmergencyStopShellBinding.cpp=2"
     "customers/April/ports/SceneTreeDataSource.cpp=2"
     "customers/AprilX/composition/CadComposition.h=0"
-    "customers/AprilX/model/DocumentLifecycle.h=1"
-    "customers/AprilX/model/IDocumentIdentitySource.h=1"
     "customers/AprilX/ports/CadCommandPort.cpp=1"
     "customers/AprilX/ports/CadDocumentViewportFactory.cpp=0"
-    "customers/AprilX/ports/CadDocumentViewportFactory.h=0"
-    "customers/AprilX/ports/DocumentExportBinding.h=1"
-    "customers/AprilX/ports/DocumentOperationBindings.h=1"
-    "customers/AprilX/ports/DocumentSceneStore.h=1")
-set(_customer_uicad_internal_total_cap 14)
+    "customers/AprilX/ports/CadDocumentViewportFactory.h=0")
+set(_customer_uicad_internal_total_cap 8)
 set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
@@ -506,8 +504,8 @@ endif()
 # 直接按匹配行数冻结（含注释行）；P3 WP5 清理时一并下调。
 set(_customer_cmake_private_include_caps
     "customers/April/CMakeLists.txt=4"
-    "customers/AprilX/CMakeLists.txt=3")
-set(_customer_cmake_private_include_total_cap 7)
+    "customers/AprilX/CMakeLists.txt=1")
+set(_customer_cmake_private_include_total_cap 5)
 set(_customer_cmake_private_include_total 0)
 file(GLOB_RECURSE _cust_cmake_files "${UI_SOURCE_DIR}/customers/*/CMakeLists.txt" "${UI_SOURCE_DIR}/customers/*/*/CMakeLists.txt")
 list(FILTER _cust_cmake_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")

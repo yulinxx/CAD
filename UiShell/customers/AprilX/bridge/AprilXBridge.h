@@ -9,7 +9,6 @@
 
 #include "UiShell/Contract/Command.h"
 #include "laser/LaserJobController.h"
-#include "model/IDocumentIdentitySource.h"
 
 class QWidget;
 

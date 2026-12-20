@@ -4,7 +4,8 @@
 
 namespace CadUi
 {
-// 场景域只读取文档身份，不依赖文档控件/QML/会话集合的具体实现。
+// 文档身份只读口：场景域读取活动文档/维度，不依赖文档控件/QML/会话集合的具体实现。
+// （S3 ①：自 UiCad/src/MultiDoc 提升为公共头——纯 Qt 接口，客户模型层直接实现/引用。）
 class IDocumentIdentitySource
 {
 public:

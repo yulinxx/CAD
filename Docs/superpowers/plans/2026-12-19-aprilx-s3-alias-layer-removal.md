@@ -1,9 +1,8 @@
 # 后续任务：AprilX S3 别名转发层最终移除
 
 - 日期：2026-12-19（2026-12-20 更新）
-- 状态：**方向已落锤（2026-12-20，方案 (a) 窄接口/façade）**；B2 已顺带完成端口读点收口
-  （`setSceneStore`/`setConnected` 全删，改走 `UiCad::IActiveSceneAccess` + 不透明句柄）。
-  剩余工作见 §3-2/§3-5，其中 ②③ 按 (a) 立项实施。
+- 状态：**✅ 全部完成（2026-12-20）**——②③（store 依赖收口）与 ①④⑤（别名头清零 + 配额下调）
+  两批均已落地；方向 (a) 窄接口/façade 全程贯彻。验收见 §4。
 - 关联：`2026-12-18-p1-wp3-multidoc-migration-design.md` S3/S4；`2026-12-17-p1-remove-composition-ports-backdoor.md` WP3；
   `2026-12-19-b2-store-readpoint-closure-plan.md`（B2 实际走的第三条路：`IActiveSceneAccess` 窄接口）
 
@@ -36,19 +35,26 @@
    CadComposition 的 `DocumentSharedServices` 手工组装整体删除：组装收进
    `MultiDocService::ensureSharedServices`（含 `activateTool` 默认实现经自身视口映射），
    workbenchIdProvider 改查 `multiDocument().activeDocumentId()/isThreeD()`。
-4. **① 删 5 个别名转发头**（依赖 ②③ 完成）：`ports/DocumentSceneStore.h`、
-   `ports/DocumentExportBinding.h`（已无生产读者，测试读者可先行改直）、
-   `ports/DocumentOperationBindings.h`、`model/DocumentLifecycle.h`、`model/IDocumentIdentitySource.h`。
-5. **④ 配额下调**：`CheckLayers.cmake` 删 5 条别名 cap，`_customer_uicad_internal_total_cap`
-   14→9（或按实际再核）；⑤ `AprilX/CMakeLists.txt` private include cap=3 随 `Main/Src/Stubs`
-   依赖清零一并下调。
+4. **✅ ① 删 5 个别名转发头（2026-12-20 完成）**：`ports/DocumentSceneStore.h`、
+   `ports/DocumentExportBinding.h`、`ports/DocumentOperationBindings.h`、
+   `model/DocumentLifecycle.h`、`model/IDocumentIdentitySource.h` 全部删除。
+   测试读者改直真实 UiCad 头并机械限定 `CadUi::`（121 处，`DocumentExportRequest` 别名
+   正名为 `DocumentExportRequestInternal`）；`IDocumentIdentitySource`/`IDocumentCloseGuard`
+   按 (a) 方向提升为公共头 `UiCad/include/UiCad/DocumentIdentity.h`（自包含，探针自动纳入），
+   `DocumentManager` 继承改公共头引用，`AprilXBridge` 的死 include 删除。
+5. **✅ ④⑤ 配额下调（2026-12-20 完成）**：`CheckLayers.cmake` 删 5 条别名 cap，
+   `_customer_uicad_internal_total_cap` 14→8；`AprilX/CMakeLists.txt` 私有 include
+   cap 3→1（库本身已零私有根依赖——授权闸门头改根相对拼写、Stubs 块对 AprilX 是死配置
+   已删；仅场景域测试保留 Main/Src 根，因引擎服务头 Export/Import 仍在该根下）。
 
-## 4. 验收标准
+## 4. 验收标准（2026-12-20 全部达成）
 
-- `customers/AprilX` 下无 `using CadUi::` 转发头；生产代码 `grep "UiCad/src"` 为零
-  （当前：5 个别名头 L4 各 1 行）。
-- `UiLayerCheck` 通过且内部头总配额较 14 净下降（当前仍 14）。
-- `AprilXLogic` / `AprilXSceneDomain` ctest 通过（当前 2/2）；边界/profile 门禁 OK。
+- ✅ `customers/AprilX` 下无 `using CadUi::` 转发头；生产代码 `grep "UiCad/src"` 为零
+  （5 个别名头全删；`IDocumentIdentitySource` 走公共头 `UiCad/DocumentIdentity.h`）。
+- ✅ `UiLayerCheck` 通过且内部头总配额净下降：14→8；CMake 私有 include 配额 7→5
+  （AprilX 3→1）。
+- ✅ `AprilXLogic` / `AprilXSceneDomain` ctest 通过；AprilX 全量 106/106、April 116/116；
+  boundary `--strict` / profile 门禁 OK。
 
 ## 5. 现状快照（2026-12-20，已完成的部分）
 

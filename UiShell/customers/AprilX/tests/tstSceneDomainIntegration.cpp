@@ -34,9 +34,9 @@
 #include "UI2D/DrawTools/ToolManager.h"
 #include "UI2D/ViewWidget/ToolInitializer.h"
 #include "ports/CadSceneBindingPort.h"
-#include "ports/DocumentExportBinding.h"
-#include "ports/DocumentOperationBindings.h"
-#include "ports/DocumentSceneStore.h"
+#include "UiCad/src/MultiDoc/DocumentExportBinding.h"
+#include "UiCad/src/MultiDoc/DocumentOperationBindings.h"
+#include "UiCad/src/MultiDoc/DocumentSceneStore.h"
 #include "UiCad/ports/DrawnEntity2DResultApplier.h"
 #include "UiCad/ports/SceneCommand3DResultApplier.h"
 #include "ports/CadLaserProcessPort.h"
@@ -86,7 +86,7 @@ using namespace AprX;
 
 namespace
 {
-    class TestIdentity final : public IDocumentIdentitySource
+    class TestIdentity final : public CadUi::IDocumentIdentitySource
     {
     public:
         QString activeDocumentId() const override { return activeId; }
@@ -143,7 +143,7 @@ namespace
             if (boundStore)
             {
                 // 绑定 store 时动态取活动文档（与生产 MultiDocService 同语义），保持轻单测。
-                DocumentSceneContext* ctx = boundStore->activeContext();
+                CadUi::DocumentSceneContext* ctx = boundStore->activeContext();
                 if (!ctx || !ctx->scene2D || !ctx->lifecycle
                     || !ctx->lifecycle->beginSynchronousOperation())
                 {
@@ -153,7 +153,7 @@ namespace
                 }
                 struct CloseGuard
                 {
-                    DocumentLifecycle* lifecycle;
+                    CadUi::DocumentLifecycle* lifecycle;
                     ~CloseGuard() { lifecycle->endSynchronousOperation(); }
                 } guard{ctx->lifecycle};
                 CadUi::ActiveSceneHandle handle{ctx->scene2D.get(), ctx->layerManager2D.get()};
@@ -181,7 +181,7 @@ namespace
         double seenImageY = 0.0;
         bool imageImportResult = true;
         CadUi::ActiveSceneHandle sceneHandle;
-        DocumentSceneStore* boundStore = nullptr;
+        CadUi::DocumentSceneStore* boundStore = nullptr;
     };
 
     class CaptureExportWriter final : public IExportWriter
@@ -444,10 +444,10 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
 
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a != nullptr);
         QVERIFY(b != nullptr);
         QVERIFY(a != b);
@@ -494,7 +494,7 @@ private slots:
         QCOMPARE(a->layerManager2D->layerCount(), initialLayers + 1);
         QCOMPARE(b->layerManager2D->layerCount(), initialLayersB);
 
-        QSignalSpy released(&store.lifecycleHost(), &DocumentLifecycleHost::releaseConfirmed);
+        QSignalSpy released(&store.lifecycleHost(), &CadUi::DocumentLifecycleHost::releaseConfirmed);
         store.setViewportAttached(QStringLiteral("A"), true);
         QVERIFY(store.lifecycleHost().beginAlgorithmTask(QStringLiteral("A")));
         store.closeDocument(QStringLiteral("A"));
@@ -537,7 +537,7 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.activeId = QStringLiteral("A");
         {
-            DocumentSceneStore store;
+            CadUi::DocumentSceneStore store;
             store.setIdentitySource(&identity);
             QVERIFY(store.ensure2D(QStringLiteral("A")));
             store.rebindActiveFillGeometry();
@@ -550,9 +550,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx && ctx->document2D && ctx->undoRedo2D);
         const QString firstId = ctx->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
         QVERIFY(!firstId.isEmpty());
@@ -602,11 +602,11 @@ private slots:
         CadUi::syncMultiDocumentState(services,
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         // 注册与生产组合层相同的真实撤销操作，而不是只统计回调次数。
@@ -690,10 +690,10 @@ private slots:
             [&](const QString& id) { return identity.isThreeD(id); });
         CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
         QVERIFY(ctx && ctx->operationBus2D);
 
         // 菜单命令即使没有可执行操作，也保持既有“已路由”语义，不落入导入流程。
@@ -746,7 +746,7 @@ private slots:
             [&](const QString& id) { return identity.isThreeD(id); });
         CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
 
@@ -754,17 +754,17 @@ private slots:
         importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
         UnitManager unitManager;
         ViewportActionHub actionHub;
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
         shared.importDispatcher = &importDispatcher;
-        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
-            -> std::unique_ptr<IDocumentOperationBindings>
+        shared.createOperationBindings = [&shared, store](CadUi::DocumentSceneContext& context)
+            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
         {
-            return createDocumentOperationBindings(context, shared, *store);
+            return CadUi::createDocumentOperationBindings(context, shared, *store);
         };
         store->setSharedServices(shared);
-        DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
         QVERIFY(ctx && ctx->operationBindings2D);
 
         QTemporaryDir dir;
@@ -853,7 +853,7 @@ private slots:
             [&](const QString& id) { return identity.isThreeD(id); });
         CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
 
@@ -861,17 +861,17 @@ private slots:
         importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
         UnitManager unitManager;
         ViewportActionHub actionHub;
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
         shared.importDispatcher = &importDispatcher;
-        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
-            -> std::unique_ptr<IDocumentOperationBindings>
+        shared.createOperationBindings = [&shared, store](CadUi::DocumentSceneContext& context)
+            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
         {
-            return createDocumentOperationBindings(context, shared, *store);
+            return CadUi::createDocumentOperationBindings(context, shared, *store);
         };
         store->setSharedServices(shared);
-        DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store->ensure2D(QStringLiteral("A"));
         QVERIFY(ctx && ctx->operationBindings2D);
 
         int dialogCalls = 0;
@@ -911,7 +911,7 @@ private slots:
             [&](const QString& id) { return identity.isThreeD(id); });
         CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
 
@@ -919,14 +919,14 @@ private slots:
         importDispatcher.registerReader(std::make_unique<TwoLineImportReader>());
         UnitManager unitManager;
         ViewportActionHub actionHub;
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
         shared.importDispatcher = &importDispatcher;
-        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
-            -> std::unique_ptr<IDocumentOperationBindings>
+        shared.createOperationBindings = [&shared, store](CadUi::DocumentSceneContext& context)
+            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
         {
-            return createDocumentOperationBindings(context, shared, *store);
+            return CadUi::createDocumentOperationBindings(context, shared, *store);
         };
         store->setSharedServices(shared);
         QVERIFY(store->ensure2D(QStringLiteral("A")));
@@ -1060,7 +1060,7 @@ private slots:
             [&](const QString& id) { return identity.isThreeD(id); });
         CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
 
@@ -1071,17 +1071,17 @@ private slots:
 #endif
         UnitManager unitManager;
         ViewportActionHub actionHub;
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
         shared.importDispatcher = &importDispatcher;
-        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
-            -> std::unique_ptr<IDocumentOperationBindings>
+        shared.createOperationBindings = [&shared, store](CadUi::DocumentSceneContext& context)
+            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
         {
-            return createDocumentOperationBindings(context, shared, *store);
+            return CadUi::createDocumentOperationBindings(context, shared, *store);
         };
         store->setSharedServices(shared);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
         QVERIFY(a && a->operationBindings2D);
         QVERIFY(!a->scene3D);
 
@@ -1147,25 +1147,25 @@ private slots:
             [&](const QString& id) { return identity.isThreeD(id); });
         CadUi::syncMultiDocumentState(services, {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
 
         ImportDispatcher importDispatcher;
         UnitManager unitManager;
         ViewportActionHub actionHub;
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
         shared.importDispatcher = &importDispatcher;
-        shared.createOperationBindings = [&shared, store](DocumentSceneContext& context)
-            -> std::unique_ptr<IDocumentOperationBindings>
+        shared.createOperationBindings = [&shared, store](CadUi::DocumentSceneContext& context)
+            -> std::unique_ptr<CadUi::IDocumentOperationBindings>
         {
-            return createDocumentOperationBindings(context, shared, *store);
+            return CadUi::createDocumentOperationBindings(context, shared, *store);
         };
         store->setSharedServices(shared);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 #if BUILD_UI3D
         b = store->ensure3D(QStringLiteral("B"));
@@ -1313,11 +1313,11 @@ private slots:
         CadUi::syncMultiDocumentState(services,
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         QCOMPARE(CadPorts::toolNameForCommandId(QStringLiteral("tool.line")), QStringLiteral("LineTool"));
@@ -1359,7 +1359,7 @@ private slots:
 
         // Esc 等 OperationBus 入口也必须落到所属文档，不能使用全局活动视口。
         bool acceptBusTool = true;
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.activateTool = [&calls, &acceptBusTool](const QString& documentId, const QString& toolName) {
             calls.append(QStringLiteral("bus:") + documentId + QLatin1Char(':') + toolName);
             return acceptBusTool;
@@ -1401,13 +1401,13 @@ private slots:
         CadUi::syncMultiDocumentState(services,
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
-        for (DocumentSceneContext* ctx : {a, b})
+        for (CadUi::DocumentSceneContext* ctx : {a, b})
         {
             ctx->operationBus2D->registry().registerOperation(std::make_unique<LambdaOperation>(
                 OperationId::Edit_Undo, [ctx] { ctx->undoRedo2D->undo(); }));
@@ -1455,9 +1455,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx);
 
         ToolManager manager;
@@ -1495,9 +1495,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx != nullptr);
         QVERIFY(ctx->algorithmService2D != nullptr);
         QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
@@ -1557,11 +1557,11 @@ private slots:
         CadUi::syncMultiDocumentState(services,
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         a = store->ensure3D(QStringLiteral("A"));
         b = store->ensure3D(QStringLiteral("B"));
@@ -1651,10 +1651,10 @@ private slots:
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
         QVERIFY(!b->document2D->createLine(QPointF(5, 5), QPointF(6, 6)).isEmpty());
@@ -1718,9 +1718,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx);
         const QString entityId = ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 20));
         QVERIFY(!entityId.isEmpty());
@@ -1730,11 +1730,11 @@ private slots:
         auto writerOwner = std::make_unique<CaptureExportWriter>();
         CaptureExportWriter* writer = writerOwner.get();
         dispatcher.registerWriter(std::move(writerOwner));
-        DocumentExportBinding binding(*ctx, &dispatcher, [] { return NativeDocumentSnapshot{}; });
+        CadUi::DocumentExportBinding binding(*ctx, &dispatcher, [] { return NativeDocumentSnapshot{}; });
         QSignalSpy finished(&binding.service(), &ExportService::exportFinished);
         int completions = 0;
         bool lastSuccess = false;
-        DocumentExportRequest request;
+        CadUi::DocumentExportRequestInternal request;
         request.filePath = QStringLiteral("memory://target.dxf");
         request.overwrite = true;
         binding.exportFile(request, [&completions, &lastSuccess](bool success, const QString&) {
@@ -1759,7 +1759,7 @@ private slots:
         Eg::SceneWriteGateway3D::addEntity(*ctx->scene3D, std::move(mesh));
         QCOMPARE(ctx->scene3D->getEntityCount(), size_t(1));
 
-        DocumentExportRequest meshRequest = request;
+        CadUi::DocumentExportRequestInternal meshRequest = request;
         meshRequest.threeD = true;
         binding.exportFile(meshRequest, [&completions, &lastSuccess](bool success, const QString&) {
             ++completions;
@@ -1782,10 +1782,10 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
         QCOMPARE(a->scene2D->entityCount(), size_t(1));
@@ -1803,13 +1803,13 @@ private slots:
         CaptureExportWriter* writer = writerOwner.get();
         exportDispatcher.registerWriter(std::move(writerOwner));
 
-        DocumentSharedServices shared;
+        CadUi::DocumentSharedServices shared;
         shared.viewportActionHub = &actionHub;
         shared.unitManager = &unitManager;
         shared.importDispatcher = &importDispatcher;
         shared.exportDispatcher = &exportDispatcher;
 
-        auto bindings = createDocumentOperationBindings(*a, shared, store);
+        auto bindings = CadUi::createDocumentOperationBindings(*a, shared, store);
         QVERIFY(bindings);
         QVERIFY(a->exportBinding);
 
@@ -1838,7 +1838,7 @@ private slots:
         QCOMPARE(b->scene2D->entityCount(), size_t(0));
 
         // 每文档导出：源文档 ID 与场景都是 A，包含 A 的全部 3 个图元。
-        DocumentExportRequest request;
+        CadUi::DocumentExportRequestInternal request;
         request.filePath = QStringLiteral("memory://document-a.dxf");
         request.overwrite = true;
         int completions = 0;
@@ -1861,9 +1861,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx);
         QVERIFY(!ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 10)).isEmpty());
 
@@ -1876,8 +1876,8 @@ private slots:
         int completions = 0;
         bool lastSuccess = false;
         {
-            DocumentExportBinding binding(*ctx, &dispatcher, [] { return NativeDocumentSnapshot{}; });
-            DocumentExportRequest request;
+            CadUi::DocumentExportBinding binding(*ctx, &dispatcher, [] { return NativeDocumentSnapshot{}; });
+            CadUi::DocumentExportRequestInternal request;
             request.filePath = QStringLiteral("memory://export-closing.dxf");
             request.overwrite = true;
             binding.exportFile(request, [&completions, &lastSuccess](bool success, const QString&) {
@@ -1933,11 +1933,11 @@ private slots:
         CadUi::syncMultiDocumentState(services,
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         auto handler = std::make_unique<BarrierBackgroundHandler>();
         BarrierBackgroundHandler* rawHandler = handler.get();
@@ -1997,10 +1997,10 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         auto handler = std::make_unique<BarrierBackgroundHandler>();
@@ -2080,9 +2080,9 @@ private slots:
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
         QVERIFY(a && a->scene2D);
 
         TestActiveSceneAccess access;
@@ -2109,13 +2109,13 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
-        const auto addCircle = [](DocumentSceneContext* context, double x, double radius) {
+        const auto addCircle = [](CadUi::DocumentSceneContext* context, double x, double radius) {
             CadPorts::AprEntitySubmission submission;
             submission.entity.kind = QStringLiteral("circle");
             submission.entity.fields = QJsonObject{
@@ -2202,9 +2202,9 @@ private slots:
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
         QVERIFY(a);
 
         RecordingLaserTransport transport;
@@ -2252,12 +2252,12 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
         QVERIFY(store.ensure2D(QStringLiteral("A")));
         QVERIFY(store.ensure2D(QStringLiteral("B")));
-        DocumentSceneContext* a = store.ensure3D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure3D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure3D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure3D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         auto meshA = std::make_unique<Eg::AprMeshEntity>("mesh-a");
@@ -2313,10 +2313,10 @@ private slots:
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         QVERIFY(!a->scene3D);
         QVERIFY(!b->scene3D);
@@ -2331,7 +2331,7 @@ private slots:
         int ensureCalls = 0;
         importService.setEnsureScene3DCallback([&]() -> Eg::SceneManager3D* {
             ++ensureCalls;
-            DocumentSceneContext* current = store.ensure3D(QStringLiteral("A"));
+            CadUi::DocumentSceneContext* current = store.ensure3D(QStringLiteral("A"));
             if (!current)
                 return nullptr;
             importService.setSceneManager3D(current->scene3D.get());
@@ -2375,9 +2375,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
         QVERIFY(a);
         QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
         const size_t entitiesBefore = a->scene2D->entityCount();
@@ -2432,7 +2432,7 @@ private slots:
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
         QHash<QString, bool> dirtyStates;
         store.documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
@@ -2440,8 +2440,8 @@ private slots:
         };
         QVERIFY(store.ensure2D(QStringLiteral("A")));
         QVERIFY(store.ensure2D(QStringLiteral("B")));
-        DocumentSceneContext* a = store.ensure3D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure3D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure3D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure3D(QStringLiteral("B"));
         QVERIFY(a && b);
         QVERIFY(a->scene2D && b->scene2D);
 
@@ -2532,18 +2532,18 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         QVERIFY(!a->document2D->createLine(QPointF(0, 0), QPointF(1, 1)).isEmpty());
         QVERIFY(!b->document2D->createLine(QPointF(5, 5), QPointF(6, 6)).isEmpty());
         a->undoRedo2D->undo();
         QCOMPARE(a->undoRedo2D->redoCount(), size_t(1));
 
-        DocumentSceneContext* a3d = store.ensure3D(QStringLiteral("A"));
-        DocumentSceneContext* b3d = store.ensure3D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a3d = store.ensure3D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b3d = store.ensure3D(QStringLiteral("B"));
         QVERIFY(a3d == a && b3d == b);
         auto meshA = std::make_unique<Eg::AprMeshEntity>("switch-a");
         meshA->vertices = {Ut::Vec3f(0, 0, 0), Ut::Vec3f(1, 0, 0), Ut::Vec3f(0, 1, 0)};
@@ -2598,9 +2598,9 @@ private slots:
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
-        DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
         QVERIFY(ctx);
         QVERIFY(!ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 10)).isEmpty());
         auto handler = std::make_unique<BarrierBackgroundHandler>();
@@ -2674,11 +2674,11 @@ private slots:
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
 
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         const QString aEntityId = a->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
         const QString bEntityId = b->document2D->createLine(QPointF(5, 5), QPointF(6, 6));
@@ -2756,11 +2756,11 @@ private slots:
             {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
             [&](const QString& id) { return identity.isThreeD(id); });
 
-        auto* store = static_cast<DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
         QVERIFY(store);
         store->setIdentitySource(&identity);
-        DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
         const QString aEntityId = a->document2D->createLine(QPointF(0, 0), QPointF(1, 1));
         const QString bEntityId = b->document2D->createLine(QPointF(5, 5), QPointF(6, 6));
@@ -2837,7 +2837,7 @@ private slots:
     void unknownAndClosingIdsCannotCreateContext()
     {
         TestIdentity identity;
-        DocumentSceneStore store;
+        CadUi::DocumentSceneStore store;
         store.setIdentitySource(&identity);
         QVERIFY(store.ensure2D(QString()) == nullptr);
         QVERIFY(store.ensure2D(QStringLiteral("missing")) == nullptr);

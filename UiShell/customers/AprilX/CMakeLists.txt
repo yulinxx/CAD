@@ -58,13 +58,8 @@ if(APRILX_WITH_CAD_APPLICATION)
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
         "${CMAKE_SOURCE_DIR}"
-        "${CMAKE_SOURCE_DIR}/Main/Src"
         "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
         "${CAD_GENERATED_INCLUDE_DIR}")
-    if(NOT BUILD_UI3D)
-        target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-            "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
-    endif()
 else()
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=0)
     # OFF 模式不链接 UiCad，但命令 ID 映射仍复用共享轻量目标。
@@ -84,7 +79,6 @@ if(BUILD_TESTS)
             tests/tstAprilXLogic.cpp
             model/DocumentManager.cpp
             model/DocumentSession.cpp
-            model/DocumentLifecycle.h
             laser/LaserJobController.cpp
             ports/NullLaserProcessPort.cpp
             ports/NullCadCommandPort.cpp
@@ -109,7 +103,6 @@ if(BUILD_TESTS)
         # 真实引擎集成测试与纯状态机分开，避免 AprilXLogic 被迫链接 CAD/OpenGL。
         add_executable(AprilXSceneDomainTests
             tests/tstSceneDomainIntegration.cpp
-            model/DocumentLifecycle.h
             ports/CadCommandPort.cpp
             ports/CadSceneBindingPort.cpp
             ports/CadLaserProcessPort.cpp
@@ -121,6 +114,8 @@ if(BUILD_TESTS)
         target_include_directories(AprilXSceneDomainTests PRIVATE
             "${CMAKE_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}"
+            # 引擎服务头（Export/Import/...）仍在根工程能力库下，仅测试目标保留该私有根；
+            # 客户库本身已不依赖（授权闸门头改根相对拼写，自包含）。
             "${CMAKE_SOURCE_DIR}/Main/Src")
         target_link_libraries(AprilXSceneDomainTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core

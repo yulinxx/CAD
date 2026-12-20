@@ -8,7 +8,7 @@
 #include <memory>
 #include <unordered_map>
 
-#include "DocumentIdentity.h"
+#include "UiCad/DocumentIdentity.h"
 
 namespace CadUi
 {

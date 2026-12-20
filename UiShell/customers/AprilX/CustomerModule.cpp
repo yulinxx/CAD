@@ -36,7 +36,7 @@
 #include <QApplication>
 
 #include "AppPathManager.h"
-#include "Runtime/LicensingBootstrap.h"
+#include "Main/Src/Runtime/LicensingBootstrap.h"
 #include "UiCad/Client/FileDropHandler.h"
 #include "UiCad/ProductStartup.h"
 #include "UiCad/Services.h"
