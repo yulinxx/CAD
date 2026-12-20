@@ -39,10 +39,6 @@ public:
     /// @param workbenchId 工作台 ID ("2D" 或 "3D")
     void setCurrentWorkbenchId(const QString& workbenchId);
 
-    /// 在 QApplication 上安装应用级事件过滤器，兜底处理
-    /// Windows/macOS 下 QOpenGLWidget 原生子窗口不向上冒泡拖放事件的情况
-    void installAppEventFilter();
-
     /// 设置屏幕全局坐标 → 世界坐标转换回调（用于把导入位置放到鼠标松开处）。
     void setScreenToWorldConverter(std::function<std::optional<QPointF>(const QPoint&)> converter);
 
@@ -65,14 +61,10 @@ signals:
     void sigFileImported(const QString& filePath, bool success);
     void sigDropFinished(int successCount, int failedCount);
 
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override;
-
 private:
     Services* m_services{ nullptr };
     QString m_currentWorkbenchId;
     std::function<std::optional<QPointF>(const QPoint&)> m_screenToWorld;
     DocumentImportCallback m_documentImport;
-    bool m_appFilterInstalled{ false };
 };
 } // namespace CadUi

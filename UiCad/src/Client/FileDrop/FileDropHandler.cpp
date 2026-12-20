@@ -10,7 +10,6 @@
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
-#include <QEvent>
 #include <QFileInfo>
 #include <QMimeData>
 #include <QUrl>
@@ -43,52 +42,8 @@ void FileDropHandler::setDocumentImportCallback(DocumentImportCallback callback)
     m_documentImport = std::move(callback);
 }
 
-void FileDropHandler::installAppEventFilter()
-{
-    if (m_appFilterInstalled)
-    {
-        return;
-    }
-    if (QCoreApplication* app = QApplication::instance())
-    {
-        app->installEventFilter(this);
-        m_appFilterInstalled = true;
-        qDebug().noquote() << "[AprFileDropHandler] App-level event filter installed for drag-drop";
-    }
-}
-
-bool FileDropHandler::eventFilter(QObject* watched, QEvent* event)
-{
-    if (!m_services)
-    {
-        return QObject::eventFilter(watched, event);
-    }
-
-    switch (event->type())
-    {
-    case QEvent::DragEnter:
-    {
-        return handleDragEnter(static_cast<QDragEnterEvent*>(event));
-    }
-    case QEvent::DragMove:
-    {
-        return handleDragMove(static_cast<QDragMoveEvent*>(event));
-    }
-    case QEvent::DragLeave:
-    {
-        handleDragLeave(static_cast<QDragLeaveEvent*>(event));
-        return false;
-    }
-    case QEvent::Drop:
-    {
-        return handleDrop(static_cast<QDropEvent*>(event));
-    }
-    default:
-        break;
-    }
-
-    return QObject::eventFilter(watched, event);
-}
+// S9 收口：拖放事件入口已由外壳的 DropEventRouter（AA::IFileDropHandler）接管，
+// 本类只保留 handler 能力（handleDragEnter/Move/Leave/Drop），不再自装应用级事件过滤器。
 
 QStringList FileDropHandler::supportedExtensions() const
 {
