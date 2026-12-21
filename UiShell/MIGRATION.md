@@ -57,6 +57,10 @@
 > `UiTstFileDialog` 探针改为事件驱动 + 看门狗兜底，消除偶发 300s 挂起。
 > 验证：AprilX 106/106、April 116/116、boundary `--strict`、layer/profile/公共头探针全绿。
 >
+> **后续（同日）**：新增 `AprilXUiE2E` 真实窗口 E2E（AprilX 客户模块经 shell 装配启动，
+> 断言初始文档页宿主真实 `RenderViewport2D`，并验证双视口下工具命令只落在活动文档视口）；
+> AprilX 全量 107/107。
+>
 > **2026-12-12 客户层收敛**：`customers/April` 与 `customers/AprilX` 原本各有一份
 > 约 1.9k 行的 CAD 端口实现（视口适配器 / 算法结果落库 / 视口 3D 服务），差异只有
 > 命名空间。当时曾统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，

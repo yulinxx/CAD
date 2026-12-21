@@ -779,6 +779,35 @@ if(UI_QT_BIN_DIR)
 endif()
 endif()
 
+# ------------------------------------------------------------
+# AprilX 客户 E2E（真实窗口）：仅 AprilX 预设构建（UiAprilX 存在）。
+# AprilX 无 RenderViewport2DAdapter 诊断口，测试按对象名 "aprilx.viewport.<id>"
+# 在控件树中寻址真实视口。
+# ------------------------------------------------------------
+if(TARGET UiAprilX)
+add_executable(AprilXUiE2E e2e/tstAprilXE2E.cpp)
+target_link_libraries(AprilXUiE2E PRIVATE
+    Qt::Test
+    Qt::Widgets
+    ${UI_CUSTOMER_TARGET}
+    ${UI_SHELL_TARGET}
+    ${UI_DIALOGS_TARGET}
+    UICommon
+    UI2D
+    Log)
+add_test(NAME AprilXUiE2E COMMAND AprilXUiE2E)
+set_tests_properties(AprilXUiE2E PROPERTIES
+    LABELS "e2e"
+    TIMEOUT 300
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+set_property(TEST AprilXUiE2E APPEND PROPERTY ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:$<TARGET_FILE_DIR:${UI_SHELL_TARGET}>")
+if(UI_QT_BIN_DIR)
+    set_property(TEST AprilXUiE2E APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:${UI_QT_BIN_DIR}")
+endif()
+endif()
+
 # CommandToolBarFactory：props 校验 + QToolBar 构建（GUI，offscreen）
 msUiAddTest(NAME CommandToolBar
     SOURCES unit/Assembly/tstCommandToolBar.cpp

@@ -177,11 +177,12 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
      来源文档。共享算法生命周期回归 15 项通过，April 主程序构建及 5 项 UiShell profile 测试通过。
    - Windows 真实桌面已验证 A/B 标签切换后的页面 UUID、活动标题和场景树隔离，干净文档直接关闭、
      脏文档确认/取消/放弃、最后文档关闭后的空态及空态退出；关闭过滤器晚绑定宿主窗口的问题已修复。
-     尚未覆盖真实 3D 视口切换、多份脏文档逐个确认、算法/导出进行中关闭、真实多视口工具路由和 UiE2E；
-     这些未完成项不得视为已交付。
+     真实 3D 视口切换、真实多视口工具路由与 UiE2E（`AprilXUiE2E`，真实窗口）已补自动化；
+     多份脏文档逐个确认与算法/导出进行中关闭由 AprilXLogic/SceneDomain 测试覆盖。
+     真实硬件仍未验证，不能把桩测试视为硬件加工验收。
    完整方案与逐项状态见
    `Docs/superpowers/specs/2026-12-11-aprilx-per-document-scene-isolation-design.md` 第 12 节及
-   `.trae/documents/aprilx-scene-domain-implementation_plan.md`。
+   `.trae/documents/aprilx-scene-domain-implementation_plan.md`（已随文档清理移出仓库）。
 3. **激光执行（已接真实端口，能力待实测）**：`CadLaserProcessPort` 经 `ProcessingJobService`
    走 CAM 编译与 Hardware 下发，暂停/继续/停止/急停接到真实服务与 `DeviceHost`；
    `NullLaserProcessPort` 仅用于 CAD 未接线或无硬件构建。
