@@ -61,6 +61,12 @@ public:
     /// 增量追加顶层节点（仅 3D 模式；用于可安全增量表达的纯新增，不做整树 reset）
     void appendTopLevelNodes(const QList<SceneTreeNode3D>& nodes);
 
+    /// 增量移除顶层节点（仅 3D 模式；按引擎图元 id）
+    void removeTopLevelNodes(const QVector<qint64>& ids);
+
+    /// 增量更新顶层节点行内容（仅 3D 模式；按 id 重写可见性/名称/类型，不增不删）
+    void updateTopLevelNodes(const QList<SceneTreeNode3D>& nodes);
+
     /// 仅更新选中高亮（不重建拓扑）
     void setSelectedIds(const QSet<QString>& ids);
 

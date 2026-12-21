@@ -304,6 +304,12 @@ private:
     public:
         bool isAvailable() const override { return false; }
         SceneTreeModel3D buildModel() const override { return {}; }
+        SceneTreeNode3D buildNode(EntityId) const override { return {}; }
+        std::uint64_t structureRevision() const override { return 0; }
+        std::uint64_t currentRevision() const override { return 0; }
+        std::size_t entityCount() const override { return 0; }
+        bool hasEntity(EntityId) const override { return false; }
+        bool readChanges(std::uint64_t, SceneTreeChangeSet3D&) const override { return false; }
         void setVisible(EntityId, bool) override {}
     };
 

@@ -798,6 +798,62 @@ private:
         m_nodeMap[node.id] = visibleItem;
     }
 
+    /// 增量移除顶层节点（按 id）：定位 m_nodeMap、删除行并维护索引。
+public:
+    void removeTopLevelNodes(const QVector<qint64>& ids)
+    {
+        for (qint64 id : ids)
+        {
+            auto it = m_nodeMap.find(QString::number(id));
+            if (it == m_nodeMap.end() || !it.value())
+            {
+                continue;
+            }
+            QStandardItem* item = it.value();
+            if (QStandardItem* parent = item->parent())
+            {
+                parent->removeRow(item->row());
+            }
+            else
+            {
+                removeRow(item->row());
+            }
+            m_nodeMap.erase(it);
+        }
+    }
+
+    /// 增量更新顶层节点行内容（按 id 重写各列，不增不删；行序不变）。
+    void updateTopLevelNodes(const QList<SceneTreeNode3D>& nodes)
+    {
+        for (const auto& node : nodes)
+        {
+            auto it = m_nodeMap.find(node.id);
+            if (it == m_nodeMap.end() || !it.value())
+            {
+                continue;
+            }
+            QStandardItem* visibleItem = it.value();
+            const int row = visibleItem->row();
+            if (row < 0)
+            {
+                continue;
+            }
+            visibleItem->setCheckState(node.visible ? Qt::Checked : Qt::Unchecked);
+            visibleItem->setData(node.visible, kVisRole);
+            if (QStandardItem* nameItem = item(row, 1))
+            {
+                nameItem->setText(node.displayName);
+                nameItem->setData(node.displayName, kNameRole);
+                // 双击重命名时编辑框以当前名称为初值
+                nameItem->setData(node.displayName, Qt::EditRole);
+            }
+            if (QStandardItem* typeItem = item(row, 2))
+            {
+                typeItem->setText(node.typeName);
+            }
+        }
+    }
+
     QMap<QString, QStandardItem*> m_nodeMap;
     std::function<void(const QString&, bool)> m_visibilityCallback;
     std::function<void(const QString&, const QString&)> m_renameCallback;
@@ -989,6 +1045,37 @@ void CadUi::SceneTreePanel::appendTopLevelNodes(const QList<SceneTreeNode3D>& no
     {
         model3d->appendTopLevelNodes(nodes);
     }
+}
+
+void CadUi::SceneTreePanel::removeTopLevelNodes(const QVector<qint64>& ids)
+{
+    if (m_mode != Mode::Mode3D || ids.isEmpty())
+    {
+        return;
+    }
+    if (auto* model3d = dynamic_cast<SceneTreeTableModel3D*>(m_model))
+    {
+        model3d->removeTopLevelNodes(ids);
+    }
+}
+
+void CadUi::SceneTreePanel::updateTopLevelNodes(const QList<SceneTreeNode3D>& nodes)
+{
+    if (m_mode != Mode::Mode3D || nodes.isEmpty())
+    {
+        return;
+    }
+    auto* model3d = dynamic_cast<SceneTreeTableModel3D*>(m_model);
+    if (!model3d)
+    {
+        return;
+    }
+    model3d->updateTopLevelNodes(nodes);
+    QVector<qint64> ids;
+    ids.reserve(nodes.size());
+    for (const auto& node : nodes)
+        ids.append(node.id.toLongLong());
+    refreshRows(ids);
 }
 
 void CadUi::SceneTreePanel::setMode3D(const SceneTreeModel3D& model)

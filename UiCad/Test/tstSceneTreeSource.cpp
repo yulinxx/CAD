@@ -82,6 +82,13 @@ public:
 
     void setVisible(CadUi::EntityId, bool) override { ++setVisibleCalls; }
 
+    SceneTreeNode3D buildNode(CadUi::EntityId) const override { return {}; }
+    std::uint64_t structureRevision() const override { return 0; }
+    std::uint64_t currentRevision() const override { return 0; }
+    std::size_t entityCount() const override { return 1; }
+    bool hasEntity(CadUi::EntityId) const override { return true; }
+    bool readChanges(std::uint64_t, CadUi::SceneTreeChangeSet3D&) const override { return false; }
+
     int setVisibleCalls = 0;
 };
 
