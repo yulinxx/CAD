@@ -1,6 +1,7 @@
 #include "ArrayCommandController.h"
 
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "Algorithms/AlgorithmProgressHost.h"
 
 #include <QObject>
 #include <QUuid>
@@ -86,7 +87,9 @@ namespace Apr
         QPointer<ArrayCommandController> self(this);
         AA::IAlgorithmService* service = m_host ? &m_host->service()
                                                 : static_cast<AA::IAlgorithmService*>(m_directService);
-        service->submit(request, {}, [self](AA::AlgorithmResult result) {
+        // 4g 批 0：进度对话框与交互锁由命令层的进度宿主所有，服务保持零 UI 职责。
+        CadUi::AlgorithmProgressHost::submit(*service, request, QStringLiteral("Array"), nullptr,
+            [self](AA::AlgorithmResult result) {
             if (!self || !self->m_guard || !self->m_statusSink)
                 return;
             if (result.state == AA::AlgorithmState::Succeeded)

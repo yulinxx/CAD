@@ -1,11 +1,17 @@
 #include <QtTest/QtTest>
 
 #include <QHash>
+#include <QThread>
+
+#include <atomic>
 #include <QJsonObject>
 
 #include "UiShell/Contract/IResultApplier.h"
 #include "UiShell/Contract/IDocumentRevisionSource.h"
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "Algorithms/AlgorithmProgressHost.h"
+#include "UI/Dlg/ProgressDialog.h"
+#include "UI/Interaction/UiInteractionGate.h"
 
 namespace
 {
@@ -71,6 +77,7 @@ private slots:
     void staleRevisionNotApplied();
     void typedPayloadSurvivesWorkerThread();
     void documentResolversPickPerDocumentTargets();
+    void progressHostShowsDialogCancelsAndUnlocks();
 };
 
 void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
@@ -392,6 +399,55 @@ void ApplyingAlgorithmServiceTest::documentResolversPickPerDocumentTargets()
     service.submit(unknown, {}, {});
     QTRY_COMPARE(globalApplier.discardCalls, 1);
     QCOMPARE(globalApplier.applyCalls, 0);
+}
+
+// 批 0：命令层进度宿主——弹对话框、持交互锁、取消即 cancel、完成即解锁。
+void ApplyingAlgorithmServiceTest::progressHostShowsDialogCancelsAndUnlocks()
+{
+    CadPorts::ApplyingAlgorithmService service;
+    std::atomic_bool started{ false };
+    service.registerAlgorithm(QStringLiteral("host.slow"),
+        [&started](const AA::AlgorithmRequest&,
+            const CadPorts::ApplyingAlgorithmService::ComputeContext& context) {
+            started.store(true);
+            while (!context.cancelRequested())
+                QThread::msleep(5);
+            AA::AlgorithmResult result;
+            result.state = AA::AlgorithmState::Cancelled;
+            return result;
+        });
+
+    QWidget parent;
+    AA::AlgorithmRequest request = makeRequest(QStringLiteral("host-1"), QStringLiteral("host.slow"));
+    int finished = 0;
+    auto task = CadUi::AlgorithmProgressHost::submit(service, request, QStringLiteral("Host Test"),
+        &parent, [&finished](AA::AlgorithmResult) { ++finished; });
+    QVERIFY(task);
+    QTRY_VERIFY(started.load());
+    QVERIFY(UiInteractionGate::instance().isLocked());
+
+    // 持锁期间第二次提交立即以 UiBusy 失败并返回空，不再弹对话框。
+    AA::AlgorithmRequest second = makeRequest(QStringLiteral("host-2"), QStringLiteral("host.slow"));
+    QString busyCode;
+    auto busyTask = CadUi::AlgorithmProgressHost::submit(service, second, QStringLiteral("Second"),
+        &parent, [&busyCode](AA::AlgorithmResult result) { busyCode = result.errorCode; });
+    QVERIFY(!busyTask);
+    QCOMPARE(busyCode, QStringLiteral("UiBusy"));
+
+    ProgressDialog* dialog = nullptr;
+    for (QWidget* widget : QApplication::topLevelWidgets())
+    {
+        if (auto* candidate = qobject_cast<ProgressDialog*>(widget))
+        {
+            dialog = candidate;
+            break;
+        }
+    }
+    QVERIFY(dialog);
+
+    QVERIFY(QMetaObject::invokeMethod(dialog, "taskCanceled", Qt::DirectConnection));
+    QTRY_COMPARE(finished, 1);                       // 恰好一次
+    QVERIFY(!UiInteractionGate::instance().isLocked());
 }
 
 QTEST_MAIN(ApplyingAlgorithmServiceTest)

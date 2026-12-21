@@ -509,7 +509,7 @@ endif()
 if(TARGET UiApril AND TARGET UI2D)
     msUiAddTest(NAME ApplyingAlgorithmService
         SOURCES unit/Customers/tstApplyingAlgorithmService.cpp
-        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UI2D UICommon EngineCommon Engine2D Log
+        LIBS ${UI_TESTHELPERS_TARGET} ${UI_CUSTOMER_TARGET} UiApril CadApplication UiCad UI2D UICommon EngineCommon Engine2D Log
         LABELS unit
         GUI)
     msUiTestTargetName(_tstApplyingAlgorithmService ApplyingAlgorithmService)
