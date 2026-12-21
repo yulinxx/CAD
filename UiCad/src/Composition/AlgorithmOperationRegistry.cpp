@@ -12,6 +12,7 @@
 #include "Algorithms/AlgorithmProgressHost.h"
 #include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
 #include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
+#include "Algorithms/Offset/OffsetAlgorithmSlice.h"
 #include "Engine2D/Algorithm/Boolean/BooleanParameters.h"
 #include "UiCad/Algorithms.h"
 
@@ -75,7 +76,6 @@ void AlgorithmOperationRegistry::registerAll()
 #ifdef ENABLE_NESTING
     registerAlgoOp(OperationId::Algo_Nesting);
 #endif
-    registerAlgoOp(OperationId::Algo_Offset);
     registerAlgoOp(OperationId::Algo_Array);
     // 4g 批 2：布尔运算已迁到新算法服务；有算法宿主时走新路径（对话框/快照/进度宿主），
     // 否则回退旧 Runner。
@@ -100,6 +100,17 @@ void AlgorithmOperationRegistry::registerAll()
                     });
             });
         };
+        Ops::declareParam(reg, OperationId::Algo_Offset, [=](const QVariantMap&) {
+            Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
+            Apr::runOffsetOperation(*host, scene, parentWidget, documentId,
+                [bus](AA::AlgorithmResult result) {
+                    if (!bus)
+                        return;
+                    bus->notifyOperationCompleted(OperationId::Algo_Offset,
+                        result.state == AA::AlgorithmState::Succeeded,
+                        result.errorMessage.isEmpty() ? result.errorCode : result.errorMessage);
+                });
+        });
         registerBoolean(OperationId::Algo_BooleanUnion, Eg::EBooleanOp::Union);
         registerBoolean(OperationId::Algo_BooleanIntersection, Eg::EBooleanOp::Intersection);
         registerBoolean(OperationId::Algo_BooleanDifference, Eg::EBooleanOp::Difference);
@@ -107,6 +118,7 @@ void AlgorithmOperationRegistry::registerAll()
     }
     else
     {
+        registerAlgoOp(OperationId::Algo_Offset);
         registerAlgoOp(OperationId::Algo_BooleanUnion);
         registerAlgoOp(OperationId::Algo_BooleanIntersection);
         registerAlgoOp(OperationId::Algo_BooleanDifference);

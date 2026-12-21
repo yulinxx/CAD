@@ -237,6 +237,9 @@ function(apr_check_ui_engine_include_ratchet)
         # Boolean 算法纵切片（UiCad/src/Algorithms/Boolean）：纯值布尔内核与参数，供 4g 新算法服务直接调用
         "Engine2D/Algorithm/Boolean/BooleanParameters.h"
         "Engine2D/Algorithm/Boolean/EntityBoolean.h"
+        # Offset 算法纵切片（UiCad/src/Algorithms/Offset）：纯值偏移内核与参数，供 4g 新算法服务直接调用
+        "Engine2D/Algorithm/Offset/EntityOffset.h"
+        "Engine2D/Algorithm/Offset/OffsetParameters.h"
         "Engine2D/Algorithm/Discretizer/EntityDiscretizer.h"
         "Engine2D/Algorithm/EntityTransform.h"
         "Engine2D/Algorithm/FillGeometryUpdater.h"

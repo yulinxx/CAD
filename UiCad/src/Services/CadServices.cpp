@@ -18,6 +18,7 @@
 #include "../ports/DrawnEntity2DResultApplier.h"
 #include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
 #include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
+#include "Algorithms/Offset/OffsetAlgorithmSlice.h"
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -685,6 +686,7 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     // 4g 批 1/2：测试图形生成与布尔运算迁入新算法服务（纯计算 + 按文档 applier 落库）。
     Apr::attachTestGenerateAlgorithm(*this);
     Apr::attachBooleanAlgorithm(*this);
+    Apr::attachOffsetAlgorithm(*this);
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();

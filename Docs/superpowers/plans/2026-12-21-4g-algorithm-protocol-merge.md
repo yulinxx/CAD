@@ -123,3 +123,4 @@
   - 参数对话框直接复用公共 `AlgorithmTaskUiHost2D::collectBoolean`（UI/2D 公共头），无需在 UiCad 再建 hook。
   - 快照助手 `UiCad/src/Algorithms/AlgorithmSnapshot2D`（等价 UI 侧 `captureComputeSnapshot`，供后续算法复用）。
   - 顺带修复：`FileDialogService` 在 `AA_DontUseNativeDialogs` 下改走 widget 对话框（静态辅助函数在 macOS 不可靠）；E2E 前置 `APR_DISABLE_DOCUMENT_RECOVERY`，避免崩溃残留恢复文件弹出模态框挂死。
+- **批 3（2026-12-21，Offset2D）**：完成。命令层经 `AlgorithmTaskUiHost2D::collectOffset` 收参；compute 复用偏移内核并把 `cancelRequested/reportProgress` 透传为 `GeometryContext` 的取消/进度钩子；落库同批 2（`removeEntityIds`，keepOriginal 时保留源）。`UiEngineAccessRatchet` 登记 Offset 两个引擎头依赖。
