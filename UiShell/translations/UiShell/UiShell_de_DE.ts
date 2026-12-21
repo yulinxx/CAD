@@ -102,87 +102,87 @@
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="31"/>
         <source>command.file.new</source>
-        <translation type="unfinished"></translation>
+        <translation>Neu</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="32"/>
         <source>command.file.open</source>
-        <translation type="unfinished"></translation>
+        <translation>Öffnen</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="33"/>
         <source>command.file.save</source>
-        <translation type="unfinished"></translation>
+        <translation>Speichern</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="34"/>
         <source>command.edit.undo</source>
-        <translation type="unfinished"></translation>
+        <translation>Rückgängig</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="35"/>
         <source>command.edit.redo</source>
-        <translation type="unfinished"></translation>
+        <translation>Wiederholen</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="36"/>
         <source>command.help.about</source>
-        <translation type="unfinished"></translation>
+        <translation>Über</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="37"/>
         <source>command.project.new</source>
-        <translation type="unfinished"></translation>
+        <translation>Neues Projekt</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="38"/>
         <source>command.project.open</source>
-        <translation type="unfinished"></translation>
+        <translation>Projekt öffnen</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="39"/>
         <source>command.machining.start</source>
-        <translation type="unfinished"></translation>
+        <translation>Bearbeitung starten</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="40"/>
         <source>command.machining.pause</source>
-        <translation type="unfinished"></translation>
+        <translation>Bearbeitung pausieren</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="41"/>
         <source>command.tools.settings</source>
-        <translation type="unfinished"></translation>
+        <translation>Einstellungen</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="42"/>
         <source>command.design.new</source>
-        <translation type="unfinished"></translation>
+        <translation>Neues Design</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="43"/>
         <source>command.design.sketch</source>
-        <translation type="unfinished"></translation>
+        <translation>Skizze</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="44"/>
         <source>command.manufacture.preview</source>
-        <translation type="unfinished"></translation>
+        <translation>Fertigungsvorschau</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="45"/>
         <source>command.manufacture.run</source>
-        <translation type="unfinished"></translation>
+        <translation>Fertigung starten</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="46"/>
         <source>command.analysis.measure</source>
-        <translation type="unfinished"></translation>
+        <translation>Messen</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="47"/>
         <source>command.window.reset</source>
-        <translation type="unfinished"></translation>
+        <translation>Fenster zurücksetzen</translation>
     </message>
 </context>
 <context>
@@ -190,52 +190,52 @@
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="19"/>
         <source>menu.file</source>
-        <translation type="unfinished"></translation>
+        <translation>Datei</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="20"/>
         <source>menu.edit</source>
-        <translation type="unfinished"></translation>
+        <translation>Bearbeiten</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="21"/>
         <source>menu.help</source>
-        <translation type="unfinished"></translation>
+        <translation>Hilfe</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="22"/>
         <source>menu.project</source>
-        <translation type="unfinished"></translation>
+        <translation>Projekt</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="23"/>
         <source>menu.machining</source>
-        <translation type="unfinished"></translation>
+        <translation>Bearbeitung</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="24"/>
         <source>menu.tools</source>
-        <translation type="unfinished"></translation>
+        <translation>Werkzeuge</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="25"/>
         <source>menu.design</source>
-        <translation type="unfinished"></translation>
+        <translation>Design</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="26"/>
         <source>menu.manufacture</source>
-        <translation type="unfinished"></translation>
+        <translation>Fertigung</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="27"/>
         <source>menu.analysis</source>
-        <translation type="unfinished"></translation>
+        <translation>Analyse</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="28"/>
         <source>menu.window</source>
-        <translation type="unfinished"></translation>
+        <translation>Fenster</translation>
     </message>
 </context>
 </TS>

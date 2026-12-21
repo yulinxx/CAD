@@ -102,87 +102,87 @@
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="31"/>
         <source>command.file.new</source>
-        <translation type="unfinished"></translation>
+        <translation>新規</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="32"/>
         <source>command.file.open</source>
-        <translation type="unfinished"></translation>
+        <translation>開く</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="33"/>
         <source>command.file.save</source>
-        <translation type="unfinished"></translation>
+        <translation>保存</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="34"/>
         <source>command.edit.undo</source>
-        <translation type="unfinished"></translation>
+        <translation>元に戻す</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="35"/>
         <source>command.edit.redo</source>
-        <translation type="unfinished"></translation>
+        <translation>やり直し</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="36"/>
         <source>command.help.about</source>
-        <translation type="unfinished"></translation>
+        <translation>バージョン情報</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="37"/>
         <source>command.project.new</source>
-        <translation type="unfinished"></translation>
+        <translation>新規プロジェクト</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="38"/>
         <source>command.project.open</source>
-        <translation type="unfinished"></translation>
+        <translation>プロジェクトを開く</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="39"/>
         <source>command.machining.start</source>
-        <translation type="unfinished"></translation>
+        <translation>加工開始</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="40"/>
         <source>command.machining.pause</source>
-        <translation type="unfinished"></translation>
+        <translation>加工一時停止</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="41"/>
         <source>command.tools.settings</source>
-        <translation type="unfinished"></translation>
+        <translation>設定</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="42"/>
         <source>command.design.new</source>
-        <translation type="unfinished"></translation>
+        <translation>新規デザイン</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="43"/>
         <source>command.design.sketch</source>
-        <translation type="unfinished"></translation>
+        <translation>スケッチ</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="44"/>
         <source>command.manufacture.preview</source>
-        <translation type="unfinished"></translation>
+        <translation>製造プレビュー</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="45"/>
         <source>command.manufacture.run</source>
-        <translation type="unfinished"></translation>
+        <translation>製造実行</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="46"/>
         <source>command.analysis.measure</source>
-        <translation type="unfinished"></translation>
+        <translation>測定</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="47"/>
         <source>command.window.reset</source>
-        <translation type="unfinished"></translation>
+        <translation>ウィンドウをリセット</translation>
     </message>
 </context>
 <context>
@@ -190,52 +190,52 @@
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="19"/>
         <source>menu.file</source>
-        <translation type="unfinished"></translation>
+        <translation>ファイル</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="20"/>
         <source>menu.edit</source>
-        <translation type="unfinished"></translation>
+        <translation>編集</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="21"/>
         <source>menu.help</source>
-        <translation type="unfinished"></translation>
+        <translation>ヘルプ</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="22"/>
         <source>menu.project</source>
-        <translation type="unfinished"></translation>
+        <translation>プロジェクト</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="23"/>
         <source>menu.machining</source>
-        <translation type="unfinished"></translation>
+        <translation>加工</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="24"/>
         <source>menu.tools</source>
-        <translation type="unfinished"></translation>
+        <translation>ツール</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="25"/>
         <source>menu.design</source>
-        <translation type="unfinished"></translation>
+        <translation>デザイン</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="26"/>
         <source>menu.manufacture</source>
-        <translation type="unfinished"></translation>
+        <translation>製造</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="27"/>
         <source>menu.analysis</source>
-        <translation type="unfinished"></translation>
+        <translation>解析</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="28"/>
         <source>menu.window</source>
-        <translation type="unfinished"></translation>
+        <translation>ウィンドウ</translation>
     </message>
 </context>
 </TS>
