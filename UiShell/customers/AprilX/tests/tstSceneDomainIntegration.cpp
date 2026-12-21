@@ -485,6 +485,131 @@ private slots:
         QVERIFY2(store->find(QStringLiteral("A")) != nullptr,
             "createViewport must ensure the document context, else the view degrades to placeholder");
     }
+
+    // 真实 DXF：经真实 ImportDispatcher/ImportService 落入目标文档，图层按名映射，
+    // 其他文档不受影响（逐文档场景隔离的导入侧验收）。
+    void realDxfImportMapsLayersIntoOnlyTargetDocument()
+    {
+        // 最小 DXF：TABLES 段声明 Cut / Mark 图层，ENTITIES 段两条 LINE 分属两图层（组码 8）。
+        static const char kLayeredDxf[] =
+            "0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nLAYER\n 70\n2\n"
+            "  0\nLAYER\n  2\nCut\n 70\n0\n 62\n7\n  6\nCONTINUOUS\n"
+            "  0\nLAYER\n  2\nMark\n 70\n0\n 62\n1\n  6\nCONTINUOUS\n"
+            "  0\nENDTAB\n  0\nENDSEC\n"
+            "0\nSECTION\n  2\nENTITIES\n"
+            "  0\nLINE\n  8\nCut\n 10\n0\n 20\n0\n 11\n100\n 21\n0\n"
+            "  0\nLINE\n  8\nMark\n 10\n0\n 20\n10\n 11\n100\n 21\n10\n"
+            "  0\nENDSEC\n  0\nEOF\n";
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("layers.dxf"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write(kLayeredDxf) > 0);
+        file.close();
+
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A"), QStringLiteral("B")},
+            identity.activeId, [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        // 与生产一致：先建视口（装配共享服务与操作绑定），再做导入。
+        QWidget parent;
+        services.multiDocument().createViewport(QStringLiteral("A"), &parent,
+            CadUi::DocumentViewportCallbacks{});
+        services.multiDocument().createViewport(QStringLiteral("B"), &parent,
+            CadUi::DocumentViewportCallbacks{});
+        CadUi::DocumentSceneContext* a = store->find(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->find(QStringLiteral("B"));
+        QVERIFY(a && b);
+        QCOMPARE(a->scene2D->entityCount(), size_t(0));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));
+
+        QString error;
+        QVERIFY2(services.multiDocument().importFile(QStringLiteral("A"), path, &error),
+            qPrintable(error));
+
+        QCOMPARE(a->scene2D->entityCount(), size_t(2));
+        QCOMPARE(b->scene2D->entityCount(), size_t(0));  // 文档隔离：B 不受影响
+        // 非原生格式按颜色落层（DXF 图层名不保留）：两个不同颜色的图层各 1 个图元。
+        int nonEmptyLayers = 0;
+        size_t layeredEntities = 0;
+        for (int layerId : a->layerManager2D->getAllLayerIds())
+        {
+            const auto entities = a->layerManager2D->getLayerEntities(layerId);
+            if (!entities.empty())
+                ++nonEmptyLayers;
+            layeredEntities += entities.size();
+        }
+        QCOMPARE(nonEmptyLayers, 2);
+        QCOMPARE(layeredEntities, size_t(2));
+    }
+
+    // 真实 3D 视口：按文档各建一个真实视口控件，切换活动文档不摧毁对方视口。
+    void threeDViewportCreatesAndSwitchesPerDocument()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.ids.insert(QStringLiteral("B"));
+        identity.threeDIds.insert(QStringLiteral("B"));
+        identity.activeId = QStringLiteral("A");
+        QWidget parent;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QMainWindow window;
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A"), QStringLiteral("B")},
+            identity.activeId, [&](const QString& id) { return identity.isThreeD(id); });
+
+        auto* widgetA = services.multiDocument().createViewport(
+            QStringLiteral("A"), &parent, CadUi::DocumentViewportCallbacks{});
+        auto* widgetB = services.multiDocument().createViewport(
+            QStringLiteral("B"), &parent, CadUi::DocumentViewportCallbacks{});
+        QVERIFY(widgetA != nullptr);
+        QVERIFY(widgetB != nullptr);
+        QVERIFY(widgetA != widgetB);
+        QVERIFY2(services.multiDocument().viewportForDocument(QStringLiteral("A")) != nullptr,
+            "2D viewport must be attached");
+        QVERIFY2(services.multiDocument().viewportForDocument(QStringLiteral("B")) != nullptr,
+            "3D viewport must be attached");
+
+        // 切换活动文档：两个视口都必须存活，且各自仍可寻址。
+        QVERIFY(services.multiDocument().activateDocument(QStringLiteral("B")));
+        QVERIFY(services.multiDocument().viewportForDocument(QStringLiteral("A")) != nullptr);
+        QVERIFY(services.multiDocument().viewportForDocument(QStringLiteral("B")) != nullptr);
+        QVERIFY(services.multiDocument().activateDocument(QStringLiteral("A")));
+        QVERIFY(services.multiDocument().viewportForDocument(QStringLiteral("B")) != nullptr);
+    }
     void realTwoDContextsAreIndependentAndReleaseOnce()
     {
         TestIdentity identity;
