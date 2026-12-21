@@ -132,7 +132,7 @@ namespace CadPorts
     {
         AA::IResultApplier* applier = m_algorithmAppliers.value(request.algorithmId, nullptr);
         if (!applier && m_documentApplierResolver)
-            applier = m_documentApplierResolver(request.documentId);
+            applier = m_documentApplierResolver(request.documentId, request.algorithmId);
         if (!applier)
             applier = m_applier;
         return applier;

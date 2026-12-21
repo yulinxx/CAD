@@ -14,6 +14,7 @@
 #include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
 #include "Algorithms/Offset/OffsetAlgorithmSlice.h"
 #include "Algorithms/Fill/FillAlgorithmSlice.h"
+#include "Algorithms/Nesting/NestingAlgorithmSlice.h"
 #include "Engine2D/Algorithm/Boolean/BooleanParameters.h"
 #include "UiCad/Algorithms.h"
 
@@ -136,7 +137,9 @@ void AlgorithmOperationRegistry::registerAll()
 
     registerAlgoOp(OperationId::Algo_Array);
 #ifdef ENABLE_NESTING
-    registerAlgoOp(OperationId::Algo_Nesting);
+    registerMigrated(OperationId::Algo_Nesting, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runNestingOperation(*host, scene, sceneEdit, parentWidget, documentId, std::move(done));
+    });
 #endif
 
     Ops::declare(reg, OperationId::Algo_ReliefEngravingFromImage, [parentWidget = m_parentWidget] {

@@ -21,6 +21,7 @@
 #include "Algorithms/Offset/OffsetAlgorithmSlice.h"
 #include "Algorithms/Fill/FillAlgorithmSlice.h"
 #include "Algorithms/Fill/FillResultApplier.h"
+#include "Algorithms/Nesting/NestingAlgorithmSlice.h"
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -537,7 +538,16 @@ public:
     void installDocumentResolvers(MultiDocService& multiDoc, ApplicationCompositionRoot& root)
     {
         m_service->setDocumentApplierResolver(
-            [this, &multiDoc](const QString& documentId) -> AA::IResultApplier* {
+            [this, &multiDoc](const QString& documentId, const QString& algorithmId) -> AA::IResultApplier* {
+                // 只有纯值批次写入类算法（实体批次 payload）才走 2D 实体 applier；
+                // 其余算法（如套料）自行处理落库，不能被误接。
+                const bool pureValueWrite = algorithmId == Apr::kTestGenerateAlgorithmId
+                    || algorithmId == Apr::kBooleanAlgorithmId
+                    || algorithmId == Apr::kOffsetAlgorithmId
+                    || algorithmId == Apr::kFillAlgorithmId
+                    || algorithmId == Apr::kFillColorAlgorithmId;
+                if (!pureValueWrite)
+                    return nullptr;
                 if (!documentId.isEmpty())
                 {
                     if (AA::IResultApplier* docApplier = multiDoc.documentApplier2D(documentId))
@@ -690,6 +700,9 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     Apr::attachBooleanAlgorithm(*this);
     Apr::attachOffsetAlgorithm(*this);
     Apr::attachFillAlgorithm(*this);
+#ifdef ENABLE_NESTING
+    Apr::attachNestingAlgorithm(*this);
+#endif
     // 填充落库：按 documentId 解析目标文档服务，空 id 回退根场景（单文档客户）。
     m_fillApplier = std::make_unique<Apr::FillResultApplier>(
         [multiDoc = m_multiDoc.get(), compositionRoot = &root](const QString& documentId,
