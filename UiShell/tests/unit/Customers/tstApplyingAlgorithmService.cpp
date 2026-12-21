@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 
+#include <QHash>
 #include <QJsonObject>
 
 #include "UiShell/Contract/IResultApplier.h"
@@ -69,6 +70,7 @@ private slots:
     void duplicateApplyRejectedNotReapplied();
     void staleRevisionNotApplied();
     void typedPayloadSurvivesWorkerThread();
+    void documentResolversPickPerDocumentTargets();
 };
 
 void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
@@ -337,6 +339,59 @@ void ApplyingAlgorithmServiceTest::typedPayloadSurvivesWorkerThread()
     QCOMPARE(result.state, AA::AlgorithmState::Succeeded);
     QCOMPARE(applier.value, 42);
     QCOMPARE(applier.discardCalls, 0);
+}
+
+// 批 0：applier 与修订号可按 documentId 解析（多文档落库不串文档）。
+void ApplyingAlgorithmServiceTest::documentResolversPickPerDocumentTargets()
+{
+    RecordingApplier globalApplier;
+    RecordingApplier applierA;
+    RecordingApplier applierB;
+    CadPorts::ApplyingAlgorithmService service(&globalApplier);
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+
+    QHash<QString, AA::IResultApplier*> appliers{
+        { QStringLiteral("A"), &applierA }, { QStringLiteral("B"), &applierB } };
+    service.setDocumentApplierResolver([&appliers](const QString& documentId) {
+        return appliers.value(documentId, nullptr);
+    });
+    QHash<QString, quint64> revisions{ { QStringLiteral("A"), 7 }, { QStringLiteral("B"), 9 } };
+    service.setDocumentRevisionResolver([&revisions](const QString& documentId) {
+        return revisions.value(documentId, ~quint64(0));
+    });
+
+    // A、B 各自命中自己的 applier 与修订号；全局 applier 不参与。
+    AA::AlgorithmRequest reqA = makeRequest(QStringLiteral("ta"), QStringLiteral("x"));
+    reqA.documentId = QStringLiteral("A");
+    reqA.documentRevision = 7;
+    service.submit(reqA, {}, {});
+    QTRY_COMPARE(applierA.applyCalls, 1);
+    QCOMPARE(applierB.applyCalls, 0);
+    QCOMPARE(globalApplier.applyCalls, 0);
+    QCOMPARE(applierA.lastCtx.documentId, QStringLiteral("A"));
+
+    AA::AlgorithmRequest reqB = makeRequest(QStringLiteral("tb"), QStringLiteral("x"));
+    reqB.documentId = QStringLiteral("B");
+    reqB.documentRevision = 9;
+    service.submit(reqB, {}, {});
+    QTRY_COMPARE(applierB.applyCalls, 1);
+    QCOMPARE(applierA.applyCalls, 1);
+
+    // 修订号不匹配 → Stale，不落库，只 discard 一次。
+    AA::AlgorithmRequest stale = makeRequest(QStringLiteral("ts"), QStringLiteral("x"));
+    stale.documentId = QStringLiteral("A");
+    stale.documentRevision = 8;   // 文档 A 实际为 7
+    service.submit(stale, {}, {});
+    QTRY_COMPARE(applierA.discardCalls, 1);
+    QCOMPARE(applierA.applyCalls, 1);
+
+    // 未知文档：applier 回退全局，修订号未知 → Stale。
+    AA::AlgorithmRequest unknown = makeRequest(QStringLiteral("tu"), QStringLiteral("x"));
+    unknown.documentId = QStringLiteral("C");
+    unknown.documentRevision = 1;
+    service.submit(unknown, {}, {});
+    QTRY_COMPARE(globalApplier.discardCalls, 1);
+    QCOMPARE(globalApplier.applyCalls, 0);
 }
 
 QTEST_MAIN(ApplyingAlgorithmServiceTest)

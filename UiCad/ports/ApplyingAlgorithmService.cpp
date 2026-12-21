@@ -297,7 +297,12 @@ namespace CadPorts
             return;
 
         const QString taskId = pending->request.taskId;
-        AA::IResultApplier* applier = m_algorithmAppliers.value(pending->request.algorithmId, m_applier);
+        // 解析优先级：按 algorithmId 注册 > 按 documentId 解析 > 全局设置。
+        AA::IResultApplier* applier = m_algorithmAppliers.value(pending->request.algorithmId, nullptr);
+        if (!applier && m_documentApplierResolver)
+            applier = m_documentApplierResolver(pending->request.documentId);
+        if (!applier)
+            applier = m_applier;
 
         // 取消后不再落库；最终发一次 Cancelled。
         if (pending->cancelled.load(std::memory_order_acquire))
@@ -342,17 +347,28 @@ namespace CadPorts
         AA::ApplyOutcome outcome;
         AA::IDocumentRevisionSource* revisionSource =
             m_algorithmRevisionSources.value(pending->request.algorithmId, m_revisionSource);
+        // 修订号来源：按算法注册的 source 优先，其次按 documentId 解析。
+        bool revisionChecked = revisionSource != nullptr;
+        quint64 currentRevision = 0;
+        if (revisionSource)
+        {
+            currentRevision = revisionSource->currentRevision(context.documentId);
+        }
+        else if (m_documentRevisionResolver)
+        {
+            revisionChecked = true;
+            currentRevision = m_documentRevisionResolver(context.documentId);
+        }
 
         if (!applier)
         {
             // 可空 applier：只回调，不落库。仍视为 Succeeded，但不记 appliedTaskIds。
         }
-        else if (revisionSource)
+        else if (revisionChecked)
         {
-            const quint64 current = revisionSource->currentRevision(context.documentId);
-            const bool revisionKnown = current != ~quint64(0);
+            const bool revisionKnown = currentRevision != ~quint64(0);
             // 文档不存在 或 文档已变 → Stale；不调用 applier.apply、不改文档；下面统一 discard 一次。
-            if (!revisionKnown || current != context.expectedRevision)
+            if (!revisionKnown || currentRevision != context.expectedRevision)
             {
                 outcome.status = AA::ApplyStatus::Stale;
                 outcome.errorCode = QStringLiteral("stale");
