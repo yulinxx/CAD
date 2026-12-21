@@ -562,6 +562,18 @@ AA::IResultApplier* MultiDocService::documentApplier2D(const QString& documentId
     return ctx ? ctx->entity2DApplier.get() : nullptr;
 }
 
+bool MultiDocService::documentFillServices(const QString& documentId, SceneEditService*& edit,
+    LayerManager*& layers, LayerEditService*& layerEdit) const
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx)
+        return false;
+    edit = ctx->sceneEdit2D.get();
+    layers = ctx->layerManager2D.get();
+    layerEdit = ctx->layerEdit2D.get();
+    return edit != nullptr;
+}
+
 void MultiDocService::setAlgorithmHost(IAlgorithmHost* host)
 {
     m_store.setAlgorithmHost(host);

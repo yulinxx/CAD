@@ -13,6 +13,7 @@
 #include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
 #include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
 #include "Algorithms/Offset/OffsetAlgorithmSlice.h"
+#include "Algorithms/Fill/FillAlgorithmSlice.h"
 #include "Engine2D/Algorithm/Boolean/BooleanParameters.h"
 #include "UiCad/Algorithms.h"
 
@@ -44,6 +45,11 @@ void AlgorithmOperationRegistry::registerAll()
         return;
 
     QWidget* parentWidget = m_parentWidget;
+    OperationBus* bus = m_bus;
+    SceneEditService* sceneEdit = m_sceneEdit;
+    const QString documentId = m_documentId;
+    CadUi::IAlgorithmHost* host = m_algorithmHost;
+    Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
     auto& reg = m_bus->registry();
 
     AlgorithmRunner* runner = m_algorithmRunner;
@@ -52,7 +58,7 @@ void AlgorithmOperationRegistry::registerAll()
     // 让状态栏/场景树等统一刷新，无需 AlgorithmRunner 手工调用 notifySceneChanged。
     if (runner)
     {
-        runner->setCompletionCallback([bus = m_bus](OperationId id, bool success, const QString& message) {
+        runner->setCompletionCallback([bus](OperationId id, bool success, const QString& message) {
             if (bus)
             {
                 bus->notifyOperationCompleted(id, success, message);
@@ -71,91 +77,67 @@ void AlgorithmOperationRegistry::registerAll()
         });
     };
 
-    registerAlgoOp(OperationId::Algo_Fill);
-    registerAlgoOp(OperationId::Algo_FillColor);
+    // 新服务路径的完成回调：统一把算法结果通知 OperationBus。
+    const auto finishedFor = [bus](OperationId id) {
+        return [bus, id](AA::AlgorithmResult result) {
+            if (!bus)
+                return;
+            bus->notifyOperationCompleted(id,
+                result.state == AA::AlgorithmState::Succeeded,
+                result.errorMessage.isEmpty() ? result.errorCode : result.errorMessage);
+        };
+    };
+    // 4g：已迁到新算法服务的操作在有算法宿主时直接提交（对话框/快照/进度宿主在命令层），
+    // 否则回退旧 Runner（无 Services 的旧装配）。
+    using MigratedRun = std::function<void(std::function<void(const AA::AlgorithmResult&)>)>;
+    const auto registerMigrated = [&reg, host, &registerAlgoOp, &finishedFor](OperationId id, MigratedRun run) {
+        if (!host)
+        {
+            registerAlgoOp(id);
+            return;
+        }
+        Ops::declareParam(reg, id, [run = std::move(run), done = finishedFor(id)](const QVariantMap&) {
+            if (run)
+                run(done);
+        });
+    };
+
+    registerMigrated(OperationId::Algo_Fill, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runFillOperation(*host, scene, parentWidget, documentId, false, std::move(done));
+    });
+    registerMigrated(OperationId::Algo_FillColor, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runFillOperation(*host, scene, parentWidget, documentId, true, std::move(done));
+    });
+    registerMigrated(OperationId::Algo_Offset, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runOffsetOperation(*host, scene, parentWidget, documentId, std::move(done));
+    });
+    registerMigrated(OperationId::Algo_BooleanUnion, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Union), std::move(done));
+    });
+    registerMigrated(OperationId::Algo_BooleanIntersection, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Intersection), std::move(done));
+    });
+    registerMigrated(OperationId::Algo_BooleanDifference, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Difference), std::move(done));
+    });
+    registerMigrated(OperationId::Algo_BooleanXor, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Xor), std::move(done));
+    });
+    registerMigrated(OperationId::Algo_GenerateTestShapes, [=](std::function<void(const AA::AlgorithmResult&)> done) {
+        AA::AlgorithmRequest request;
+        request.taskId = QStringLiteral("test-generate-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        request.algorithmId = Apr::kTestGenerateAlgorithmId;
+        request.workbenchId = QStringLiteral("2D");
+        request.documentId = documentId;
+        request.documentRevision = scene ? static_cast<quint64>(scene->currentRevision()) : 0;
+        CadUi::AlgorithmProgressHost::submit(host->service(), request,
+            QStringLiteral("Generate Test Shapes"), parentWidget, std::move(done));
+    });
+
+    registerAlgoOp(OperationId::Algo_Array);
 #ifdef ENABLE_NESTING
     registerAlgoOp(OperationId::Algo_Nesting);
 #endif
-    registerAlgoOp(OperationId::Algo_Array);
-    // 4g 批 2：布尔运算已迁到新算法服务；有算法宿主时走新路径（对话框/快照/进度宿主），
-    // 否则回退旧 Runner。
-    if (m_algorithmHost)
-    {
-        QWidget* parentWidget = m_parentWidget;
-        OperationBus* bus = m_bus;
-        SceneEditService* sceneEdit = m_sceneEdit;
-        const QString documentId = m_documentId;
-        CadUi::IAlgorithmHost* host = m_algorithmHost;
-        const auto registerBoolean = [&reg, parentWidget, bus, sceneEdit, documentId, host](
-                                          OperationId id, Eg::EBooleanOp op) {
-            Ops::declareParam(reg, id, [=](const QVariantMap&) {
-                Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
-                Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(op),
-                    [bus, id](AA::AlgorithmResult result) {
-                        if (!bus)
-                            return;
-                        bus->notifyOperationCompleted(id,
-                            result.state == AA::AlgorithmState::Succeeded,
-                            result.errorMessage.isEmpty() ? result.errorCode : result.errorMessage);
-                    });
-            });
-        };
-        Ops::declareParam(reg, OperationId::Algo_Offset, [=](const QVariantMap&) {
-            Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
-            Apr::runOffsetOperation(*host, scene, parentWidget, documentId,
-                [bus](AA::AlgorithmResult result) {
-                    if (!bus)
-                        return;
-                    bus->notifyOperationCompleted(OperationId::Algo_Offset,
-                        result.state == AA::AlgorithmState::Succeeded,
-                        result.errorMessage.isEmpty() ? result.errorCode : result.errorMessage);
-                });
-        });
-        registerBoolean(OperationId::Algo_BooleanUnion, Eg::EBooleanOp::Union);
-        registerBoolean(OperationId::Algo_BooleanIntersection, Eg::EBooleanOp::Intersection);
-        registerBoolean(OperationId::Algo_BooleanDifference, Eg::EBooleanOp::Difference);
-        registerBoolean(OperationId::Algo_BooleanXor, Eg::EBooleanOp::Xor);
-    }
-    else
-    {
-        registerAlgoOp(OperationId::Algo_Offset);
-        registerAlgoOp(OperationId::Algo_BooleanUnion);
-        registerAlgoOp(OperationId::Algo_BooleanIntersection);
-        registerAlgoOp(OperationId::Algo_BooleanDifference);
-        registerAlgoOp(OperationId::Algo_BooleanXor);
-    }
-    // 4g 批 1：测试图形生成已迁到新算法服务；仅在注入算法宿主时走新路径，
-    // 未注入（无 Services 的旧装配）仍回退旧 Runner。
-    if (m_algorithmHost)
-    {
-        QWidget* parentWidget = m_parentWidget;
-        OperationBus* bus = m_bus;
-        SceneEditService* sceneEdit = m_sceneEdit;
-        const QString documentId = m_documentId;
-        CadUi::IAlgorithmHost* host = m_algorithmHost;
-        Ops::declareParam(reg, OperationId::Algo_GenerateTestShapes, [=](const QVariantMap&) {
-            AA::AlgorithmRequest request;
-            request.taskId = QStringLiteral("test-generate-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            request.algorithmId = Apr::kTestGenerateAlgorithmId;
-            request.workbenchId = QStringLiteral("2D");
-            request.documentId = documentId;
-            request.documentRevision = sceneEdit && sceneEdit->sceneManager()
-                ? static_cast<quint64>(sceneEdit->sceneManager()->currentRevision()) : 0;
-            CadUi::AlgorithmProgressHost::submit(host->service(), request,
-                QStringLiteral("Generate Test Shapes"), parentWidget,
-                [bus](AA::AlgorithmResult result) {
-                    if (!bus)
-                        return;
-                    const bool success = result.state == AA::AlgorithmState::Succeeded;
-                    bus->notifyOperationCompleted(OperationId::Algo_GenerateTestShapes, success,
-                        result.errorMessage.isEmpty() ? result.errorCode : result.errorMessage);
-                });
-        });
-    }
-    else
-    {
-        registerAlgoOp(OperationId::Algo_GenerateTestShapes);
-    }
 
     Ops::declare(reg, OperationId::Algo_ReliefEngravingFromImage, [parentWidget = m_parentWidget] {
         ReliefEngravingOperation2D::run(parentWidget);

@@ -124,3 +124,4 @@
   - 快照助手 `UiCad/src/Algorithms/AlgorithmSnapshot2D`（等价 UI 侧 `captureComputeSnapshot`，供后续算法复用）。
   - 顺带修复：`FileDialogService` 在 `AA_DontUseNativeDialogs` 下改走 widget 对话框（静态辅助函数在 macOS 不可靠）；E2E 前置 `APR_DISABLE_DOCUMENT_RECOVERY`，避免崩溃残留恢复文件弹出模态框挂死。
 - **批 3（2026-12-21，Offset2D）**：完成。命令层经 `AlgorithmTaskUiHost2D::collectOffset` 收参；compute 复用偏移内核并把 `cancelRequested/reportProgress` 透传为 `GeometryContext` 的取消/进度钩子；落库同批 2（`removeEntityIds`，keepOriginal 时保留源）。`UiEngineAccessRatchet` 登记 Offset 两个引擎头依赖。
+- **批 4（2026-12-21，Fill2D/FillColor2D）**：完成。命令层经 `AlgorithmTaskUiHost2D::collectFill` 收参（FillColor 入口传入 forcedStyle）；`FillOutputPayload` 携带四个内核的全部输出（扫描线/区域/同心环层/窄条兜底/螺旋路径与统计）；新增 `FillResultApplier` 忠实移植旧 apply 语义（锁定层拒绝、色块目标层创建与填充属性、单条整场景撤销记录），按 documentId 解析目标文档服务、空 id 回退根场景。`AlgorithmOperationRegistry` 重写为统一的 `registerMigrated` 结构。UI 子模块 `db2a21ca`：删除 `FillTaskHandler2D` 与注册。

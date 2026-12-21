@@ -19,6 +19,8 @@
 #include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
 #include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
 #include "Algorithms/Offset/OffsetAlgorithmSlice.h"
+#include "Algorithms/Fill/FillAlgorithmSlice.h"
+#include "Algorithms/Fill/FillResultApplier.h"
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -687,6 +689,21 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     Apr::attachTestGenerateAlgorithm(*this);
     Apr::attachBooleanAlgorithm(*this);
     Apr::attachOffsetAlgorithm(*this);
+    Apr::attachFillAlgorithm(*this);
+    // 填充落库：按 documentId 解析目标文档服务，空 id 回退根场景（单文档客户）。
+    m_fillApplier = std::make_unique<Apr::FillResultApplier>(
+        [multiDoc = m_multiDoc.get(), compositionRoot = &root](const QString& documentId,
+            SceneEditService*& edit, LayerManager*& layers, LayerEditService*& layerEdit) {
+            if (!documentId.isEmpty()
+                && multiDoc->documentFillServices(documentId, edit, layers, layerEdit))
+                return true;
+            edit = compositionRoot->sceneEditService();
+            layers = edit ? edit->layerManager() : nullptr;
+            layerEdit = compositionRoot->layerEditService();
+            return edit != nullptr;
+        });
+    m_algorithms->applyingService()->setResultApplier(Apr::kFillAlgorithmId, m_fillApplier.get());
+    m_algorithms->applyingService()->setResultApplier(Apr::kFillColorAlgorithmId, m_fillApplier.get());
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();

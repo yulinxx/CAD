@@ -240,6 +240,14 @@ function(apr_check_ui_engine_include_ratchet)
         # Offset 算法纵切片（UiCad/src/Algorithms/Offset）：纯值偏移内核与参数，供 4g 新算法服务直接调用
         "Engine2D/Algorithm/Offset/EntityOffset.h"
         "Engine2D/Algorithm/Offset/OffsetParameters.h"
+        # Fill 算法纵切片（UiCad/src/Algorithms/Fill）：纯值填充内核、参数与落库辅助，供 4g 新算法服务直接调用
+        "Engine2D/Algorithm/EntityColorFiller.h"
+        "Engine2D/Algorithm/EntityContourFiller.h"
+        "Engine2D/Algorithm/EntityFiller.h"
+        "Engine2D/Algorithm/Fill/FillParameters.h"
+        "Engine2D/Algorithm/FillColor/FillRegionDataDefine.h"
+        "Engine2D/Geometry/Geo2DOffset.h"
+        "Engine2D/Geometry/NarrowStripCenterline.h"
         "Engine2D/Algorithm/Discretizer/EntityDiscretizer.h"
         "Engine2D/Algorithm/EntityTransform.h"
         "Engine2D/Algorithm/FillGeometryUpdater.h"
