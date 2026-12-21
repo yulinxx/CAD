@@ -97,6 +97,9 @@ public:
     void setActiveDocumentId(const QString& documentId);
     void setDocumentThreeD(const QString& documentId, bool threeD);
 
+    // 内部域（加工作业/预览）按文档 id 解析该文档的场景上下文。
+    DocumentSceneContext* resolveContext(const QString& documentId) const;
+
 private:
     struct ViewportEntry
     {
@@ -108,7 +111,6 @@ private:
     class IdentitySource;
     struct SceneObserver2D;
     struct SceneObserver3D;
-    DocumentSceneContext* resolveContext(const QString& documentId) const;
     DocumentSceneContext* resolveContext(const QString& documentId, bool wantThreeD) const;
     void ensureSharedServices();
     void notifyChanged();

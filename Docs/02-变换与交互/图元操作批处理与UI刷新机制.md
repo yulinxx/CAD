@@ -1,5 +1,10 @@
 # 图元操作批处理与 UI 刷新机制
 
+> 状态说明（2026-12-21）　状态：现行（机制仍有效；旧路径已定向标注）　维护：架构组
+>
+> **2026-12-21 现状**：旧 `Workbench2D` / `Main/Src/UI` 路径已迁移；现行对应 `UiCad/src/UI/Workbench/*`、`UiCad/src/UI/Render/*` 与 `UiShell/customers/<客户>/panels/*`。
+
+
 > 适用范围：2D 模式（`Engine2D` / `UI2D`）与 3D 模式（`Engine3D` / `UI3D`）下对图元的
 > **选择、拖动移动、删除、旋转、缩放、镜像、对齐、Nudge**（方向键微调）等操作。
 > 目标：大量图元场景下操作跟手、UI 不卡顿。
@@ -291,7 +296,7 @@ void setVisible(bool visible) override {
 
 ### 4.7 3D 场景树的重建门控
 
-文件：`Main/Src/UI/Workbench/Workbench2D.cpp`（原 `UiWorkbench.cpp` 已拆分为 `Workbench2D.cpp` / `Workbench3D.cpp`）
+文件：旧 `Main/Src/UI/Workbench/Workbench2D.cpp` / `Workbench3D.cpp`（均已移除）；现行 3D 场景树重建由 `UiCad/src/UI/Documents/SceneTreeBuilder3D.*` 与 `UiCad/src/Client/SceneTree/SceneTreePanel.*` 承担，下文旧方法名为历史说明
 
 - `Workbench3D::refreshSceneTree3DIfNeeded()`：按 `structureRevision()` 判断，
   签名未变（选择、拖动变换、显隐切换、锁定）一律不重建；
@@ -303,7 +308,7 @@ void setVisible(bool visible) override {
 
 ## 5. 渲染侧：16ms 节流与增量刷新
 
-文件：`Main/Src/UI/Render/SceneRefreshCoordinator.cpp`
+文件：`UiCad/src/UI/Render/SceneRefreshCoordinator.cpp`
 
 - `SceneNotifier` 同步广播场景变更 → `onSceneChanged()`：
   通过修订号游标 `readChanges()` 只读本批增量，并在主线程把变更图元 **clone 成快照**

@@ -26,8 +26,8 @@ v1.0 - 2026-10-27
 ### 属性编辑命令化（2026-11-11）
 - **新增字段级 `MeshPropertyCommand3D`**（`Engine/3D/Include|Src/Edit/SceneUndoCommands3D.*`）：字段枚举 `MeshPropertyField3D { Name, Visible, Locked }`，一条命令只改一个图元的一个字段，内部状态 PIMPL 收口，不跨 DLL 泄漏 STL
 - **`SceneEditService3D` 新增属性接口**：`renameEntity` / `setEntitiesVisible` / `setEntitiesLocked`，走 `executeCommand` 先执行后入栈以推进 savePoint；值未变化直接返回不入栈；批量用 `beginBatch` / `endBatch` 合并为一条撤销记录
-- **6 个入口统一走服务层**：`Workbench3D` 的 `renameEntity3D` / `toggleEntityVisibility3D` / `setSceneTreeVisibility3D` / `setSceneTreeLock3D`，以及 `EntityPropertyEditSession3D` 的 Name / Visible / Locked（无服务直接拒绝写入，不留直写回退）
-- **撤销/重做后的 UI 同步**：`Workbench3D` 监听 `UndoRedoManager3D::stateChanged`，只在识别到历史回放时重建场景树并刷新属性面板；`refreshSceneTreeRowsForSelection3D` 已删除
+- **6 个入口统一走服务层**：客户 3D 工作台（原 `Workbench3D` 已移除） 的 `renameEntity3D` / `toggleEntityVisibility3D` / `setSceneTreeVisibility3D` / `setSceneTreeLock3D`，以及 `EntityPropertyEditSession3D` 的 Name / Visible / Locked（无服务直接拒绝写入，不留直写回退）
+- **撤销/重做后的 UI 同步**：客户 3D 工作台（原 `Workbench3D` 已移除） 监听 `UndoRedoManager3D::stateChanged`，只在识别到历史回放时重建场景树并刷新属性面板；`refreshSceneTreeRowsForSelection3D` 已删除
 - **行为变化**：`setEntitiesLocked` 现在会 `notifySceneModified()` 标脏（旧实现锁定时不标脏，但 locked 本就会写存档）；3D 隐藏图元后改用 `dropHiddenFromSelection3D` 精确剔除被隐藏项，与 2D 一致
 - **序列化**：`mesh_data.name` 写入保留，反序列化优先取非空值、为空回落公共 `name`；存档格式未变
 
@@ -56,7 +56,7 @@ v1.0 - 2026-10-27
 | Engine | `6abb926` | 隐藏图元拾取过滤、可见包围盒、B-ROP 变换撤销回调 |
 | FileIO | `5faf4fe` | 可见性/锁定持久化、MESH 序列化 UB 修复 |
 | UI | `9b505d5` | 撤销生命周期/保存点、B-ROP 同步、导入异常安全等 |
-| 父仓库 | `a68b8dfc` | 同步三个子模块指针 + `Workbench3D` 接线 |
+| 父仓库 | `a68b8dfc` | 同步三个子模块指针 + 客户 3D 工作台（原 `Workbench3D` 已移除） 接线 |
 
 ## 已知限制 (Future Work)
 

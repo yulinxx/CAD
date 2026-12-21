@@ -6,7 +6,7 @@
 #include <QSettings>
 
 #include "Services/ProductInfoStore.h"
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
 #include "UiCad/ProductInfo.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
@@ -61,7 +61,7 @@ void TstRuntime::servicesAndShutdownAreSafeBeforeBuild()
     QVERIFY(runtime);
 
     QCOMPARE(runtime->services().history().canUndo(), false);
-    QCOMPARE(runtime->services().laserJobs().isAvailable(), false);
+    QCOMPARE(runtime->services().laserJobs()->isAvailable(), false);
 
     runtime->setShellHost(nullptr);
     runtime->shutdown();
@@ -78,8 +78,8 @@ void TstRuntime::buildWithRealHostWindowSucceeds()
     QVERIFY(runtime->build(&window, testProductInfo()));
     CadUi::Services& services = runtime->services();
     QVERIFY(services.kit().isAvailable());
-    QVERIFY(services.laserJobs().isAvailable());
-    QCOMPARE(services.laserJobs().isRunning(), false);
+    QVERIFY(services.laserJobs()->isAvailable());
+    QCOMPARE(services.laserJobs()->isRunning(), false);
 
     runtime->shutdown();
     // shutdown 后回到始终有效的空服务，不留下悬空引用。

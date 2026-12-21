@@ -1,6 +1,6 @@
 #pragma once
 
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
 #include "UiCad/Services.h"
 
 namespace CadUi
@@ -19,7 +19,7 @@ public:
     IImportExport& files() override { return s_files; }
     IViewService& view() override { return s_view; }
     ISafetyService& safety() override { return s_safety; }
-    ILaserJobService& laserJobs() override { return s_laserJobs; }
+    ILaserJobService* laserJobs() override { return &s_laserJobs; }
     IKitFactory& kit() override { return s_kit; }
     AA::ICommandCatalog& commandCatalog() override { return s_commandCatalog; }
     AA::ICommandInvoker& commandInvoker() override { return s_commandInvoker; }
@@ -132,8 +132,7 @@ private:
     {
     public:
         bool isAvailable() const override { return false; }
-        bool startJob(const Eg::SceneManager&, const LayerManager*, const LaserJobSpec&,
-                      QString& error) override
+        bool startJob(const LaserJobRequest&, QString& error) override
         {
             error = QStringLiteral("Processing service is not connected.");
             return false;

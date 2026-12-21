@@ -166,21 +166,21 @@ public:
 
 | 复用来源 | 文件 | 行数 |
 |---|---|---:|
-| SlotMap | [Renderx/src/core/slot_map.h](file:///C:/Users/xx/Documents/Cpp/CAD/Renderx/src/core/slot_map.h) | 153 |
-| VertexArena | [RenderX/src/internal/vertex_arena.h](file:///C:/Users/xx/Documents/Cpp/CAD/RenderX/src/internal/vertex_arena.h) | 110 |
-| QuadTree | [RenderEngine/src/core/quad_tree.h](file:///C:/Users/xx/Documents/Cpp/CAD/RenderEngine/src/core/quad_tree.h) | 166 |
-| TextAtlas 头 | [Renderx/src/core/text_atlas.h](file:///C:/Users/xx/Documents/Cpp/CAD/Renderx/src/core/text_atlas.h) | 69 |
-| TextAtlas 实 | [Renderx/src/core/text_atlas.cpp](file:///C:/Users/xx/Documents/Cpp/CAD/Renderx/src/core/text_atlas.cpp) | 209 |
-| MeshManager 头 | [Renderx/src/core/mesh_manager.h](file:///C:/Users/xx/Documents/Cpp/CAD/Renderx/src/core/mesh_manager.h) | 75 |
-| MeshManager 实 | [Renderx/src/core/mesh_manager.cpp](file:///C:/Users/xx/Documents/Cpp/CAD/Renderx/src/core/mesh_manager.cpp) | 458 |
-| GL46 后端头 | [Render/NextGen/Src/GL46/Backend.h](file:///C:/Users/xx/Documents/Cpp/CAD/Render/NextGen/Src/GL46/Backend.h) | 176 |
-| GL46 后端实 | [Render/NextGen/Src/GL46/Backend.cpp](file:///C:/Users/xx/Documents/Cpp/CAD/Render/NextGen/Src/GL46/Backend.cpp) | 718 |
-| POD 契约 | [Render/NextGen/Include/RenderNext/Types.h](file:///C:/Users/xx/Documents/Cpp/CAD/Render/NextGen/Include/RenderNext/Types.h) | 192 |
-| C-API 风格 | [Render/NextGen/Include/RenderNext/CAPI.h](file:///C:/Users/xx/Documents/Cpp/CAD/Render/NextGen/Include/RenderNext/CAPI.h) | 220 |
-| Buffer 封装 | [Render/NextGen/Src/GL46/Buffer.h](file:///C:/Users/xx/Documents/Cpp/CAD/Render/NextGen/Src/GL46/Buffer.h) | 142 |
-| C-API 调度样例 | [RenderX/src/c_api.cpp](file:///C:/Users/xx/Documents/Cpp/CAD/RenderX/src/c_api.cpp) | — |
-| C++ RHI 类型 | [RenderEngine/src/rhi/rhi_types.h](file:///C:/Users/xx/Documents/Cpp/CAD/RenderEngine/src/rhi/rhi_types.h) | 84 |
-| 独立 CMake 样例 | [RenderX/CMakeLists.txt](file:///C:/Users/xx/Documents/Cpp/CAD/RenderX/CMakeLists.txt) | 105 |
+| SlotMap | `Renderx/src/core/slot_map.h` | 153 |
+| VertexArena | `RenderX/src/internal/vertex_arena.h` | 110 |
+| QuadTree | `RenderEngine/src/core/quad_tree.h` | 166 |
+| TextAtlas 头 | `Renderx/src/core/text_atlas.h` | 69 |
+| TextAtlas 实 | `Renderx/src/core/text_atlas.cpp` | 209 |
+| MeshManager 头 | `Renderx/src/core/mesh_manager.h` | 75 |
+| MeshManager 实 | `Renderx/src/core/mesh_manager.cpp` | 458 |
+| GL46 后端头 | `Render/NextGen/Src/GL46/Backend.h` | 176 |
+| GL46 后端实 | `Render/NextGen/Src/GL46/Backend.cpp` | 718 |
+| POD 契约 | `Render/NextGen/Include/RenderNext/Types.h` | 192 |
+| C-API 风格 | `Render/NextGen/Include/RenderNext/CAPI.h` | 220 |
+| Buffer 封装 | `Render/NextGen/Src/GL46/Buffer.h` | 142 |
+| C-API 调度样例 | `RenderX/src/c_api.cpp` | — |
+| C++ RHI 类型 | `RenderEngine/src/rhi/rhi_types.h` | 84 |
+| 独立 CMake 样例 | [RenderX/CMakeLists.txt](../../RenderX/CMakeLists.txt) | 105 |
 
 ## 实施步骤
 

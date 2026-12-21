@@ -1,5 +1,13 @@
 # UI 交互流程
 
+> 状态说明（2026-12-21）　状态：现行（流程骨架保留，旧入口已定向标注）　维护：架构组
+>
+> **2026-12-21 现状**：旧 `Workbench2D/3D`、`UiStateBridge2D`、`UiWorkbench`、`WorkbenchWindow`、`UiConfigLoader`、
+> `UiLayoutBuilder`、`UiPanelRegistry` 已移除。现行入口为 `UiShell/main` + `AppBootstrap` + `ProfilePipeline` +
+> `MenuController` + 客户 `AprilWorkbench`/面板工厂；命令状态经 `CadUi::CommandStateBridge`；视口输入经
+> `UiCad/src/UI/Render/ViewportInputRouter` / `RenderViewport2D` / `UiViewport3D`。下文旧类名/旧路径按此映射理解。
+
+
 > **文档定位**：本文是「2D / 3D 界面加载、交互、切换」的总索引与流程图集合。
 > 当你需要排查「界面为什么没加载」「2D 切 3D 发生了什么」「用户点一下按钮走哪条链路」时，
 > 先翻到最后一节【问题 → 看哪张图】，再到对应章节比对流程图。
@@ -549,7 +557,7 @@ flowchart LR
 | 布局构建（模型 → Qt 菜单） | `Main/Src/UI/ClientConfig/UiLayoutBuilder.cpp` |
 | 面板工厂注册 | `Main/Src/UI/ClientConfig/UiPanelRegistry.cpp` |
 | 客户配置 JSON | `Main/Src/UI/ClientConfig/configs/{base,april,client_a}.json` |
-| 2D 文件操作处理器 | `Main/Src/Composition/FileOperationRegistry.cpp` |
+| 2D 文件操作处理器 | `UiCad/src/Composition/FileOperationRegistry.cpp` |
 | 3D 文件操作处理器 | `UI/3D/Src/Operation/FileOperations3D.cpp` |
 | 2D 命令目录 | `UI/2D/Src/Operation/CommandCatalog.cpp` |
 | 3D 命令目录 | `UI/3D/Src/Operation/CommandCatalog3D.cpp` |

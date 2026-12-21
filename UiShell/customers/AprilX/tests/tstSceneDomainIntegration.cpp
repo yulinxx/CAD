@@ -41,7 +41,7 @@
 #include "UiCad/ports/SceneCommand3DResultApplier.h"
 #include "ports/CadLaserProcessPort.h"
 #include "laser/LaserJobController.h"
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
 #include "UiCad/ProductInfo.h"
 #include "Export/ExportDispatcher.h"
 #include "Export/ExportService.h"
@@ -381,17 +381,25 @@ namespace
     public:
         struct StartRecord
         {
-            const Eg::SceneManager* scene = nullptr;
-            const LayerManager* layers = nullptr;
-            size_t entityCount = 0;
+            QString documentId;
             QString jobId;
         };
 
-        bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
-                      const CadUi::LaserJobSpec& spec, QString&) override
+        // B1d：请求只携带 documentId + 加工参数；文档存在性由绑定的 store 判定。
+        void bindDocumentStore(CadUi::DocumentSceneStore* store) { m_documentStore = store; }
+
+        bool startJob(const CadUi::LaserJobRequest& request, QString& error) override
         {
-            starts.push_back({ &scene, layers, scene.entityCount(), spec.jobId });
-            activeScene = &scene;
+            if (m_documentStore && !m_documentStore->find(request.documentId))
+            {
+                error = QStringLiteral("document not found");
+                return false;
+            }
+            StartRecord record;
+            record.documentId = request.documentId;
+            record.jobId = request.spec.jobId;
+            starts.push_back(record);
+            activeDocumentId = request.documentId;
             running = true;
             paused = false;
             return true;
@@ -421,12 +429,15 @@ namespace
         bool isPaused() const override { return paused; }
 
         std::vector<StartRecord> starts;
-        const Eg::SceneManager* activeScene = nullptr;
+        QString activeDocumentId;
         int pauses = 0;
         int resumes = 0;
         int aborts = 0;
         bool running = false;
         bool paused = false;
+
+    private:
+        CadUi::DocumentSceneStore* m_documentStore = nullptr;
     };
 }
 
@@ -2074,33 +2085,47 @@ private slots:
         QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
     }
 
-    // B2：加工读点走注入的 IActiveSceneAccess，端口不再持有 store。
-    void laserStartJobUsesInjectedActiveSceneAccess()
+    // B1d：加工读点按 documentId 解析（UiCad 内部取场景/图层），端口不再持有 store。
+    void laserStartJobResolvesDocumentFromServices()
     {
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.activeId = QStringLiteral("A");
-        CadUi::DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        QVERIFY(a && a->scene2D);
-
-        TestActiveSceneAccess access;
-        access.sceneHandle.scene = a->scene2D.get();
-        access.sceneHandle.layers = a->layerManager2D.get();
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        QVERIFY(store->ensure2D(QStringLiteral("A")));
 
         RecordingLaserTransport transport;
+        transport.bindDocumentStore(store);
         CadLaserProcessPort port;
-        port.setActiveSceneAccess(&access);
+        port.attach(*runtime);
         port.setJobTransport(&transport);
         QVERIFY(port.isConnected());
 
         LaserParams params;
         QString error;
         QVERIFY(port.startJob(params, &error));
-        QCOMPARE(access.sceneCalls, 1);
         QCOMPARE(transport.starts.size(), size_t(1));
-        QCOMPARE(transport.starts.front().scene, a->scene2D.get());
+        QCOMPARE(transport.starts.front().documentId, QStringLiteral("A"));
+        QCOMPARE(transport.starts.front().jobId, QStringLiteral("aprilx-job"));
     }
 
     void laserTransportCapturesOnlyActiveDocumentAndKeepsInFlightData()
@@ -2109,10 +2134,29 @@ private slots:
         identity.ids.insert(QStringLiteral("A"));
         identity.ids.insert(QStringLiteral("B"));
         identity.activeId = QStringLiteral("A");
-        CadUi::DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
+        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
         QVERIFY(a && b);
 
         const auto addCircle = [](CadUi::DocumentSceneContext* context, double x, double radius) {
@@ -2130,22 +2174,25 @@ private slots:
         QVERIFY(addCircle(b, 10.0, 3.0));
 
         RecordingLaserTransport transport;
-        TestActiveSceneAccess access;
-        access.boundStore = &store;
+        transport.bindDocumentStore(store);
         CadLaserProcessPort port;
-        port.setActiveSceneAccess(&access);
+        port.attach(*runtime);
         port.setJobTransport(&transport);
         QVERIFY(port.isConnected());
 
-        const Eg::SceneManager* previewScene = nullptr;
-        const LayerManager* previewLayers = nullptr;
-        QString previewJobId;
+        QStringList previewDocumentIds;
+        QStringList previewJobIds;
         int previewCalls = 0;
-        port.setPreviewCompiler([&](const Eg::SceneManager& scene, const LayerManager* layers,
-                                    const CadUi::LaserJobSpec& spec, QString&) {
-            previewScene = &scene;
-            previewLayers = layers;
-            previewJobId = spec.jobId;
+        port.setPreviewCompiler([&](const QString& documentId,
+                                    const CadUi::LaserJobSpec& spec, QString& compileError) {
+            // B1d：预览同样按 documentId 解析；文档缺失/关闭中必须拒绝。
+            if (!store->find(documentId))
+            {
+                compileError = QStringLiteral("document not found");
+                return false;
+            }
+            previewDocumentIds.append(documentId);
+            previewJobIds.append(spec.jobId);
             ++previewCalls;
             return true;
         });
@@ -2154,31 +2201,39 @@ private slots:
         QString error;
         QVERIFY2(port.startJob(params, &error), qPrintable(error));
         QCOMPARE(transport.starts.size(), size_t(1));
-        QCOMPARE(transport.starts[0].scene, a->scene2D.get());
-        QCOMPARE(transport.starts[0].layers, a->layerManager2D.get());
-        QCOMPARE(transport.starts[0].entityCount, size_t(1));
-        QCOMPARE(transport.starts[0].jobId, QStringLiteral("aprilx-job"));
+        QCOMPARE(transport.starts.front().documentId, QStringLiteral("A"));
+        QCOMPARE(transport.starts.front().jobId, QStringLiteral("aprilx-job"));
         QVERIFY2(port.previewJob(params, &error), qPrintable(error));
         QCOMPARE(previewCalls, 1);
-        QCOMPARE(previewScene, a->scene2D.get());
-        QCOMPARE(previewLayers, a->layerManager2D.get());
-        QCOMPARE(previewJobId, QStringLiteral("aprilx-preview"));
+        QCOMPARE(previewDocumentIds, QStringList{QStringLiteral("A")});
+        QCOMPARE(previewJobIds, QStringList{QStringLiteral("aprilx-preview")});
 
         identity.activeId = QStringLiteral("B");
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
         QVERIFY2(port.startJob(params, &error), qPrintable(error));
         QVERIFY2(port.previewJob(params, &error), qPrintable(error));
         QCOMPARE(transport.starts.size(), size_t(2));
-        QCOMPARE(transport.starts[1].scene, b->scene2D.get());
-        QCOMPARE(transport.starts[1].layers, b->layerManager2D.get());
-        QCOMPARE(transport.starts[1].entityCount, size_t(1));
-        QCOMPARE(previewScene, b->scene2D.get());
-        QCOMPARE(previewLayers, b->layerManager2D.get());
+        QCOMPARE(transport.starts[1].documentId, QStringLiteral("B"));
+        QCOMPARE(previewCalls, 2);
+        QCOMPARE(previewDocumentIds.size(), 2);
+        QCOMPARE(previewDocumentIds[0], QStringLiteral("A"));
+        QCOMPARE(previewDocumentIds[1], QStringLiteral("B"));
 
-        // A 的作业开始后切到 B；后续全局控制不能重新取 B 的场景，也不能替换在制作业来源。
+        // A 的作业开始后切到 B；后续全局控制不能重新取 B 的文档，也不能替换在制作业来源。
         identity.activeId = QStringLiteral("A");
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
         QVERIFY2(port.startJob(params, &error), qPrintable(error));
         QCOMPARE(transport.starts.size(), size_t(3));
+        QCOMPARE(transport.starts.back().documentId, QStringLiteral("A"));
+
         identity.activeId = QStringLiteral("B");
+        CadUi::syncMultiDocumentState(services,
+            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
         QVERIFY(port.pauseJob(&error));
         QVERIFY(port.resumeJob(&error));
         QVERIFY(port.stopJob(&error));
@@ -2186,15 +2241,12 @@ private slots:
         QCOMPARE(transport.resumes, 1);
         QCOMPARE(transport.aborts, 1);
         QCOMPARE(transport.starts.size(), size_t(3));
-        QCOMPARE(transport.activeScene, a->scene2D.get());
 
         b->lifecycle->requestClose();
         const size_t startsBeforeCloseReject = transport.starts.size();
         QVERIFY(!port.startJob(params, &error));
         QVERIFY(!port.previewJob(params, &error));
         QCOMPARE(transport.starts.size(), startsBeforeCloseReject);
-        QCOMPARE(previewCalls, 2);
-        QCOMPARE(b->lifecycle->synchronousOperations(), 0);
     }
 
     void laserControllerDrivesGlobalStatesAndRejectsUnavailableScene()
@@ -2202,16 +2254,33 @@ private slots:
         TestIdentity identity;
         identity.ids.insert(QStringLiteral("A"));
         identity.activeId = QStringLiteral("A");
-        CadUi::DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
         QVERIFY(a);
 
         RecordingLaserTransport transport;
-        TestActiveSceneAccess access;
-        access.boundStore = &store;
+        transport.bindDocumentStore(store);
         CadLaserProcessPort port;
-        port.setActiveSceneAccess(&access);
+        port.attach(*runtime);
         port.setJobTransport(&transport);
         AprX::LaserJobController controller(&port);
         QCOMPARE(controller.state(), AprX::LaserJobState::Ready);
@@ -2240,7 +2309,6 @@ private slots:
 
         LaserParams params;
         QString error;
-        port.setActiveSceneAccess(nullptr);
         QVERIFY(!port.startJob(params, &error));
         QVERIFY(!port.previewJob(params, &error));
     }

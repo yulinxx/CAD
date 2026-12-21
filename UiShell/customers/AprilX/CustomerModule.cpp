@@ -268,7 +268,6 @@ namespace AprX
                                     return;
                                 }
                             }
-                            laserPort.setActiveSceneAccess(nullptr);
                             scenePort.refreshActiveContext();
                             // S3 ③：关停编排经公共回调面 + IActiveSceneAccess::beginShutdown，
                             // 保留此前已登记的生命周期回调，只补 shutdownCompleted。

@@ -16,7 +16,7 @@
 > 独立构建的 `configure.cmake` 说明已不适用（现在复用根工程 Qt/vcpkg 配置）。
 > 原文中的 MantiSoft/TyvokStudio/GoodLaser 已退出生产客户列表，仅保留
 > `tests/fixtures/customers/` 中仍被测试使用的 profile、翻译、图标及 About/QML 示例；
-> 完整参考工程仍保留在根目录 `示例框架/`（Git 忽略）。
+> 完整参考工程仍保留在根目录 `SampleFrame/`（Git 忽略）。
 
 # MantiSoft：配置驱动 UI 外壳（EXE + shell DLL + 客户 DLL）
 
@@ -1249,5 +1249,5 @@ customers/customerX/
 
 ## 相关文档
 
-- [framework-atlas.html](framework-atlas.html)：分层、启动、装配、刷新、ABI 与部署的图示总览；
-- [json-pipeline.html](json-pipeline.html)：`ui.json` 从文件到 `AssemblyInfo` 的解析、校验与诊断细节。
+- [framework-atlas.html](Doc/framework-atlas.html)：分层、启动、装配、刷新、ABI 与部署的图示总览；
+- [json-pipeline.html](Doc/json-pipeline.html)：`ui.json` 从文件到 `AssemblyInfo` 的解析、校验与诊断细节。

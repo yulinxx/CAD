@@ -1,5 +1,17 @@
 # 用户界面定制开发指南
 
+> 状态说明（2026-12-21）　状态：现行（已按 UiShell/UiCad 现状做定向对齐）　维护：架构组
+>
+> **2026-12-21 现状**：本文中的旧 `UiClientContext`/`UiConfigLoader`/`UiLayoutBuilder`/`UiPanelRegistry`/
+> `UiBuiltinPanels`/`WorkbenchMenuManager`/`UiConfigurationManager`/`Main/Src/UI/ClientConfig/configs/*.json`
+> 等均为旧 `Main/Src/UI` 体系，已随迁移移除。现行客户 UI 定制入口为：
+> - 客户 profile：`UiShell/customers/<客户>/ui.json`（由 `ProfileLoader`/`ProfileParser`/`ProfileValidator`/`ProfilePipeline` 加载）；
+> - 菜单：`UiShell/src/Assembly/Menus/MenuController`；面板/对话框：`AA::WidgetFactoryRegistry` / `AA::DialogRegistry` + `UiShell/customers/<客户>/panels/*`；
+> - 命令启用/可见性：`UiCad/src/Services/CommandStateBridge.*` + `UiCad/src/UI/Services/UiFeatureGate.*`；
+> - 宿主装配：`UiShell/main/Launcher/AppBootstrap.cpp`。
+> 下文未逐条改写的旧类名/旧路径请按此映射理解。
+
+
 > **面向读者**：后续开发人员 / 客户化工程师
 > **目标**：教你在 **不改动核心算法/渲染代码**的前提下，完成 *不同客户不同的 UI 布局 / 菜单 / 工具栏 / 面板* 定制。
 
@@ -188,7 +200,7 @@ void registerBuiltinUiPanels(UiPanelRegistry& registry) {
 - 3D 场景树：`SceneTreeBuilder3D`（算法层，读 `SceneManager3D`）→ `SceneTreeModel3D`（数据层）→ 统一 `SceneTreePanel`（UI，由 `Workbench3D::setupSceneTree3D` 直接创建并注册 dock；与 2D 共享同一控件，按 `Mode3D` 切换数据源）。
 - 两套面板只消费各自纯数据模型并发出选择/可见性/重命名信号，业务逻辑不感知 UI；面板可替换/移除/定制，不影响算法层与数据层。
 - 3D 树刷新时机：导入/增删时 `SceneMonitor3D::sceneChanged` → `Workbench3D::refreshSceneTree3DIfNeeded`（structureRevision 门控 + 150ms 防抖）→ `applySceneTreeIncremental3D`（纯新增 `appendTopLevelNodes`，否则回退 `refreshSceneTree3D`）；另在 `ImportService::importFinished` 显式兜底一次。
-- 算法层单测：`Main/Src/UI/Test/SceneTreeBuilder3DTests.cpp`（空场景/节点填充/名称回退/选中计数/`selectedIds`）。
+- 算法层单测：`UiCad/src/UI/Test/SceneTreeBuilder3DTests.cpp`（空场景/节点填充/名称回退/选中计数/`selectedIds`）。
 
 ### 3.4 图标
 

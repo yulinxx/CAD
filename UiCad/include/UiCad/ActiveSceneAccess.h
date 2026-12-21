@@ -10,7 +10,8 @@ namespace CadUi
 // 取活动文档的场景/图层，并在生命周期同步守卫内执行操作。
 //
 // 不暴露 DocumentSceneStore / DocumentSceneContext / 引擎类型；场景与图层以不透明
-// 句柄传递，由客户侧按 ILaserJobService::startJob 的既有约定 cast 回具体类型。
+// 句柄传递。激光加工的 startJob 已改为按 documentId 解析场景/图层（见 UiCad/Laser.h），
+// 不再由客户侧把句柄 cast 回具体类型。
 // 回调式设计让 lifecycle RAII 守卫留在 UiCad 侧，客户不直接持有 DocumentLifecycle*。
 struct ActiveSceneHandle
 {

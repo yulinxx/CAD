@@ -400,7 +400,7 @@ endif()
 # 后端开关统一（2026）：APR_ENABLE_METAL_VIEWPORT 的默认值派生自
 # APR_DEFAULT_RENDER_BACKEND（Config.cmake 已在上方 include），不再各自为政，
 # 避免「APR_DEFAULT_RENDER_BACKEND=OPENGL 却仍编译 Metal 视口」的错配。
-# 用户仍可显式 -DSY_ENABLE_METAL_VIEWPORT=ON/OFF 覆盖默认。
+# 用户仍可显式 -DAPR_ENABLE_METAL_VIEWPORT=ON/OFF 覆盖默认。
 if(APR_DEFAULT_RENDER_BACKEND STREQUAL "METAL")
     set(_sy_metal_viewport_default ON)
 else()
@@ -436,8 +436,8 @@ endif()
 # （April、MainTests…）都必须拿到同一个取值——否则同一份头在不同 TU 里
 # 被解析成不同的类，链接期以 ODR 冲突的形式爆炸。用 PUBLIC 让定义随
 # target_link_libraries 自动传播，而不是逐个目标手工补。
-set(SY_VIEWPORT_BACKEND_TARGETS UI2D UI3D)
-foreach(_sy_viewport_target IN LISTS SY_VIEWPORT_BACKEND_TARGETS)
+set(APR_VIEWPORT_BACKEND_TARGETS UI2D UI3D)
+foreach(_sy_viewport_target IN LISTS APR_VIEWPORT_BACKEND_TARGETS)
     if(TARGET ${_sy_viewport_target} AND APR_ENABLE_METAL_VIEWPORT)
         target_compile_definitions(${_sy_viewport_target} PUBLIC APR_ENABLE_METAL_VIEWPORT=1)
     endif()

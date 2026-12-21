@@ -7,6 +7,7 @@
 #include "UiCad/Edit.h"
 #include "UiCad/Files.h"
 #include "UiCad/Layers.h"
+#include "UiCad/Laser.h"
 #include "UiCad/MultiDocument.h"
 #include "UiCad/Properties.h"
 #include "UiCad/Safety.h"
@@ -16,8 +17,6 @@
 
 namespace CadUi
 {
-class ILaserJobService;
-
 // Kit 域：共享 UI kit 的工厂入口。
 // 具体 kit 类型随 UiCad/Kit/* 落地；这里先保留稳定的可用性查询。
 class IKitFactory
@@ -44,7 +43,7 @@ public:
     virtual IViewService& view() = 0;
     virtual ISafetyService& safety() = 0;
     // 加工作业控制（启动/暂停/恢复/中止/急停）；未接线时 isAvailable() 为 false。
-    virtual ILaserJobService& laserJobs() = 0;
+    virtual ILaserJobService* laserJobs() = 0;
     virtual IKitFactory& kit() = 0;
     virtual AA::ICommandCatalog& commandCatalog() = 0;
     virtual AA::ICommandInvoker& commandInvoker() = 0;

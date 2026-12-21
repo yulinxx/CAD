@@ -164,8 +164,8 @@ struct EntityIdLabelItem
 建议放在：
 
 ```text
-Main/Src/UI/Render/EntityIdLabelReconciler.h
-Main/Src/UI/Render/EntityIdLabelReconciler.cpp
+UiCad/src/UI/Render/EntityIdLabelReconciler.h
+UiCad/src/UI/Render/EntityIdLabelReconciler.cpp
 ```
 
 它负责：
@@ -1135,10 +1135,10 @@ EntityLabelGeometryProvider2D
 
 ## 第 2 步：新增中性标注数据结构
 
-建议新增文件：
+当前文件（已落地）：
 
 ```text
-Main/Src/UI/Render/EntityIdLabelTypes.h
+UI/2D/Include/Render/EntityIdLabelTypes.h
 ```
 
 内容职责：
@@ -1165,8 +1165,8 @@ EntityIdLabelPlacement
 文件：
 
 ```text
-Main/Src/UI/Render/EntityIdLabelReconciler.h
-Main/Src/UI/Render/EntityIdLabelReconciler.cpp
+UiCad/src/UI/Render/EntityIdLabelReconciler.h
+UiCad/src/UI/Render/EntityIdLabelReconciler.cpp
 ```
 
 先实现以下接口：

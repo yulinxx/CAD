@@ -1,5 +1,11 @@
 # UiShell 框架迁移（SampleFrame 风格，低耦合 + 算法/UI 分离）
 
+> 状态说明（2026-12-21）　状态：历史（迁移前证据/计划记录）　维护：架构组
+>
+> 本文保留为迁移前证据/计划记录；其中旧路径（如 `Main/Src/UI`、`Workbench*`、`UiServices` 等）与旧类名仅代表当时状态。
+> 现行架构与落位以 [当前架构总览](../01-当前架构/当前架构总览.md)、[框架现状与修理计划](../01-当前架构/框架现状与修理计划.md)、[UiCad迁移路径对照](../01-当前架构/UiCad迁移路径对照.md)、[UiShell/MIGRATION.md](../../UiShell/MIGRATION.md) 为准。
+
+
 > **状态唯一事实源：`UiShell/MIGRATION.md`（本文只做摘要，不再维护另一套状态）。**
 > **2026-12-12 当前结构**：`Main` 不再产出 `AprilUi` / `AprilCore` 静态库；
 > `Main/Src/UI` 与 `Composition` / `Startup` 源码编入当前客户库（`Ui<客户>`），

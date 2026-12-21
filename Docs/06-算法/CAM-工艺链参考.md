@@ -400,7 +400,7 @@ input.layers[0].commonEdge.toleranceMm = 0.05;
 | 功率曲线 | `CamPowerCurveTests.Disabled_NoSegmentOverrides`（同时断言 `powerPercent < 0`、`speedMmPerSec <= 0`，即无逐段覆盖） |
 | 共边 | `CamCommonEdgeTests.Disabled_KeepsBothContoursClosed` |
 
-生产链侧的"逐字节"比对在 `Main/Src/UI/Test/MotionPlanKerfLeadTests.cpp`：`MotionPlanKerfLeadTest.KerfOff_IsByteIdenticalToBaseline`、`MotionPlanKerfLeadTest.LeadInOff_IsByteIdenticalToBaseline`（逐条 `MotionCommand` 比较）。
+生产链侧的"逐字节"比对在 `UiCad/src/UI/Test/MotionPlanKerfLeadTests.cpp`：`MotionPlanKerfLeadTest.KerfOff_IsByteIdenticalToBaseline`、`MotionPlanKerfLeadTest.LeadInOff_IsByteIdenticalToBaseline`（逐条 `MotionCommand` 比较）。
 
 ---
 
@@ -511,7 +511,7 @@ input.layers[0].commonEdge.toleranceMm = 0.05;
    - 依据：`ToolpathJobInput.h` / `CamContext.h` 文件头的 ABI 约定；`CAM/CAM/Include/CAM/CAMExport.h` 规定"任何公开结构体的字段增删改（含顺序调整）都必须递增 `CAM_ABI_VERSION`"（当前为 2）。
 2. **默认关闭 / 零影响**。新开关默认 `false`，新数值默认 `0`，且规划器的第一段必须是"关闭即原样返回"，不得触碰 `segments`、不得写 `powerPercent` / `speedMmPerSec` 覆盖字段。
 3. **补统计字段，两处都要填**。`CamContext.h` 的 `CamResult` 尾部追加；同时在各规划器的 `*Stats` 结构里加对应计数。`CamCore.cpp` 的 `compile()` 有**两个**结果组装点（判空失败分支、成功分支），都要赋值；层内统计还要在 `prepareContourEntities()` 返回后累加进 `*StatsTotal`。
-4. **补逐字节回归用例**。在 `CAM/CAM/Test/` 对应文件加 `Disabled_*` 用例，断言段数、端点与统计不变；若是生产链可用的能力，再在 `Main/Src/UI/Test/MotionPlanKerfLeadTests.cpp` 加 `*Off_IsByteIdenticalToBaseline` 式逐条 `MotionCommand` 比对。
+4. **补逐字节回归用例**。在 `CAM/CAM/Test/` 对应文件加 `Disabled_*` 用例，断言段数、端点与统计不变；若是生产链可用的能力，再在 `UiCad/src/UI/Test/MotionPlanKerfLeadTests.cpp` 加 `*Off_IsByteIdenticalToBaseline` 式逐条 `MotionCommand` 比对。
 5. **新测试文件要登记**：`CAM/CAM/Test/CMakeLists.txt` 的 `CAMTests` 源列表是显式枚举的。
 6. **不要复用旧字段表达新语义**（例如不能用 `side` 兼作"是否避让"）；也不要在关闭路径上顺手"修正"输入几何。
 7. **统计字段必须能被拒绝路径命中**：每条"拒绝/退化"分支都要有唯一计数，避免"静默少切"，这与已有的 `threeWayConflictCount`、`openEndpointConflictCount` 等做法一致。

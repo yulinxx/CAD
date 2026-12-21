@@ -1,5 +1,9 @@
 # Qt/C++ 项目测试体系搭建指南
 
+> 状态说明（2026-12-21）　状态：现行　备注：由 `Docs/` 根归入 `Docs/04-测试与日志`；
+> 原 `Docs/TESTING_SETUP_GUIDE.md` 与 `UiShell/TESTING_SETUP_GUIDE.md` 内容完全重复，现以本文件为唯一正文，
+> `UiShell/TESTING_SETUP_GUIDE.md` 仅保留旧路径指针，不再维护第二份。
+>
 > 本文档从 Qt UI 框架项目（Main）中提炼，目标是让**任何 CMake + Qt 的新项目**能在 30 分钟内搭起一套跑通的测试体系。
 >
 > 不需要读源码就能照抄。

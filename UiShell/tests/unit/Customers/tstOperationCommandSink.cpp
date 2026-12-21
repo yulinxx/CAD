@@ -109,7 +109,7 @@ public:
     CadUi::IImportExport& files() override { return *m_files; }
     CadUi::IViewService& view() override { return m_null.view(); }
     CadUi::ISafetyService& safety() override { return m_null.safety(); }
-    CadUi::ILaserJobService& laserJobs() override { return m_null.laserJobs(); }
+    CadUi::ILaserJobService* laserJobs() override { return m_null.laserJobs(); }
     CadUi::IKitFactory& kit() override { return m_null.kit(); }
     AA::ICommandCatalog& commandCatalog() override { return m_null.commandCatalog(); }
     AA::ICommandInvoker& commandInvoker() override { return m_null.commandInvoker(); }

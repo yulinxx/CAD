@@ -12,7 +12,8 @@
 #include "Hardware/DeviceHost.h"
 #include "Hardware/ProcessingJobService.h"
 #include "Hardware/ToolpathJobSpec.h"
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
+#include "Services/LaserJobDocumentBinding.h"
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
 #include "UiCad/CommandIds.h"
 
@@ -377,6 +378,12 @@ public:
     {
     }
 
+    // 注入 MultiDocService；startJob 据 request.documentId 解析场景/图层。
+    void bindMultiDocService(MultiDocService& multiDoc)
+    {
+        m_multiDoc = &multiDoc;
+    }
+
     void setEmergencyStop(std::function<void()> callback)
     {
         m_emergencyStop = std::move(callback);
@@ -387,16 +394,23 @@ public:
         return m_root.processingJobService() != nullptr;
     }
 
-    bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
-                  const LaserJobSpec& spec, QString& error) override
+    // 新签名：客户只给 documentId + spec；场景/图层由 UiCad 内部解析。
+    bool startJob(const LaserJobRequest& request, QString& error) override
     {
+        DocumentSceneContext* ctx = m_multiDoc ? m_multiDoc->resolveContext(request.documentId) : nullptr;
+        if (!ctx || !ctx->scene2D)
+        {
+            error = QStringLiteral("document not found");
+            return false;
+        }
         ProcessingJobService* job = m_root.processingJobService();
         if (!job)
         {
             error = QStringLiteral("Processing service is unavailable.");
             return false;
         }
-        return job->startJob(scene, layers, toToolpathSpec(spec), error);
+        return job->startJob(*ctx->scene2D, ctx->layerManager2D.get(),
+                             toToolpathSpec(request.spec), error);
     }
 
     bool pauseJob(QString& error) override
@@ -453,6 +467,7 @@ public:
 
 private:
     ApplicationCompositionRoot& m_root;
+    MultiDocService* m_multiDoc = nullptr;
     std::function<void()> m_emergencyStop;
 };
 
@@ -625,6 +640,13 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_sceneTree2D(std::make_unique<SceneTreeSource2D>(root))
     , m_sceneTree3D(std::make_unique<SceneTreeSource3D>(m_defaultViewportFactory))
 {
+    // 加工作业与预览的 documentId → 场景解析需要 MultiDocService；
+    // m_multiDoc 已由初始化列表创建，此处注入给 laserJobs 域与预览编译路径。
+    if (m_multiDoc)
+    {
+        m_laserJobs->bindMultiDocService(*m_multiDoc);
+        bindMultiDocService(*m_multiDoc);
+    }
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();
@@ -865,9 +887,9 @@ ISafetyService& CadServices::safety()
     return m_safety;
 }
 
-ILaserJobService& CadServices::laserJobs()
+ILaserJobService* CadServices::laserJobs()
 {
-    return *m_laserJobs;
+    return m_laserJobs.get();
 }
 
 IKitFactory& CadServices::kit()

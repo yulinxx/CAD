@@ -332,7 +332,7 @@ m_maxLineWidth = range[1] >= m_minLineWidth ? range[1] : m_minLineWidth;
 ### 11.3 影响范围
 
 - `UI/2D/.../PolygonTool.cpp`、`UI/2D/.../RenderWidget.cpp`
-- `Main/Src/UI/Render/SceneRefreshCoordinator.cpp`
+- `UiCad/src/UI/Render/SceneRefreshCoordinator.cpp`
 - `Renderx/src/core/pipeline_state_manager.h/.cpp`、`Renderx/src/core/command_encoder.cpp`
 
 macOS 与 Windows 均受影响，非平台特有。

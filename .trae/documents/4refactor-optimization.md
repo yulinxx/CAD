@@ -17,10 +17,10 @@
 
 ### 现状
 
-- `ToolContext::addEntity` 签名 `std::function<void(Eg::SyEntity*)>` ([ToolContext.h:37](file:///c:/Users/xx/Documents/Cpp/CAD/UI/2D/Src/UI/DrawTools/ToolContext.h#L37))
+- `ToolContext::addEntity` 签名 `std::function<void(Eg::SyEntity*)>` (`ToolContext.h:37`)
 - Tool 栈上构造 `SyEntity` 传给 `addEntityFromPointer` → 双重 clone（`SceneEditService.cpp:117` + `SceneUndoCommands.cpp:238`）
-- `SceneEditService::addEntities(std::vector<std::unique_ptr<Eg::SyEntity>>, QString)` ([SceneEditService.h:55](file:///c:/Users/xx/Documents/Cpp/CAD/Engine/2D/Include/Engine2D/Edit/SceneEditService.h#L55)) 和 `applyChangeSet(SceneChangeSet&&, QString)` ([SceneEditService.h:59-60](file:///c:/Users/xx/Documents/Cpp/CAD/Engine/2D/Include/Engine2D/Edit/SceneEditService.h#L59-L60)) 都已经支持 unique_ptr
-- `SceneChangeSet::toAdd` 是 `std::vector<std::unique_ptr<Eg::SyEntity>>`（[SceneChangeSet.h:16-39](file:///c:/Users/xx/Documents/Cpp/CAD/Engine/2D/Include/Engine2D/Core/SceneChangeSet.h#L16-L39)）
+- `SceneEditService::addEntities(std::vector<std::unique_ptr<Eg::SyEntity>>, QString)` ([SceneEditService.h:55](../../Engine/2D/Include/Engine2D/Edit/SceneEditService.h#L55)) 和 `applyChangeSet(SceneChangeSet&&, QString)` ([SceneEditService.h:59-60](../../Engine/2D/Include/Engine2D/Edit/SceneEditService.h#L59-L60)) 都已经支持 unique_ptr
+- `SceneChangeSet::toAdd` 是 `std::vector<std::unique_ptr<Eg::SyEntity>>`（`SceneChangeSet.h:16-39`）
 
 ### 改造
 
@@ -46,7 +46,7 @@ void submitEntity(std::unique_ptr<Eg::SyEntity> e, QString desc = QStringLiteral
 void submitChanges(Eg::SceneChangeSet&& set, QString desc);
 ```
 
-**`ToolManager::initializeTools` 注入新 lambda**（[ToolManager.cpp:20-33](file:///c:/Users/xx/Documents/Cpp/CAD/UI/2D/Src/UI/DrawTools/ToolManager.cpp#L20-L33)）：
+**`ToolManager::initializeTools` 注入新 lambda**（[ToolManager.cpp:20-33](../../UI/2D/Src/UI/DrawTools/ToolManager.cpp#L20-L33)）：
 ```cpp
 if (sceneEditService) {
     enrichedCtx.submitChanges = [edit = sceneEditService](Eg::SceneChangeSet&& s, QString desc) {
@@ -62,7 +62,7 @@ if (sceneEditService) {
 
 **改 16 个 Tool 的提交点**（机械替换，模式相同）：
 
-代表改动 `LineTool::completeLine` ([LineTool.cpp:106-117](file:///c:/Users/xx/Documents/Cpp/CAD/UI/2D/Src/UI/DrawTools/LineTool.cpp#L106-L117))：
+代表改动 `LineTool::completeLine` ([LineTool.cpp:106-117](../../UI/2D/Src/UI/DrawTools/LineTool.cpp#L106-L117))：
 ```cpp
 // 旧
 Eg::SyLine line;
@@ -140,7 +140,7 @@ namespace Render2D
 - 只保留非模板 `void setSceneEnvGeometry(const Render::SceneEnvGeometry& geo)`（line 210）
 - 删除头文件对 `RenderTypes.h` 的依赖（已移到 `SceneConverter2D.cpp`）
 
-**`ViewRenderCoordinator` 改动**（[ViewRenderCoordinator.h:25](file:///c:/Users/xx/Documents/Cpp/CAD/UI/2D/Src/UI/ViewWidget/ViewRenderCoordinator.h#L25)）：
+**`ViewRenderCoordinator` 改动**（`ViewRenderCoordinator.h:25`）：
 - 删除 line 4-5 的 2 个 `../../../../../` 相对 include
 - `setSceneEnvGeometry(const Eg::SceneEnvGeometry&)` 实现改为：
   ```cpp
@@ -249,7 +249,7 @@ grep -rn "include \"\\.\\./" UI/2D Engine Render | grep -v third_party
 
 ### 现状（来自探索）
 
-- `UI/3D/Include/UI3D/Operation/OperationBus3D.h` 等**已继承** `Cmd::OperationBusBase`（[OperationBus3D.h:15-30](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Include/UI3D/Operation/OperationBus3D.h#L15-L30)）
+- `UI/3D/Include/UI3D/Operation/OperationBus3D.h` 等**已继承** `Cmd::OperationBusBase`（[OperationBus3D.h:15-30](../../UI/3D/Include/UI3D/Operation/OperationBus3D.h#L15-L30)）
 - `UI/3D/Include/UI3D/Edit/SceneEditService3D.h` 等是 **3D 独有**，**不改**
 - 真正复制粘贴的是：`MainWindow2D/3D` `ServiceLocator2D/3D` `DocumentManager2D/3D` — 大量相同方法
 

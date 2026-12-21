@@ -4,15 +4,20 @@ r"""
 Docs 链接与过期检查。
 
 检查内容：
-  1. Markdown 相对链接/图片是否指向存在的文件；
+  1. 全仓库被 git 跟踪的 Markdown（`git ls-files '*.md' '*.markdown'`）中，
+     相对链接/图片是否指向存在的文件；禁止 `file:///` 本机绝对路径链接（按错误处理）；
   2. 可选检查链接锚点是否存在于目标 Markdown 的标题中；
-  3. 基于 git 最后提交日期和文档内的“状态说明（YYYY-MM-DD）”做过期提醒；
+  3. 基于 git 最后提交日期和文档内的“状态说明（YYYY-MM-DD）”做过期提醒
+     （历史快照目录与被忽略的跟踪目录豁免）；
   4. 可选检查 Docs 下的文档是否至少被一个索引文档链接。
 
 设计原则：
   - 只依赖 Python 标准库和 git，不引入额外包；
-  - 默认只把“断链”当错误；“过期/未入索引”默认只告警，避免存量文档一次性卡死 CI；
-  - 需要严格模式时显式加 --fail-on-stale / --fail-on-unindexed。
+  - 默认只把“断链 / 本机 file:/// 链接”当错误；“过期/未入索引”默认只告警，避免存量文档一次性卡死 CI；
+  - 需要严格模式时显式加 --fail-on-stale / --fail-on-unindexed；
+  - 历史快照目录（`Docs/09-框架审查/`、`Docs/superpowers/`）与被 .gitignore 忽略但仍跟踪的目录
+    （如 `.trae/`）参与断链检查，但豁免过期告警与索引要求；非 Docs 目录的被跟踪 Markdown
+    （如各模块 README）只做链接/过期检查，不要求进入 Docs 索引。
 
 用法：
     python3 Tools/docs_check.py
@@ -35,6 +40,13 @@ from urllib.parse import unquote, urlsplit
 
 MARKDOWN_SUFFIXES = {".md", ".markdown"}
 EXTERNAL_SCHEMES = {"http", "https", "mailto", "tel", "ftp", "ftps", "data"}
+
+# 历史快照与本地忽略目录：参与链接检查，但豁免过期告警与 Docs 索引要求
+SNAPSHOT_OR_IGNORED_PREFIXES = (
+    "Docs/09-框架审查/",
+    "Docs/superpowers/",
+    ".trae/",
+)
 
 # [text](target) / ![alt](target)
 LINK_RE = re.compile(r"(!?)\[([^\]\n]*)\]\(([^)\n]*)\)")
@@ -80,7 +92,7 @@ class Link:
 
 def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="检查 Docs 的 Markdown 链接和文档过期情况。"
+        description="检查全仓库被跟踪 Markdown 的链接和文档过期情况。"
     )
     parser.add_argument(
         "--root",
@@ -321,6 +333,12 @@ def check_links(
             if not target:
                 result.skipped_links += 1
                 continue
+            if target.lower().startswith("file://") or target.lower().startswith("file:/"):
+                result.add_error(
+                    f"{display_path(path, root)}:{link.line}: "
+                    f"禁止使用本机 file:/// 绝对路径链接: {target}"
+                )
+                continue
             if target.startswith("#"):
                 if check_anchors:
                     if path not in anchor_cache:
@@ -419,6 +437,14 @@ def metadata_date(text: str) -> Optional[date]:
     return max(dates) if dates else None
 
 
+def is_snapshot_or_ignored(root: Path, path: Path) -> bool:
+    try:
+        relative = path.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return False
+    return relative.startswith(SNAPSHOT_OR_IGNORED_PREFIXES)
+
+
 def check_staleness(
     files: Sequence[Path],
     root: Path,
@@ -431,6 +457,8 @@ def check_staleness(
     git_cache: Dict[Path, Optional[date]] = {}
 
     for path in files:
+        if is_snapshot_or_ignored(root, path):
+            continue
         text = read_text(path)
         review_date = metadata_date(text)
         git_date = git_last_commit_date(root, path, git_cache)
@@ -491,33 +519,66 @@ def check_index(
                 linked.add(resolved)
 
     index_set = {path.resolve() for path in indexes}
+    docs_resolved = docs_dir.resolve()
     for path in files:
         resolved = path.resolve()
         if resolved in index_set or resolved in linked:
             continue
         if resolved.suffix.lower() not in MARKDOWN_SUFFIXES:
             continue
+        # 只要求 Docs 目录内的文档进入索引；非 Docs 的被跟踪 Markdown 豁免
+        try:
+            resolved.relative_to(docs_resolved)
+        except ValueError:
+            continue
         result.add_warning(
             f"{display_path(path, root)}: 未被 README 或 Docs/00-索引与总览 中的文档链接"
         )
 
 
+def tracked_markdown_files(root: Path) -> Optional[List[Path]]:
+    try:
+        completed = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "-z", "--", "*.md", "*.markdown"],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+        )
+    except OSError:
+        return None
+    if completed.returncode != 0:
+        return None
+    return [root / name for name in completed.stdout.split("\0") if name]
+
+
 def find_files(root: Path, docs_dir: Path) -> List[Path]:
-    files: List[Path] = []
-    readme = root / "README.md"
-    if readme.exists():
-        files.append(readme)
+    files = tracked_markdown_files(root)
+    if files is None:
+        # git 不可用时退回历史行为：Docs 目录 + 根 README
+        files = []
+        readme = root / "README.md"
+        if readme.exists():
+            files.append(readme)
+        if docs_dir.exists():
+            for suffix in MARKDOWN_SUFFIXES:
+                files.extend(docs_dir.rglob(f"*{suffix}"))
 
-    if docs_dir.exists():
-        for suffix in MARKDOWN_SUFFIXES:
-            files.extend(docs_dir.rglob(f"*{suffix}"))
-
-    # 去重、排序，跳过常见生成/缓存目录
+    # 去重、排序，跳过常见生成/缓存目录与只读参考工程
     unique: Dict[Path, Path] = {}
     for path in files:
         resolved = path.resolve()
         parts = set(resolved.parts)
-        if parts & {".git", "build", "build-engraving", "ThirdParty", ".codebuddy", ".cache"}:
+        if parts & {
+            ".git",
+            "build",
+            "build-engraving",
+            "ThirdParty",
+            "SampleFrame",
+            ".codebuddy",
+            ".cache",
+        }:
             continue
         unique[resolved] = path
 

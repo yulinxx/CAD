@@ -146,7 +146,7 @@
 ## Self-Review 记录（2026-12-19 实施完成）
 
 - **Task 1-5 全部完成**，各 Task 独立 commit（`8ee37808` / `fceaae01` / `8cdf4239` / `1b3c6266` + 本文档），最终 push 到 origin/main。
-- **设计偏差（重要）**：原计划的 `withActiveScene2D(op, error)` 回调签名传 `Eg::SceneManager&`/`LayerManager*` 具体类型；实施时公共头纯净性门禁（`UiCadPublicHeaders`）零容忍公共头出现 `Eg::`/引擎类型（仅两个冻结存量头有 cap），故改为 `ActiveSceneHandle` 不透明句柄（`void* scene/layers`），客户侧按 `ILaserJobService::startJob` 既有约定 cast 回具体类型。B2 目标（客户不持有 store）不受影响；类型安全代价在 P3「startJob 去 Engine 化」时一并消除。
+- **设计偏差（重要）**：原计划的 `withActiveScene2D(op, error)` 回调签名传 `Eg::SceneManager&`/`LayerManager*` 具体类型；实施时公共头纯净性门禁（`UiCadPublicHeaders`）零容忍公共头出现 `Eg::`/引擎类型（仅两个冻结存量头有 cap），故改为 `ActiveSceneHandle` 不透明句柄（`void* scene/layers`），客户侧按 `ILaserJobService::startJob` 既有约定 cast 回具体类型。B2 目标（客户不持有 store）不受影响；类型安全代价由 B1d（P3 WP4）消除——激光 `startJob`/`compileLaserPreview` 改为按 `documentId` 解析场景/图层，不再经 `ActiveSceneHandle` cast。
 - **Services 扩展方式**：`activeSceneAccess()` 采用带默认空实现的虚方法（非纯虚），因为 `Services` 有 6 个派生类（含 4 个测试 fake）；`CadServices` override 返回 `MultiDocService`，未 build() 回退默认实现。
 - **层级门禁**：`CadLaserProcessPort.cpp` 曾因直连 `Engine2D/*` 头触发 `UiLayerCheck`，改为经客户侧 `DocumentSceneStore.h` 别名壳传递引擎完整类型后通过（B2 只消除 store 持有，不断引擎 include——后者属 P3）。
 - **既有基线问题（非 B2 引入，后续批次已修复）**：`UiTstInteraction::aprilRegistersFileDropHandler` 曾在 AprilX 客户下失败。后经独立批次定位：根因不是产品 bug，而是该 April 专属断言漏了兄弟用例 `aprilDoesNotRegisterSampleArtifacts` 同款客户守卫——S9 设计明确将 AprilX 拖放列为非目标（无入口、`bindRuntime` 不注册 drop handler），AprilX 树里本应 SKIP。补 `if (module.strId != "april") QSKIP(...)` 后，April/AprilX 两棵树均绿、全量 ctest 106/106。

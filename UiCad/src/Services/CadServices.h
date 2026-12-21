@@ -50,7 +50,7 @@ public:
     IImportExport& files() override;
     IViewService& view() override;
     ISafetyService& safety() override;
-    ILaserJobService& laserJobs() override;
+    ILaserJobService* laserJobs() override;
     IKitFactory& kit() override;
     AA::ICommandCatalog& commandCatalog() override;
     AA::ICommandInvoker& commandInvoker() override;

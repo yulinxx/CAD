@@ -31,70 +31,86 @@ namespace AprX
 
     bool CadLaserJobTransport::isConnected() const
     {
-        return m_services != nullptr && m_services->laserJobs().isAvailable();
+        if (!m_services)
+            return false;
+        const CadUi::ILaserJobService* jobs = m_services->laserJobs();
+        return jobs != nullptr && jobs->isAvailable();
     }
 
-    bool CadLaserJobTransport::startJob(const Eg::SceneManager& scene, const LayerManager* layers,
-                                        const CadUi::LaserJobSpec& spec, QString& error)
+    bool CadLaserJobTransport::startJob(const CadUi::LaserJobRequest& request, QString& error)
     {
-        if (!m_services)
+        if (!m_services || !m_services->laserJobs())
         {
             error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        return m_services->laserJobs().startJob(scene, layers, spec, error);
+        return m_services->laserJobs()->startJob(request, error);
     }
 
     bool CadLaserJobTransport::pauseJob(QString& error)
     {
-        if (!m_services)
+        CadUi::ILaserJobService* jobs = m_services ? m_services->laserJobs() : nullptr;
+        if (!jobs)
         {
             error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        return m_services->laserJobs().pauseJob(error);
+        return jobs->pauseJob(error);
     }
 
     bool CadLaserJobTransport::resumeJob(QString& error)
     {
-        if (!m_services)
+        CadUi::ILaserJobService* jobs = m_services ? m_services->laserJobs() : nullptr;
+        if (!jobs)
         {
             error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        return m_services->laserJobs().resumeJob(error);
+        return jobs->resumeJob(error);
     }
 
     bool CadLaserJobTransport::abortJob(QString& error)
     {
-        if (!m_services)
+        CadUi::ILaserJobService* jobs = m_services ? m_services->laserJobs() : nullptr;
+        if (!jobs)
         {
             error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        return m_services->laserJobs().abortJob(error);
+        return jobs->abortJob(error);
     }
 
     bool CadLaserJobTransport::isRunning() const
     {
-        return m_services != nullptr && m_services->laserJobs().isRunning();
+        if (!m_services)
+            return false;
+        const CadUi::ILaserJobService* jobs = m_services->laserJobs();
+        return jobs != nullptr && jobs->isRunning();
     }
 
     bool CadLaserJobTransport::isPaused() const
     {
-        return m_services != nullptr && m_services->laserJobs().isPaused();
+        if (!m_services)
+            return false;
+        const CadUi::ILaserJobService* jobs = m_services->laserJobs();
+        return jobs != nullptr && jobs->isPaused();
     }
 
     void CadLaserProcessPort::attach(CadUi::Runtime& runtime)
     {
         m_services = &runtime.services();
-        // B2：经 Services 的活动场景访问口取能力，不再持有 DocumentSceneStore。
-        m_sceneAccess = &m_services->activeSceneAccess();
     }
 
     CadUi::ILaserJobService* CadLaserProcessPort::jobService() const
     {
-        return m_services ? &m_services->laserJobs() : nullptr;
+        return m_services ? m_services->laserJobs() : nullptr;
+    }
+
+    QString CadLaserProcessPort::activeDocumentId() const
+    {
+        if (!m_services)
+            return QString();
+        return m_services->multiDocument().activeDocumentId();
     }
 
     bool CadLaserProcessPort::isConnected() const
@@ -116,26 +132,24 @@ namespace AprX
                 *error = QStringLiteral("CAD/Hardware services are not connected.");
             return false;
         }
-        // B2：取活动场景 + lifecycle 守卫下沉到 IActiveSceneAccess；句柄按既有约定 cast 回引擎类型。
-        CadUi::LaserJobSpec spec = makeSpec(params, false);
-        QString sceneError;
-        const bool ok = m_sceneAccess && m_sceneAccess->withActiveScene2D(
-            [&](const CadUi::ActiveSceneHandle& handle) {
-                auto* scene = static_cast<Eg::SceneManager*>(handle.scene);
-                auto* layers = static_cast<LayerManager*>(handle.layers);
-                if (!scene)
-                    return false;
-                QString err;
-                const bool started = m_jobTransport
-                    ? m_jobTransport->startJob(*scene, layers, spec, err)
-                    : jobs->startJob(*scene, layers, spec, err);
-                if (!started && error)
-                    *error = err.isEmpty() ? QStringLiteral("Failed to start laser job.") : err;
-                return started;
-            }, &sceneError);
-        if (!ok && error && error->isEmpty())
-            *error = sceneError.isEmpty() ? QStringLiteral("The target document is closing or unavailable.") : sceneError;
-        return ok;
+        // documentId 由 Services 的多文档宿主提供；场景/图层解析在 UiCad 内部完成。
+        const QString documentId = activeDocumentId();
+        if (documentId.isEmpty())
+        {
+            if (error)
+                *error = QStringLiteral("CAD document is not available.");
+            return false;
+        }
+        CadUi::LaserJobRequest request;
+        request.documentId = documentId;
+        request.spec = makeSpec(params, false);
+        QString jobError;
+        const bool started = m_jobTransport
+            ? m_jobTransport->startJob(request, jobError)
+            : jobs->startJob(request, jobError);
+        if (!started && error)
+            *error = jobError.isEmpty() ? QStringLiteral("Failed to start laser job.") : jobError;
+        return started;
     }
 
     bool CadLaserProcessPort::pauseJob(QString* error)
@@ -213,10 +227,9 @@ namespace AprX
 
     bool CadLaserProcessPort::previewJob(const LaserParams& params, QString* error)
     {
-        // 预览使用与真实加工相同的 CAM 输入和参数，只执行编译检查，
+        // 预览使用与正式加工相同的参数/编译来源，只执行编译检查，
         // 不产生设备运动，也不启动 ProcessingJobService。
-        const bool runtimeReady = m_services != nullptr;
-        if ((!runtimeReady && !m_previewCompiler) || !m_sceneAccess)
+        if (!m_services && !m_previewCompiler)
         {
             if (error)
                 *error = QStringLiteral("CAD scene is not connected or is closing for preview.");
@@ -228,33 +241,28 @@ namespace AprX
                 *error = QStringLiteral("Invalid laser parameters.");
             return false;
         }
+        // documentId 由 Services 的多文档宿主提供；场景/图层解析在 UiCad 内部完成。
+        const QString documentId = activeDocumentId();
+        if (documentId.isEmpty())
+        {
+            if (error)
+                *error = QStringLiteral("CAD scene is not connected or is closing for preview.");
+            return false;
+        }
         const CadUi::LaserJobSpec spec = makeSpec(params, true);
-        QString sceneError;
-        const bool ok = m_sceneAccess->withActiveScene2D(
-            [&](const CadUi::ActiveSceneHandle& handle) {
-                auto* scene = static_cast<Eg::SceneManager*>(handle.scene);
-                auto* layers = static_cast<LayerManager*>(handle.layers);
-                if (!scene)
-                    return false;
-                if (m_previewCompiler)
-                {
-                    QString compileError;
-                    const bool compiled = m_previewCompiler(*scene, layers, spec, compileError);
-                    if (!compiled && error)
-                        *error = compileError.isEmpty() ? QStringLiteral("CAM compile failed.") : compileError;
-                    return compiled;
-                }
-                QString compileError;
-                const bool compiled = CadUi::compileLaserPreview(*scene, layers, spec, compileError);
-                if (!compiled && error)
-                    *error = compileError;
-                return compiled;
-            }, &sceneError);
-        if (ok && error)
-            error->clear();
-        if (!ok && error && error->isEmpty())
-            *error = sceneError.isEmpty() ? QStringLiteral("CAD scene is not connected or is closing for preview.") : sceneError;
-        return ok;
+        if (m_previewCompiler)
+        {
+            QString compileError;
+            const bool compiled = m_previewCompiler(documentId, spec, compileError);
+            if (!compiled && error)
+                *error = compileError.isEmpty() ? QStringLiteral("CAM compile failed.") : compileError;
+            return compiled;
+        }
+        QString compileError;
+        const bool compiled = CadUi::compileLaserPreview(documentId, spec, compileError);
+        if (!compiled && error)
+            *error = compileError;
+        return compiled;
     }
 }  // namespace AprX
 

@@ -11,19 +11,18 @@ set(_forbidden "Engine::|IUndoRedoManager|IPersistenceService|ApplicationComposi
 # 扩充禁用词（P3 WP1）：内部实现/引擎类型不得进入公共头。
 # 存量按文件+计数冻结（只减不增）；新文件出现即失败。
 # 2026-12-17 基线（去注释后，按完整标识符计数，已移除 Eg:: 再计数）：
-#   Ports/CompositionPorts.h=14, Ports/LaserProcess.h=6
-# （Layers.h 的 openLayerManager 是公共方法名，按完整词匹配不再误报。）
+#   Ports/CompositionPorts.h=14
+# （Layers.h 的 openLayerManager 是公共方法名，按完整词匹配不再误报。
+#    Ports/LaserProcess.h 已随旧签名下线删除。）
 set(_internal_type_caps
-    "Ports/CompositionPorts.h=14"
-    "Ports/LaserProcess.h=6")
+    "Ports/CompositionPorts.h=14")
 set(_internal_type_tokens
     "Engine2D|Engine3D|SceneDocument2D|SceneManager|OperationBus|LayerManager|QtLayerManagerBridge|FileDialogService|EmergencyStopController")
 
 # Eg:: 存量基线（只减不增）：公共端口对引擎场景类型的前向声明。
-# 2026-12-15 @ bd9a4703 实测：Ports/LaserProcess.h 2 处；Ports/CompositionPorts.h 3 处（过渡期）。
+# 2026-12-15 @ bd9a4703 实测：Ports/CompositionPorts.h 3 处（过渡期）。
 # 其他任何头出现 Eg::、或这些文件超过各自 cap，立即失败。
 set(_eg_allow_caps
-    "Ports/LaserProcess.h=2"
     "Ports/CompositionPorts.h=3")
 
 # 相对转发基线（只减不增，P3 WP1 冻结）：公共头不得用 ../ 转发内部实现。

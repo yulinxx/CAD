@@ -79,7 +79,7 @@
 | `UI/3D/Include/UI3D/Render3D/RenderWidget3D.h` | UI3D | RuntimeHandle, SurfaceHandle, SessionHandle, DrawCommand, RxFrustum |
 | `UI/3D/Include/UI3D/Render3D/Mesh3DBuilder.h` | UI3D | RuntimeHandle, BufferHandle, DrawListHandle, RxAabb3 |
 | `UI/3D/Src/Render/GizmoRenderer3D.h` | UI3D | RuntimeHandle, SessionHandle, DrawCommand |
-| `Main/Src/Common/AppInitializer.cpp` | Main | Backend, rxBackendName |
+| `UiCad/src/Common/AppInitializer.cpp` | Main | Backend, rxBackendName |
 | `Tools/MetalViewportProto/main.cpp` | Tools | 全API（原型工具，非产品） |
 
 **间接依赖（通过RenderBridge头文件泄露RenderX类型）：**

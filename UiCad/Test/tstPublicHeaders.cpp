@@ -9,7 +9,7 @@
 #include "UiCad/Properties.h"
 #include "UiCad/Kit/Properties.h"
 #include "UiCad/Kit/SceneTree.h"
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
 #include "UiCad/ProductInfo.h"
 #include "UiCad/Services.h"
 #include "UiCad/Runtime.h"
