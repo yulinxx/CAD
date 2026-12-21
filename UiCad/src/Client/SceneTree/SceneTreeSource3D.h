@@ -26,6 +26,12 @@ public:
     // ISceneTree3D
     bool isAvailable() const override;
     SceneTreeModel3D buildModel() const override;
+    SceneTreeNode3D buildNode(EntityId id) const override;
+    std::uint64_t structureRevision() const override;
+    std::uint64_t currentRevision() const override;
+    std::size_t entityCount() const override;
+    bool hasEntity(EntityId id) const override;
+    bool readChanges(std::uint64_t fromRevision, SceneTreeChangeSet3D& output) const override;
     void setVisible(EntityId target, bool visible) override;
 
     // ISceneTreeEvents3D
