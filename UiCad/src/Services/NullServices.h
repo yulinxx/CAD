@@ -1,6 +1,6 @@
 #pragma once
 
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
 #include "UiCad/Services.h"
 
 namespace CadUi
@@ -19,7 +19,7 @@ public:
     IImportExport& files() override { return s_files; }
     IViewService& view() override { return s_view; }
     ISafetyService& safety() override { return s_safety; }
-    ILaserJobService& laserJobs() override { return s_laserJobs; }
+    ILaserJobService* laserJobs() override { return &s_laserJobs; }
     IKitFactory& kit() override { return s_kit; }
     AA::ICommandCatalog& commandCatalog() override { return s_commandCatalog; }
     AA::ICommandInvoker& commandInvoker() override { return s_commandInvoker; }
@@ -30,12 +30,17 @@ public:
     IAlgorithmHost& algorithms() override { return s_algorithms; }
     IMultiDocumentHost& multiDocument() override { return s_multiDocument; }
     ISceneBinding& sceneBinding() override { return s_sceneBinding; }
+    ISceneTree2D& sceneTree2D() override { return s_sceneTree2D; }
+    ISceneTreeEvents2D& sceneTreeEvents2D() override { return s_sceneTreeEvents2D; }
+    ISceneTree3D& sceneTree3D() override { return s_sceneTree3D; }
+    ISceneTreeEvents3D& sceneTreeEvents3D() override { return s_sceneTreeEvents3D; }
 
 private:
     class NullDocumentService final : public IDocumentService
     {
     public:
         int currentDocumentId() const override { return -1; }
+        std::unique_ptr<IDocumentSubscription> subscribeSceneChanged(std::function<void()>) override { return {}; }
         QObject* changeNotifier() override { return nullptr; }
         IDocumentChangeStream* changeStream() override { return nullptr; }
     };
@@ -67,7 +72,7 @@ private:
         bool canRedo() const override { return false; }
         void undo() override {}
         void redo() override {}
-        QObject* changeNotifier() override { return nullptr; }
+        std::unique_ptr<IEditHistorySubscription> subscribeChanged(std::function<void()>) override { return {}; }
     };
 
     class NullImportExport final : public IImportExport
@@ -77,6 +82,11 @@ private:
         QStringList importableExtensions(const QString&) const override { return {}; }
         ImportResult importFile(const QString&, const FileImportOptions&) override { return ImportResult{}; }
         ImportResult importImageAt(const QString&, double, double) override { return ImportResult{}; }
+        bool isImageExtension(const QString&) const override { return false; }
+        ImportResult importFileWithProgress(const QString& path, const FileImportOptions& options, QWidget*) override
+        {
+            return importFile(path, options);
+        }
         bool dispatchImportCommand(const QString&, QWidget*) override { return false; }
         void setPostImportCallbacks(WorkbenchSwitchCallback, ViewportFitCallback) override {}
     };
@@ -96,9 +106,11 @@ private:
         CadPorts::IViewportFactory& viewportFactory() override { return s_viewportFactory; }
         void setContextMenuHandler2D(std::function<void(const QPoint&)>) override {}
         void setContextMenuHandler3D(std::function<void(const QPoint&)>) override {}
-        void setWorkbenchIdProvider(std::function<QString()>) override {}
         bool isToggleEnabled(const QString&) const override { return false; }
         void handleAction(const QString&) override {}
+        bool isAvailable() const override { return false; }
+        bool isThreeD() const override { return false; }
+        void setThreeD(bool) override {}
     };
 
     class NullSafetyService final : public ISafetyService
@@ -108,15 +120,19 @@ private:
         void setReadOnly(bool) override {}
         void triggerEmergencyStop() override {}
         bool isAvailable() const override { return false; }
-        QObject* stateNotifier() override { return nullptr; }
+        SafetyState state() const override { return SafetyState::Normal; }
+        bool canConfirmReset() const override { return false; }
+        bool confirmReset() override { return false; }
+        bool isPhysicalResetObserved() const override { return false; }
+        bool isMonitoringAvailable() const override { return false; }
+        std::unique_ptr<ISafetySubscription> subscribeChanged(std::function<void()>) override { return {}; }
     };
 
     class NullLaserJobService final : public ILaserJobService
     {
     public:
         bool isAvailable() const override { return false; }
-        bool startJob(const Eg::SceneManager&, const LayerManager*, const LaserJobSpec&,
-                      QString& error) override
+        bool startJob(const LaserJobRequest&, QString& error) override
         {
             error = QStringLiteral("Processing service is not connected.");
             return false;
@@ -186,7 +202,7 @@ private:
     class NullLayerService final : public ILayerService
     {
     public:
-        QObject* changeNotifier() override { return nullptr; }
+        std::unique_ptr<ILayerSubscription> subscribeChanged(std::function<void()>) override { return {}; }
         int currentLayerId() const override { return -1; }
         bool setCurrentLayer(int) override { return false; }
         bool applyLayerActivation(int) override { return false; }
@@ -217,6 +233,7 @@ private:
         AA::IAlgorithmService& service() override { return s_service; }
         AA::AlgorithmCatalog& catalog() override { return s_catalog; }
         bool registerCompute(const QString&, std::function<AA::AlgorithmResult(const AA::AlgorithmRequest&)>) override { return false; }
+        bool registerContextCompute(const QString&, AlgorithmContextCompute) override { return false; }
         void setResultApplier(const QString&, AA::IResultApplier*) override {}
         void setDocumentRevisionSource(const QString&, AA::IDocumentRevisionSource*) override {}
         void setCallbackGuard(QObject*) override {}
@@ -262,6 +279,50 @@ private:
         bool setProperty(const QString&, const QString&, const QVariant&) override { return false; }
     };
 
+    class NullSceneTree2D final : public ISceneTree2D
+    {
+    public:
+        bool isAvailable() const override { return false; }
+        std::uint64_t topologyRevision() const override { return 0; }
+        std::uint64_t structureRevision() const override { return 0; }
+        std::size_t entityCount() const override { return 0; }
+        bool hasEntity(EntityId) const override { return false; }
+        SceneTreeTopology2D buildTopology() const override { return {}; }
+        SceneTreeRowMeta2D rowMeta(const SceneTreeRow2D&) const override { return {}; }
+        QVector<SceneTreeRow2D> groupMembers(EntityId) const override { return {}; }
+        void setVisible(EntityId, bool) override {}
+    };
+
+    class NullSceneTreeEvents2D final : public ISceneTreeEvents2D
+    {
+    public:
+        std::unique_ptr<ISceneTreeSubscription> subscribeChanged(std::function<void()>) override { return {}; }
+    };
+
+    class NullSceneTree3D final : public ISceneTree3D
+    {
+    public:
+        bool isAvailable() const override { return false; }
+        SceneTreeModel3D buildModel() const override { return {}; }
+        SceneTreeNode3D buildNode(EntityId) const override { return {}; }
+        std::uint64_t structureRevision() const override { return 0; }
+        std::uint64_t currentRevision() const override { return 0; }
+        std::size_t entityCount() const override { return 0; }
+        bool hasEntity(EntityId) const override { return false; }
+        bool readChanges(std::uint64_t, SceneTreeChangeSet3D&) const override { return false; }
+        void setVisible(EntityId, bool) override {}
+    };
+
+    class NullSceneTreeEvents3D final : public ISceneTreeEvents3D
+    {
+    public:
+        std::unique_ptr<ISceneTreeSubscription> subscribeChanged(std::function<void()>) override { return {}; }
+    };
+
+    inline static NullSceneTree2D s_sceneTree2D;
+    inline static NullSceneTreeEvents2D s_sceneTreeEvents2D;
+    inline static NullSceneTree3D s_sceneTree3D;
+    inline static NullSceneTreeEvents3D s_sceneTreeEvents3D;
     inline static NullDocumentService s_documents;
     inline static NullSelectionService s_selection;
     inline static NullPropertyTarget s_properties;

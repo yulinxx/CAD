@@ -6,7 +6,7 @@
 #include <QSettings>
 
 #include "Services/ProductInfoStore.h"
-#include "UiCad/Ports/LaserProcess.h"
+#include "UiCad/Laser.h"
 #include "UiCad/ProductInfo.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
@@ -41,6 +41,8 @@ private slots:
     void buildWithRealHostWindowSucceeds();
     void buildRejectsForeignCompositionRoot();
     void productInfoIsInjectedBeforeEmergencyStopReadsIt();
+    void activeSceneAccessFallsBackToNullBeforeBuild();
+    void activeSceneAccessIsRealAfterBuild();
 };
 
 // 没有宿主窗口时 build() 必须失败且不崩溃：组合根要求主窗口才能装配。
@@ -59,7 +61,7 @@ void TstRuntime::servicesAndShutdownAreSafeBeforeBuild()
     QVERIFY(runtime);
 
     QCOMPARE(runtime->services().history().canUndo(), false);
-    QCOMPARE(runtime->services().laserJobs().isAvailable(), false);
+    QCOMPARE(runtime->services().laserJobs()->isAvailable(), false);
 
     runtime->setShellHost(nullptr);
     runtime->shutdown();
@@ -76,15 +78,56 @@ void TstRuntime::buildWithRealHostWindowSucceeds()
     QVERIFY(runtime->build(&window, testProductInfo()));
     CadUi::Services& services = runtime->services();
     QVERIFY(services.kit().isAvailable());
-    QVERIFY(services.laserJobs().isAvailable());
-    QCOMPARE(services.laserJobs().isRunning(), false);
+    QVERIFY(services.laserJobs()->isAvailable());
+    QCOMPARE(services.laserJobs()->isRunning(), false);
 
     runtime->shutdown();
     // shutdown 后回到始终有效的空服务，不留下悬空引用。
     QCOMPARE(runtime->services().kit().isAvailable(), false);
 }
 
-// 进程内只允许一个组合根：已有外来 root 时必须拒绝，释放后才可再装配。
+// build 前 activeSceneAccess 回退到空实现：无活动场景时失败并给出明确原因。
+void TstRuntime::activeSceneAccessFallsBackToNullBeforeBuild()
+{
+    RuntimePtr runtime = makeRuntime();
+    QVERIFY(runtime);
+
+    QString error;
+    QCOMPARE(runtime->services().activeSceneAccess().importFileGuarded("A", "x.dxf", &error), false);
+    QVERIFY(error.contains(QStringLiteral("not available")));
+
+    bool called = false;
+    error.clear();
+    QCOMPARE(runtime->services().activeSceneAccess().withActiveScene2D(
+                 [&](const CadUi::ActiveSceneHandle&) { called = true; return true; }, &error),
+             false);
+    QCOMPARE(called, false);
+}
+
+// build 后 activeSceneAccess 切到真实实现：错误原因来自"文档不可用"而非"访问口未接线"。
+void TstRuntime::activeSceneAccessIsRealAfterBuild()
+{
+    QMainWindow window;
+    RuntimePtr runtime = makeRuntime();
+    QVERIFY(runtime);
+    QVERIFY(runtime->build(&window, testProductInfo()));
+
+    QString error;
+    QCOMPARE(runtime->services().activeSceneAccess().importFileGuarded("missing", "x.dxf", &error), false);
+    QVERIFY(error.contains(QStringLiteral("Document is not available")));
+
+    bool called = false;
+    error.clear();
+    QCOMPARE(runtime->services().activeSceneAccess().withActiveScene2D(
+                 [&](const CadUi::ActiveSceneHandle&) { called = true; return true; }, &error),
+             false);
+    QCOMPARE(called, false);
+    QVERIFY(error.contains(QStringLiteral("No active 2D scene")));
+
+    runtime->shutdown();
+}
+
+// 进程内只允许一个活动 Runtime：已有实例时必须拒绝，释放后才可再装配。
 void TstRuntime::buildRejectsForeignCompositionRoot()
 {
     QMainWindow firstWindow;

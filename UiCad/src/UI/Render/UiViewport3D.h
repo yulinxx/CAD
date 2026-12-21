@@ -21,7 +21,7 @@ class SceneDocument3D;
 class SceneDocument3D;
 namespace Eg { class SceneManager3D; }
 
-// 由客户库（UiApril）编译；E2E 测试直接使用，故类级导出。
+// 由共享库编译；E2E 测试直接使用，故类级导出。
 class UI_CUSTOMER_API Viewport3D final : public QWidget
 {
     Q_OBJECT

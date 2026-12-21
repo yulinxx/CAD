@@ -10,7 +10,7 @@
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ICadCommandPort.h"
-#include "UiCad/CadCommandExecution.h"
+#include "UiCad/CommandIds.h"
 
 namespace AprX
 {
@@ -225,8 +225,8 @@ namespace AprX
         }
         if (m_cadPort && m_cadPort->dispatch(commandId, cadParams))
         {
-            const QString canonicalTool = CadPorts::commandIdForToolName(
-                CadPorts::toolNameForCommandId(commandId));
+            const QString canonicalTool = CadUi::commandIdForToolName(
+                CadUi::toolNameForCommandId(commandId));
             const bool toolSelection = !canonicalTool.isEmpty()
                 || (cadParams.value(QStringLiteral("kind")).toString() == QLatin1String("3D")
                     && commandId.startsWith(QLatin1String("edit.transform_")));

@@ -122,6 +122,13 @@ namespace AA
             m_shellServices.featureFlags->unsubscribe(m_ftSubscriptionId);
             m_ftSubscriptionId = 0;
         }
+        // 撤下拖放 handler：客户模块可能晚于 shell 析构，路由器只持裸指针。
+        m_dropRouter.setHandler(nullptr);
+    }
+
+    void ShellRuntime::setDropHandler(IFileDropHandler* handler)
+    {
+        m_dropRouter.setHandler(handler);
     }
 
     QWidget* ShellRuntime::shell() const

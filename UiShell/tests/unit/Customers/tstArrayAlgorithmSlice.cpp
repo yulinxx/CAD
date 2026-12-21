@@ -4,9 +4,9 @@
 
 #include <atomic>
 
-#include "UiCad/Algorithms/Array/ArrayAlgorithmSlice.h"
-#include "UiCad/Algorithms/Array/ArrayCommandController.h"
-#include "UiCad/Algorithms/Array/ArrayRevisionSource.h"
+#include "Algorithms/Array/ArrayAlgorithmSlice.h"
+#include "Algorithms/Array/ArrayCommandController.h"
+#include "Algorithms/Array/ArrayCommandInterceptor.h"
 #include "commands/Commands.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Core/SceneWriteGateway.h"
@@ -40,11 +40,11 @@ namespace
     };
 
     AA::AlgorithmRequest makeRequest(Eg::SceneManager& scene, const QJsonObject& params,
-        const std::shared_ptr<CadUi::ArrayInputPayload>& snapshot)
+        const std::shared_ptr<Apr::ArrayInputPayload>& snapshot)
     {
         AA::AlgorithmRequest request;
         request.taskId = QStringLiteral("array-test");
-        request.algorithmId = CadUi::kArrayAlgorithmId;
+        request.algorithmId = Apr::kArrayAlgorithmId;
         request.workbenchId = QStringLiteral("2D");
         request.params = params;
         request.documentRevision = static_cast<quint64>(scene.currentRevision());
@@ -61,6 +61,20 @@ namespace
         }, &ids);
         return ids;
     }
+
+    // 已退役的 ArrayRevisionSource 的测试替身：跟随真实场景修订号。
+    class SceneRevisionSource : public AA::IDocumentRevisionSource
+    {
+    public:
+        explicit SceneRevisionSource(Eg::SceneManager& scene) : m_scene(scene) {}
+        quint64 currentRevision(const QString&) const override
+        {
+            return static_cast<quint64>(m_scene.currentRevision());
+        }
+
+    private:
+        Eg::SceneManager& m_scene;
+    };
 
     class StubRevisionSource : public AA::IDocumentRevisionSource
     {
@@ -118,7 +132,7 @@ void ArrayAlgorithmSliceTest::realArrayAppliesOnceAndUndoRedoRestores()
 
     QString errorCode;
     QString errorMessage;
-    auto input = CadUi::captureArraySelection(&fixture.scene, &errorCode, &errorMessage);
+    auto input = Apr::captureArraySelection(&fixture.scene, &errorCode, &errorMessage);
     QVERIFY2(input, qPrintable(errorCode));
     QVERIFY(input->sources.front().entity->group() == nullptr);
     QVERIFY(input->sources.front().entity->layer() == nullptr);
@@ -132,7 +146,7 @@ void ArrayAlgorithmSliceTest::realArrayAppliesOnceAndUndoRedoRestores()
     int progressCalls = 0;
     CadPorts::ApplyingAlgorithmService::ComputeContext computeContext;
     computeContext.reportProgress = [&progressCalls](int, const QString&) { ++progressCalls; };
-    const auto computed = CadUi::computeArray(request, computeContext);
+    const auto computed = Apr::computeArray(request, computeContext);
     QCOMPARE(computed.state, AA::AlgorithmState::Succeeded);
     QCOMPARE(computed.payload.value(QStringLiteral("createdCount")).toInt(), 3);
     QVERIFY(progressCalls > 0);
@@ -140,7 +154,7 @@ void ArrayAlgorithmSliceTest::realArrayAppliesOnceAndUndoRedoRestores()
     QCOMPARE(fixture.scene.currentRevision(), revisionBeforeCompute);
 
     const size_t revisionBeforeApply = fixture.scene.currentRevision();
-    CadUi::ArrayResultApplier applier(&fixture.edit);
+    Apr::ArrayResultApplier applier(&fixture.edit);
     AA::ApplyContext context;
     const auto outcome = applier.apply(computed, context);
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
@@ -188,14 +202,14 @@ void ArrayAlgorithmSliceTest::applyRemapsCollidingAndDuplicateOutputIds()
     QVERIFY(source);
     const Eg::EntityId sourceId = source->getId();
     fixture.scene.selectEntity(source);
-    auto input = CadUi::captureArraySelection(&fixture.scene, nullptr, nullptr);
+    auto input = Apr::captureArraySelection(&fixture.scene, nullptr, nullptr);
     QVERIFY(input);
 
     AA::AlgorithmRequest request = makeRequest(fixture.scene,
         { { QStringLiteral("rows"), 2 }, { QStringLiteral("cols"), 3 } }, input);
-    auto computed = CadUi::computeArray(request, {});
+    auto computed = Apr::computeArray(request, {});
     QCOMPARE(computed.state, AA::AlgorithmState::Succeeded);
-    auto output = std::dynamic_pointer_cast<CadUi::ArrayOutputPayload>(computed.outputPayload);
+    auto output = std::dynamic_pointer_cast<Apr::ArrayOutputPayload>(computed.outputPayload);
     QVERIFY(output);
     QCOMPARE(output->entities.size(), size_t(5));
     for (const auto& entity : output->entities)
@@ -212,7 +226,7 @@ void ArrayAlgorithmSliceTest::applyRemapsCollidingAndDuplicateOutputIds()
     output->entities[2]->id = duplicateId;
     output->entities[3]->id = -1;
 
-    CadUi::ArrayResultApplier applier(&fixture.edit);
+    Apr::ArrayResultApplier applier(&fixture.edit);
     const auto outcome = applier.apply(computed, {});
     QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
     QCOMPARE(fixture.scene.getEntityCount(), size_t(6));
@@ -237,7 +251,7 @@ void ArrayAlgorithmSliceTest::asyncSuccessPreservesTypedOutput()
     Eg::AprEntity* source = fixture.addLine();
     QVERIFY(source);
     fixture.scene.selectEntity(source);
-    auto input = CadUi::captureArraySelection(&fixture.scene, nullptr, nullptr);
+    auto input = Apr::captureArraySelection(&fixture.scene, nullptr, nullptr);
     QVERIFY(input);
 
     class InspectingApplier : public AA::IResultApplier
@@ -248,12 +262,12 @@ void ArrayAlgorithmSliceTest::asyncSuccessPreservesTypedOutput()
         int discardCalls = 0;
         bool typedOutputReceived = false;
         size_t outputEntityCount = 0;
-        CadUi::ArrayResultApplier arrayApplier;
+        Apr::ArrayResultApplier arrayApplier;
 
         AA::ApplyOutcome apply(const AA::AlgorithmResult& result, const AA::ApplyContext& context) override
         {
             ++applyCalls;
-            const auto output = std::dynamic_pointer_cast<CadUi::ArrayOutputPayload>(result.outputPayload);
+            const auto output = std::dynamic_pointer_cast<Apr::ArrayOutputPayload>(result.outputPayload);
             typedOutputReceived = static_cast<bool>(output);
             if (output)
                 outputEntityCount = output->entities.size();
@@ -269,7 +283,7 @@ void ArrayAlgorithmSliceTest::asyncSuccessPreservesTypedOutput()
 
     InspectingApplier applier(&fixture.edit);
     CadPorts::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(CadUi::kArrayAlgorithmId, &CadUi::computeArray);
+    service.registerAlgorithm(Apr::kArrayAlgorithmId, &Apr::computeArray);
     AA::AlgorithmRequest request = makeRequest(fixture.scene,
         { { QStringLiteral("rows"), 2 }, { QStringLiteral("cols"), 2 } }, input);
 
@@ -299,28 +313,32 @@ void ArrayAlgorithmSliceTest::commandToTransactionEndToEnd()
 
     CadPorts::ApplyingAlgorithmService service;
     QStringList observedEntityIds;
-    CadUi::ArrayResultApplier applier(&fixture.edit);
-    CadUi::ArrayRevisionSource revision(&fixture.scene);
-    service.setResultApplier(CadUi::kArrayAlgorithmId, &applier);
-    service.setDocumentRevisionSource(CadUi::kArrayAlgorithmId, &revision);
+    Apr::ArrayResultApplier applier(&fixture.edit);
+    SceneRevisionSource revision(fixture.scene);
+    service.setResultApplier(Apr::kArrayAlgorithmId, &applier);
+    service.setDocumentRevisionSource(Apr::kArrayAlgorithmId, &revision);
 
-    CadUi::ArrayCommandController controller(&service, &fixture.scene);
+    Apr::ArrayCommandController controller(&service, &fixture.scene);
     // 控制器构造会注册默认计算；观测包装必须在其后安装，避免被默认实现覆盖。
-    service.registerAlgorithm(CadUi::kArrayAlgorithmId,
+    service.registerAlgorithm(Apr::kArrayAlgorithmId,
         [&observedEntityIds](const AA::AlgorithmRequest& request,
             const CadPorts::ApplyingAlgorithmService::ComputeContext& context) {
             observedEntityIds = request.inputEntityIds;
-            return CadUi::computeArray(request, context);
+            return Apr::computeArray(request, context);
         });
     int finished = 0;
     controller.setStatusSink(&controller, [&finished](const QString&, bool error) {
         if (!error)
             ++finished;
     });
-    CadUi::Commands commands;
-    commands.arrayInterceptor().setEnabled(true);
-    commands.arrayInterceptor().setSubmit([&controller](const QJsonObject& params) {
+    Apr::Commands commands;
+    Apr::ArrayCommandInterceptor interceptor;
+    interceptor.setEnabled(true);
+    interceptor.setSubmit([&controller](const QJsonObject& params) {
         controller.submit(params);
+    });
+    commands.setArrayHook([&interceptor](const QString& commandId, const QVariantMap& params) {
+        return interceptor.dispatch(commandId, params);
     });
 
     commands.invokeWithArgs(QStringLiteral("algo.array"), {
@@ -351,18 +369,18 @@ void ArrayAlgorithmSliceTest::groupsAreRebuiltPerCopyAndUndone()
     const std::vector<Eg::IEntity*> selected{ first, second, ungrouped };
     fixture.scene.selectEntities(selected);
 
-    auto input = CadUi::captureArraySelection(&fixture.scene, nullptr, nullptr);
+    auto input = Apr::captureArraySelection(&fixture.scene, nullptr, nullptr);
     QVERIFY(input);
     QCOMPARE(input->sources.size(), size_t(3));
-    for (const CadUi::ArraySource& source : input->sources)
+    for (const Apr::ArraySource& source : input->sources)
         QVERIFY(source.entity->group() == nullptr);
     AA::AlgorithmRequest request = makeRequest(fixture.scene,
         { { QStringLiteral("rows"), 2 }, { QStringLiteral("cols"), 2 } }, input);
-    const auto computed = CadUi::computeArray(request, {});
+    const auto computed = Apr::computeArray(request, {});
     QCOMPARE(computed.state, AA::AlgorithmState::Succeeded);
     QCOMPARE(computed.payload.value(QStringLiteral("createdCount")).toInt(), 9);
 
-    CadUi::ArrayResultApplier applier(&fixture.edit);
+    Apr::ArrayResultApplier applier(&fixture.edit);
     QCOMPARE(applier.apply(computed, {}).status, AA::ApplyStatus::Applied);
     QCOMPARE(fixture.scene.getEntityCount(), size_t(12));
     QCOMPARE(fixture.scene.groupManager().groupCount(), size_t(8));
@@ -418,18 +436,18 @@ void ArrayAlgorithmSliceTest::staleRevisionDoesNotInsert()
     SceneFixture fixture;
     Eg::AprEntity* source = fixture.addLine();
     fixture.scene.selectEntity(source);
-    auto input = CadUi::captureArraySelection(&fixture.scene, nullptr, nullptr);
+    auto input = Apr::captureArraySelection(&fixture.scene, nullptr, nullptr);
     QVERIFY(input);
 
     CountingApplier otherApplier;
     StubRevisionSource otherRevision(static_cast<quint64>(fixture.scene.currentRevision()) + 1);
     CadPorts::ApplyingAlgorithmService service(&otherApplier);
-    CadUi::ArrayResultApplier applier(&fixture.edit);
-    CadUi::ArrayRevisionSource revision(&fixture.scene);
+    Apr::ArrayResultApplier applier(&fixture.edit);
+    SceneRevisionSource revision(fixture.scene);
     service.setDocumentRevisionSource(&otherRevision);
-    service.setResultApplier(CadUi::kArrayAlgorithmId, &applier);
-    service.setDocumentRevisionSource(CadUi::kArrayAlgorithmId, &revision);
-    service.registerAlgorithm(CadUi::kArrayAlgorithmId, &CadUi::computeArray);
+    service.setResultApplier(Apr::kArrayAlgorithmId, &applier);
+    service.setDocumentRevisionSource(Apr::kArrayAlgorithmId, &revision);
+    service.registerAlgorithm(Apr::kArrayAlgorithmId, &Apr::computeArray);
 
     AA::AlgorithmRequest request = makeRequest(fixture.scene,
         { { QStringLiteral("rows"), 2 }, { QStringLiteral("cols"), 2 } }, input);
@@ -458,7 +476,7 @@ void ArrayAlgorithmSliceTest::emptySelectionRejected()
 
     QString code;
     QString message;
-    QVERIFY(!CadUi::captureArraySelection(&fixture.scene, &code, &message));
+    QVERIFY(!Apr::captureArraySelection(&fixture.scene, &code, &message));
     QCOMPARE(code, QStringLiteral("no_selection"));
     QCOMPARE(fixture.scene.getEntityCount(), size_t(1));
 }
@@ -482,7 +500,7 @@ void ArrayAlgorithmSliceTest::asyncPayloadAndApplyFailureAreClassified()
     SceneFixture fixture;
     Eg::AprEntity* source = fixture.addLine();
     fixture.scene.selectEntity(source);
-    auto input = CadUi::captureArraySelection(&fixture.scene, nullptr, nullptr);
+    auto input = Apr::captureArraySelection(&fixture.scene, nullptr, nullptr);
     QVERIFY(input);
 
     class FailureApplier : public AA::IResultApplier
@@ -503,7 +521,7 @@ void ArrayAlgorithmSliceTest::asyncPayloadAndApplyFailureAreClassified()
         void discard(const AA::AlgorithmResult& result) override
         {
             ++discardCalls;
-            const auto output = std::dynamic_pointer_cast<CadUi::ArrayOutputPayload>(result.outputPayload);
+            const auto output = std::dynamic_pointer_cast<Apr::ArrayOutputPayload>(result.outputPayload);
             QVERIFY(output);
             output->entities.clear();
         }
@@ -511,7 +529,7 @@ void ArrayAlgorithmSliceTest::asyncPayloadAndApplyFailureAreClassified()
 
     FailureApplier applier(status, errorCode);
     CadPorts::ApplyingAlgorithmService service(&applier);
-    service.registerAlgorithm(CadUi::kArrayAlgorithmId, &CadUi::computeArray);
+    service.registerAlgorithm(Apr::kArrayAlgorithmId, &Apr::computeArray);
     AA::AlgorithmRequest request = makeRequest(fixture.scene,
         { { QStringLiteral("rows"), 2 }, { QStringLiteral("cols"), 2 } }, input);
 
@@ -535,7 +553,7 @@ void ArrayAlgorithmSliceTest::computeContextReportsProgressAndObservesCancellati
     SceneFixture fixture;
     Eg::AprEntity* source = fixture.addLine();
     fixture.scene.selectEntity(source);
-    auto input = CadUi::captureArraySelection(&fixture.scene, nullptr, nullptr);
+    auto input = Apr::captureArraySelection(&fixture.scene, nullptr, nullptr);
     QVERIFY(input);
     AA::AlgorithmRequest request = makeRequest(fixture.scene,
         { { QStringLiteral("rows"), 8 }, { QStringLiteral("cols"), 8 } }, input);
@@ -557,7 +575,7 @@ void ArrayAlgorithmSliceTest::computeContextReportsProgressAndObservesCancellati
         cancelled.store(true, std::memory_order_release);
     };
 
-    const auto result = CadUi::computeArray(request, context);
+    const auto result = Apr::computeArray(request, context);
     QCOMPARE(result.state, AA::AlgorithmState::Cancelled);
     QCOMPARE(result.errorCode, QStringLiteral("cancelled"));
     QVERIFY(progressCalls >= 1);

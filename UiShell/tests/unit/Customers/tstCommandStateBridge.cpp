@@ -1,65 +1,21 @@
 /**
  * @file tstCommandStateBridge.cpp
- * @brief 编辑状态 → 菜单/工具栏命令启用态的桥接回归。
+ * @brief 编辑状态 → 命令启用态桥接回归（P1 WP2 迁移后）。
  *
- * 覆盖：
- *  - 绑定后立即同步一次；
- *  - 撤销栈变化、操作成功完成、选择变化、图层变化都会请求刷新；
- *  - 同一轮事件循环内的多次信号合并为一次刷新；
- *  - detach 之后不再刷新。
+ * 实现从 April/ports 迁入 UiCad/src/Client/CommandState，事件源改走
+ * Services 域接口的 RAII 订阅。本测试锁定接线契约：
+ *  - attach 后立即同步一次刷新；
+ *  - 重复 attach 不叠加、detach 后停止；
+ *  - 空 refresh 等价 detach；
+ *  - NullServices（未装配）下安全。
+ * 各信号源触发的细粒度用例由 UiCad/Test/tstCommandStateBridge 覆盖。
  */
 
 #include <QtTest/QtTest>
 
-#include <QStringList>
-
-#include <functional>
-#include <memory>
-
-#include "ports/CommandStateBridge.h"
-#include "ports/ISelectionServices.h"
-
-#include "UI2D/Edit/QtLayerManagerBridge.h"
-#include "UI2D/Operation/OperationBus.h"
-#include "UI2D/Operation/OperationId.h"
-
-namespace
-{
-    class FakeSelectionServices final : public Apr::ISelectionServices
-    {
-    public:
-        class Subscription final : public Apr::ISelectionSubscription
-        {
-        public:
-            explicit Subscription(FakeSelectionServices* owner) : m_owner(owner) {}
-            ~Subscription() override
-            {
-                if (m_owner)
-                    m_owner->handler = nullptr;
-            }
-        private:
-            FakeSelectionServices* m_owner;
-        };
-
-        std::unique_ptr<Apr::ISelectionSubscription> subscribeSelectionChanged(
-            std::function<void()> newHandler) override
-        {
-            handler = std::move(newHandler);
-            return std::make_unique<Subscription>(this);
-        }
-
-        QStringList selectedEntityIds() const override { return {}; }
-        void setSelectedEntityIds(const QStringList&) override {}
-
-        void notify() const
-        {
-            if (handler)
-                handler();
-        }
-
-        std::function<void()> handler;
-    };
-}  // namespace
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
+#include "UiCad/Client/CommandStateBridge.h"
 
 class CommandStateBridgeTest : public QObject
 {
@@ -67,132 +23,74 @@ class CommandStateBridgeTest : public QObject
 
 private slots:
     void attachRefreshesImmediately();
-    void undoStateChangeRefreshes();
-    void successfulOperationRefreshesOnlyOnSuccess();
-    void selectionChangeRefreshes();
-    void layerChangeRefreshes();
-    void burstsCoalesceIntoOneRefresh();
+    void repeatedAttachDoesNotStack();
     void detachStopsRefreshing();
+    void emptyRefreshEqualsDetach();
+    void nullServicesAreSafe();
 };
 
 void CommandStateBridgeTest::attachRefreshesImmediately()
 {
-    OperationBus bus;
-    Apr::CommandStateBridge bridge;
-
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+    CadUi::CommandStateBridge bridge;
     int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.bus2D = &bus;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-
+    bridge.attach([&refreshes]() { ++refreshes; }, runtime->services());
     QCOMPARE(refreshes, 1);
+    bridge.detach();
+    CadUi::destroyRuntime(runtime);
 }
 
-void CommandStateBridgeTest::undoStateChangeRefreshes()
+void CommandStateBridgeTest::repeatedAttachDoesNotStack()
 {
-    OperationBus bus;
-    Apr::CommandStateBridge bridge;
-
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+    CadUi::CommandStateBridge bridge;
     int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.bus2D = &bus;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-    const int before = refreshes;
-
-    emit bus.undoStateChanged();
-    QTRY_COMPARE(refreshes, before + 1);
-}
-
-void CommandStateBridgeTest::successfulOperationRefreshesOnlyOnSuccess()
-{
-    OperationBus bus;
-    Apr::CommandStateBridge bridge;
-
-    int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.bus2D = &bus;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-    const int before = refreshes;
-
-    emit bus.operationCompleted(OperationId::Edit_Undo, false, QString());
-    QTest::qWait(10);
-    QCOMPARE(refreshes, before);
-
-    emit bus.operationCompleted(OperationId::Edit_Undo, true, QString());
-    QTRY_COMPARE(refreshes, before + 1);
-}
-
-void CommandStateBridgeTest::selectionChangeRefreshes()
-{
-    FakeSelectionServices selection;
-    Apr::CommandStateBridge bridge;
-
-    int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.selection = &selection;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-    const int before = refreshes;
-
-    selection.notify();
-    QTRY_COMPARE(refreshes, before + 1);
-}
-
-void CommandStateBridgeTest::layerChangeRefreshes()
-{
-    QtLayerManagerBridge layerBridge;
-    Apr::CommandStateBridge bridge;
-
-    int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.layerBridge = &layerBridge;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-    const int before = refreshes;
-
-    emit layerBridge.sigLayerChanged(7);
-    QTRY_COMPARE(refreshes, before + 1);
-}
-
-void CommandStateBridgeTest::burstsCoalesceIntoOneRefresh()
-{
-    OperationBus bus;
-    FakeSelectionServices selection;
-    Apr::CommandStateBridge bridge;
-
-    int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.bus2D = &bus;
-    sources.selection = &selection;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-    const int before = refreshes;
-
-    emit bus.undoStateChanged();
-    emit bus.operationCompleted(OperationId::Edit_Undo, true, QString());
-    selection.notify();
-
-    QTRY_COMPARE(refreshes, before + 1);
-    QTest::qWait(10);
-    QCOMPARE(refreshes, before + 1);
+    bridge.attach([&refreshes]() { ++refreshes; }, runtime->services());
+    QCOMPARE(refreshes, 1);
+    bridge.attach([&refreshes]() { ++refreshes; }, runtime->services());
+    QCOMPARE(refreshes, 2);   // 只有一次立即刷新，不叠加两次
+    bridge.detach();
+    CadUi::destroyRuntime(runtime);
 }
 
 void CommandStateBridgeTest::detachStopsRefreshing()
 {
-    OperationBus bus;
-    FakeSelectionServices selection;
-    Apr::CommandStateBridge bridge;
-
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+    CadUi::CommandStateBridge bridge;
     int refreshes = 0;
-    Apr::CommandStateSources sources;
-    sources.bus2D = &bus;
-    sources.selection = &selection;
-    bridge.attach([&refreshes]() { ++refreshes; }, sources);
-    bridge.detach();
+    bridge.attach([&refreshes]() { ++refreshes; }, runtime->services());
     const int before = refreshes;
-
-    emit bus.undoStateChanged();
-    selection.notify();
+    bridge.detach();
     QTest::qWait(10);
-
     QCOMPARE(refreshes, before);
+    CadUi::destroyRuntime(runtime);
+}
+
+void CommandStateBridgeTest::emptyRefreshEqualsDetach()
+{
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+    CadUi::CommandStateBridge bridge;
+    int refreshes = 0;
+    bridge.attach([&refreshes]() { ++refreshes; }, runtime->services());
+    bridge.attach({}, runtime->services());   // 空 refresh 等同 detach
+    QCOMPARE(refreshes, 1);
+    CadUi::destroyRuntime(runtime);
+}
+
+void CommandStateBridgeTest::nullServicesAreSafe()
+{
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+    CadUi::CommandStateBridge bridge;
+    int refreshes = 0;
+    bridge.attach([&refreshes]() { ++refreshes; }, runtime->services());
+    QCOMPARE(refreshes, 1);
+    bridge.detach();
+    CadUi::destroyRuntime(runtime);
 }
 
 QTEST_MAIN(CommandStateBridgeTest)

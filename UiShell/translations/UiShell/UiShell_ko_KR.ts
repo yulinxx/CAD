@@ -102,87 +102,87 @@
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="31"/>
         <source>command.file.new</source>
-        <translation type="unfinished"></translation>
+        <translation>새로 만들기</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="32"/>
         <source>command.file.open</source>
-        <translation type="unfinished"></translation>
+        <translation>열기</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="33"/>
         <source>command.file.save</source>
-        <translation type="unfinished"></translation>
+        <translation>저장</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="34"/>
         <source>command.edit.undo</source>
-        <translation type="unfinished"></translation>
+        <translation>실행 취소</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="35"/>
         <source>command.edit.redo</source>
-        <translation type="unfinished"></translation>
+        <translation>다시 실행</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="36"/>
         <source>command.help.about</source>
-        <translation type="unfinished"></translation>
+        <translation>정보</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="37"/>
         <source>command.project.new</source>
-        <translation type="unfinished"></translation>
+        <translation>새 프로젝트</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="38"/>
         <source>command.project.open</source>
-        <translation type="unfinished"></translation>
+        <translation>프로젝트 열기</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="39"/>
         <source>command.machining.start</source>
-        <translation type="unfinished"></translation>
+        <translation>가공 시작</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="40"/>
         <source>command.machining.pause</source>
-        <translation type="unfinished"></translation>
+        <translation>가공 일시 정지</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="41"/>
         <source>command.tools.settings</source>
-        <translation type="unfinished"></translation>
+        <translation>설정</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="42"/>
         <source>command.design.new</source>
-        <translation type="unfinished"></translation>
+        <translation>새 디자인</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="43"/>
         <source>command.design.sketch</source>
-        <translation type="unfinished"></translation>
+        <translation>스케치</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="44"/>
         <source>command.manufacture.preview</source>
-        <translation type="unfinished"></translation>
+        <translation>제조 미리보기</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="45"/>
         <source>command.manufacture.run</source>
-        <translation type="unfinished"></translation>
+        <translation>제조 실행</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="46"/>
         <source>command.analysis.measure</source>
-        <translation type="unfinished"></translation>
+        <translation>측정</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="47"/>
         <source>command.window.reset</source>
-        <translation type="unfinished"></translation>
+        <translation>창 초기화</translation>
     </message>
 </context>
 <context>
@@ -190,52 +190,52 @@
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="19"/>
         <source>menu.file</source>
-        <translation type="unfinished"></translation>
+        <translation>파일</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="20"/>
         <source>menu.edit</source>
-        <translation type="unfinished"></translation>
+        <translation>편집</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="21"/>
         <source>menu.help</source>
-        <translation type="unfinished"></translation>
+        <translation>도움말</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="22"/>
         <source>menu.project</source>
-        <translation type="unfinished"></translation>
+        <translation>프로젝트</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="23"/>
         <source>menu.machining</source>
-        <translation type="unfinished"></translation>
+        <translation>가공</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="24"/>
         <source>menu.tools</source>
-        <translation type="unfinished"></translation>
+        <translation>도구</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="25"/>
         <source>menu.design</source>
-        <translation type="unfinished"></translation>
+        <translation>디자인</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="26"/>
         <source>menu.manufacture</source>
-        <translation type="unfinished"></translation>
+        <translation>제조</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="27"/>
         <source>menu.analysis</source>
-        <translation type="unfinished"></translation>
+        <translation>해석</translation>
     </message>
     <message>
         <location filename="../../src/i18n/ProfileTextIds.cpp" line="28"/>
         <source>menu.window</source>
-        <translation type="unfinished"></translation>
+        <translation>창</translation>
     </message>
 </context>
 </TS>

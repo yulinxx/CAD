@@ -1,5 +1,7 @@
 # UiShell 框架迁移 M7–M10 设计（S0）
 
+> 现行说明（2026-12-21）：M0–M6 已完成，原 `Main/Src/UI` 已迁移到 `UiCad/src/UI`；本文违规清单中的 `Main/Src/UI/...` 旧路径仅是设计时的证据，`UiConfigSelfCheck` 已移除（现行配置校验见 `Tools/check_ui_profile.py` 与 `UiShell/src/Model/Profile/ProfileValidator.cpp`）。
+
 > 状态：设计草案（门禁 A/B 已实现）　范围：S0，只定义契约、违规清单与门禁，不含实现
 >
 > updated: 2026-12-12
@@ -615,7 +617,7 @@ namespace Apr::Ports
 | 5 | 2D 视口适配器把 `entitySubmitRequested` 直接接到 `SceneEditService::addEntityFromPointer` | `UiShell/customers/April/ports/RenderViewport2DAdapter.cpp` L93–L115 | 直连服务/UI 改源 | S2/S9 | 改为提交算法/命令，结果由 `IResultApplier` 落库 |
 | 6 | 场景树 Vis 勾选直接调用 `SceneEditService(3D)::setEntitiesVisible` | `UiShell/customers/April/ports/SceneTreeBinding.cpp` L161–L205 | 直连服务/UI 改源 | S3/S9 | 改为命令/端口，经 `IResultApplier` |
 | 7 | 图层管理器由适配器直接 `LayerManagerDialog::showDialog` | `UiShell/customers/April/ports/CompositionRootAdapter.cpp` L355–L363 | 直接 showDialog | S9 | 注册 UiShell 对话框工厂，走 `IShellRuntime::openDialog` |
-| 8 | 2D 视口直接 `EntityPropertiesDialog2D::showDialog` | `Main/Src/UI/Render/RenderViewport2D.cpp` L492 | 直接 showDialog | S8/S9 | 属性对话框走 shell 对话框端口，或由属性面板承载 |
+| 8 | 2D 视口直接 `EntityPropertiesDialog2D::showDialog` | `UiCad/src/UI/Render/RenderViewport2D.cpp` L492 | 直接 showDialog | S8/S9 | 属性对话框走 shell 对话框端口，或由属性面板承载 |
 | 9 | 导入命令用 `QFileDialog::getOpenFileName` + `QApplication::activeWindow()` | `UiShell/customers/April/commands/OperationCommandSink.cpp` L89–L90 | activeWindow/直接 dialog | S9 | 使用 shell 提供的文件对话框端口与父窗口 |
 | 10 | 拖放导入安装应用级事件过滤器 | `UiShell/customers/April/ports/FileDropHandler.cpp` `installAppEventFilter`（L85）；`CustomerModule.cpp` L205 | 事件过滤器兜底 | S9 | 由 shell 主窗口 drop target 接管；保留解析器作为纯逻辑 |
 | 11 | 拖放导入进度用 `QApplication::activeWindow()` 作父窗口 | `UiShell/customers/April/ports/FileDropHandler.cpp` L266 | activeWindow | S9 | 由 shell 传入父窗口/进度对话框端口 |
@@ -623,7 +625,7 @@ namespace Apr::Ports
 | 13 | 3D 操作 lambda 直接 `SceneEditService3D::deleteSelected` / `SceneManager3D::deleteSelected` | `UiShell/customers/April/ports/Viewport3DServices.cpp` L123–L134 | UI/操作层直接删源 | S4/S9 | 统一走 `IResultApplier`，操作只发意图 |
 | 14 | 客户面板工厂直接 include 旧 UI 控件 | `UiShell/customers/April/panels/PanelFactory.cpp` L19–L27 | 旧控件 | S8 | 替换为 UiShell/AprilUi 新控件 |
 | 15 | 客户模块 `dynamic_cast<DefaultViewportFactory*>` 后直接装右键回调 | `UiShell/customers/April/CustomerModule.cpp` L154–L167 | 直连具体实现 | S9 | 通过 `IViewportFactory`/上下文菜单端口 |
-| 16 | `saveCurrentWorkbenchSettings()` 退化为空实现 | `Main/Src/Composition/ApplicationCompositionRoot.cpp` L644–L648 | 旧职责残留 | S10 | 由工作区快照服务接管 |
+| 16 | `saveCurrentWorkbenchSettings()` 退化为空实现 | `UiCad/src/Composition/ApplicationCompositionRoot.cpp` L644–L648 | 旧职责残留 | S10 | 由工作区快照服务接管 |
 | 17 | 适配器直接调用图层服务/选择服务 | `UiShell/customers/April/ports/CompositionRootAdapter.cpp` L315–L353 | 直连服务（适配层） | S9 | 保留窄接口，但把 UI 意图与落库分离 |
 | 18 | 拖放处理器直接调用 `SceneManager`/`LayerManager` | `UiShell/customers/April/ports/FileDropHandler.cpp` L328–L347 | 直连服务 | S9 | 改为导入任务 + `IResultApplier` |
 
@@ -652,7 +654,7 @@ namespace Apr::Ports
 5. UI/面板直接调用 `deleteEntities`、`deleteSelected`、`removeEntity`、`addEntityFromPointer`、`setEntitiesVisible`、`assignEntityToCurrentLayer`。
 6. 客户面板直接 `#include "UI/Widgets/..."` 旧控件（S8 后生效）。
 7. 客户模块 `dynamic_cast` 到具体 `DefaultViewportFactory` 或其他具体适配器。
-8. 生产代码直接引用 `LegacyUI` 的测试夹具或旧配置类（`UiConfigSelfCheck` 等）。
+8. 生产代码直接引用 `LegacyUI` 的测试夹具或旧配置类（`UiConfigSelfCheck` 等，已随旧 UI 层移除）。
 
 ### 4.2 允许的例外
 

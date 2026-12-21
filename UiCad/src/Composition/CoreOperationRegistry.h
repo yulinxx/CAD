@@ -3,6 +3,8 @@
 #include "OpRegistryTypes.h"
 #include "UI/Service/ViewCaptureService.h"
 
+namespace CadUi { class IAlgorithmHost; }
+
 class OperationBus;
 class SceneEditService;
 class IUndoRedoManager;
@@ -37,7 +39,8 @@ public:
         LayerEditService* layerEditService,
         UnitManager* unitManager,
         QWidget* parentWidget,
-        Ui::ViewCaptureService* captureService = nullptr);
+        Ui::ViewCaptureService* captureService = nullptr,
+        CadUi::IAlgorithmHost* algorithmHost = nullptr);
 
     void registerAll();
 
@@ -57,4 +60,5 @@ private:
     UnitManager* m_unitManager;
     QWidget* m_parentWidget{ nullptr };
     Ui::ViewCaptureService* m_captureService = nullptr;
+    CadUi::IAlgorithmHost* m_algorithmHost = nullptr;
 };

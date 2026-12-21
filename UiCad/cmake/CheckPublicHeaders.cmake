@@ -10,63 +10,37 @@ set(_forbidden "Engine::|IUndoRedoManager|IPersistenceService|ApplicationComposi
 
 # 扩充禁用词（P3 WP1）：内部实现/引擎类型不得进入公共头。
 # 存量按文件+计数冻结（只减不增）；新文件出现即失败。
-# 2026-12-17 基线（去注释后，已移除 Eg:: 再计数）：
-#   Document.h=1, Safety.h=1, Services.h=1, Ports/CompositionPorts.h=14, Ports/LaserProcess.h=6
+# 2026-12-17 基线（去注释后，按完整标识符计数，已移除 Eg:: 再计数）：
+#   Ports/CompositionPorts.h=14
+# （Layers.h 的 openLayerManager 是公共方法名，按完整词匹配不再误报。
+#    Ports/LaserProcess.h 已随旧签名下线删除。）
 set(_internal_type_caps
-    "Document.h=1"
-    "Safety.h=1"
-    "Services.h=1"
-    "Layers.h=1"  # false positive: method name openLayerManager contains LayerManager
-    "Ports/CompositionPorts.h=14"
-    "Ports/LaserProcess.h=6")
-set(_internal_type_regex
+    "Ports/CompositionPorts.h=14")
+set(_internal_type_tokens
     "Engine2D|Engine3D|SceneDocument2D|SceneManager|OperationBus|LayerManager|QtLayerManagerBridge|FileDialogService|EmergencyStopController")
 
 # Eg:: 存量基线（只减不增）：公共端口对引擎场景类型的前向声明。
-# 2026-12-15 @ bd9a4703 实测：Ports/LaserProcess.h 2 处；Ports/CompositionPorts.h 3 处（过渡期）。
+# 2026-12-15 @ bd9a4703 实测：Ports/CompositionPorts.h 3 处（过渡期）。
 # 其他任何头出现 Eg::、或这些文件超过各自 cap，立即失败。
 set(_eg_allow_caps
-    "Ports/LaserProcess.h=2"
     "Ports/CompositionPorts.h=3")
 
 # 相对转发基线（只减不增，P3 WP1 冻结）：公共头不得用 ../ 转发内部实现。
-# 2026-12-17 实测：23 个文件、27 行。每清理一个文件/一行就同步下调/删除。
-set(_relative_forward_caps
-    "CadCommandExecution.h=1"
-    "Document.h=1"
-    "Safety.h=2"
-    "Selection.h=1"
-    "Services.h=1"
-    "Kit/Render.h=1"
-    "Kit/SceneTree.h=4"
-    "Composition/AlgorithmOperationRegistry.h=1"
-    "Composition/EditOperationRegistry.h=1"
-    "Composition/ImportExportServiceSetup.h=1"
-    "Composition/OpRegistryTypes.h=1"
-    "Composition/ViewOperationRegistry.h=1"
-    "Ports/DefaultViewportFactory.h=1"
-    "Ports/DeleteSelected3DResultApplier.h=1"
-    "Ports/DrawnEntity2DResultApplier.h=1"
-    "Ports/ICadViewport.h=1"
-    "Ports/RenderViewport2DAdapter.h=1"
-    "Ports/SceneCommand3DResultApplier.h=1"
-    "Ports/Viewport3DAdapter.h=1"
-    "Ports/Viewport3DServices.h=1")
-set(_relative_forward_total_cap 24)
+# 2026-12-17 实测：23 个文件、27 行；逐批清理后当前为 0（cap 保持 0）。
+set(_relative_forward_caps)
+set(_relative_forward_total_cap 0)
 
 # 内部 UI 实现头转发基线（只减不增）：允许公共聚合头与 Kit 头转发
 # UI/Common 窄接口，但转发面不得继续扩大。
-# 2026-12-17 真实值（去注释口径）：7 个文件、14 行。
-# （历史 cap 曾为 11 文件/26 行，含陈旧条目；本次按真实值重设。）
+# 2026-12-17 P3 WP2 清理后实测（去注释口径）：5 个文件、13 行。
+# Services.h / View.h 已不再转发内部实现头。
 set(_ui_forward_caps
     "Commands.h=4"
     "Properties.h=1"
     "Selection.h=1"
-    "Services.h=1"
-    "View.h=1"
     "Kit/Properties.h=3"
     "Kit/Widgets.h=4")
-set(_ui_forward_total_cap 15)
+set(_ui_forward_total_cap 13)
 set(_ui_forward_total 0)
 set(_relative_forward_total 0)
 
@@ -140,9 +114,11 @@ foreach(_header IN LISTS _headers)
         list(APPEND _violations "${_rel}: leaks internal type (${_forbidden})")
     endif()
 
-    # 扩充禁用词：冻结存量，0 新增。
-    string(REGEX MATCHALL "${_internal_type_regex}" _internal_hits "${_content}")
-    list(LENGTH _internal_hits _internal_count)
+    # 扩充禁用词：冻结存量，0 新增。按完整标识符匹配，避免
+    # openLayerManager 之类公共方法名被误判为 LayerManager 类型。
+    string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_]*" _ident_tokens "${_content}")
+    list(FILTER _ident_tokens INCLUDE REGEX "^(${_internal_type_tokens})$")
+    list(LENGTH _ident_tokens _internal_count)
     if(_internal_count GREATER 0)
         set(_internal_cap -1)
         foreach(_cap IN LISTS _internal_type_caps)

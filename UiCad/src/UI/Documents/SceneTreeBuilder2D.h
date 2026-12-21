@@ -19,7 +19,7 @@
 #include <QString>
 #include <QVector>
 
-#include "SceneTreeModel2D.h"
+#include "UiCad/Kit/SceneTreeModel2D.h"
 #include "UiShell/Export.h"
 
 namespace Eg
@@ -32,7 +32,7 @@ namespace Eg
 /// LayerManager 位于全局命名空间（见 Engine2D/Interaction/LayerManager.h）
 class LayerManager;
 
-// 由客户库（UiApril）编译；E2E 测试直接使用，故类级导出。
+// 由共享库编译；E2E 测试直接使用，故类级导出。
 class UI_CUSTOMER_API SceneTreeBuilder2D
 {
 public:

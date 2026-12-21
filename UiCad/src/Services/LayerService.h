@@ -11,7 +11,7 @@ class LayerService final : public ILayerService
 public:
     explicit LayerService(ApplicationCompositionRoot& root);
 
-    QObject* changeNotifier() override;
+    std::unique_ptr<ILayerSubscription> subscribeChanged(std::function<void()> handler) override;
     int currentLayerId() const override;
     bool setCurrentLayer(int layerId) override;
     bool applyLayerActivation(int layerId) override;

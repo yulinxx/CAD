@@ -34,6 +34,7 @@
 #include <QMenuBar>
 #include <QModelIndex>
 #include <QMouseEvent>
+#include <QEvent>
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
@@ -42,6 +43,12 @@
 #include <QVector>
 #include <QWheelEvent>
 #include <QWindow>
+
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QMimeData>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <cmath>
@@ -84,8 +91,8 @@
 #include "Log/AprLogger.h"
 
 #include "UiCad/Ports/ICadViewport.h"
-#include "UiCad/Ports/RenderViewport2DAdapter.h"
-#include "UiCad/Ports/Viewport3DAdapter.h"
+#include "../../../UiCad/ports/RenderViewport2DAdapter.h"
+#include "../../../UiCad/ports/Viewport3DAdapter.h"
 
 #if BUILD_UI3D
 #include "UI/Render/UiViewport3D.h"
@@ -295,6 +302,8 @@ private slots:
     void e2e25SwitchTo3D();
     void e2e26ThreeDToolbarAndContextMenu();
     void e2e27Shell3DModelingCommands();
+    void e2e28FileDropImport();
+    void e2e29ImportDialogSelectAndCancel();
     void e2e14PanelOutlivesBinding();
     void cleanupTestCase();
 
@@ -335,6 +344,8 @@ void E2ETest::initTestCase()
     m_window->setWindowTitle(QStringLiteral("April E2E Regression"));
     AprLogger::GetInstance().Initialize("UiE2E", AprLogLevel::Debug, true, false);
     AA::setHostMainWindow(m_window.get());
+    // 文件对话框统一用 widget 形态：macOS 原生面板不是 QWidget，自动化无法寻址/驱动。
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
 
     m_module = AA::createCustomerModule();
     if (!m_module.owner)
@@ -2638,6 +2649,186 @@ void E2ETest::e2e14PanelOutlivesBinding()
     QCOMPARE(model->rowCount(), 1);
     QVERIFY(model->index(0, 1).data(Qt::DisplayRole).toString().isEmpty());
     QVERIFY(model->index(0, 2).data(Qt::DisplayRole).toString().isEmpty());
+}
+
+// ---------------------------------------------------------------------------
+// S9 自动化冒烟（原手工清单）：合成拖放 + 驱动文件对话框，覆盖两条导入入口。
+// ---------------------------------------------------------------------------
+
+namespace
+{
+    // 与手工冒烟样例 dist/smoke-assets/smoke-line.dxf 同内容：最小 DXF，一条 LINE。
+    const char kSmokeLineDxf[] =
+        "0\nSECTION\n  2\nENTITIES\n  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 11\n100\n 21\n50\n"
+        "  0\nENDSEC\n  0\nEOF\n";
+
+    bool writeSmokeLineDxf(const QString& path)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return false;
+        return file.write(kSmokeLineDxf) == qint64(sizeof(kSmokeLineDxf) - 1);
+    }
+
+    // 对话框探测（同 tstFileDialog 的 DialogProbe 手法）：exec() 阻塞期间经定时器
+    // 找到对话框后记录父窗口归属并执行 accept/reject；超时兜底放行，显式失败。
+    // 诊断增强：除 QFileDialog 外也抓任意 QDialog（记录真实类名），保证 exec() 一定放行。
+    struct E2EDialogProbe : QObject
+    {
+        QFileDialog* dialog = nullptr;
+        QDialog* anyDialog = nullptr;
+        QString dialogClass;
+        bool parentedToWindow = false;
+        bool timedOut = false;
+        std::function<void(QFileDialog*)> onShown;
+        QMainWindow* expectedParent = nullptr;
+
+        ~E2EDialogProbe() override
+        {
+            if (qApp)
+                qApp->removeEventFilter(this);
+        }
+
+        // 事件驱动捕获：Show 事件无论何时到达都能立即命中；
+        // 轮询窗口一旦错过迟到对话框，exec() 就会永久阻塞到 watchdog。
+        void arm(QMainWindow* parent)
+        {
+            expectedParent = parent;
+            qApp->installEventFilter(this);
+            // 看门狗兜底：30s 内未捕获则置 timedOut 并关掉已出现的模态框，让 exec() 返回。
+            QPointer<E2EDialogProbe> guard(this);
+            QTimer::singleShot(30000, qApp, [guard]() {
+                if (!guard || guard->dialog || guard->anyDialog)
+                    return;
+                guard->timedOut = true;
+                for (QWidget* widget : QApplication::topLevelWidgets())
+                {
+                    if (auto* modal = qobject_cast<QDialog*>(widget))
+                        modal->reject();
+                }
+            });
+        }
+
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (dialog || anyDialog || event->type() != QEvent::Show)
+                return QObject::eventFilter(watched, event);
+            if (auto* fileDialog = qobject_cast<QFileDialog*>(watched))
+            {
+                dialog = fileDialog;
+                anyDialog = fileDialog;
+                dialogClass = QString::fromUtf8(fileDialog->metaObject()->className());
+                // QDialog 自身即 window()，判父归属要看 parentWidget() 的顶层是否宿主。
+                parentedToWindow = fileDialog->parentWidget() != nullptr
+                    && fileDialog->parentWidget()->window() == expectedParent;
+                if (onShown)
+                {
+                    // 延迟到 exec() 的事件循环启动后执行，避免 Show 期间 accept()/reject() 被吞。
+                    QPointer<QFileDialog> captured(fileDialog);
+                    const auto action = onShown;
+                    QTimer::singleShot(0, qApp, [captured, action]() {
+                        if (captured)
+                            action(captured);
+                    });
+                }
+                return QObject::eventFilter(watched, event);
+            }
+            if (auto* modal = qobject_cast<QDialog*>(watched); modal && modal->isModal() && modal->isVisible())
+            {
+                // 非 QFileDialog 的模态对话框：记录并关闭，让 exec() 放行。
+                anyDialog = modal;
+                dialogClass = QString::fromUtf8(modal->metaObject()->className());
+                modal->reject();
+            }
+            return QObject::eventFilter(watched, event);
+        }
+    };
+}
+
+// 合成拖放事件走完整链路（DropEventRouter → FileDropHandler 适配/文档落点 → 导入）：
+// 受支持扩展名导入到活动文档；不支持的扩展名不接受、不导入。
+void E2ETest::e2e28FileDropImport()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dxfPath = dir.filePath(QStringLiteral("smoke-line.dxf"));
+    QVERIFY(writeSmokeLineDxf(dxfPath));
+    const QString txtPath = dir.filePath(QStringLiteral("smoke-unsupported.txt"));
+    QFile txt(txtPath);
+    QVERIFY(txt.open(QIODevice::WriteOnly));
+    txt.write("not importable");
+    txt.close();
+
+    const QPoint center = m_window->rect().center();
+
+    auto* mime = new QMimeData;
+    mime->setUrls({ QUrl::fromLocalFile(dxfPath) });
+    QDragEnterEvent enter(center, Qt::CopyAction, mime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_window.get(), &enter);
+    QVERIFY2(enter.isAccepted(), "supported extension drag was not accepted");
+
+    QDropEvent drop(center, Qt::CopyAction, mime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_window.get(), &drop);
+    QTRY_COMPARE_WITH_TIMEOUT(m_document->allEntityIdsQ().size(), 1, kWaitMs);
+    waitUiSettled();
+
+    // 反例：不支持的扩展名不得被接受，也不得产生导入。
+    auto* badMime = new QMimeData;
+    badMime->setUrls({ QUrl::fromLocalFile(txtPath) });
+    QDragEnterEvent badEnter(center, Qt::CopyAction, badMime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_window.get(), &badEnter);
+    QVERIFY2(!badEnter.isAccepted(), "unsupported extension drag must not be accepted");
+
+    QDropEvent badDrop(center, Qt::CopyAction, badMime, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(m_window.get(), &badDrop);
+    QTest::qWait(300);  // 给潜在误导入留观察窗口
+    QCOMPARE(m_document->allEntityIdsQ().size(), 1);
+    waitUiSettled();
+}
+
+// 驱动 shell 文件对话框链路（选中导入 / 取消）：对话框必须挂在宿主主窗口下。
+void E2ETest::e2e29ImportDialogSelectAndCancel()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString dxfPath = dir.filePath(QStringLiteral("smoke-line.dxf"));
+    QVERIFY(writeSmokeLineDxf(dxfPath));
+
+    QAction* importAction = m_runtime->commandAction(QStringLiteral("file.import_dxf"));
+    QVERIFY2(importAction != nullptr, "file.import_dxf action not found");
+    QVERIFY(importAction->isEnabled());
+
+    // 选中路径：对话框挂主窗口（冒烟项 5 自动化），接受后导入一条线。
+    E2EDialogProbe acceptProbe;
+    acceptProbe.onShown = [&dxfPath](QFileDialog* dialog) {
+        dialog->selectFile(dxfPath);
+        QMetaObject::invokeMethod(dialog, "accept", Qt::DirectConnection);
+    };
+    acceptProbe.arm(m_window.get());
+    importAction->trigger();
+    if (!acceptProbe.dialog)
+        qWarning().noquote() << "[E2E] import dialog probe saw:" << acceptProbe.dialogClass
+                             << "timedOut=" << acceptProbe.timedOut;
+    QVERIFY(!acceptProbe.timedOut);
+    QVERIFY(acceptProbe.dialog != nullptr);
+    QVERIFY2(acceptProbe.parentedToWindow,
+        "import dialog must be parented to the host main window");
+    QTRY_COMPARE_WITH_TIMEOUT(m_document->allEntityIdsQ().size(), 1, kWaitMs);
+    waitUiSettled();
+
+    // 取消路径：命令视为已处理，无导入。
+    E2EDialogProbe rejectProbe;
+    rejectProbe.onShown = [](QFileDialog* dialog) {
+        QMetaObject::invokeMethod(dialog, "reject", Qt::DirectConnection);
+    };
+    rejectProbe.arm(m_window.get());
+    importAction->trigger();
+    QVERIFY(!rejectProbe.timedOut);
+    QVERIFY(rejectProbe.dialog != nullptr);
+    QTest::qWait(300);
+    QCOMPARE(m_document->allEntityIdsQ().size(), 1);
+    waitUiSettled();
 }
 
 void E2ETest::cleanupTestCase()

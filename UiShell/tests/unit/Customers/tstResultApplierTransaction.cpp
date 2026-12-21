@@ -32,9 +32,9 @@
 #endif
 
 #include "UiShell/Contract/IResultApplier.h"
-#include "UiCad/Ports/DeleteSelected3DResultApplier.h"
-#include "UiCad/Ports/DrawnEntity2DResultApplier.h"
-#include "UiCad/Ports/SceneCommand3DResultApplier.h"
+#include "../../../../UiCad/ports/DeleteSelected3DResultApplier.h"
+#include "../../../../UiCad/ports/DrawnEntity2DResultApplier.h"
+#include "../../../../UiCad/ports/SceneCommand3DResultApplier.h"
 
 namespace
 {

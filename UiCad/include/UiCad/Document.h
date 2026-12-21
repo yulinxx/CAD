@@ -1,16 +1,21 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <vector>
-
-// 2D 场景文档：客户持有文档实例，编辑仍经 SceneEditService。
-#include "../../src/UI/Documents/SceneDocument2D.h"
 
 class QObject;
 
 namespace CadUi
 {
-// 场景变更的种类（位掩码）。与引擎的 Eg::SceneChangeKind 保持同一语义，
+class IDocumentSubscription
+{
+public:
+    virtual ~IDocumentSubscription() = default;
+};
+
+// 场景变更的种类（位掩码）；语义与共享实现内部的场景变更位保持一致，
 // 客户只依赖本枚举，不包含 Engine 头。
 enum class DocumentChangeKind : std::uint32_t
 {
@@ -74,7 +79,14 @@ public:
     // 当前文档标识；没有文档时为 -1。
     virtual int currentDocumentId() const = 0;
 
-    // 场景/文档变更通知源；未接线时返回 nullptr。
+    // 场景内容/结构变化通知（等价旧 SceneMonitor::sceneChanged）：当前文档 2D 场景，
+    // 以及 BUILD_UI3D 下 3D 场景变更（SceneMonitor3D::sceneChanged）。
+    // 选择变化不在本订阅内，走 ISelectionEvents。
+    // handler 为空返回 nullptr；返回句柄析构即退订。
+    virtual std::unique_ptr<IDocumentSubscription> subscribeSceneChanged(std::function<void()> handler) = 0;
+
+    // 弃用（P1 WP4 删除）：返回 QObject* 要求调用方知道具体信号名。
+    // 新代码只用 subscribeSceneChanged / changeStream()。
     virtual QObject* changeNotifier() = 0;
 
     // 场景变更流；未接线时返回 nullptr（调用方应退化为全量刷新）。

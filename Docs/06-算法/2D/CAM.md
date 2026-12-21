@@ -1286,10 +1286,10 @@ Raster：由 Raster 生成阶段完整展开，CAM 不再重复展开。
 
 当前已经有 `CamPlan`，也有 `MotionPlan`，因此缺仿真并不是因为缺少数据结构，而是缺消费端。
 
-推荐新增到 Main：
+推荐新增（当前树中尚未实现，路径按现行目录落位）：
 
-- `Main/Src/Hardware/ToolpathPreviewModel.{h,cpp}`
-- `Main/Src/UI/Workbench/ToolpathPreviewDialog.{h,cpp}`
+- `Main/Src/Hardware/ToolpathPreviewModel.{h,cpp}`（规划，当前不存在）
+- `UiCad/src/UI/ToolpathPreviewDialog.{h,cpp}`（规划；原路径 `Main/Src/UI/Workbench/ToolpathPreviewDialog.{h,cpp}` 已随旧 UI 层移除）
 
 功能：
 
@@ -1714,8 +1714,8 @@ struct CamDiagnostic
 | 填充扫描线 | `CAM/CAM/Src/Fill/FillPlanner.{h,cpp}` | `Fillable` 生成路径 |
 | 机器预检 | `Main/Src/Hardware/PreflightChecker.{h,cpp}` | 行程和设备能力 |
 | 时间估算 | `Hardware/Hardware/Include/Hardware/Device/JobEstimator.h`、对应 `Src` | MotionPlan 时间估算 |
-| 走刀仿真 | `Main/Src/UI/Workbench/ToolpathPreviewModel.{h,cpp}` | 预览模型 |
-| 走刀界面 | `Main/Src/UI/Workbench/ToolpathPreviewDialog.{h,cpp}` | UI 展示 |
+| 走刀仿真 | `Main/Src/Hardware/ToolpathPreviewModel.{h,cpp}`（规划，当前不存在） | 预览模型 |
+| 走刀界面 | `UiCad/src/UI/ToolpathPreviewDialog.{h,cpp}`（规划；原 `Main/Src/UI/Workbench/` 路径已移除） | UI 展示 |
 | 端到端链路 | `Main/Src/CAM/Test/` 或 `Main` 集成测试目录 | 验证实际生产入口 |
 | ABI 自检 | `CAM/CAM/Include/CAM/CAMExport.h`、`CamCore.cpp` | ABI 版本和布局诊断 |
 

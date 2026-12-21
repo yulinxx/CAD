@@ -30,6 +30,7 @@
 #include <memory>
 
 #include "TestHelpers.h"
+#include "Assembly/Runtime/ShellRuntime.h"  // UiShell 内部头（src）：断言 drop 注册状态
 #include "UiShell/Assembly/IRegionContainer.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiShell/Assembly/ShellServices.h"
@@ -39,12 +40,16 @@
 #include "UiShell/Contract/CustomerModule.h"
 #include "UiShell/Contract/FeatureFlag.h"
 #include "UiShell/Contract/HostContext.h"
+#include "UiShell/Contract/IRuntimeBinding.h"
 #include "UiShell/Titlebar/ITitleBarView.h"
 #include "UiShell/i18n/IQtTextProvider.h"
 #include "UiShell/i18n/ITranslationService.h"
 #include "UiDialogs/AboutDialogs.h"
 
 #if defined(UI_CUSTOMER_IS_APRIL)
+#include "UiCad/Runtime.h"
+#include "UiCad/Services.h"
+#include "UiCad/Client/PanelServices.h"
 #include "panels/PanelFactory.h"
 #include "UI2D/ToolBar/RightToolBar.h"
 #endif
@@ -498,6 +503,7 @@ private slots:
     void customerDialogBindingsAreValid();
     void aprilDoesNotRegisterSampleArtifacts();
     void customerRegistersAboutDialog();
+    void customerRegistersFileDropHandler();
     void menuAndToolbarShareOneAction();
     void commandStateSyncsAllEntries();
     void contextMenuUsesSharedCommandActions();
@@ -1761,7 +1767,13 @@ void InteractionTest::externalProfileBrandFeedsAboutDialog()
 // 而不是空占位：面板 id/kind 任一命中都要落到同一控件。
 void InteractionTest::aprilLayerPanelFactoryCreatesSwatchStrip()
 {
+    CadUi::Runtime* runtime = CadUi::createRuntime();
+    QVERIFY(runtime);
+
     Apr::PanelFactory factory;
+    std::unique_ptr<CadUi::ILayerPanel> layerServices =
+        CadUi::createLayerPanelAdapter(runtime->services());
+    factory.setLayerServices(layerServices.get());
 
     AA::PanelCreateRequest request;
     request.strPanelId = QStringLiteral("layers");
@@ -1772,6 +1784,10 @@ void InteractionTest::aprilLayerPanelFactoryCreatesSwatchStrip()
     auto* bar = qobject_cast<RightToolBar*>(panel.get());
     QVERIFY2(bar != nullptr, "layers panel must be a RightToolBar swatch strip");
     QCOMPARE(bar->objectName(), QStringLiteral("panel:layers"));
+
+    panel.reset();
+    layerServices.reset();
+    CadUi::destroyRuntime(runtime);
 }
 
 // 复合 Select/Pan 按钮的唯一状态源是 tool.select 的勾选态：
@@ -1960,6 +1976,27 @@ void InteractionTest::customerRegistersAboutDialog()
             registered = binding.factory != nullptr;
     }
     QVERIFY(registered);
+}
+
+// 拖放收口（S9）：客户不再自己装应用级过滤器；bindRuntime 时把 FileDropHandler 适配注册到
+// shell 的唯一 DropEventRouter，拆线（nullptr）时撤下。April（单文档）与 AprilX（多文档）都必须注册。
+void InteractionTest::customerRegistersFileDropHandler()
+{
+    const CustomerModule module = createCustomerModule();
+    ApiPtr<IApiObject> owner(module.owner);
+    if (module.strId != QLatin1String("april") && module.strId != QLatin1String("aprilx"))
+        QSKIP("drop handler registration is enforced for the April/AprilX production customers");
+    ApiPtr<IShellRuntime> runtime(createShellRuntime(ShellServices{}));
+    QVERIFY(runtime);
+    auto* concrete = dynamic_cast<ShellRuntime*>(runtime.get());
+    QVERIFY(concrete);
+    QVERIFY(concrete->dropRouter().handler() == nullptr);
+
+    module.runtimeBinding->bindRuntime(runtime.get());
+    QVERIFY(concrete->dropRouter().handler() != nullptr);
+
+    module.runtimeBinding->bindRuntime(nullptr);
+    QVERIFY(concrete->dropRouter().handler() == nullptr);
 }
 
 

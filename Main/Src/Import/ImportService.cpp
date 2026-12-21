@@ -839,8 +839,10 @@ QStringList ImportService::importableExtensions(const QString& workbenchId) cons
     // 未知工作台（含空串与初始化期的 "default"）不按维度过滤，与拖拽侧语义一致
     const bool knownWorkbench = (workbenchId == QStringLiteral("2D") || workbenchId == QStringLiteral("3D"));
     QStringList exts = knownWorkbench ? supportedExtensions(workbenchId) : supportedExtensions();
-    // 位图不经过读取器，必须由同一判据补入
-    exts.append(imageExtensions());
+    // 位图不经过读取器，必须由同一判据补入；位图只属于 2D 工作台，
+    // 3D 工作台不应把图片当成可导入格式（否则拖放/文件对话框会放进 2D 场景）。
+    if (workbenchId != QStringLiteral("3D"))
+        exts.append(imageExtensions());
     exts.removeDuplicates();
     return exts;
 }

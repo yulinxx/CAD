@@ -230,7 +230,7 @@ namespace AprX
             return false;
         if (m_closeGuard)
         {
-            const QString reason = m_closeGuard->closeBlockReason(documentId);
+            const QString reason = m_closeGuard(documentId);
             if (!reason.isEmpty())
             {
                 setStatusText(reason);
@@ -264,7 +264,7 @@ namespace AprX
         {
             if (m_closeGuard)
             {
-                const QString reason = m_closeGuard->closeBlockReason(session->id());
+                const QString reason = m_closeGuard(session->id());
                 if (!reason.isEmpty())
                 {
                     setStatusText(reason);
@@ -308,7 +308,7 @@ namespace AprX
         }
         if (m_closeGuard)
         {
-            const QString reason = m_closeGuard->closeBlockReason(id);
+            const QString reason = m_closeGuard(id);
             if (!reason.isEmpty())
             {
                 setStatusText(reason);
@@ -359,7 +359,7 @@ namespace AprX
     {
         if (m_closeGuard)
         {
-            const QString reason = m_closeGuard->closeBlockReason(documentId);
+            const QString reason = m_closeGuard(documentId);
             if (!reason.isEmpty())
             {
                 setStatusText(reason);

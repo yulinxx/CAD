@@ -28,6 +28,15 @@ public:
     /// 返回此读取器支持的维度类型（2D/3D/通用）
     virtual ImportDimension dimension() const = 0;
 
+    /// 返回单个扩展名对应的维度；默认同 dimension()。
+    /// 一个读取器同时承载 2D/3D 两种后缀（如原生 .apr/.apr3d）时按扩展名区分，
+    /// 避免 2D 工作台把 3D 后缀当成可导入格式、反之亦然。
+    virtual ImportDimension dimensionForExtension(const QString& extension) const
+    {
+        Q_UNUSED(extension);
+        return dimension();
+    }
+
     /// 返回格式名称（用于日志和 UI 提示）
     virtual QString formatName() const = 0;
 

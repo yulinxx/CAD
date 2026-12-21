@@ -1,40 +1,57 @@
 #include "Services/CadServices.h"
 
 #include "Services/CommandExecutor.h"
+#include "MultiDoc/MultiDocService.h"
 #include "Services/LayerService.h"
 #include "Services/SelectionEvents.h"
-#include "MultiDoc/MultiDocumentHost.h"
-#include "MultiDoc/SceneBindingService.h"
 #include "Composition/ApplicationCompositionRoot.h"
 #include "UiShell/Contract/IShellHost.h"
 
 #include "Engine/Scene/SceneChangeSet.h"
-#include "Engine2D/AprEntity/AprImage.h"
 #include "Engine2D/Core/SceneManager.h"
-#include "Engine2D/Edit/SceneEditService.h"
-#include "Engine2D/Interaction/LayerManager.h"
 #include "Hardware/DeviceHost.h"
 #include "Hardware/ProcessingJobService.h"
 #include "Hardware/ToolpathJobSpec.h"
+#include "UiCad/Laser.h"
+#include "Services/LaserJobDocumentBinding.h"
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
-#include "UiCad/Ports/EntityId.h"
-#include "UiCad/Ports/Image.h"
-#include "UiCad/Ports/LaserProcess.h"
+#include "../ports/DrawnEntity2DResultApplier.h"
+#include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
 #include "UiCad/CommandIds.h"
+
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QMainWindow>
 #include "Export/ExportDispatcher.h"
+#include "Import/ImportContext.h"
 #include "Import/ImportDispatcher.h"
 #include "Import/ImportOptions.h"
+#include "Import/ImportProgressRunner.h"
 #include "Import/ImportService.h"
 #include "UI/Dlg/IPropertyEditTarget.h"
 #include "UI/Safety/EmergencyStopController.h"
 #include "UI/Service/ViewCaptureService.h"
 #include "UI/Services/FileDialogService.h"
 #include "UI/Services/ViewportActionHub.h"
+#include "../../UI/2D/Src/Adapter/ImageImporter.h"
 #include "UI2D/Manager/UnitManager.h"
+#include "UI2D/Operation/OperationBus.h"
 #include "UI2D/Service/EntityPropertyEditSession2D.h"
+#include "Engine2D/Core/SceneNotifier.h"
 
-#include <QImage>
+#if BUILD_UI3D
+#include "Engine3D/SceneManager3D.h"
+#include "UI3D/Edit/SceneEditService3D.h"
+#include "UI3D/Operation/OperationBus3D.h"
+#include "UI3D/Service/EntityPropertyEditSession3D.h"
+#include "UI3D/Service/SceneMonitor3D.h"
+#include "UI3D/Service/SelectionService3D.h"
+#endif
 
+#include <QList>
+#include <QMetaObject>
+
+#include <utility>
 #include <vector>
 
 namespace CadUi
@@ -61,24 +78,8 @@ CadUi::ImportResult toCadUiImportResult(const ::ImportResult& imported)
     out.ok = imported.success;
     out.documentsCreated = imported.entityCount;
     out.error = imported.message;
+    out.workbenchId = imported.usedWorkbenchId;
     return out;
-}
-
-bool loadRgbaImageFile(const QString& filePath, QImage& outRgba)
-{
-    QImage image(filePath);
-    if (!image.isNull())
-    {
-        outRgba = image.convertToFormat(QImage::Format_RGBA8888);
-        return true;
-    }
-
-    std::vector<unsigned char> bytes;
-    int w = 0, h = 0;
-    if (!CadUi::loadImageToRgba(filePath, bytes, w, h) || w <= 0 || h <= 0)
-        return false;
-    outRgba = QImage(bytes.data(), w, h, w * 4, QImage::Format_RGBA8888).copy();
-    return !outRgba.isNull();
 }
 
 ToolpathJobSpec toToolpathSpec(const LaserJobSpec& spec)
@@ -91,19 +92,60 @@ ToolpathJobSpec toToolpathSpec(const LaserJobSpec& spec)
     out.defaultParams.focusOffsetMm = spec.focusOffsetMm;
     return out;
 }
+
+// 订阅句柄：持有一组 Qt 连接，析构即断开（D1 统一 RAII 订阅语义）。
+template <typename SubscriptionInterface>
+class ConnectionSubscription final : public SubscriptionInterface
+{
+public:
+    explicit ConnectionSubscription(QList<QMetaObject::Connection> connections)
+        : m_connections(std::move(connections))
+    {
+    }
+
+    ~ConnectionSubscription() override
+    {
+        for (const QMetaObject::Connection& connection : m_connections)
+        {
+            if (connection)
+                QObject::disconnect(connection);
+        }
+    }
+
+private:
+    QList<QMetaObject::Connection> m_connections;
+};
+
+using HistorySubscription = ConnectionSubscription<IEditHistorySubscription>;
+using SafetySubscription = ConnectionSubscription<ISafetySubscription>;
 } // namespace
 
-// 2D 属性目标：每次按 id 重新解析图元，不缓存可能过期的编辑会话。
+// 属性目标：2D/3D 分支在 UiCad 内下沉；每次按 id 重新解析图元，不缓存可能过期的编辑会话。
 class CadServices::PropertyTarget final : public IPropertyTarget
 {
 public:
-    explicit PropertyTarget(ApplicationCompositionRoot& root)
+    PropertyTarget(ApplicationCompositionRoot& root,
+                   CadPorts::DefaultViewportFactory& factory,
+                   std::function<bool()> isThreeD)
         : m_root(root)
+        , m_factory(factory)
+        , m_isThreeD(std::move(isThreeD))
     {
     }
 
     PropertyModel buildPropertyModel(const QStringList& ids) const override
     {
+#if BUILD_UI3D
+        if (isThreeD())
+        {
+            const auto& services = m_factory.services3D();
+            if (Eg::SceneManager3D* scene = services.sceneManager())
+            {
+                const EntityPropertyEditSession3D session(scene, toEntityIds(ids), services.sceneEditService());
+                return session.buildModel();
+            }
+        }
+#endif
         SceneEditService* edit = m_root.sceneEditService();
         const EntityPropertyEditSession2D session(edit, toEntityIds(ids));
         return session.buildModel();
@@ -116,6 +158,17 @@ public:
 
     std::shared_ptr<IPropertyEditTarget> createEditTarget(const QStringList& ids) override
     {
+#if BUILD_UI3D
+        if (isThreeD())
+        {
+            const auto& services = m_factory.services3D();
+            if (Eg::SceneManager3D* scene = services.sceneManager())
+            {
+                return std::make_shared<EntityPropertyEditSession3D>(
+                    scene, toEntityIds(ids), services.sceneEditService());
+            }
+        }
+#endif
         SceneEditService* edit = m_root.sceneEditService();
         if (!edit || ids.isEmpty())
             return {};
@@ -123,7 +176,14 @@ public:
     }
 
 private:
+    bool isThreeD() const
+    {
+        return m_isThreeD && m_isThreeD();
+    }
+
     ApplicationCompositionRoot& m_root;
+    CadPorts::DefaultViewportFactory& m_factory;
+    std::function<bool()> m_isThreeD;
 };
 
 // 当前文档的窄视图：场景变更流从组合根的 2D 场景读取并翻译成 UiCad 自有类型，
@@ -131,10 +191,16 @@ private:
 class CadServices::DocumentService final : public IDocumentService
 {
 public:
-    explicit DocumentService(ApplicationCompositionRoot& root)
+    DocumentService(ApplicationCompositionRoot& root, CadPorts::DefaultViewportFactory& factory)
         : m_root(root)
+        , m_factory(factory)
         , m_stream(root.sceneManager())
     {
+    }
+
+    ~DocumentService() override
+    {
+        detachSceneObserver();
     }
 
     int currentDocumentId() const override
@@ -151,6 +217,30 @@ public:
     IDocumentChangeStream* changeStream() override
     {
         return m_root.sceneManager() != nullptr ? &m_stream : nullptr;
+    }
+
+    std::unique_ptr<IDocumentSubscription> subscribeSceneChanged(std::function<void()> handler) override
+    {
+        if (!handler)
+            return {};
+        Eg::SceneManager* scene = m_root.sceneManager();
+        if (!scene)
+            return nullptr;
+
+        const int id = m_nextId++;
+        m_handlers.insert(id, std::move(handler));
+        attachSceneObserverIfNeeded(scene);
+
+        QMetaObject::Connection connection;
+#if BUILD_UI3D
+        // 3D 服务可能被 setSceneManager 整体重建：订阅时现取 monitor，连接以 monitor 为上下文。
+        if (SceneMonitor3D* monitor = m_factory.services3D().sceneMonitor())
+        {
+            connection = QObject::connect(monitor, &SceneMonitor3D::sceneChanged, monitor,
+                [this]() { notifySceneChanged(); });
+        }
+#endif
+        return std::make_unique<Subscription>(this, id, connection);
     }
 
 private:
@@ -192,8 +282,92 @@ private:
         Eg::ISceneChangeStream* m_stream = nullptr;
     };
 
+    class SceneObserver final : public Eg::SceneNotifier::IObserver
+    {
+    public:
+        explicit SceneObserver(DocumentService& owner)
+            : m_owner(owner)
+        {
+        }
+
+        int observerPriority() const override
+        {
+            return Eg::ObserverPriority::SceneTree;
+        }
+
+        void onSceneChanged() override
+        {
+            m_owner.notifySceneChanged();
+        }
+
+    private:
+        DocumentService& m_owner;
+    };
+
+    class Subscription final : public IDocumentSubscription
+    {
+    public:
+        Subscription(DocumentService* owner, int id, QMetaObject::Connection connection)
+            : m_owner(owner)
+            , m_id(id)
+            , m_connection(connection)
+        {
+        }
+
+        ~Subscription() override
+        {
+            if (m_connection)
+                QObject::disconnect(m_connection);
+            if (m_owner)
+                m_owner->unsubscribe(m_id);
+        }
+
+    private:
+        DocumentService* m_owner{ nullptr };
+        int m_id{ 0 };
+        QMetaObject::Connection m_connection;
+    };
+
+    void unsubscribe(int id)
+    {
+        m_handlers.remove(id);
+        if (m_handlers.isEmpty())
+            detachSceneObserver();
+    }
+
+    void notifySceneChanged()
+    {
+        const auto handlers = m_handlers.values();
+        for (const auto& handler : handlers)
+        {
+            if (handler)
+                handler();
+        }
+    }
+
+    void attachSceneObserverIfNeeded(Eg::SceneManager* scene)
+    {
+        if (m_observer || !scene)
+            return;
+        m_observer = std::make_unique<SceneObserver>(*this);
+        scene->addObserver(m_observer.get());
+    }
+
+    void detachSceneObserver()
+    {
+        if (!m_observer)
+            return;
+        if (Eg::SceneManager* scene = m_root.sceneManager())
+            scene->removeObserver(m_observer.get());
+        m_observer.reset();
+    }
+
     ApplicationCompositionRoot& m_root;
+    CadPorts::DefaultViewportFactory& m_factory;
     ChangeStream m_stream;
+    QHash<int, std::function<void()>> m_handlers;
+    int m_nextId{ 1 };
+    std::unique_ptr<SceneObserver> m_observer;
 };
 
 // 加工作业域：把组合根的 ProcessingJobService 收成 UiCad 端口，
@@ -206,21 +380,39 @@ public:
     {
     }
 
+    // 注入 MultiDocService；startJob 据 request.documentId 解析场景/图层。
+    void bindMultiDocService(MultiDocService& multiDoc)
+    {
+        m_multiDoc = &multiDoc;
+    }
+
+    void setEmergencyStop(std::function<void()> callback)
+    {
+        m_emergencyStop = std::move(callback);
+    }
+
     bool isAvailable() const override
     {
         return m_root.processingJobService() != nullptr;
     }
 
-    bool startJob(const Eg::SceneManager& scene, const LayerManager* layers,
-                  const LaserJobSpec& spec, QString& error) override
+    // 新签名：客户只给 documentId + spec；场景/图层由 UiCad 内部解析。
+    bool startJob(const LaserJobRequest& request, QString& error) override
     {
+        DocumentSceneContext* ctx = m_multiDoc ? m_multiDoc->resolveContext(request.documentId) : nullptr;
+        if (!ctx || !ctx->scene2D)
+        {
+            error = QStringLiteral("document not found");
+            return false;
+        }
         ProcessingJobService* job = m_root.processingJobService();
         if (!job)
         {
             error = QStringLiteral("Processing service is unavailable.");
             return false;
         }
-        return job->startJob(scene, layers, toToolpathSpec(spec), error);
+        return job->startJob(*ctx->scene2D, ctx->layerManager2D.get(),
+                             toToolpathSpec(request.spec), error);
     }
 
     bool pauseJob(QString& error) override
@@ -270,37 +462,58 @@ public:
 
     void requestEmergencyStop() override
     {
-        // 顺序与 Laser_EmergencyStop 操作一致：先让设备关光/停机，再锁存界面状态机。
-        if (DeviceHost* host = m_root.deviceHost())
-            host->requestEmergencyStop();
-        if (EmergencyStopController* safety = m_root.emergencyStopController())
-            safety->triggerEmergencyStop();
+        // 与 ISafetyService::triggerEmergencyStop() 共用同一入口（设备 → 作业 → 状态机）。
+        if (m_emergencyStop)
+            m_emergencyStop();
     }
 
 private:
     ApplicationCompositionRoot& m_root;
+    MultiDocService* m_multiDoc = nullptr;
+    std::function<void()> m_emergencyStop;
 };
 
 class CadServices::AlgorithmHost final : public IAlgorithmHost
 {
 public:
-    explicit AlgorithmHost(ApplicationCompositionRoot& /*root*/)
+    explicit AlgorithmHost(ApplicationCompositionRoot& root)
         : m_service(std::make_unique<CadPorts::ApplyingAlgorithmService>())
     {
+        // 算法落库/修订上下文取自定义服务所在的组合根；回调守卫跟随应用对象。
+        AA::ApplyContext applyContext;
+        applyContext.workbenchId = QStringLiteral("2D");
+        m_service->setApplyContext(applyContext);
+        m_service->setCallbackGuard(QCoreApplication::instance());
+        // 4g 批 0：无文档上下文的单文档路径回退根场景 applier/修订号。
+        if (SceneEditService* rootEdit = root.sceneEditService())
+            m_rootApplier = std::make_unique<CadPorts::DrawnEntity2DResultApplier>(rootEdit);
     }
-
     AA::IAlgorithmService& service() override { return *m_service; }
     AA::AlgorithmCatalog& catalog() override { return m_catalog; }
-
     bool registerCompute(const QString& algorithmId,
         std::function<AA::AlgorithmResult(const AA::AlgorithmRequest&)> compute) override
     {
         if (algorithmId.isEmpty() || !compute)
             return false;
-        m_service->registerAlgorithm(algorithmId, std::move(compute));
+        m_service->registerAlgorithm(algorithmId, [compute = std::move(compute)](
+            const AA::AlgorithmRequest& request,
+            const CadPorts::ApplyingAlgorithmService::ComputeContext&) { return compute(request); });
         return true;
     }
-
+    bool registerContextCompute(const QString& algorithmId, AlgorithmContextCompute compute) override
+    {
+        if (algorithmId.isEmpty() || !compute)
+            return false;
+        m_service->registerAlgorithm(algorithmId, [compute = std::move(compute)](
+            const AA::AlgorithmRequest& request,
+            const CadPorts::ApplyingAlgorithmService::ComputeContext& context) {
+                AlgorithmComputeContext adapted;
+                adapted.cancelRequested = context.cancelRequested;
+                adapted.reportProgress = context.reportProgress;
+                return compute(request, adapted);
+            });
+        return true;
+    }
     void setResultApplier(const QString& algorithmId, AA::IResultApplier* applier) override
     {
         if (algorithmId.isEmpty())
@@ -308,7 +521,6 @@ public:
         else
             m_service->setResultApplier(algorithmId, applier);
     }
-
     void setDocumentRevisionSource(const QString& algorithmId, AA::IDocumentRevisionSource* source) override
     {
         if (algorithmId.isEmpty())
@@ -316,22 +528,51 @@ public:
         else
             m_service->setDocumentRevisionSource(algorithmId, source);
     }
-
-    void setCallbackGuard(QObject* guard) override
+    void setCallbackGuard(QObject* guard) override { m_service->setCallbackGuard(guard); }
+    // 4g 批 0：按 documentId 解析 applier/修订号；无文档上下文时回退根场景。
+    void installDocumentResolvers(MultiDocService& multiDoc, ApplicationCompositionRoot& root)
     {
-        m_service->setCallbackGuard(guard);
+        m_service->setDocumentApplierResolver(
+            [this, &multiDoc](const QString& documentId) -> AA::IResultApplier* {
+                if (!documentId.isEmpty())
+                {
+                    if (AA::IResultApplier* docApplier = multiDoc.documentApplier2D(documentId))
+                        return docApplier;
+                }
+                return m_rootApplier.get();
+            });
+        m_service->setDocumentRevisionResolver([&multiDoc, &root](const QString& documentId) -> quint64 {
+            if (!documentId.isEmpty())
+            {
+                const quint64 revision = multiDoc.documentRevision2D(documentId);
+                if (revision != ~quint64(0))
+                    return revision;
+            }
+            if (Eg::SceneManager* scene = root.sceneManager())
+                return static_cast<quint64>(scene->currentRevision());
+            return ~quint64(0);
+        });
     }
+    CadPorts::ApplyingAlgorithmService* applyingService() const { return m_service.get(); }
 
 private:
     std::unique_ptr<CadPorts::ApplyingAlgorithmService> m_service;
+    std::unique_ptr<CadPorts::DrawnEntity2DResultApplier> m_rootApplier;
     AA::AlgorithmCatalog m_catalog;
 };
 
-// MultiDocumentHost/SceneBindingService moved to UiCad/src/MultiDoc/.
-
 CadServices::CadServices(ApplicationCompositionRoot& root)
     : m_root(root)
-    , m_documents(std::make_unique<DocumentService>(root))
+    , m_view(
+          [&root](int) {
+              if (Eg::SceneManager* scene = root.sceneManager())
+                  scene->notifySceneChanged();
+          },
+          [&root](const ViewRequest& request) {
+              if (ViewportActionHub* hub = root.viewportActionHub(); hub && !request.viewKind.isEmpty())
+                  hub->handle(request.viewKind);
+          })
+    , m_documents(std::make_unique<DocumentService>(root, m_defaultViewportFactory))
     , m_laserJobs(std::make_unique<LaserJobService>(root))
     , m_history(
           [&root]() {
@@ -350,29 +591,49 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
               if (IUndoRedoManager* undoRedo = root.undoRedoManager())
                   undoRedo->redo();
           },
-          root.operationBus())
-    , m_properties(std::make_unique<PropertyTarget>(root))
-    , m_view(
-          [&root](int) {
-              if (Eg::SceneManager* scene = root.sceneManager())
-                  scene->notifySceneChanged();
-          },
-          [&root](const ViewRequest& request) {
-              if (ViewportActionHub* hub = root.viewportActionHub(); hub && !request.viewKind.isEmpty())
-                  hub->handle(request.viewKind);
+          [this](std::function<void()> handler) -> std::unique_ptr<IEditHistorySubscription> {
+              if (!handler)
+                  return {};
+              QList<QMetaObject::Connection> connections;
+              if (OperationBus* bus2D = m_root.operationBus())
+              {
+                  connections.append(QObject::connect(bus2D, &OperationBus::undoStateChanged, bus2D,
+                      [handler]() { handler(); }));
+                  connections.append(QObject::connect(bus2D, &OperationBus::operationCompleted, bus2D,
+                      [handler](OperationId, bool success, const QString&) {
+                          if (success)
+                              handler();
+                      }));
+              }
+#if BUILD_UI3D
+              if (OperationBus3D* bus3D = m_defaultViewportFactory.services3D().operationBus())
+              {
+                  connections.append(QObject::connect(bus3D, &OperationBus3D::undoStateChanged, bus3D,
+                      [handler]() { handler(); }));
+                  connections.append(QObject::connect(bus3D, &OperationBus3D::operationCompleted, bus3D,
+                      [handler](OperationId3D, bool success, const QString&) {
+                          if (success)
+                              handler();
+                      }));
+              }
+#endif
+              if (connections.isEmpty())
+                  return nullptr;
+              return std::make_unique<HistorySubscription>(std::move(connections));
           })
+    , m_properties(std::make_unique<PropertyTarget>(
+          root, m_defaultViewportFactory, [this]() { return m_view.isThreeD(); }))
     , m_safety(
           [&root]() {
               EmergencyStopController* emergencyStop = root.emergencyStopController();
               return emergencyStop != nullptr && emergencyStop->isReadOnly();
           },
-          [&root](bool readOnly) {
-              // 只读态只能由急停状态机进入/退出：进入走触发，退出必须由用户
+          [this](bool readOnly) {
+              // 只读态只能由急停状态机进入/退出：进入走同一急停入口，退出必须由用户
               // 物理复位并确认，不能由代码清除闭锁。
               if (!readOnly)
                   return;
-              if (EmergencyStopController* emergencyStop = root.emergencyStopController())
-                  emergencyStop->triggerEmergencyStop();
+              m_safety.triggerEmergencyStop();
           })
     , m_files([&root](const QStringList& fileList) {
           ImportResult result;
@@ -404,23 +665,24 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_layers(std::make_unique<LayerService>(root))
     , m_selectionEvents(std::make_unique<SelectionEvents>())
     , m_algorithms(std::make_unique<AlgorithmHost>(root))
-    , m_multiDocument(std::make_unique<CadUi::MultiDocumentHost>(root))
-    , m_sceneBinding(std::make_unique<CadUi::SceneBindingService>(root))
+    , m_multiDoc(std::make_unique<MultiDocService>(root))
+    , m_sceneTree2D(std::make_unique<SceneTreeSource2D>(root))
+    , m_sceneTree3D(std::make_unique<SceneTreeSource3D>(m_defaultViewportFactory))
 {
-    // SafetyAdapter 回调：急停触发/可用性/状态通知。
-    m_safety.setTriggerCallback([&root]() {
-        if (DeviceHost* host = root.deviceHost())
-            host->requestEmergencyStop();
-        if (EmergencyStopController* safety = root.emergencyStopController())
-            safety->triggerEmergencyStop();
-    });
-    m_safety.setAvailableCallback([&root]() {
-        return root.emergencyStopController() != nullptr;
-    });
-    m_safety.setNotifierCallback([&root]() -> QObject* {
-        return root.emergencyStopController();
-    });
-
+    // 加工作业与预览的 documentId → 场景解析需要 MultiDocService；
+    // m_multiDoc 已由初始化列表创建，此处注入给 laserJobs 域与预览编译路径。
+    // 4g 批 0：算法宿主同样按 documentId 解析 applier/修订号（单文档客户回退根场景）。
+    if (m_multiDoc)
+    {
+        m_laserJobs->bindMultiDocService(*m_multiDoc);
+        bindMultiDocService(*m_multiDoc);
+        m_multiDoc->setAlgorithmHost(m_algorithms.get());
+        m_algorithms->installDocumentResolvers(*m_multiDoc, root);
+        // 根级操作绑定（单文档客户）同样经算法宿主提交。
+        m_root.setAlgorithmHost(m_algorithms.get());
+    }
+    // 4g 批 1：测试图形生成迁入新算法服务（纯计算 + 按文档 applier 落库）。
+    Apr::attachTestGenerateAlgorithm(*this);
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();
@@ -435,16 +697,27 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         opts.autoFit = options.autoFit;
         return toCadUiImportResult(svc->importFile(path, opts));
     });
-    m_files.setDispatchCallback([&root](const QString& commandId, QWidget* parent) {
+    m_files.setDispatchCallback([this, &root](const QString& commandId, QWidget* parent) {
         if (!CadUi::isImportCommand(commandId))
             return false;
         const CadUi::ImportCommandSpec* spec = CadUi::findImportCommandSpec(commandId);
         if (!spec)
             return false;
+        // 父窗口由调用方/宿主注入（S9 §2.5）：调用方未给时回退组合根主窗口，
+        // 对话框不得无主漂浮（与 AprilX dialog.file.open 的 shell 回退语义一致）。
         const QString path = FileDialogService::getOpenFileName(
-            parent, QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
+            parent ? parent : static_cast<QWidget*>(root.mainWindow()),
+            QString::fromUtf8(spec->title), QString::fromUtf8(spec->filter));
         if (path.isEmpty())
             return true; // 用户取消也算已处理
+        // 位图没有读取器：与拖放同一条判据分流到 ImageImporter（菜单选图不再报格式不支持）。
+        if (ImportService::isImageExtension(QFileInfo(path).suffix().toLower()))
+        {
+            const CadUi::ImportResult imageResult = m_files.importImageAt(path, 0.0, 0.0);
+            if (!imageResult.ok)
+                qWarning().noquote() << "[FilesAdapter] Image import failed:" << imageResult.error;
+            return true;
+        }
         ImportService* svc = root.importService();
         if (!svc)
             return false;
@@ -454,77 +727,44 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         ::ImportResult result = svc->importFile(path, opts);
         if (!result.success)
             qWarning().noquote() << "[FilesAdapter] Import failed:" << result.message;
+        // 直连导入服务拿不到 FilesAdapter 的返回值，后处理（切换工作台/适配视图）在此补调。
+        m_files.notifyImportFinished(toCadUiImportResult(result));
         return true;
     });
-    m_files.setImportImageCallback([&root](const QString& filePath, double worldX, double worldY) -> CadUi::ImportResult {
+    m_files.setIsImageExtensionCallback([&root](const QString& extension) {
+        return ImportService::isImageExtension(extension);
+    });
+    // 位图拖放/导入经 ImageImporter 落地：插入位图并归入位图图层（单步可撤销）。
+    // 拖放路径不弹模态框（showDialogs=false），失败由调用方 qWarning 记录。
+    m_files.setImportImageCallback([&root](const QString& path, double worldX, double worldY) -> CadUi::ImportResult {
         CadUi::ImportResult result;
-        if (filePath.isEmpty())
+        Eg::SceneManager* scene = root.sceneManager();
+        SceneEditService* edit = root.sceneEditService();
+        if (!scene || !edit)
         {
-            result.error = QStringLiteral("Image path is empty.");
+            result.error = QStringLiteral("No active 2D scene");
             return result;
         }
-
-        Eg::SceneManager* sceneManager = root.sceneManager();
-        if (!sceneManager)
-        {
-            result.error = QStringLiteral("SceneManager not available.");
-            return result;
-        }
-
-        QImage rgba;
-        if (!loadRgbaImageFile(filePath, rgba))
-        {
-            result.error = QStringLiteral("Failed to load image.");
-            return result;
-        }
-
-        const CadUi::ImageInfo info = CadUi::readImageInfo(filePath);
-        const float worldW = CadUi::pixelsToMillimeters(rgba.width(), info.dpiX);
-        const float worldH = CadUi::pixelsToMillimeters(rgba.height(), info.dpiY);
-
-        auto* imgEntity = new Eg::AprImage();
-        imgEntity->nWidth = rgba.width();
-        imgEntity->nHeight = rgba.height();
-        imgEntity->ePixelFormat = Eg::AprPixelFormat::RGBA32;
-        imgEntity->setPixelData(rgba.constBits(), static_cast<size_t>(rgba.sizeInBytes()));
-
-        const double halfW = worldW / 2.0;
-        const double halfH = worldH / 2.0;
-        const double cx = worldX;
-        const double cy = worldY;
-        imgEntity->basePoint = Ut::Vec2d(cx, cy);
-        imgEntity->topLeft = Ut::Vec2d(cx - halfW, cy + halfH);
-        imgEntity->topRight = Ut::Vec2d(cx + halfW, cy + halfH);
-        imgEntity->bottomLeft = Ut::Vec2d(cx - halfW, cy - halfH);
-        imgEntity->bottomRight = Ut::Vec2d(cx + halfW, cy - halfH);
-
-        CadUi::EntityId persistentId = 0;
-        for (size_t attempt = 0; attempt < 1000000 && persistentId == 0; ++attempt)
-        {
-            const CadUi::EntityId candidate = CadUi::nextPersistentEntityId();
-            if (!sceneManager->findAprEntityById(candidate))
-                persistentId = candidate;
-        }
-        imgEntity->id = persistentId;
-
-        auto snap = std::unique_ptr<Eg::AprEntity>(imgEntity);
-        SceneEditService directEdit(sceneManager, nullptr);
-        if (persistentId == 0 || !directEdit.insertEntityPreserveId(std::move(snap)))
-        {
-            result.error = QStringLiteral("Image insert rejected.");
-            return result;
-        }
-
-        if (LayerManager* layerManager = root.layerManager())
-        {
-            if (Eg::AprEntity* added = sceneManager->findAprEntityById(persistentId))
-                layerManager->assignEntityToCurrentLayer(added);
-        }
-
-        result.ok = true;
-        result.documentsCreated = 1;
+        const bool ok = ImageImporter::importFromFile(
+            path, scene, root.layerManager(), QPointF(worldX, worldY), nullptr, edit, false);
+        result.ok = ok;
+        result.workbenchId = QStringLiteral("2D");
+        if (!ok)
+            result.error = QStringLiteral("Image import failed: %1").arg(path);
         return result;
     });
+    m_files.setImportWithProgressCallback(
+        [&root](const QString& path, const FileImportOptions& options, QWidget* parent) -> CadUi::ImportResult {
+            ImportService* svc = root.importService();
+            if (!svc)
+                return CadUi::ImportResult{};
+            ImportOptions opts;
+            opts.importAsNewDocument = options.importAsNewDocument;
+            opts.autoFit = options.autoFit;
+            ImportContext context;
+            context.sourcePath = path;
+            return toCadUiImportResult(ImportProgressRunner::run(svc, context, opts, parent));
+        });
     m_files.setPostImportCallbacks(
         [this](const QString& workbenchId) {
             if (m_importWorkbenchSwitch)
@@ -535,9 +775,80 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
                 m_importViewportFit();
         });
 
+    // SafetyAdapter 绑定急停状态机：状态查询直接转发，触发顺序固定为
+    // 设备关光/停机 → 中止运行中作业 → 锁存界面状态机。
+    m_safety.setAvailableCallback([&root]() { return root.emergencyStopController() != nullptr; });
+    m_safety.setStateQuery([&root]() -> SafetyState {
+        EmergencyStopController* controller = root.emergencyStopController();
+        if (!controller)
+            return SafetyState::Normal;
+        switch (controller->state())
+        {
+        case EmergencyStopController::State::EmergencyStopped:
+            return SafetyState::EmergencyStopped;
+        case EmergencyStopController::State::ResetConfirmed:
+            return SafetyState::ResetConfirmed;
+        case EmergencyStopController::State::Normal:
+            return SafetyState::Normal;
+        }
+        return SafetyState::Normal;
+    });
+    m_safety.setCanConfirmResetCallback([&root]() {
+        EmergencyStopController* controller = root.emergencyStopController();
+        return controller != nullptr && controller->canConfirmReset();
+    });
+    m_safety.setConfirmResetCallback([&root]() {
+        EmergencyStopController* controller = root.emergencyStopController();
+        return controller != nullptr && controller->confirmReset();
+    });
+    m_safety.setPhysicalResetObservedQuery([&root]() {
+        EmergencyStopController* controller = root.emergencyStopController();
+        return controller != nullptr && controller->isPhysicalResetObserved();
+    });
+    m_safety.setMonitoringAvailableQuery([&root]() {
+        EmergencyStopController* controller = root.emergencyStopController();
+        return controller != nullptr && controller->isMonitoringAvailable();
+    });
+    m_safety.setTriggerCallback([&root]() {
+        if (DeviceHost* host = root.deviceHost())
+            host->requestEmergencyStop();
+        if (ProcessingJobService* job = root.processingJobService();
+            job && (job->isRunning() || job->isPaused()))
+        {
+            QString ignored;
+            job->abortJob(ignored);
+        }
+        if (EmergencyStopController* controller = root.emergencyStopController())
+            controller->triggerEmergencyStop();
+    });
+    m_safety.setSubscribeCallback(
+        [&root](std::function<void()> handler) -> std::unique_ptr<ISafetySubscription> {
+            if (!handler)
+                return {};
+            EmergencyStopController* controller = root.emergencyStopController();
+            if (!controller)
+                return nullptr;
+            QList<QMetaObject::Connection> connections;
+            connections.append(QObject::connect(controller, &EmergencyStopController::stateChanged, controller,
+                [handler](EmergencyStopController::State) { handler(); }));
+            connections.append(QObject::connect(controller,
+                &EmergencyStopController::physicalResetObservedChanged, controller,
+                [handler](bool) { handler(); }));
+            connections.append(QObject::connect(controller,
+                &EmergencyStopController::monitoringAvailableChanged, controller,
+                [handler](bool) { handler(); }));
+            return std::make_unique<SafetySubscription>(std::move(connections));
+        });
+    // 加工作业急停与安全域共用同一实现（消除两份触发顺序）。
+    m_laserJobs->setEmergencyStop([this]() { m_safety.triggerEmergencyStop(); });
+
     // SelectionEvents 订阅 2D SceneNotifier 的选择变化广播。
     if (m_selectionEvents)
         m_selectionEvents->attachToScene(m_root.sceneManager());
+
+    // CommandExecutor 取视口工厂（3D 命令按调用现取 services3D）。
+    if (m_commandExecutor)
+        m_commandExecutor->setViewportFactory(&m_defaultViewportFactory);
 
     // ViewAdapter 接 DefaultViewportFactory 与组合根服务。
     m_view.setViewportFactory(&m_defaultViewportFactory);
@@ -548,7 +859,9 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     m_defaultViewportFactory.setLayerManagerBridge(m_root.layerManagerBridge());
     m_defaultViewportFactory.setViewportActionHub(m_root.viewportActionHub());
     m_defaultViewportFactory.setSceneManager3D(m_root.sceneManager3D());
-    m_view.setWorkbenchIdProvider([this]() { return m_root.currentWorkbenchId(); });
+    m_view.setAvailableQuery([&root]() {
+        return root.document2D() != nullptr && root.operationBus() != nullptr;
+    });
     m_view.setToggleQuery([this](const QString& toggle) {
         ViewportActionHub* hub = m_root.viewportActionHub();
         return hub ? hub->isEnabled(toggle) : false;
@@ -574,6 +887,13 @@ IDocumentService& CadServices::documents()
 
 ISelectionService& CadServices::selection()
 {
+#if BUILD_UI3D
+    if (m_view.isThreeD())
+    {
+        if (ISelectionService* selection3D = m_defaultViewportFactory.services3D().selectionService())
+            return *selection3D;
+    }
+#endif
     ISelectionService* selection = m_root.selectionService();
     return selection != nullptr ? *selection : m_fallback.selection();
 }
@@ -603,9 +923,9 @@ ISafetyService& CadServices::safety()
     return m_safety;
 }
 
-ILaserJobService& CadServices::laserJobs()
+ILaserJobService* CadServices::laserJobs()
 {
-    return *m_laserJobs;
+    return m_laserJobs.get();
 }
 
 IKitFactory& CadServices::kit()
@@ -650,12 +970,38 @@ IAlgorithmHost& CadServices::algorithms()
 
 IMultiDocumentHost& CadServices::multiDocument()
 {
-    return *m_multiDocument;
+    return *m_multiDoc;
+}
+
+IActiveSceneAccess& CadServices::activeSceneAccess()
+{
+    // m_multiDoc 同时实现 IActiveSceneAccess；未 build() 时回退到默认空实现。
+    return m_multiDoc ? static_cast<IActiveSceneAccess&>(*m_multiDoc) : Services::activeSceneAccess();
 }
 
 ISceneBinding& CadServices::sceneBinding()
 {
-    return *m_sceneBinding;
+    return *m_multiDoc;
+}
+
+ISceneTree2D& CadServices::sceneTree2D()
+{
+    return *m_sceneTree2D;
+}
+
+ISceneTreeEvents2D& CadServices::sceneTreeEvents2D()
+{
+    return *m_sceneTree2D;
+}
+
+ISceneTree3D& CadServices::sceneTree3D()
+{
+    return *m_sceneTree3D;
+}
+
+ISceneTreeEvents3D& CadServices::sceneTreeEvents3D()
+{
+    return *m_sceneTree3D;
 }
 
 void CadServices::invoke(const QString& commandId)

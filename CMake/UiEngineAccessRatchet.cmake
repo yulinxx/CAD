@@ -143,6 +143,7 @@ function(apr_check_ui_engine_include_ratchet)
         "Engine/Scene/SceneRenderContract.h"
         "Engine/AprEntity/EType.h"
         "Engine/AprEntity/AprEntity.h"
+        "Engine/AprEntity/AprEntity2D.h"
         "Engine/Text/FontManager.h"
         "Engine/Text/FontParameters.h"
         "Engine/TextItem.h"

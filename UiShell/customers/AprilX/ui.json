@@ -261,6 +261,145 @@
           "type": "separator"
         },
         {
+          "id": "file.import",
+          "type": "submenu",
+          "titleKey": "Import",
+          "iconKey": ":/ui/common/Icons/File/import.svg",
+          "children": [
+            {
+              "id": "file.import_all",
+              "type": "command",
+              "commandId": "file.import_all",
+              "titleKey": "All Supported...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_all_3d",
+              "type": "command",
+              "commandId": "file.import_model",
+              "titleKey": "All Supported...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "3D"
+              ]
+            },
+            {
+              "type": "separator"
+            },
+            {
+              "id": "file.import_dxf",
+              "type": "command",
+              "commandId": "file.import_dxf",
+              "titleKey": "DXF...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_plt",
+              "type": "command",
+              "commandId": "file.import_plt",
+              "titleKey": "PLT...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_svg",
+              "type": "command",
+              "commandId": "file.import_svg",
+              "titleKey": "SVG...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_pdf",
+              "type": "command",
+              "commandId": "file.import_pdf",
+              "titleKey": "PDF...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_ai",
+              "type": "command",
+              "commandId": "file.import_ai",
+              "titleKey": "AI...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_ug",
+              "type": "command",
+              "commandId": "file.import_ug",
+              "titleKey": "UG...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_image",
+              "type": "command",
+              "commandId": "file.import_image",
+              "titleKey": "Image...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D"
+              ]
+            },
+            {
+              "id": "file.import_step",
+              "type": "command",
+              "commandId": "file.import_step",
+              "titleKey": "STEP...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "2D",
+                "3D"
+              ]
+            },
+            {
+              "id": "file.import_obj",
+              "type": "command",
+              "commandId": "file.import_obj",
+              "titleKey": "OBJ...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "3D"
+              ]
+            },
+            {
+              "id": "file.import_stl",
+              "type": "command",
+              "commandId": "file.import_stl",
+              "titleKey": "STL...",
+              "iconKey": ":/ui/common/Icons/File/import.svg",
+              "workbenches": [
+                "3D"
+              ]
+            }
+          ],
+          "workbenches": [
+            "2D",
+            "3D"
+          ]
+        },
+        {
+          "type": "separator"
+        },
+        {
           "id": "file.close",
           "type": "command",
           "commandId": "doc.close_active",

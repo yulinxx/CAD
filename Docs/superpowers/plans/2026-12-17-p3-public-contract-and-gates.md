@@ -1,7 +1,7 @@
 # P3：公共头做成真接口，收紧门禁与去客户特例
 
 - 日期：2026-12-17
-- 状态：待执行（WP1 可与 P1/P2 并行先落地；清理类任务在 P1、P2 之后收口）
+- 状态：实施中（2026-12-21：WP4 激光去 Engine 化（B1d）已完成，公共头 `Eg::` cap 清零；其余 WP 待执行）
 - 范围：`UiCad/include/UiCad/**`、`UiCad/src/**` 公共实现边界、`UiCad/cmake/CheckPublicHeaders.cmake`、`UiShell/cmake/CheckLayers.cmake`、`UiCad/CMakeLists.txt`、客户 CMake、`Tools/check_ui_boundaries.py`、文档
 - 关联：
   - P0 协调约束（统计口径/基线/权威接口/构建基线，**开工前必读**）：`Docs/superpowers/plans/2026-12-17-p0-coordination-and-baseline.md`
@@ -223,9 +223,10 @@
 ### WP4 去客户特例（约 1.5 天）
 
 - [ ] `BareOperationPolicy`：`CadCommandExecution.h` 移入 `UiCad/src/Commands/`；`ICommandExecutor` 实现固定单策略；更新 `UiCad/Test` 与 `UiTstCadCommandExecution` 期望；`grep -rn 'BareOperationPolicy' UiCad/include UiShell/customers` 为空。
-- [ ] 激光（按 P0 §3.4 过渡期，分两次提交）：
-  - 第一步：新增 `UiCad/Laser.h`；加新签名 `startJob(const LaserJobRequest&, QString&)` 与 `compileLaserPreview(const QString& documentId, const LaserJobSpec&, QString&)`，旧签名保留并标 `[[deprecated]]`；`Services::laserJobs()` 改返回指针（同步 `NullServices`）；`LaserJobService` 内部经 `IMultiDocumentHost` 解析场景；AprilX `CadLaserProcessPort`/`CadLaserJobTransport`、P2 `UiCad/Client/Laser.h`、`UiCad/Test` 同步切换；本步 `Eg::` cap 暂不置 0。
-  - 第二步（一个提交周期后）：确认旧签名调用点清零，删除旧重载与 `Ports/LaserProcess.h` 中 Engine 前向声明；`CheckPublicHeaders` 的 `Eg::` cap 置 0。
+- [x] 激光（按 P0 §3.4 过渡期，分两次提交）：
+  - [x] 第一步：新增 `UiCad/Laser.h`；加新签名 `startJob(const LaserJobRequest&, QString&)` 与 `compileLaserPreview(const QString& documentId, const LaserJobSpec&, QString&)`，旧签名保留并标 `[[deprecated]]`；`Services::laserJobs()` 改返回指针（同步 `NullServices`）；`LaserJobService` 内部经 `IMultiDocumentHost` 解析场景；AprilX `CadLaserProcessPort`/`CadLaserJobTransport`、P2 `UiCad/Client/Laser.h`、`UiCad/Test` 同步切换；本步 `Eg::` cap 暂不置 0。
+  - [x] 第二步（一个提交周期后）：确认旧签名调用点清零，删除旧重载与 `Ports/LaserProcess.h` 中 Engine 前向声明；`CheckPublicHeaders` 的 `Eg::` cap 置 0。
+  - 执行记录（2026-12-21）：按用户决定一次提交到 cap→0（无 `[[deprecated]]` 过渡期）；公共头 `UiCad/Laser.h`，`UiCad/Ports/LaserProcess.h` 已删除；`MultiDocService` 按 documentId 解析场景/图层（B2 的 `void*` 类型擦除代价同步消除）；`CheckPublicHeaders` 的 `Ports/LaserProcess.h` 内部类型 cap 与 `Eg::` cap 一并删除。
 - [ ] `Runtime` 去单例：审计并替换 `ApplicationCompositionRoot::instance()` 调用；删除 `Runtime.cpp` 的 foreign-root 判定；`CheckLayers` 加规则并只留 `src/Composition/ApplicationCompositionRoot.cpp` 例外（若仍需）。
 - [ ] 清理注释/失效 include 路径（`_compat`）；`UiCad/ports/*`、`UiCad/src/*` 中“April 默认……”等措辞改中性；`Document.h:13`、`Ports/EntityId.h:9,10,14` 4 行 `Eg::` 注释顺手改中性（使裸文本 grep 也为 0）；`CheckLayers` 的 April 字符串规则复扫，确认只剩旧 QSettings 迁移两行。
 - [ ] 门禁全绿；`UiCad` 单测与 `UiTst*`、`AprilX*` 通过。

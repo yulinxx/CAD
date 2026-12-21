@@ -1,185 +1,262 @@
 #include <QtTest/QtTest>
 
-#include <memory>
+#include <QStringList>
 
 #include "OperationCommandSink.h"
-#include "UI2D/Operation/CommandCatalog.h"
-#include "UI2D/Operation/OperationBus.h"
-
-#if BUILD_UI3D
-#include "Engine3D/SceneManager3D.h"
-#include "UI3D/Operation/OperationBus3D.h"
-#endif
+#include "Services/NullServices.h"
+#include "UiCad/Commands.h"
+#include "UiCad/Files.h"
+#include "UiCad/Services.h"
 
 namespace
 {
-    class RecordingOperation final : public IOperation
+class FakeExecutor final : public CadUi::ICommandExecutor
+{
+public:
+    CadUi::CadCommandResult execute2D(const QString& commandId, const QVariantMap& params) override
     {
-    public:
-        explicit RecordingOperation(OperationId id, int* calls, QVariantMap* params = nullptr)
-            : m_id(id)
-            , m_calls(calls)
-            , m_params(params)
+        executed2D.append(commandId);
+        lastParams2D = params;
+        CadUi::CadCommandResult result;
+        result.mapped = true;
+        result.handlerPresent = twoDHandlerPresent;
+        if (twoDHandlerPresent)
         {
+            result.route = twoDRoute;
+            result.state = CadUi::CadCommandState::Started;
         }
-
-        OperationId id() const override { return m_id; }
-        bool canExecute() const override { return true; }
-
-        OperationResult execute(const OperationRequest& request) override
+        else
         {
-            ++*m_calls;
-            if (m_params)
-                *m_params = request.params;
-            OperationResult result;
-            result.success = true;
-            return result;
+            result.state = CadUi::CadCommandState::Unmapped;
         }
+        return result;
+    }
 
-    private:
-        OperationId m_id;
-        int* m_calls = nullptr;
-        QVariantMap* m_params = nullptr;
-    };
+    bool has2DHandler(const QString&) const override { return twoDHandlerPresent; }
+
+    bool isKnownCommand(const QString& commandId) const override { return knownCommands.contains(commandId); }
+
+    CommandUiSnapshotBase snapshot2D() const override { return {}; }
 
 #if BUILD_UI3D
-    void register3dRecording(OperationBus3D& bus, OperationId3D id, int* calls)
+    CadUi::CadCommandResult execute3D(const QString& commandId, const QVariantMap& params) override
     {
-        bus.registerOperation(std::make_unique<LambdaOperation3D>(id,
-            [calls](OperationContext3D&, const OperationRequest3D&) {
-                ++*calls;
-                OperationResult3D result;
-                result.success = true;
-                return result;
-            }));
+        executed3D.append(commandId);
+        lastParams3D = params;
+        CadUi::CadCommandResult result;
+        result.mapped = threeDHandlerPresent;
+        result.handlerPresent = threeDHandlerPresent;
+        result.state = threeDHandlerPresent ? CadUi::CadCommandState::Started
+                                            : CadUi::CadCommandState::Unmapped;
+        return result;
     }
+
+    bool has3DHandler(const QString&) const override { return threeDHandlerPresent; }
+    CommandUiSnapshot3D snapshot3D() const override { return {}; }
 #endif
-}
+
+    void setActiveToolHandler(CadUi::ICommandExecutor::ActiveToolHandler) override {}
+
+    QStringList executed2D;
+    QStringList executed3D;
+    QStringList knownCommands{ QStringLiteral("edit.undo") };
+    QVariantMap lastParams2D;
+    QVariantMap lastParams3D;
+    bool twoDHandlerPresent = true;
+    bool threeDHandlerPresent = false;
+    CadUi::CadCommandRoute twoDRoute = CadUi::CadCommandRoute::Menu;
+};
+
+class FakeFiles final : public CadUi::IImportExport
+{
+public:
+    CadUi::ImportResult importFiles(const QStringList&) override { return {}; }
+    QStringList importableExtensions(const QString&) const override { return {}; }
+    CadUi::ImportResult importFile(const QString&, const CadUi::FileImportOptions&) override { return {}; }
+    CadUi::ImportResult importImageAt(const QString&, double, double) override { return {}; }
+    bool isImageExtension(const QString&) const override { return false; }
+
+    CadUi::ImportResult importFileWithProgress(const QString& path, const CadUi::FileImportOptions& options,
+        QWidget*) override
+    {
+        return importFile(path, options);
+    }
+
+    bool dispatchImportCommand(const QString& commandId, QWidget*) override
+    {
+        dispatched.append(commandId);
+        return true;
+    }
+
+    void setPostImportCallbacks(WorkbenchSwitchCallback, ViewportFitCallback) override {}
+
+    QStringList dispatched;
+};
+
+class FakeServices final : public CadUi::Services
+{
+public:
+    FakeServices()
+        : m_executor(&executor)
+        , m_files(&fakeFiles)
+    {
+    }
+
+    CadUi::IDocumentService& documents() override { return m_null.documents(); }
+    ISelectionService& selection() override { return m_null.selection(); }
+    CadUi::IPropertyTarget& properties() override { return m_null.properties(); }
+    CadUi::IEditHistory& history() override { return m_null.history(); }
+    CadUi::IImportExport& files() override { return *m_files; }
+    CadUi::IViewService& view() override { return m_null.view(); }
+    CadUi::ISafetyService& safety() override { return m_null.safety(); }
+    CadUi::ILaserJobService* laserJobs() override { return m_null.laserJobs(); }
+    CadUi::IKitFactory& kit() override { return m_null.kit(); }
+    AA::ICommandCatalog& commandCatalog() override { return m_null.commandCatalog(); }
+    AA::ICommandInvoker& commandInvoker() override { return m_null.commandInvoker(); }
+    AA::ICommandState& commandState() override { return m_null.commandState(); }
+    CadUi::ICommandExecutor& commandExecutor() override { return *m_executor; }
+    CadUi::ILayerService& layers() override { return m_null.layers(); }
+    CadUi::ISelectionEvents& selectionEvents() override { return m_null.selectionEvents(); }
+    CadUi::IAlgorithmHost& algorithms() override { return m_null.algorithms(); }
+    CadUi::IMultiDocumentHost& multiDocument() override { return m_null.multiDocument(); }
+    CadUi::ISceneBinding& sceneBinding() override { return m_null.sceneBinding(); }
+    CadUi::ISceneTree2D& sceneTree2D() override { return m_null.sceneTree2D(); }
+    CadUi::ISceneTreeEvents2D& sceneTreeEvents2D() override { return m_null.sceneTreeEvents2D(); }
+    CadUi::ISceneTree3D& sceneTree3D() override { return m_null.sceneTree3D(); }
+    CadUi::ISceneTreeEvents3D& sceneTreeEvents3D() override { return m_null.sceneTreeEvents3D(); }
+
+    FakeExecutor executor;
+    FakeFiles fakeFiles;
+
+private:
+    CadUi::NullServices m_null;
+    CadUi::ICommandExecutor* m_executor = nullptr;
+    CadUi::IImportExport* m_files = nullptr;
+};
+}  // namespace
 
 class OperationCommandSinkTest final : public QObject
 {
     Q_OBJECT
 
 private slots:
-    // A01：普通 2D 菜单命令只进入当前 2D bus。
-    void twoDMenuCommandUsesCurrentBus()
+    void twoDMenuCommandUsesCommandExecutor()
     {
-        OperationBus bus;
-        int calls = 0;
-        QVariantMap params;
-        bus.registry().registerOperation(std::make_unique<RecordingOperation>(
-            OperationId::Edit_Undo, &calls, &params));
+        FakeServices services;
+        services.executor.twoDHandlerPresent = true;
+        services.executor.twoDRoute = CadUi::CadCommandRoute::Menu;
+
         Apr::OperationCommandSink sink;
-        sink.setBus(&bus);
+        sink.setServices(&services);
         sink.setThreeD(false);
+        sink.dispatch(QStringLiteral("edit.undo"), { { QStringLiteral("origin"), QStringLiteral("test") } });
 
-        sink.dispatch(QStringLiteral("edit.undo"));
-
-        QCOMPARE(calls, 1);
-        QVERIFY(params.isEmpty());
+        QCOMPARE(services.executor.executed2D.size(), qsizetype(1));
+        QCOMPARE(services.executor.executed2D.first(), QStringLiteral("edit.undo"));
+        QCOMPARE(services.executor.lastParams2D.value(QStringLiteral("origin")).toString(), QStringLiteral("test"));
+#if BUILD_UI3D
+        QVERIFY(services.executor.executed3D.isEmpty());
+#endif
     }
 
 #if BUILD_UI3D
-    // A02：3D 命中时不得执行隐藏的 2D 操作。
     void threeDHandlerWinsWithoutTwoDFallback()
     {
-        Eg::SceneManager3D scene;
-        OperationBus3D bus3d;
-        OperationContext3D context;
-        context.sceneManager = &scene;
-        bus3d.setContext(context);
-        int calls3d = 0;
-        register3dRecording(bus3d, OperationId3D::Edit_Undo, &calls3d);
-        OperationBus bus2d;
-        int calls2d = 0;
-        bus2d.registry().registerOperation(std::make_unique<RecordingOperation>(
-            OperationId::Edit_Undo, &calls2d));
+        FakeServices services;
+        services.executor.threeDHandlerPresent = true;
 
         Apr::OperationCommandSink sink;
-        sink.setBus(&bus2d);
-        sink.setBus3D(&bus3d);
+        sink.setServices(&services);
         sink.setThreeD(true);
         sink.dispatch(QStringLiteral("edit.undo"));
 
-        QCOMPARE(calls3d, 1);
-        QCOMPARE(calls2d, 0);
+        QCOMPARE(services.executor.executed3D.size(), qsizetype(1));
+        QVERIFY(services.executor.executed2D.isEmpty());
     }
 
-    // A03：3D 模式没有对应操作时不能落入隐藏的 2D bus。
-    void threeDMissDoesNotRunHiddenTwoDOperation()
+    void threeDMissDoesNotRunHiddenTwoDCommand()
     {
-        Eg::SceneManager3D scene;
-        OperationBus3D bus3d;
-        OperationContext3D context;
-        context.sceneManager = &scene;
-        bus3d.setContext(context);
-        OperationBus bus2d;
-        int calls2d = 0;
-        bus2d.registry().registerOperation(std::make_unique<RecordingOperation>(
-            OperationId::Edit_Align, &calls2d));
+        FakeServices services;
+        services.executor.threeDHandlerPresent = false;
 
         Apr::OperationCommandSink sink;
-        sink.setBus(&bus2d);
-        sink.setBus3D(&bus3d);
+        sink.setServices(&services);
         sink.setThreeD(true);
-        sink.dispatch(QStringLiteral("edit.align_left"));
+        sink.dispatch(QStringLiteral("edit.undo"));
 
-        QCOMPARE(calls2d, 0);
+        QVERIFY(services.executor.executed2D.isEmpty());
     }
 
-    // A04：2D bus 缺失时保留原有 3D 回退。
-    void missingTwoDBusStillFallsBackToThreeD()
+    void missingTwoDHandlerStillFallsBackToThreeD()
     {
-        Eg::SceneManager3D scene;
-        OperationBus3D bus3d;
-        OperationContext3D context;
-        context.sceneManager = &scene;
-        bus3d.setContext(context);
-        int calls3d = 0;
-        register3dRecording(bus3d, OperationId3D::Edit_Undo, &calls3d);
+        FakeServices services;
+        services.executor.twoDHandlerPresent = false;
+        services.executor.threeDHandlerPresent = true;
 
         Apr::OperationCommandSink sink;
-        sink.setBus(nullptr);
-        sink.setBus3D(&bus3d);
+        sink.setServices(&services);
         sink.setThreeD(false);
         sink.dispatch(QStringLiteral("edit.undo"));
 
-        QCOMPARE(calls3d, 1);
+        QCOMPARE(services.executor.executed2D.size(), qsizetype(1));
+        QCOMPARE(services.executor.executed3D.size(), qsizetype(1));
     }
 #endif
 
-    // A05：菜单映射存在但缺少 handler 时，旧控制流在菜单路由后结束，不继续 3D 回退。
-    void menuRouteStopsFallbackEvenWhenHandlerMissing()
+    void menuRouteStopsFallbackAndImportUsesFiles()
     {
-        OperationBus bus2d;
-#if BUILD_UI3D
-        Eg::SceneManager3D scene;
-        OperationBus3D bus3d;
-        OperationContext3D context;
-        context.sceneManager = &scene;
-        bus3d.setContext(context);
-        int calls3d = 0;
-        register3dRecording(bus3d, OperationId3D::Edit_Undo, &calls3d);
-#endif
+        FakeServices services;
+        services.executor.twoDHandlerPresent = true;
+        services.executor.twoDRoute = CadUi::CadCommandRoute::Menu;
+        services.executor.threeDHandlerPresent = true;
 
-        int importCalls = 0;
         Apr::OperationCommandSink sink;
-        sink.setBus(&bus2d);
-#if BUILD_UI3D
-        sink.setBus3D(&bus3d);
-#endif
+        sink.setServices(&services);
         sink.setThreeD(false);
-        sink.setImportDispatcher([&importCalls](const QString&, const QVariantMap&) {
-            ++importCalls;
-            return true;
-        });
         sink.dispatch(QStringLiteral("edit.undo"));
 
 #if BUILD_UI3D
-        QCOMPARE(calls3d, 0);
+        QVERIFY(services.executor.executed3D.isEmpty());
 #endif
-        QCOMPARE(importCalls, 0);
-        QVERIFY(!bus2d.registry().has(OperationId::Edit_Undo));
+        QVERIFY(services.fakeFiles.dispatched.isEmpty());
+
+        sink.dispatch(QStringLiteral("file.import_dxf"));
+        QCOMPARE(services.fakeFiles.dispatched.size(), qsizetype(1));
+        QCOMPARE(services.fakeFiles.dispatched.first(), QStringLiteral("file.import_dxf"));
+        QCOMPARE(services.executor.executed2D.size(), qsizetype(1));
+    }
+
+    void workbenchSwitchCommandsUseHostCallback()
+    {
+        FakeServices services;
+        QStringList switches;
+        Apr::OperationCommandSink sink;
+        sink.setServices(&services);
+        sink.setWorkbenchSwitch([&switches](const QString& commandId) { switches.append(commandId); });
+
+        sink.dispatch(QStringLiteral("view.switch_to_3d"));
+        QCOMPARE(switches.size(), qsizetype(1));
+        QCOMPARE(switches.first(), QStringLiteral("view.switch_to_3d"));
+
+        sink.dispatch(QStringLiteral("edit.undo"));
+#if BUILD_UI3D
+        QCOMPARE(services.executor.executed3D.size(), qsizetype(1));
+#else
+        QCOMPARE(services.executor.executed2D.size(), qsizetype(1));
+#endif
+    }
+
+    void isRegisteredUsesServicesAndShellCommands()
+    {
+        FakeServices services;
+        Apr::OperationCommandSink sink;
+        QVERIFY(sink.isRegistered(QStringLiteral("theme.dark")));
+        QVERIFY(sink.isRegistered(QStringLiteral("file.import_dxf")));
+        QVERIFY(!sink.isRegistered(QStringLiteral("edit.undo")));
+
+        sink.setServices(&services);
+        QVERIFY(sink.isRegistered(QStringLiteral("edit.undo")));
+        QVERIFY(!sink.isRegistered(QStringLiteral("missing.command")));
     }
 };
 

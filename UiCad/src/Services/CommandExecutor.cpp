@@ -1,5 +1,6 @@
 #include "Services/CommandExecutor.h"
 
+#include "../ports/DefaultViewportFactory.h"
 #include "CadCommandExecution.h"
 #include "Composition/ApplicationCompositionRoot.h"
 #include "Engine2D/Core/EntityClipboard.h"
@@ -29,7 +30,20 @@ CommandExecutor::CommandExecutor(ApplicationCompositionRoot& root)
 
 CadCommandResult CommandExecutor::execute2D(const QString& commandId, const QVariantMap& params)
 {
-    // 保留 April 旧路径：裸 operation 即使缺 handler 也交给 bus 记录。
+    // 绘图工具命令：先交给注入的工具激活回调（客户只提供“怎么激活工具”）。
+    // 这样客户不再自建 DrawToolSwitchRegistry 或接触 OperationBus。
+    const QString toolName = CadPorts::toolNameForCommandId(commandId);
+    if (!toolName.isEmpty() && m_activeTool)
+    {
+        CadCommandResult result;
+        result.mapped = true;
+        result.route = CadCommandRoute::BareOperation;
+        result.handlerPresent = true;
+        result.state = m_activeTool(toolName) ? CadCommandState::Succeeded : CadCommandState::Failed;
+        return result;
+    }
+
+    // 保留兼容路径：裸 operation 即使缺 handler 也交给 bus 记录。
     return CadPorts::executeSingle2D(commandId, m_root.operationBus(), params,
         CadPorts::BareOperationPolicy::RunMissingThroughBus);
 }
@@ -68,6 +82,11 @@ CommandUiSnapshotBase CommandExecutor::snapshot2D() const
     CommandUiSnapshotBase snapshot;
     if (auto* clipboard = m_root.clipboard())
         snapshot.hasClipboard = clipboard->hasContent();
+    if (IUndoRedoManager* undoRedo = m_root.undoRedoManager())
+    {
+        snapshot.canUndo = undoRedo->canUndo();
+        snapshot.canRedo = undoRedo->canRedo();
+    }
 
     SceneEditService* edit = m_root.sceneEditService();
     Eg::SceneManager* scene = edit ? edit->sceneManager() : nullptr;
@@ -109,31 +128,60 @@ CommandUiSnapshotBase CommandExecutor::snapshot2D() const
 }
 
 #if BUILD_UI3D
+namespace
+{
+    CadPorts::Viewport3DServices* services3DOf(CadPorts::DefaultViewportFactory* factory)
+    {
+        return factory ? &factory->services3D() : nullptr;
+    }
+}
+
 CadCommandResult CommandExecutor::execute3D(const QString& commandId, const QVariantMap& params)
 {
-    // TODO(P1 WP2): 3D operation bus 由每视口 Viewport3DServices 提供；此处先返回未映射结果。
-    (void)commandId;
-    (void)params;
-    return {};
+    auto* services = services3DOf(m_viewportFactory);
+    OperationBus3D* bus = services ? services->operationBus() : nullptr;
+    return CadPorts::executeSingle3D(commandId, bus, params);
 }
 
 bool CommandExecutor::has3DHandler(const QString& commandId) const
 {
-    (void)commandId;
-    return false;
+    auto* services = services3DOf(m_viewportFactory);
+    OperationBus3D* bus = services ? services->operationBus() : nullptr;
+    if (!bus)
+        return false;
+    const OperationId3D operation = CommandCatalog3D::operationForCommandId(commandId);
+    if (operation == OperationId3D::None)
+        return false;
+    return bus->hasOperation(operation);
 }
 
 CommandUiSnapshot3D CommandExecutor::snapshot3D() const
 {
     CommandUiSnapshot3D snapshot;
-    if (auto* scene = m_root.sceneManager3D())
+    auto* services = services3DOf(m_viewportFactory);
+    if (auto* scene = services ? services->sceneManager() : nullptr)
     {
         auto& sel = scene->selectionManager();
         snapshot.selectionCount = static_cast<int>(sel.getSelectedEntities().size());
         snapshot.hasSelection = snapshot.selectionCount > 0;
         snapshot.anyEditable = snapshot.hasSelection;
     }
-    // TODO(P1 WP2): 3D 撤销/重做来自每视口 Viewport3DServices，待视口工厂配置后补齐。
+    if (auto* undo = services ? services->undoRedoManager() : nullptr)
+    {
+        snapshot.canUndo = undo->canUndo();
+        snapshot.canRedo = undo->canRedo();
+    }
+    if (services)
+    {
+        // 显示开关跨视口保存在 Viewport3DServices；3D 命令的 checkable 动作
+        // 必须读取与视口实际状态同一份来源，否则切换后 QAction 勾选态不翻转。
+        const CadPorts::ViewDisplayState3D& display = services->displayState3D();
+        snapshot.wireframe = display.wireframe;
+        snapshot.grid = display.showGrid;
+        snapshot.bbox = display.showBBox;
+        snapshot.floor = display.showFloor;
+        snapshot.toolpathXray = display.toolpathXray;
+    }
     return snapshot;
 }
 #endif

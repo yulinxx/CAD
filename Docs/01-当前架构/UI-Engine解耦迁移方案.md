@@ -64,7 +64,7 @@ CAD 的 UI 与模型**天然共享文档模型**（OCCT 等内核亦然）。强
 | 相机 | `Core::ICameraController` | `UI::ICameraController` ← `CameraController3D` 实现 |
 | 渲染器 | `Core::IRenderer` + `createRendererFactory` | `UI3D::IRenderer3D` |
 | 命令 | `Core::ICommand` / `ICommandCatalog` / `ICommandRegistry` | `UI::Plugin::ICommandPlugin` + `OperationBus` |
-| 应用 | `Core::IApplication` | `Main/Src/Composition/ApplicationCompositionRoot` |
+| 应用 | `Core::IApplication` | `UiCad/src/Composition/ApplicationCompositionRoot` |
 | 绘图工具 | `Core::IDrawTool` | 2D/3D 各自的 Tool 类 |
 
 > 注：按名字粗搜会得到假阳性 —— 业务层的 `ICommand`（46 处）是 `UI::Plugin::ICommandPlugin`，`IRenderer`（2 处）是 `UI3D::IRenderer3D`，`ICameraController`（6 处）是 `UI::ICameraController`，都不是 `Core::` 那一套。

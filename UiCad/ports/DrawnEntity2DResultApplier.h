@@ -34,6 +34,16 @@ namespace CadPorts
     // 2D 落库适配器：把提交意图暂存到 Eg::DocumentTransaction，
     // 全部校验通过后一次 commit 落库并压一条撤销记录。
     // 任一步失败（空图元/克隆失败/提交校验失败）整体回滚，场景与撤销栈零残留。
+    //
+    // 两条来源：
+    //   - 直接调用（视口绘制）：传入具体 AprEntitySubmission；
+    //   - 算法服务路径：compute 产出纯值批次，经 AlgorithmResult::outputPayload 跨线程传递
+    //     （派生结果按值返回会被切片，不能用 dynamic_cast）。
+    struct UI_CUSTOMER_API Entity2DBatchPayload : AA::AlgorithmPayload
+    {
+        std::vector<AA::Entity2DValue> entities;
+    };
+
     class UI_CUSTOMER_API DrawnEntity2DResultApplier : public AA::IResultApplier
     {
     public:

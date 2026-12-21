@@ -13,26 +13,34 @@
 
 ```
 April/
-├── Main/                     # 应用入口
-│   ├── Src/
-│   │   ├── Runtime/          # CADApplicationRuntime（启动 + 许可校验）
-│   │   ├── Bootstrap/        # AppBootstrapper（组件初始化）
-│   │   ├── UI/               # 主窗口、工作台、命令系统
-│   │   │   ├── Render/       # 场景刷新协调、图元→顶点离散化
-│   │   │   ├── Services/     # UiServices 服务聚合
-│   │   │   └── Test/         # 测试目录（单元/集成/端到端测试）
-│   │   ├── Common/           # AppInitializer（AppPathManager 已移至 Utility）
-│   │   ├── License/          # 激活对话框（LicenseDialog，核心实现见 Licensing/License）
-│   │   └── Composition/      # 依赖注入、命令注册
-│   └── CMakeLists.txt        # 主应用构建配置
-├── UiShell/                  # 生产 UI 外壳（SampleFrame 架构：Contract + Shell + 客户 + 薄 EXE）
+├── UiShell/                  # 产品无关 UI 宿主（三层：UiShell → UiCad → customers/<客户>）
 │   ├── include/UiShell/      # Contract 契约层（纯接口、稳定 id、纯数据）
 │   ├── src/                  # Model / Assembly / i18n / TitleBar / Platform
 │   ├── dialogs/              # UiDialogs 共享对话框（静态库）
 │   ├── customers/            # 生产客户模块（April = Widgets，AprilX = QML）；样例客户在 tests/fixtures/customers
 │   │   └── _shared/          # 客户共用的 CAD 端口实现（CadPorts：视口适配/结果落库）
 │   ├── main/                 # 薄 EXE 入口（AppBootstrap / StartupSession）
-│   └── MIGRATION.md          # Main → UiShell 迁移计划与当前状态
+│   ├── ci/                   # 基线 / 冒烟脚本
+│   ├── resources/            # 主题、样式等外置资源
+│   ├── translations/         # 各语言 .ts 与翻译状态
+│   └── MIGRATION.md          # UiShell 迁移计划与当前状态
+├── UiCad/                    # 共享 CAD UI 层（公共窄接口 + 实现）
+│   ├── include/UiCad/        # 公共头入口（ProductInfo / Edit / Services / Runtime / Kit / Ports）
+│   ├── src/UI/               # 视图与渲染协调（Render / Documents / Services / Safety / Adapters / Test / TestView）
+│   ├── src/Composition/      # 组合根与命令/操作注册
+│   ├── src/Startup/          # ProductStartup（原 AprilShellStartup）
+│   ├── src/Common/           # AppInitializer / CrashHandlerBootstrap
+│   ├── src/Client/           # 客户面板适配（FileDrop / SceneTree / StandardPanelAdapters / CommandState / Safety）
+│   ├── src/Algorithms/       # 客户层算法实现
+│   ├── src/MultiDoc/         # 多文档与 per-document 场景隔离
+│   └── src/Services/         # 服务实现
+├── Main/                     # 应用能力库（CadApplication 库）
+│   ├── Src/Runtime/          # LicensingBootstrap（授权闸门；旧 CADApplicationRuntime 已删除）
+│   ├── Src/License/          # 激活对话框（LicenseDialog，核心实现见 Licensing/License）
+│   ├── Src/Stubs/            # 无 UI 构建时的同名前置声明桩
+│   ├── Src/Common/           # BuildConfig / VersionInfo 生成头
+│   ├── Src/{Export,Import,Persistence,Platform,Hardware,Vision,CAM}/
+│   └── CMakeLists.txt        # 应用库构建配置
 ├── Engine/                   # 图形引擎
 │   ├── Common/               # 通用几何算法、数学工具
 │   ├── Persistence/          # 引擎持久化基类
@@ -45,11 +53,11 @@ April/
 │   └── src/shader/           # 内嵌着色器（构建期打包进 DLL）
 ├── UI/                       # UI 组件库
 │   ├── Common/               # 通用 UI 组件、状态管理、命令内核
-│   ├── 2D/                   # 2D 画布、绘制工具、工具栏（工作台窗口在 Main）
+│   ├── 2D/                   # 2D 画布、绘制工具、工具栏
 │   └── 3D/                   # 3D 工作台 UI、场景树、设置对话框
-├── RenderAbstraction/        # 渲染抽象接口
+├── RenderAbstraction/        # 渲染抽象接口（纯头文件 INTERFACE 库）
 ├── RenderBridge/             # 渲染桥接（覆盖层、提交器）
-├── UiEngineAccess/           # UI → 引擎链接层门面
+├── UiEngineAccess/           # UI → 引擎链接层门面（转发头）
 ├── FileIO/                   # 文件导入导出（DXF、SVG、PDF、AI、IGES、STEP、OBJ、STL 等）
 ├── Nesting/                  # 排样 / 嵌套算法
 ├── Hardware/                 # 激光硬件控制、材质数据库
@@ -65,16 +73,16 @@ April/
 ├── Python/                   # Python 运行时脚本与模块
 ├── CAM/                      # CAM 路径生成与工艺
 ├── Raster/                   # 光栅化与位图导出
-├── Licensing/                # 许可证与离线注册码
-├── Clients/                  # 客户端配置模板
-├── Tools/
-│   ├── KeygenTool/           # 离线注册码生成工具
-│   └── encrypt_string.py     # 字符串加密工具
+├── Licensing/                # 许可证与离线注册码（License + KeygenTool）
+├── Clients/                  # 客户插件槽（_template 模板；APR_BUILD_CLIENT_PLUGINS 扫描 Clients/*）
+├── Tools/                    # 工具与门禁脚本（KeygenTool / PerfBenchmark / RenderBenchmark / Abi / check_*.py 等）
 ├── ThirdParty/               # 第三方库
 ├── CMake/                    # 公共 CMake 函数与工具链
 ├── Docs/                     # 架构与专题文档
 ├── CMakeLists.txt            # 根构建配置
-├── Config.cmake                # 用户配置（vcpkg/Qt 路径、编译开关）
+├── CMakePresets.json         # 构建/测试/打包预设
+├── Config.cmake              # 用户配置（vcpkg/Qt 路径、编译开关）
+├── SampleFrame/              # 只读参考工程（Git 忽略，本地保留，不参与构建）
 └── README.md                 # 项目说明（本文档）
 ```
 

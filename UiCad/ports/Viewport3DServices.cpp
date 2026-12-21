@@ -1,5 +1,7 @@
 #include "Viewport3DServices.h"
 
+#include "ToolpathXrayControl3D.h"
+
 #include <QObject>
 #include <QPointer>
 
@@ -15,6 +17,7 @@
 #include "UI3D/Operation/CommandRegistry3D.h"
 #include "UI3D/Render3D/Camera3D.h"
 #include "UI3D/Render3D/IViewport3DFacade.h"
+#include "Operation/EditOperations3D.h"
 #include "UI3D/Service/CameraController3D.h"
 #include "UI3D/Service/SceneDocument3D.h"
 #include "UI3D/Service/SceneMonitor3D.h"
@@ -46,7 +49,7 @@ namespace CadPorts
                 : fallback;
         }
 
-        void registerBasic3DOps(OperationBus3D& bus)
+        void registerBasic3DOps(OperationBus3D& bus, ViewDisplayState3D& displayState)
         {
             auto reg = [&bus](OperationId3D id, auto fn) {
                 bus.registerOperation(std::make_unique<LambdaOperation3D>(id, std::move(fn)));
@@ -83,6 +86,10 @@ namespace CadPorts
             regPreset(OperationId3D::View_Isometric, Camera3D::ViewPreset::Isometric);
             regPreset(OperationId3D::View_Dimetric, Camera3D::ViewPreset::Dimetric);
             regPreset(OperationId3D::View_Trimetric, Camera3D::ViewPreset::Trimetric);
+            regPreset(OperationId3D::View_SEIsometric, Camera3D::ViewPreset::SE_Isometric);
+            regPreset(OperationId3D::View_SWIsometric, Camera3D::ViewPreset::SW_Isometric);
+            regPreset(OperationId3D::View_NEIsometric, Camera3D::ViewPreset::NE_Isometric);
+            regPreset(OperationId3D::View_NWIsometric, Camera3D::ViewPreset::NW_Isometric);
 
             reg(OperationId3D::View_Wireframe, [](OperationContext3D& ctx, const OperationRequest3D& req) {
                 if (auto* d = dynamic_cast<UI3D::IViewportDisplay3D*>(ctx.renderWidget))
@@ -104,6 +111,16 @@ namespace CadPorts
                     d->setShowFloor(checkedParam(req, !d->isShowFloor()));
                 return ok3D();
             });
+            reg(OperationId3D::View_ToolpathXray,
+                [&displayState](OperationContext3D& ctx, const OperationRequest3D& req) {
+                    auto* control = dynamic_cast<CadPorts::ToolpathXrayControl3D*>(ctx.renderWidget);
+                    const bool current = control ? control->isToolpathXrayEnabled() : displayState.toolpathXray;
+                    const bool checked = checkedParam(req, !current);
+                    displayState.toolpathXray = checked;
+                    if (control)
+                        control->setToolpathXrayEnabled(checked);
+                    return ok3D();
+                });
 
             reg(OperationId3D::View_ZoomIn, [](OperationContext3D& ctx, const OperationRequest3D&) {
                 if (ctx.renderWidget) { ctx.renderWidget->camera().zoom(1.0f); ctx.renderWidget->requestSceneUpdate(); }
@@ -189,6 +206,14 @@ namespace CadPorts
 
     Viewport3DServices::~Viewport3DServices() = default;
 
+    void Viewport3DServices::registerEditOperations()
+    {
+#if BUILD_UI3D
+        if (m_operationBus)
+            EditOperations3D::registerAll(*m_operationBus);
+#endif
+    }
+
     void Viewport3DServices::setSceneManager(Eg::SceneManager3D* sceneManager)
     {
         m_sceneManager = sceneManager;
@@ -243,7 +268,7 @@ namespace CadPorts
         ctx.brepService = m_brepService.get();
 #endif
         m_operationBus->setContext(ctx);
-        registerBasic3DOps(*m_operationBus);
+        registerBasic3DOps(*m_operationBus, m_displayState);
 #ifdef ENABLE_GEOMODELCORE
         // 补齐建模/反选操作：这些命令出现在 3D 工具栏，但不属于基础操作集。
         CommandRegistry3D::registerShellOperations(m_operationBus.get());

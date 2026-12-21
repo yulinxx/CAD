@@ -7,6 +7,7 @@
 
 #include "Customer/CustomerModuleProvider.h"
 #include "UiDialogs/AboutDialogs.h"
+#include "UiDialogs/FileDialogs.h"
 #include "i18n/TranslationSetup.h"
 #include "Launcher/StartupSession.h"
 
@@ -103,6 +104,8 @@ int AppBootstrap::start(QMainWindow* window)
     // 框架默认对话工厂
     static AA::about::AboutDialogFactory kDefaultAbout;
     m_dlgReg->registerFactory(AA::about::kAboutDlgId, &kDefaultAbout);
+    static AA::filedialog::FileDialogFactory kDefaultFileOpen;
+    m_dlgReg->registerFactory(AA::filedialog::kFileOpenDlgId, &kDefaultFileOpen);
 
     if (!m_featureFlags || !m_widgetReg || !m_dlgReg)
     {

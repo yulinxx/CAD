@@ -6,11 +6,11 @@
 
 ## 1. 菜单入口与命令注册
 
-- 菜单：File → Export → STEP，菜单项 `file.export_step`，command `file.export_step`，见 [base.json](file:///c:/Users/xx/Documents/Cpp/CAD/Main/Src/UI/ClientConfig/configs/base.json#L44)。
-- 命令目录：`File_ExportSTEP`，标签 `STEP (*.step *.stp)`，带 `Cmd::RequiresSelection`（仅菜单启用条件），见 [CommandCatalog3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/CommandCatalog3D.cpp#L155-L163)。
-- 命令注册被 `#ifdef ENABLE_GEOMODELCORE` 包裹，见 [FileOperations3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1136-L1178)；未启用 GeoModelCore 时命令不存在。
-- 另有 `File_SaveBRepStep`（`file.save_brep_step`，标签 `Save B-Rep (STEP)`）与 `File_SaveBRepStepAs`（`file.save_brep_step_as`，标签 `Save B-Rep As STEP...`），目录条目见 [CommandCatalog3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/CommandCatalog3D.cpp#L112-L127)，实现见 [ModelOperations3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/ModelOperations3D.cpp#L486-L510)、[L685-L710](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/ModelOperations3D.cpp#L685-L710)，但 `base.json` 没有对应菜单项，**点不到**。
-- `File_OpenStep` 同理：有目录条目与实现（[FileOperations3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1092)），无菜单项，不可达。
+- 菜单：File → Export → STEP，菜单项 `file.export_step`，command `file.export_step`，见 `base.json`。
+- 命令目录：`File_ExportSTEP`，标签 `STEP (*.step *.stp)`，带 `Cmd::RequiresSelection`（仅菜单启用条件），见 [CommandCatalog3D.cpp](../../../UI/3D/Src/Operation/CommandCatalog3D.cpp#L155-L163)。
+- 命令注册被 `#ifdef ENABLE_GEOMODELCORE` 包裹，见 [FileOperations3D.cpp](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1136-L1178)；未启用 GeoModelCore 时命令不存在。
+- 另有 `File_SaveBRepStep`（`file.save_brep_step`，标签 `Save B-Rep (STEP)`）与 `File_SaveBRepStepAs`（`file.save_brep_step_as`，标签 `Save B-Rep As STEP...`），目录条目见 [CommandCatalog3D.cpp](../../../UI/3D/Src/Operation/CommandCatalog3D.cpp#L112-L127)，实现见 [ModelOperations3D.cpp](../../../UI/3D/Src/Operation/ModelOperations3D.cpp#L486-L510)、[L685-L710](../../../UI/3D/Src/Operation/ModelOperations3D.cpp#L685-L710)，但 `base.json` 没有对应菜单项，**点不到**。
+- `File_OpenStep` 同理：有目录条目与实现（[FileOperations3D.cpp](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1092)），无菜单项，不可达。
 
 ## 2. 调用链路
 
@@ -35,32 +35,32 @@ File_ExportSTEP                                    FileOperations3D.cpp L1136-L1
 
 | 项 | 值 | 位置 |
 |---|---|---|
-| 保存过滤器 | `STEP Files (*.step *.stp);;All Files (*.*)` | [L1147](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1147) |
-| 标题 | `Export STEP` | [L1145](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1145) |
-| 默认路径 | `documentManager->currentFilePath()`，没有则为空串 | [L1146](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1146) |
+| 保存过滤器 | `STEP Files (*.step *.stp);;All Files (*.*)` | [L1147](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1147) |
+| 标题 | `Export STEP` | [L1145](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1145) |
+| 默认路径 | `documentManager->currentFilePath()`，没有则为空串 | [L1146](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1146) |
 | 后缀强制 | 无，按对话框返回值原样写盘 | 同上 |
-| 错误缓冲 | `char errorBuffer[512]` | [L1152](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1152) |
-| 跳过计数 | `size_t skippedEntities`，出参 | [L1153](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1153) |
-| 单位 | 场景坐标即毫米，`STEPControl_AsIs` 原样写出 | [GeoModelImpl.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/GeoModelCore/GeoModelCore/Source/GeoModelImpl.cpp#L131) |
-| 布尔参数 | `GmcBoolean::fuse(a, b, {})`，使用默认容差 | [BRepModelService3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L516-L517) |
+| 错误缓冲 | `char errorBuffer[512]` | [L1152](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1152) |
+| 跳过计数 | `size_t skippedEntities`，出参 | [L1153](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1153) |
+| 单位 | 场景坐标即毫米，`STEPControl_AsIs` 原样写出 | [GeoModelImpl.cpp](../../../GeoModelCore/GeoModelCore/Src/GeoModelImpl.cpp#L131) |
+| 布尔参数 | `GmcBoolean::fuse(a, b, {})`，使用默认容差 | [BRepModelService3D.cpp](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L516-L517) |
 | 编译开关 | `ENABLE_GEOMODELCORE`（命令是否存在）、`GMC_ENABLE_STEP_IO`（是否可写） | 两处 `#ifdef` |
 
 默认路径直接沿用当前 `.sy3d` 文档路径，不改成 `scene.step`，用户需自行改后缀；对话框过滤器不会阻止写入任意后缀。
 
 ## 4. 算法原理与分步流程
 
-1. **清理陈旧映射**：`pruneStaleEntries` 先收集场景现存实体 id 集合，再删除 `entityBRep`、`pickCache`、`entityPartInfo` 中不在集合内的条目（[BRepModelService3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L322-L366)）。这修复“撤销后实体已消失、映射仍在”的残留。
-2. **遍历场景收集 B-Rep**：`buildCompositeShape` 通过 `forEachEntity` 遍历全部实体（不看可见性/锁定/选择）；`getBRep(entity->id)` 为空或 `isNull()` 时 `++skipped` 并继续（[L493-L507](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L493-L507)）。
-3. **单实体直接复用**：第一个有效形状直接赋给 `composite`，不做克隆、不做平移、不做融合（[L509-L514](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L509-L514)）。
-4. **多实体顺序融合**：后续每个形状与当前 `composite` 调 `GmcBoolean::fuse`，选项为空（默认容差），结果替换 `composite`（[L516-L522](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L516-L522)）。
+1. **清理陈旧映射**：`pruneStaleEntries` 先收集场景现存实体 id 集合，再删除 `entityBRep`、`pickCache`、`entityPartInfo` 中不在集合内的条目（[BRepModelService3D.cpp](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L322-L366)）。这修复“撤销后实体已消失、映射仍在”的残留。
+2. **遍历场景收集 B-Rep**：`buildCompositeShape` 通过 `forEachEntity` 遍历全部实体（不看可见性/锁定/选择）；`getBRep(entity->id)` 为空或 `isNull()` 时 `++skipped` 并继续（[L493-L507](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L493-L507)）。
+3. **单实体直接复用**：第一个有效形状直接赋给 `composite`，不做克隆、不做平移、不做融合（[L509-L514](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L509-L514)）。
+4. **多实体顺序融合**：后续每个形状与当前 `composite` 调 `GmcBoolean::fuse`，选项为空（默认容差），结果替换 `composite`（[L516-L522](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L516-L522)）。
 5. **融合失败即整体失败**：任一 `fuse` 返回空或 `isNull()`，置 `failed = true`，后续实体不再处理，函数最终返回 `nullptr`。失败原因只写日志，不写入 `errorBuffer`。
-6. **空结果判定**：`composite` 为空或 `isNull()` 时 `saveSceneAsStep` 写 `No B-Rep geometry to export as STEP.` 到错误缓冲并返回 false（[L556-L566](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L556-L566)）。融合失败也会落到这条文本。
-7. **装入文档**：`document->setShape(composite)` 先 `resetParts()` 再复制原生 `TopoDS_Shape`（[GeoModelImpl.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/GeoModelCore/GeoModelCore/Source/GeoModelImpl.cpp#L176-L192)）。
-8. **写盘**：`saveStepFile` 检查形状非空 → `STEPControl_Writer::Transfer(shape, STEPControl_AsIs)` → `Write(path)`；任一步非 `IFSelect_RetDone` 记录 `lastStepIoError`（[L118-L149](file:///c:/Users/xx/Documents/Cpp/CAD/GeoModelCore/GeoModelCore/Source/GeoModelImpl.cpp#L118-L149)）。
-9. **错误回传**：`lastStepIoSucceeded()` 为 false 时把 `lastStepIoError` 拷进 512 字节缓冲并返回 false（[BRepModelService3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L573-L585)）。
-10. **UI 提示**：失败弹 `STEP Export Error` / `Failed to export STEP file:\n%1`；成功但 `skippedEntities > 0` 弹 `STEP Export Warning` / `%1 object(s) without B-Rep geometry were skipped in the STEP file.`；两者都不发生则无任何成功提示，只写 `SY_INFOF`。
+6. **空结果判定**：`composite` 为空或 `isNull()` 时 `saveSceneAsStep` 写 `No B-Rep geometry to export as STEP.` 到错误缓冲并返回 false（[L556-L566](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L556-L566)）。融合失败也会落到这条文本。
+7. **装入文档**：`document->setShape(composite)` 先 `resetParts()` 再复制原生 `TopoDS_Shape`（[GeoModelImpl.cpp](../../../GeoModelCore/GeoModelCore/Src/GeoModelImpl.cpp#L176-L192)）。
+8. **写盘**：`saveStepFile` 检查形状非空 → `STEPControl_Writer::Transfer(shape, STEPControl_AsIs)` → `Write(path)`；任一步非 `IFSelect_RetDone` 记录 `lastStepIoError`（[L118-L149](../../../GeoModelCore/GeoModelCore/Src/GeoModelImpl.cpp#L118-L149)）。
+9. **错误回传**：`lastStepIoSucceeded()` 为 false 时把 `lastStepIoError` 拷进 512 字节缓冲并返回 false（[BRepModelService3D.cpp](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L573-L585)）。
+10. **UI 提示**：失败弹 `STEP Export Error` / `Failed to export STEP file:\n%1`；成功但 `skippedEntities > 0` 弹 `STEP Export Warning` / `%1 object(s) without B-Rep geometry were skipped in the STEP file.`；两者都不发生则无任何成功提示，只写 `APR_INFOF`。
 
-**几何一致性**：导出取的是每个实体自己的 B-Rep（`getBRep`），不是网格对齐后的世界几何。实体与 B-Rep 的平移同步依赖变换命令调用 `applyTransformToBRep`（[L271-L306](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L271-L306)）。`getWorldBRepForEntity` 只做包围盒中心平移对齐（[L253-L269](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L253-L269)），且只供布尔/切割类功能使用，导出路径不调用它。
+**几何一致性**：导出取的是每个实体自己的 B-Rep（`getBRep`），不是网格对齐后的世界几何。实体与 B-Rep 的平移同步依赖变换命令调用 `applyTransformToBRep`（[L271-L306](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L271-L306)）。`getWorldBRepForEntity` 只做包围盒中心平移对齐（[L253-L269](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L253-L269)），且只供布尔/切割类功能使用，导出路径不调用它。
 
 ## 5. 输出形态与撤销
 
@@ -104,16 +104,16 @@ File_ExportSTEP                                    FileOperations3D.cpp L1136-L1
 
 源码：
 
-- UI 入口：[FileOperations3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/FileOperations3D.cpp#L1136-L1178)
-- 服务层：[BRepModelService3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Service/BRepModelService3D.cpp#L465-L602)
-- 文档写盘：[GeoModelImpl.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/GeoModelCore/GeoModelCore/Source/GeoModelImpl.cpp#L118-L149)
-- 未挂菜单的保存命令：[ModelOperations3D.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Src/Operation/ModelOperations3D.cpp#L486-L510)
+- UI 入口：[FileOperations3D.cpp](../../../UI/3D/Src/Operation/FileOperations3D.cpp#L1136-L1178)
+- 服务层：[BRepModelService3D.cpp](../../../UI/3D/Src/Service/BRepModelService3D.cpp#L465-L602)
+- 文档写盘：[GeoModelImpl.cpp](../../../GeoModelCore/GeoModelCore/Src/GeoModelImpl.cpp#L118-L149)
+- 未挂菜单的保存命令：[ModelOperations3D.cpp](../../../UI/3D/Src/Operation/ModelOperations3D.cpp#L486-L510)
 
 测试：
 
-- [BRepUndoRestoreTests.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Test/BRepUndoRestoreTests.cpp#L273-L322) `booleanUndoThenStepExport`：两个分离盒子做布尔并集后撤销，源实体 B-Rep 恢复；`saveSceneAsStep` 成功且 `skipped == 0`，导出文本中 `MANIFOLD_SOLID_BREP` 恰好出现 2 次（对应两个盒子）。
-- [BRepUndoRestoreTests.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/UI/3D/Test/BRepUndoRestoreTests.cpp#L225-L272) `booleanUndoRestoresBRep` 覆盖布尔撤销后的 B-Rep 恢复，是导出前置状态。
-- [GmcAssemblyTests.cpp](file:///c:/Users/xx/Documents/Cpp/CAD/GeoModelCore/Test/GmcAssemblyTests.cpp#L171-L269) 覆盖 STEP 读取侧（属性与位姿），可作为“导出丢失元数据”的对照。
+- [BRepUndoRestoreTests.cpp](../../../UI/3D/Test/BRepUndoRestoreTests.cpp#L273-L322) `booleanUndoThenStepExport`：两个分离盒子做布尔并集后撤销，源实体 B-Rep 恢复；`saveSceneAsStep` 成功且 `skipped == 0`，导出文本中 `MANIFOLD_SOLID_BREP` 恰好出现 2 次（对应两个盒子）。
+- [BRepUndoRestoreTests.cpp](../../../UI/3D/Test/BRepUndoRestoreTests.cpp#L225-L272) `booleanUndoRestoresBRep` 覆盖布尔撤销后的 B-Rep 恢复，是导出前置状态。
+- [GmcAssemblyTests.cpp](../../../GeoModelCore/Test/GmcAssemblyTests.cpp#L171-L269) 覆盖 STEP 读取侧（属性与位姿），可作为“导出丢失元数据”的对照。
 - 未找到针对 `saveSceneAsStep` 的融合失败、空场景、写盘失败分支的单元测试。
 
 ## 8. 旧文档差异

@@ -1,5 +1,5 @@
 /**
- * @file Main/Src/Common/AppInitializer.h
+ * @file UiCad/src/Common/AppInitializer.h
  */
 #pragma once
 

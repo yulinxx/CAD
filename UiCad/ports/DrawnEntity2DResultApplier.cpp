@@ -428,7 +428,7 @@ namespace CadPorts
         outcome.status = AA::ApplyStatus::Failed;
 
         const auto* submission = dynamic_cast<const AprEntitySubmission*>(&result);
-        if (!m_sceneEdit || !submission)
+        if (!m_sceneEdit)
         {
             outcome.status = AA::ApplyStatus::Rejected;
             outcome.errorCode = QStringLiteral("no_entity");
@@ -445,7 +445,12 @@ namespace CadPorts
             return outcome;
         }
 
-        const std::vector<AA::Entity2DValue> values = collectValues(*submission);
+        std::vector<AA::Entity2DValue> values;
+        if (submission)
+            values = collectValues(*submission);
+        else if (const auto payload =
+                     std::dynamic_pointer_cast<Entity2DBatchPayload>(result.outputPayload))
+            values = payload->entities;
         if (values.empty())
         {
             outcome.status = AA::ApplyStatus::Rejected;

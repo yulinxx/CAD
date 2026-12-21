@@ -28,22 +28,22 @@
       }
     },
     {
-      "name": "april",
+      "name": "April",
       "displayName": "April Config",
       "description": "April 客户定制 Release 构建 (显式 UI_CUSTOMER=April)",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-april",
+      "binaryDir": "${sourceDir}/build-April",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "UI_CUSTOMER": "April"
       }
     },
     {
-      "name": "april-tests",
+      "name": "April-tests",
       "displayName": "April with Tests",
       "description": "April 客户定制 Debug + 全模块测试",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-april-tests",
+      "binaryDir": "${sourceDir}/build-April-tests",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTS": "ON",
@@ -51,22 +51,22 @@
       }
     },
     {
-      "name": "aprilx",
+      "name": "AprilX",
       "displayName": "AprilX Config",
       "description": "AprilX 客户定制 Release 构建",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-aprilx",
+      "binaryDir": "${sourceDir}/build-AprilX",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "UI_CUSTOMER": "AprilX"
       }
     },
     {
-      "name": "aprilx-tests",
+      "name": "AprilX-tests",
       "displayName": "AprilX with Tests",
       "description": "AprilX 客户定制 Debug + 全模块测试",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-aprilx-tests",
+      "binaryDir": "${sourceDir}/build-AprilX-tests",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTS": "ON",
@@ -138,23 +138,23 @@
       "configuration": "Debug"
     },
     {
-      "name": "april",
-      "configurePreset": "april",
+      "name": "April",
+      "configurePreset": "April",
       "configuration": "Release"
     },
     {
-      "name": "april-tests",
-      "configurePreset": "april-tests",
+      "name": "April-tests",
+      "configurePreset": "April-tests",
       "configuration": "Debug"
     },
     {
-      "name": "aprilx",
-      "configurePreset": "aprilx",
+      "name": "AprilX",
+      "configurePreset": "AprilX",
       "configuration": "Release"
     },
     {
-      "name": "aprilx-tests",
-      "configurePreset": "aprilx-tests",
+      "name": "AprilX-tests",
+      "configurePreset": "AprilX-tests",
       "configuration": "Debug"
     },
     {
@@ -179,8 +179,8 @@
       }
     },
     {
-      "name": "april-tests",
-      "configurePreset": "april-tests",
+      "name": "April-tests",
+      "configurePreset": "April-tests",
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true
@@ -191,8 +191,8 @@
       }
     },
     {
-      "name": "aprilx-tests",
-      "configurePreset": "aprilx-tests",
+      "name": "AprilX-tests",
+      "configurePreset": "AprilX-tests",
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true

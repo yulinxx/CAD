@@ -11,7 +11,7 @@
 启动时的授权闸门在
 [`Main/Src/Runtime/LicensingBootstrap.cpp`](../Runtime/LicensingBootstrap.cpp)；
 功能授权集（features）的消费在
-[`UiCad/src/UI/ClientConfig/UiFeatureGate.h`](../../../UiCad/src/UI/ClientConfig/UiFeatureGate.h)。
+`UiCad/src/UI/Services/UiFeatureGate.h`。
 
 本文覆盖两层内容：**使用流程**（用户看到什么、怎么激活）与**代码逻辑**（谁调用谁、数据存在哪、校验怎么走）。
 
@@ -30,8 +30,9 @@
 | `Licensing/License/Src/LicenseThrottle.cpp` | 激活失败节流（指数退避 + 硬锁定） |
 | `Licensing/License/Src/StrEncrypt.h` | 编译期字符串加密（内嵌公钥、错误文案） |
 | `Licensing/License/Src/KeygenTool.cpp` | RSA 密钥对生成 / 注册码签名实现（签发侧，不随主程序分发） |
-| `UiCad/src/UI/ClientConfig/UiFeatureGate.cpp` | features 字符串 → 功能白名单；菜单/工具栏按此过滤 |
-| `UiCad/src/UI/ClientConfig/UiConfigSelfCheck.cpp` | 启动自检：JSON 配置 / 编译开关 / License 三侧交叉核对 |
+| `UiCad/src/UI/Services/UiFeatureGate.cpp` | features 字符串 → 功能白名单；菜单/工具栏按此过滤 |
+
+> 原 `UiCad/src/UI/ClientConfig/UiConfigSelfCheck.cpp` 启动自检已随旧 `ClientConfig` 目录移除，当前仓库不再有该类。
 
 C ABI 契约见 [`LicenseDLL.h`](../../../Licensing/License/Include/License/LicenseDLL.h)，
 签发侧 API 见 [`LicenseKeygen.h`](../../../Licensing/License/Include/License/LicenseKeygen.h)。
@@ -292,9 +293,8 @@ C ABI 包装 `Trial_Check(int* remainingDays)`：
 
 消费方：
 
-- `UiLayoutBuilder`（约第 47 行）构建菜单/工具栏时用 `UiFeatureGate::isAllowed(feature)` 决定是否出现。
-- `UiConfigSelfCheck` 在启动后做「JSON 声明了 feature / 编译开关是否编进来 / License 是否授权」三侧交叉，
-  日志前缀 `[ConfigSelfCheck]`，用于排查「授权了但点了没反应」。
+- `UiFeatureGate::isAllowed(feature)` 由菜单/工具栏构建与过滤路径调用，决定该项是否出现。
+- 原 `UiConfigSelfCheck` 的「JSON 声明 feature / 编译开关 / License」三侧自检已随旧 `ClientConfig` 目录移除。
 
 试用模式下 `UiFeatureGate` 被显式置为无限制，因此试用用户能看到全部功能。
 

@@ -1,4 +1,4 @@
-#include "UiCad/Algorithms/Array/ArrayAlgorithmSlice.h"
+#include "ArrayAlgorithmSlice.h"
 
 #include "Engine2D/Algorithm/ArrayAlgorithm.h"
 #include "Engine2D/Core/DocumentTransaction.h"
@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace CadUi
+namespace Apr
 {
     namespace
     {
@@ -435,4 +435,4 @@ namespace CadUi
         if (const auto output = std::dynamic_pointer_cast<ArrayOutputPayload>(result.outputPayload))
             output->entities.clear();
     }
-}  // namespace CadUi
+}  // namespace Apr

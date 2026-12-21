@@ -23,7 +23,7 @@ public:
     CadUi::IImportExport& files() override { return m_null.files(); }
     CadUi::IViewService& view() override { return m_null.view(); }
     CadUi::ISafetyService& safety() override { return m_null.safety(); }
-    CadUi::ILaserJobService& laserJobs() override { return m_null.laserJobs(); }
+    CadUi::ILaserJobService* laserJobs() override { return m_null.laserJobs(); }
     CadUi::IKitFactory& kit() override { return m_null.kit(); }
     AA::ICommandCatalog& commandCatalog() override { return m_null.commandCatalog(); }
     AA::ICommandInvoker& commandInvoker() override { return m_null.commandInvoker(); }
@@ -34,6 +34,10 @@ public:
     CadUi::IAlgorithmHost& algorithms() override { return m_null.algorithms(); }
     CadUi::IMultiDocumentHost& multiDocument() override { return m_null.multiDocument(); }
     CadUi::ISceneBinding& sceneBinding() override { return m_null.sceneBinding(); }
+    CadUi::ISceneTree2D& sceneTree2D() override { return m_null.sceneTree2D(); }
+    CadUi::ISceneTreeEvents2D& sceneTreeEvents2D() override { return m_null.sceneTreeEvents2D(); }
+    CadUi::ISceneTree3D& sceneTree3D() override { return m_null.sceneTree3D(); }
+    CadUi::ISceneTreeEvents3D& sceneTreeEvents3D() override { return m_null.sceneTreeEvents3D(); }
 
     SceneDocument2D* document2D() override { return nullptr; }
     OperationBus* operationBus2D() override { return nullptr; }

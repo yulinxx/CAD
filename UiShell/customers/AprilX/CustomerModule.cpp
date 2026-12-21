@@ -17,6 +17,7 @@
 #include "UiShell/Contract/IRuntimeBinding.h"
 #include "UiShell/Assembly/IShellRuntime.h"
 #include "UiDialogs/AboutDialogs.h"
+#include "UiDialogs/FileDialogs.h"
 
 #include "bridge/AprilXBridge.h"
 #include "commands/AprilXCommandSink.h"
@@ -35,16 +36,21 @@
 #include <QApplication>
 
 #include "AppPathManager.h"
-#include "Runtime/LicensingBootstrap.h"
+#include "Main/Src/Runtime/LicensingBootstrap.h"
+#include "UiCad/Client/FileDropHandler.h"
 #include "UiCad/ProductStartup.h"
+#include "UiCad/Services.h"
 #include "UiCad/Ports/CompositionPorts.h"
+#include "UiCad/MultiDocument.h"
 #include "Ut/FileUtils.h"
 #include "composition/CadComposition.h"
 #include "ports/CadCommandPort.h"
 #include "ports/CadDocumentViewportFactory.h"
 #include "ports/CadLaserProcessPort.h"
 #include "ports/CadSceneBindingPort.h"
+#include "ports/FileDropHandlerAdapter.h"
 #include "UiCad/Ports/ICadViewport.h"
+#include "UiCad/MultiDocWiring.h"
 #include "UiCad/Runtime.h"
 #endif
 
@@ -120,6 +126,9 @@ namespace AprX
             CadSceneBindingPort scenePort;
             CadLaserJobTransport laserTransport;
             CadLaserProcessPort laserPort;
+            // 文件拖放导入：共享 handler + 外壳 drop 路由器的契约适配（与 April 同款）。
+            CadUi::FileDropHandler fileDropHandler;
+            FileDropHandlerAdapter dropAdapter{ fileDropHandler };
 #else
             NullCadCommandPort cadPort;
             NullSceneBindingPort scenePort;
@@ -137,6 +146,9 @@ namespace AprX
             // 外壳运行时可能先于本部件销毁：回调先查令牌并读当前 runtime 指针（April 同款做法）。
             std::shared_ptr<bool> alive = std::make_shared<bool>(true);
             AA::IShellRuntime* runtime = nullptr;
+            // S3 ③：生命周期回调统一经公共回调面注册/更新（保留已登记字段后整体推送）。
+            CadUi::DocumentLifecycleCallbacks lifecycleCallbacks;
+            AA::IShellRuntime* dropRegisteredWith = nullptr;  // dropAdapter 已注册的宿主
             QMetaObject::Connection statusConnection;
             ApplicationCloseFilter* closeFilter = nullptr;
             QPointer<QWidget> closeFilterHost;
@@ -144,9 +156,15 @@ namespace AprX
             ~ModuleParts() override
             {
                 *alive = false;
-                // 回调捕获本客户的文档仓库，必须在成员开始析构前解除。
+                // 回调捕获本客户的文档仓库/端口，必须在成员开始析构前解除；
+                // Runtime 析构 remove() 会同步触发 contextReleasing，不能留悬空回调。
+#if APRILX_WITH_CAD_APPLICATION
                 if (cadWiring.ports)
                     cadWiring.ports->setWorkbenchIdProvider({});
+                // S3 ③：回调经公共生命周期回调面解除；MultiDocService 内部观察者不受影响。
+                if (cadWiring.services)
+                    cadWiring.services->multiDocument().setLifecycleCallbacks({});
+#endif
             }
 
             void destroy() override
@@ -190,6 +208,20 @@ namespace AprX
                 // 外壳运行时晚于客户模块创建；解绑时显式清空，避免 Runtime 留下悬空宿主指针。
                 if (cadRuntime)
                     cadRuntime->setShellHost(shellRuntime);
+                // 拖放 handler 注册/撤下：记录已注册宿主，重绑时先从旧宿主撤下，避免路由器
+                // 持有悬空 handler（与 April 同一契约）。
+                if (shellRuntime)
+                    registerDropHandler(shellRuntime);
+                else
+                    unregisterDropHandler();
+                // S9：文件选择统一走 shell 对话框注册表（dialog.file.open）；端口不触碰
+                // QFileDialog，父窗口由 shell 解析（openDialog 传 nullptr 时回退 shell 窗口）。
+                if (shellRuntime)
+                    cadPort.setImportDialogCallback([this](const QString& title, const QString& filter) {
+                        return openImportFileDialog(title, filter);
+                    });
+                else
+                    cadPort.setImportDialogCallback({});
 #endif
                 if (!shellRuntime)
                 {
@@ -236,17 +268,20 @@ namespace AprX
                                     return;
                                 }
                             }
-                            cadPort.setConnected(false);
-                            laserPort.setSceneStore(nullptr);
                             scenePort.refreshActiveContext();
-                            DocumentSceneStore& store = cadViewportFactory.sceneStore();
-                            store.shutdownCompleted = [this, requestWindowClose]() {
-                                cadPort.setSceneStore(nullptr);
-                                scenePort.refreshActiveContext();
-                                bridge.completeApplicationClose();
-                                requestWindowClose();
-                            };
-                            store.beginShutdown();
+                            // S3 ③：关停编排经公共回调面 + IActiveSceneAccess::beginShutdown，
+                            // 保留此前已登记的生命周期回调，只补 shutdownCompleted。
+                            if (cadWiring.services)
+                            {
+                                lifecycleCallbacks.shutdownCompleted = [this, requestWindowClose]() {
+                                    cadPort.setActiveSceneAccess(nullptr);
+                                    scenePort.refreshActiveContext();
+                                    bridge.completeApplicationClose();
+                                    requestWindowClose();
+                                };
+                                cadWiring.services->multiDocument().setLifecycleCallbacks(lifecycleCallbacks);
+                                cadWiring.services->activeSceneAccess().beginShutdown();
+                            }
 #else
                             bridge.completeApplicationClose();
                             requestWindowClose();
@@ -263,6 +298,47 @@ namespace AprX
                 if (DocumentSession* active = documents.activeDocument())
                     runtime->setActiveWorkbenchId(active->kindText());
             }
+
+            // S3 ③：经公共生命周期回调面注册/更新（保留已登记字段后整体推送）。
+            void pushLifecycleCallbacks()
+            {
+                if (cadWiring.services)
+                    cadWiring.services->multiDocument().setLifecycleCallbacks(lifecycleCallbacks);
+            }
+
+            // S9：文件选择统一走 shell 对话框注册表（dialog.file.open）；父窗口由 shell 解析
+            // （openDialog 传 nullptr 时回退 shell 窗口），客户不再取 activeWindow。
+            QString openImportFileDialog(const QString& title, const QString& filter)
+            {
+                if (!runtime)
+                    return QString();
+                const AA::DialogResult result = runtime->openDialog(AA::filedialog::kFileOpenDlgId, nullptr,
+                    {{QString::fromLatin1(AA::filedialog::Param::Title), title},
+                        {QString::fromLatin1(AA::filedialog::Param::Filter), filter}});
+                if (result.status != AA::DialogResult::Accepted)
+                    return QString();
+                return result.data.value(QString::fromLatin1(AA::filedialog::Result::FilePath)).toString();
+            }
+
+#if APRILX_WITH_CAD_APPLICATION
+            void registerDropHandler(AA::IShellRuntime* shellRuntime)
+            {
+                if (dropRegisteredWith == shellRuntime)
+                    return;
+                unregisterDropHandler();
+                shellRuntime->setDropHandler(&dropAdapter);
+                dropRegisteredWith = shellRuntime;
+            }
+
+            void unregisterDropHandler()
+            {
+                if (dropRegisteredWith)
+                {
+                    dropRegisteredWith->setDropHandler(nullptr);
+                    dropRegisteredWith = nullptr;
+                }
+            }
+#endif
         };
     }  // namespace
 }  // namespace AprX
@@ -350,19 +426,121 @@ namespace AA
         // 组合根的唯一 owner 是 CadUi::Runtime：客户只创建/持有 Runtime，
         // 再从它产出的 Services 取 CAD 能力，不自建或查找进程级组合根。
         parts->cadRuntime.reset(CadUi::createRuntime());
-        // 装配 Runtime 并注入真实视口工厂/命令端口；失败回退占位面（工厂内部已处理）。
+        // 装配 Runtime 并注入真实视口工厂/命令端口；build 成功后由 buildAndWireCad
+        // 在真实 Services 上 attach 视口工厂；失败则回退占位面（工厂内部已处理）。
         if (parts->cadRuntime)
             AprX::buildAndWireCad(parts->cadWiring, *parts->cadRuntime, parts->cadPort, parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
-        parts->bridge.setCloseGuard(&parts->cadViewportFactory.sceneStore().lifecycleHost());
+        if (parts->cadRuntime)
+        {
+            auto* docs = &parts->documents;
+            CadUi::bindMultiDocumentIdentity(parts->cadRuntime->services(),
+                [docs]() { return docs->activeDocumentId(); },
+                [docs](const QString& id) { return docs->containsDocument(id); },
+                [docs](const QString& id) { return docs->isThreeD(id); });
+            QStringList ids;
+            for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
+            CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                [docs](const QString& id) { return docs->isThreeD(id); });
+        }
+        {
+            // S3 ③：关闭闸门原因经公共窄接口查询，不再取 store->lifecycleHost()。
+            auto* sceneAccess = parts->cadWiring.services
+                ? &parts->cadWiring.services->activeSceneAccess() : nullptr;
+            parts->bridge.setCloseGuard([sceneAccess](const QString& id) {
+                return sceneAccess ? sceneAccess->closeBlockReason(id) : QString();
+            });
+        }
         parts->cadViewportFactory.setBridge(&parts->bridge);
-        parts->cadPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
-        parts->cadPort.setConnected(true);
+        if (parts->cadRuntime)
+            parts->cadPort.attach(*parts->cadRuntime);
         parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
             const QString& documentId, const QString& commandId) {
             CadPorts::ICadViewport* viewport = factory->viewportForDocument(documentId);
             return viewport && viewport->setActiveTool(commandId);
         });
+        // 文件拖放与导入后处理：拖放经活动文档的场景访问口导入（多文档）；导入成功后
+        // 排队适配目标视口并刷新场景绑定（与 April 同一 UX）。
+        if (parts->cadRuntime)
+        {
+            CadUi::Services& services = parts->cadRuntime->services();
+            parts->fileDropHandler.setServices(&services);
+            const auto syncDropWorkbench = [parts]() {
+                const QString activeId = parts->documents.activeDocumentId();
+                const bool threeD = !activeId.isEmpty() && parts->documents.isThreeD(activeId);
+                parts->fileDropHandler.setCurrentWorkbenchId(
+                    threeD ? QStringLiteral("3D") : QStringLiteral("2D"));
+            };
+            syncDropWorkbench();
+            QObject::connect(&parts->documents, &AprX::DocumentManager::activeChanged,
+                &parts->fileDropHandler, [syncDropWorkbench](int) { syncDropWorkbench(); });
+            QObject::connect(&parts->documents, &AprX::DocumentManager::documentChanged,
+                &parts->fileDropHandler, [syncDropWorkbench](const QString&) { syncDropWorkbench(); });
+            QObject::connect(&parts->documents, &AprX::DocumentManager::documentCreated,
+                &parts->fileDropHandler, [syncDropWorkbench](const QString&) { syncDropWorkbench(); });
+
+            const auto aliveToken = parts->alive;
+            const auto schedulePostImport = [parts, aliveToken](const QString& documentId,
+                                                                const QString& workbenchId) {
+                if (!*aliveToken)
+                    return;
+                QTimer::singleShot(0, &parts->bridge, [parts, aliveToken, documentId, workbenchId]() {
+                    if (!*aliveToken || !parts->documents.containsDocument(documentId))
+                        return;
+                    // 3D 内容导入到 2D 文档时切换文档维度以展示导入结果（对应 April 切换工作台）。
+                    if (!workbenchId.isEmpty())
+                    {
+                        const bool want3D = workbenchId == QLatin1String("3D");
+                        if (want3D != parts->documents.isThreeD(documentId))
+                        {
+                            parts->documents.setKind(documentId,
+                                want3D ? AprX::DocumentKind::ThreeD : AprX::DocumentKind::TwoD);
+                        }
+                    }
+                    if (CadPorts::ICadViewport* viewport = parts->cadViewportFactory.viewportForDocument(documentId))
+                        viewport->zoomToSelection();
+                    if (parts->documents.activeDocumentId() == documentId)
+                        parts->scenePort.refreshActiveContext();
+                });
+            };
+            parts->cadPort.setPostImportCallback(schedulePostImport);
+
+            parts->fileDropHandler.setDocumentImportCallback(
+                [parts, schedulePostImport](const QString& filePath, bool isImage, const QPointF& anchorWorld) {
+                    CadUi::ImportResult result;
+                    if (!parts->cadRuntime)
+                    {
+                        result.error = QStringLiteral("CAD runtime is unavailable.");
+                        return result;
+                    }
+                    const QString documentId = parts->documents.activeDocumentId();
+                    if (documentId.isEmpty())
+                    {
+                        result.error = QStringLiteral("No active document.");
+                        return result;
+                    }
+                    QString error;
+                    QString workbenchId;
+                    CadUi::IActiveSceneAccess& access = parts->cadRuntime->services().activeSceneAccess();
+                    bool ok = false;
+                    if (isImage)
+                    {
+                        ok = access.importImageAtGuarded(documentId, filePath, anchorWorld.x(), anchorWorld.y(), &error);
+                        if (ok)
+                            workbenchId = QStringLiteral("2D");
+                    }
+                    else
+                    {
+                        ok = access.importFileGuarded(documentId, filePath, &error, &workbenchId);
+                    }
+                    result.ok = ok;
+                    result.error = error;
+                    result.workbenchId = workbenchId;
+                    if (ok)
+                        schedulePostImport(documentId, workbenchId);
+                    return result;
+                });
+        }
         if (parts->cadRuntime)
         {
             parts->scenePort.attach(*parts->cadRuntime);
@@ -371,39 +549,66 @@ namespace AA
             parts->laserTransport.attach(parts->cadRuntime->services());
             parts->laserPort.setJobTransport(&parts->laserTransport);
         }
-        parts->scenePort.setSceneStore(&parts->cadViewportFactory.sceneStore());
         // 禁止沿用组合根场景的填充回调；首个活动文档 context 就绪后再绑定。
-        parts->cadViewportFactory.sceneStore().unbindFillGeometry();
+        if (parts->cadRuntime)
+            parts->cadRuntime->services().activeSceneAccess().unbindFillGeometry();
         QObject::connect(&parts->documents, &AprX::DocumentManager::activeChanged, &parts->scenePort,
             [parts]() {
+                if (parts->cadRuntime)
+                {
+                    auto* docs = &parts->documents;
+                    QStringList ids;
+                    for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
+                    CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                        [docs](const QString& id) { return docs->isThreeD(id); });
+                }
                 parts->scenePort.refreshActiveContext();
-                parts->cadViewportFactory.sceneStore().rebindActiveFillGeometry();
+                if (parts->cadRuntime)
+                    parts->cadRuntime->services().activeSceneAccess().rebindActiveFillGeometry();
                 const QString activeId = parts->documents.activeDocumentId();
                 if (!activeId.isEmpty() && !parts->documents.isThreeD(activeId))
                     parts->cadViewportFactory.activateDocument(activeId);
             });
-        parts->cadViewportFactory.sceneStore().contextCreated = [parts](const QString& id) {
+        QObject::connect(&parts->documents, &AprX::DocumentManager::documentChanged, &parts->scenePort,
+            [parts](const QString& id) {
+                if (!parts->cadRuntime)
+                    return;
+                auto* docs = &parts->documents;
+                QStringList ids;
+                for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
+                CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                    [docs](const QString& sid) { return docs->isThreeD(sid); });
+                if (id == docs->activeDocumentId())
+                {
+                    parts->cadRuntime->services().activeSceneAccess().rebindActiveFillGeometry();
+                    parts->scenePort.refreshActiveContext();
+                }
+            });
+        // S3 ③：生命周期回调经公共回调面注册；MultiDocService 内部观察者由其自行保留，
+        // 不再手动链式包 previous*。
+        parts->lifecycleCallbacks.contextCreated = [parts](const QString& id) {
             if (id == parts->documents.activeDocumentId())
             {
                 parts->scenePort.refreshActiveContext();
-                parts->cadViewportFactory.sceneStore().rebindActiveFillGeometry();
+                if (parts->cadRuntime)
+                    parts->cadRuntime->services().activeSceneAccess().rebindActiveFillGeometry();
                 if (!parts->documents.isThreeD(id))
                     parts->cadViewportFactory.activateDocument(id);
             }
         };
-        parts->cadViewportFactory.sceneStore().context3DReady = [parts](const QString& id) {
+        parts->lifecycleCallbacks.context3DReady = [parts](const QString& id) {
             if (parts->documents.activeDocumentId() == id)
                 parts->scenePort.refreshActiveContext();
         };
-        parts->cadViewportFactory.sceneStore().contextReleasing = [scenePort = &parts->scenePort](const QString&) {
+        parts->lifecycleCallbacks.contextReleasing = [scenePort = &parts->scenePort](const QString&) {
             scenePort->refreshActiveContext();
         };
-        parts->cadViewportFactory.sceneStore().documentDirtyChanged = [documents = &parts->documents](
+        parts->lifecycleCallbacks.documentDirtyChanged = [documents = &parts->documents](
             const QString& id, bool dirty) {
             if (AprX::DocumentSession* session = documents->documentById(id))
                 session->setDirty(dirty);
         };
-        parts->laserPort.setSceneStore(&parts->cadViewportFactory.sceneStore());
+        parts->pushLifecycleCallbacks();
 #endif
         parts->bridge.setSceneBindingPort(&parts->scenePort);
 
@@ -423,7 +628,8 @@ namespace AA
             &parts->bridge, [parts](const QString& documentId) {
 #if APRILX_WITH_CAD_APPLICATION
                 // 先移出公开解析表；视口拆除与算法计数归零后才排队删除 context。
-                parts->cadViewportFactory.sceneStore().closeDocument(documentId);
+                if (parts->cadRuntime)
+                    parts->cadRuntime->services().multiDocument().closeDocument(documentId);
 #else
                 Q_UNUSED(documentId);
 #endif

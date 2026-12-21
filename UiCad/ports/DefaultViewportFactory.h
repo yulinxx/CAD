@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ICadViewport.h"
+#include "UiCad/Ports/ICadViewport.h"
 #include "Viewport3DServices.h"
 
 #include <functional>
@@ -22,8 +22,8 @@ namespace Eg
 namespace CadPorts
 {
     // 默认 2D/3D viewport factory：UI 只拿 CadPorts::ICadViewport。
-    //   create2D -> CadPorts::RenderViewport2DAdapter (AprilUi::RenderViewport2D 藏后)
-    //   create3D -> CadPorts::Viewport3DAdapter       (AprilUi::Viewport3D + RenderWidget3DAdapter 藏后)
+    //   create2D -> CadPorts::RenderViewport2DAdapter (RenderViewport2D 藏后)
+    //   create3D -> CadPorts::Viewport3DAdapter       (Viewport3D + RenderWidget3DAdapter 藏后)
     // 算法层注入留 adapter；UiShell 不知道 RenderViewport2D/Viewport3D。
     class DefaultViewportFactory final : public IViewportFactory
     {
@@ -31,7 +31,7 @@ namespace CadPorts
         std::unique_ptr<ICadViewport> create2D(QWidget* parent) override;
         std::unique_ptr<ICadViewport> create3D(QWidget* parent) override;
 
-        // 低耦合：服务来自 AprilCore；create2D 时转发给 RenderViewport2D（不暴露 raw 给 UiShell）。
+        // 低耦合：服务来自组合根；create2D 时转发给 RenderViewport2D（不暴露 raw 给 UiShell）。
         void setSceneDocument2D(::SceneDocument2D* document) { m_sceneDocument2D = document; }
         void setOperationBus(::OperationBus* bus) { m_operationBus = bus; }
         void setSelectionService(::ISelectionService* service) { m_selectionService = service; }
@@ -46,7 +46,7 @@ namespace CadPorts
         // 3D：文档/相机随工厂存活；创建视口时注入，避免切换 3D 得到空视口。
         void setSceneManager3D(::Eg::SceneManager3D* sceneManager) { m_services3D.setSceneManager(sceneManager); }
 
-        // April 默认使用工厂拥有的 3D 服务包；多文档客户可注入按文档拥有的借用包。
+        // 默认使用工厂拥有的 3D 服务包；多文档场景可注入按文档拥有的借用包。
         void setServices3D(Viewport3DServices* services) { m_borrowedServices3D = services; }
         Viewport3DServices& services3D() { return m_borrowedServices3D ? *m_borrowedServices3D : m_services3D; }
         const Viewport3DServices& services3D() const

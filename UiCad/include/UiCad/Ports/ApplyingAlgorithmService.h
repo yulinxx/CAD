@@ -80,6 +80,19 @@ namespace CadPorts
                 m_algorithmRevisionSources.insert(algorithmId, source);
         }
 
+        // 批 0（4g）：applier 与修订号按 documentId 解析到目标文档（多文档落库不串文档）。
+        // 优先级：按 algorithmId 注册 > 按 documentId 解析 > 全局设置。
+        using DocumentApplierResolver = std::function<AA::IResultApplier*(const QString& documentId)>;
+        using DocumentRevisionResolver = std::function<quint64(const QString& documentId)>;
+        void setDocumentApplierResolver(DocumentApplierResolver resolver)
+        {
+            m_documentApplierResolver = std::move(resolver);
+        }
+        void setDocumentRevisionResolver(DocumentRevisionResolver resolver)
+        {
+            m_documentRevisionResolver = std::move(resolver);
+        }
+
         // UI 生命周期守卫：对象销毁后丢弃排队回调。默认守卫 QCoreApplication。
         void setCallbackGuard(QObject* guard) { m_callbackGuard = QPointer<QObject>(guard); }
 
@@ -110,6 +123,8 @@ namespace CadPorts
         AA::IResultApplier* m_applier = nullptr;
         QHash<QString, AA::IResultApplier*> m_algorithmAppliers;
         QHash<QString, AA::IDocumentRevisionSource*> m_algorithmRevisionSources;
+        DocumentApplierResolver m_documentApplierResolver;
+        DocumentRevisionResolver m_documentRevisionResolver;
         QHash<QString, ContextCompute> m_algorithms;
         QHash<QString, std::shared_ptr<Pending>> m_pending;   // 按 taskId；已完成/取消移除
         QSet<QString> m_activeTaskIds;                         // 同一时刻不得重复

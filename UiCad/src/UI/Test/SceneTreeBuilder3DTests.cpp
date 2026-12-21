@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 
 #include "SceneTreeBuilder3D.h"
-#include "SceneTreeModel3D.h"
+#include "UiCad/Kit/SceneTreeModel3D.h"
 
 #include "Engine3D/SceneManager3D.h"
 #include "Engine3D/Edit/SceneWriteGateway3D.h"

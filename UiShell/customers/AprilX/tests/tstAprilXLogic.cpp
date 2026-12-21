@@ -3,7 +3,8 @@
 #include "bridge/AprilXBridge.h"
 #include "commands/Commands.h"
 #include "laser/LaserJobController.h"
-#include "model/DocumentLifecycle.h"
+#include "UiCad/src/MultiDoc/DocumentLifecycle.h"
+#include "UiCad/DocumentIdentity.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/ILaserProcessPort.h"
@@ -33,7 +34,7 @@ namespace
         int previews = 0;
     };
 
-    class FakeCloseGuard final : public AprX::IDocumentCloseGuard
+    class FakeCloseGuard final : public CadUi::IDocumentCloseGuard
     {
     public:
         QString reason;
@@ -240,7 +241,7 @@ private slots:
         AprX::AprilXBridge bridge;
         FakeCloseGuard guard;
         bridge.setDocumentManager(&docs);
-        bridge.setCloseGuard(&guard);
+        bridge.setCloseGuard([&guard](const QString& id) { return guard.closeBlockReason(id); });
         const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
 
         guard.reason = QStringLiteral("Import in progress");
@@ -286,7 +287,7 @@ private slots:
         AprX::AprilXBridge bridge;
         FakeCloseGuard guard;
         bridge.setDocumentManager(&docs);
-        bridge.setCloseGuard(&guard);
+        bridge.setCloseGuard([&guard](const QString& id) { return guard.closeBlockReason(id); });
         QSignalSpy confirmed(&bridge, &AprX::AprilXBridge::applicationCloseConfirmed);
 
         const QString a = docs.createDocument(AprX::DocumentKind::TwoD);
@@ -321,7 +322,7 @@ private slots:
         AprX::AprilXBridge bridge;
         FakeCloseGuard guard;
         bridge.setDocumentManager(&docs);
-        bridge.setCloseGuard(&guard);
+        bridge.setCloseGuard([&guard](const QString& id) { return guard.closeBlockReason(id); });
         QSignalSpy confirmed(&bridge, &AprX::AprilXBridge::applicationCloseConfirmed);
 
         QVERIFY(bridge.prepareApplicationClose());
@@ -340,7 +341,7 @@ private slots:
         AprX::AprilXBridge cancelBridge;
         FakeCloseGuard cancelGuard;
         cancelBridge.setDocumentManager(&cancelDocs);
-        cancelBridge.setCloseGuard(&cancelGuard);
+        cancelBridge.setCloseGuard([&cancelGuard](const QString& id) { return cancelGuard.closeBlockReason(id); });
         const QString id = cancelDocs.createDocument(AprX::DocumentKind::TwoD);
         cancelDocs.markDirty(id, true);
         QVERIFY(!cancelBridge.prepareApplicationClose());
@@ -352,9 +353,9 @@ private slots:
 
     void lifecycleReleasesOnlyAfterViewportAndTasksFinish()
     {
-        AprX::DocumentLifecycleHost host;
-        QSignalSpy released(&host, &AprX::DocumentLifecycleHost::releaseConfirmed);
-        AprX::DocumentLifecycle* item = host.registerDocument(QStringLiteral("doc-1"), 7);
+        CadUi::DocumentLifecycleHost host;
+        QSignalSpy released(&host, &CadUi::DocumentLifecycleHost::releaseConfirmed);
+        CadUi::DocumentLifecycle* item = host.registerDocument(QStringLiteral("doc-1"), 7);
         QVERIFY(item != nullptr);
         QCOMPARE(item->generation(), quint64(7));
 
@@ -398,8 +399,8 @@ private slots:
 
     void lifecycleAllowsCloseWithoutViewportAndTracksSyncOperations()
     {
-        AprX::DocumentLifecycleHost host;
-        QSignalSpy released(&host, &AprX::DocumentLifecycleHost::releaseConfirmed);
+        CadUi::DocumentLifecycleHost host;
+        QSignalSpy released(&host, &CadUi::DocumentLifecycleHost::releaseConfirmed);
         host.registerDocument(QStringLiteral("doc-2"), 1);
 
         QVERIFY(host.beginSynchronousOperation(QStringLiteral("doc-2")));
@@ -423,8 +424,8 @@ private slots:
 
     void lifecycleQueuedReleaseRejectsStaleGeneration()
     {
-        AprX::DocumentLifecycleHost host;
-        QSignalSpy released(&host, &AprX::DocumentLifecycleHost::releaseConfirmed);
+        CadUi::DocumentLifecycleHost host;
+        QSignalSpy released(&host, &CadUi::DocumentLifecycleHost::releaseConfirmed);
         host.registerDocument(QStringLiteral("doc-generation"), 3);
         host.closeDocument(QStringLiteral("doc-generation"));
 

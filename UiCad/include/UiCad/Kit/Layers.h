@@ -6,7 +6,7 @@ namespace CadUi
 {
 class Services;
 
-// 创建右侧图层色块条：内部绑定 ILayerService，并处理单击/双击语义。
-// 返回的控件归 parent 所有。
+// 共享图层面板 kit：构造右侧图层色块条并在 UiCad 内部完成数据源与图层端口接线。
+// 客户只拿 QWidget*，不直接接触 LayerManager / QtLayerManagerBridge。
 QWidget* createLayerColorBar(QWidget* parent, Services& services);
-} // namespace CadUi
+}  // namespace CadUi

@@ -1,6 +1,6 @@
 #include "Services/ViewAdapter.h"
 
-#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "../ports/DefaultViewportFactory.h"
 
 #include <cassert>
 
@@ -44,11 +44,6 @@ void ViewAdapter::setContextMenuHandler3D(std::function<void(const QPoint&)> han
         dvf->setContextMenuHandler3D(m_ctx3d);
 }
 
-void ViewAdapter::setWorkbenchIdProvider(std::function<QString()> provider)
-{
-    m_workbenchIdProvider = std::move(provider);
-}
-
 bool ViewAdapter::isToggleEnabled(const QString& toggle) const
 {
     return m_toggleQuery ? m_toggleQuery(toggle) : false;
@@ -73,5 +68,25 @@ void ViewAdapter::setToggleQuery(ToggleQuery query)
 void ViewAdapter::setActionHandler(ActionHandler handler)
 {
     m_actionHandler = std::move(handler);
+}
+
+bool ViewAdapter::isAvailable() const
+{
+    return m_availableQuery ? m_availableQuery() : false;
+}
+
+bool ViewAdapter::isThreeD() const
+{
+    return m_threeD;
+}
+
+void ViewAdapter::setThreeD(bool threeD)
+{
+    m_threeD = threeD;
+}
+
+void ViewAdapter::setAvailableQuery(AvailableQuery query)
+{
+    m_availableQuery = std::move(query);
 }
 } // namespace CadUi

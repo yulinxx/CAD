@@ -260,34 +260,11 @@ endforeach()
 # 任一文件超过自己的上限、或总量超过 52，立即失败。要调整上限必须先删除等量
 # 旧 include 并经 review。
 # 测试目录不计入（与 Task 19 的结构验收口径一致：rg -v '/tests/'）。
-set(_customer_engine_debt
-    "customers/April/CompositionRoot.cpp"
-    "customers/April/algorithm/ArrayAlgorithmSlice.cpp"
-    "customers/April/algorithm/ArrayAlgorithmSlice.h"
-    "customers/April/algorithm/ArrayRevisionSource.h"
-    "customers/April/ports/CommandStateBridge.cpp"
-    "customers/April/ports/CompositionRootAdapter.cpp"
-    "customers/April/ports/FileDropHandler.cpp"
-    "customers/April/ports/SceneTreeBinding.cpp"
-    "customers/April/ports/SceneTreeDataSource.cpp"
-    "customers/AprilX/ports/CadSceneBindingPort.cpp"
-    "customers/AprilX/ports/DocumentOperationBindings.cpp"
-    "customers/AprilX/ports/DocumentSceneStore.cpp")
+# P1 WP2/WP3：April/AprilX 客户侧 Engine include 已清零。
+set(_customer_engine_debt)
 
 # 逐文件计数基线（与上面的白名单一一对应，见文件头说明）。格式：路径=上限。
-set(_customer_engine_debt_caps
-    "customers/April/CompositionRoot.cpp=6"
-    "customers/April/algorithm/ArrayAlgorithmSlice.cpp=4"
-    "customers/April/algorithm/ArrayAlgorithmSlice.h=3"
-    "customers/April/algorithm/ArrayRevisionSource.h=1"
-    "customers/April/ports/CommandStateBridge.cpp=1"
-    "customers/April/ports/CompositionRootAdapter.cpp=6"
-    "customers/April/ports/FileDropHandler.cpp=4"
-    "customers/April/ports/SceneTreeBinding.cpp=5"
-    "customers/April/ports/SceneTreeDataSource.cpp=5"
-    "customers/AprilX/ports/CadSceneBindingPort.cpp=6"
-    "customers/AprilX/ports/DocumentOperationBindings.cpp=2"
-    "customers/AprilX/ports/DocumentSceneStore.cpp=8")
+set(_customer_engine_debt_caps)
 
 # 只减不增的硬上限：当前 13 条。新增债务必须同时删除旧条目（review 把关）。
 list(LENGTH _customer_engine_debt _customer_engine_debt_count)
@@ -298,7 +275,7 @@ endif()
 
 # 逐文件/总量计数上限：文件白名单不能阻止同一文件内继续加 include。
 set(_customer_engine_debt_total 0)
-set(_customer_engine_debt_total_cap 52)
+set(_customer_engine_debt_total_cap 0)
 
 file(GLOB_RECURSE _UI_customer_files "${UI_SOURCE_DIR}/customers/*")
 list(FILTER _UI_customer_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
@@ -463,28 +440,72 @@ endforeach()
 # P3 WP1：客户边界棘轮（不改变代码，只冻结存量）
 # ============================================================
 
-# 客户生产代码不得 include UiCad 内部源码目录（UiCad/src|ports|commands 小写路径）。
+# 客户生产代码不得新增 include UiCad 内部源码目录（UiCad/src|ports|commands 小写路径）。
 # 公共头 UiCad/Ports/*（大写 P）属于 include/UiCad，P3 WP3 再下线。
+# 2026-12-17 P3 相对转发清理后，存量客户实现暂以根相对/相对路径引用内部头；
+# 冻结为 shrink-only 债务，待 P1 WP2/WP3 迁到公共接口后逐条删除（只减不增）。
+# 2026-12-20 S3 ①④：AprilX 五个 S3 别名转发壳已删（DocumentSceneStore/DocumentExportBinding/
+# DocumentOperationBindings/DocumentLifecycle/IDocumentIdentitySource），身份接口提升为公共头
+# UiCad/DocumentIdentity.h；配额随删条目 14->8。
+set(_customer_uicad_internal_caps
+    "customers/April/CompositionRoot.cpp=0"
+    "customers/April/CustomerModule.cpp=1"
+    "customers/April/commands/OperationCommandSink.cpp=0"
+    "customers/April/ports/CompositionRootAdapter.h=1"
+    "customers/April/ports/EmergencyStopOverlay.cpp=1"
+    "customers/April/ports/EmergencyStopShellBinding.cpp=2"
+    "customers/April/ports/SceneTreeDataSource.cpp=2"
+    "customers/AprilX/composition/CadComposition.h=0"
+    "customers/AprilX/ports/CadCommandPort.cpp=1"
+    "customers/AprilX/ports/CadDocumentViewportFactory.cpp=0"
+    "customers/AprilX/ports/CadDocumentViewportFactory.h=0")
+set(_customer_uicad_internal_total_cap 8)
+set(_customer_uicad_internal_total 0)
 file(GLOB_RECURSE _cust_src_files "${UI_SOURCE_DIR}/customers/*.h" "${UI_SOURCE_DIR}/customers/*.cpp")
 list(FILTER _cust_src_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
 foreach(_file IN LISTS _cust_src_files)
     file(STRINGS "${_file}" _lines REGEX "^[ \t]*#include")
+    set(_file_internal_hits 0)
     foreach(_line IN LISTS _lines)
-        if(_line MATCHES "#include[ \t]*\"UiCad/(src|ports|commands)/")
-            file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
-            list(APPEND _violations "${_rel}: includes UiCad internal source dir (forbidden): ${_line}")
+        if(_line MATCHES "#include[ \t]*\"((\\.\\./)+)?UiCad/(src|ports|commands)/")
+            math(EXPR _file_internal_hits "${_file_internal_hits} + 1")
         endif()
     endforeach()
+    if(_file_internal_hits GREATER 0)
+        file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
+        set(_cap_found FALSE)
+        foreach(_cap IN LISTS _customer_uicad_internal_caps)
+            string(REPLACE "=" ";" _cap_parts "${_cap}")
+            list(GET _cap_parts 0 _cap_path)
+            list(GET _cap_parts 1 _cap_count)
+            if(_cap_path STREQUAL _rel)
+                set(_cap_found TRUE)
+                math(EXPR _customer_uicad_internal_total "${_customer_uicad_internal_total} + ${_file_internal_hits}")
+                if(_file_internal_hits GREATER _cap_count)
+                    list(APPEND _violations
+                        "${_rel}: UiCad internal includes grew to ${_file_internal_hits} (cap ${_cap_count}, P1 WP2/WP3 shrink-only)")
+                endif()
+            endif()
+        endforeach()
+        if(NOT _cap_found)
+            list(APPEND _violations
+                "${_rel}: includes UiCad internal source dir (forbidden, P1 WP2/WP3): ${_file_internal_hits}")
+        endif()
+    endif()
 endforeach()
+if(_customer_uicad_internal_total GREATER _customer_uicad_internal_total_cap)
+    list(APPEND _violations
+        "customer UiCad internal includes total ${_customer_uicad_internal_total} (cap ${_customer_uicad_internal_total_cap}, P1 WP2/WP3 shrink-only)")
+endif()
 
 # 客户 CMakeLists 不得把 UiCad/src|ports|commands、Main/Src、UI/3D/Include|Src、Stubs
 # 加进 target_include_directories（P3 WP5 清零）。存量冻结：只减不增。
 # 注意：file(STRINGS REGEX) 在含 CJK/; 的行上可能返回片段，故不做注释过滤，
 # 直接按匹配行数冻结（含注释行）；P3 WP5 清理时一并下调。
 set(_customer_cmake_private_include_caps
-    "customers/April/CMakeLists.txt=13"
-    "customers/AprilX/CMakeLists.txt=14")
-set(_customer_cmake_private_include_total_cap 27)
+    "customers/April/CMakeLists.txt=4"
+    "customers/AprilX/CMakeLists.txt=1")
+set(_customer_cmake_private_include_total_cap 5)
 set(_customer_cmake_private_include_total 0)
 file(GLOB_RECURSE _cust_cmake_files "${UI_SOURCE_DIR}/customers/*/CMakeLists.txt" "${UI_SOURCE_DIR}/customers/*/*/CMakeLists.txt")
 list(FILTER _cust_cmake_files EXCLUDE REGEX "[/\\\\][Tt]ests?[/\\\\]")
@@ -519,12 +540,8 @@ if(_customer_cmake_private_include_total GREATER _customer_cmake_private_include
 endif()
 
 # UiCad 生产代码不得调用 ApplicationCompositionRoot::instance()（P3 WP4 去单例）。
-# 仅 src/Composition/** 允许（定义/兜底）；其余命中需冻结并迁移。
-# 注意：file(STRINGS REGEX) 在含 CJK 行上可能返回片段，故不做注释过滤，
-# 按匹配行数冻结（Runtime.cpp: 1 调用 + 1 注释 = 2）。
-set(_uicad_instance_caps
-    "UiCad/src/Runtime.cpp=2")
-set(_uicad_instance_total_cap 2)
+# 仅 src/Composition/** 允许（定义/兜底）；其余命中直接违规。
+set(_uicad_instance_total_cap 0)
 set(_uicad_instance_total 0)
 file(GLOB_RECURSE _uicad_prod_files
     "${UI_SOURCE_DIR}/../UiCad/src/*.h" "${UI_SOURCE_DIR}/../UiCad/src/*.cpp"
@@ -538,26 +555,9 @@ foreach(_file IN LISTS _uicad_prod_files)
     list(LENGTH _lines _file_hits)
     if(_file_hits GREATER 0)
         file(RELATIVE_PATH _rel "${UI_SOURCE_DIR}" "${_file}")
-        # normalize ../UiCad prefix for cap matching
-        string(REPLACE "../UiCad/" "UiCad/" _rel_norm "${_rel}")
-        set(_cap_found FALSE)
-        foreach(_cap IN LISTS _uicad_instance_caps)
-            string(REPLACE "=" ";" _cap_parts "${_cap}")
-            list(GET _cap_parts 0 _cap_path)
-            list(GET _cap_parts 1 _cap_count)
-            if(_cap_path STREQUAL _rel_norm)
-                set(_cap_found TRUE)
-                math(EXPR _uicad_instance_total "${_uicad_instance_total} + ${_file_hits}")
-                if(_file_hits GREATER _cap_count)
-                    list(APPEND _violations
-                        "${_rel_norm}: ApplicationCompositionRoot::instance() grew to ${_file_hits} (cap ${_cap_count}, P3 WP4 shrink-only)")
-                endif()
-            endif()
-        endforeach()
-        if(NOT _cap_found)
-            list(APPEND _violations
-                "${_rel_norm}: ApplicationCompositionRoot::instance() forbidden outside src/Composition (${_file_hits}, P3 WP4)")
-        endif()
+        math(EXPR _uicad_instance_total "${_uicad_instance_total} + ${_file_hits}")
+        list(APPEND _violations
+            "${_rel}: ApplicationCompositionRoot::instance() forbidden outside src/Composition (${_file_hits}, P3 WP4)")
     endif()
 endforeach()
 if(_uicad_instance_total GREATER _uicad_instance_total_cap)

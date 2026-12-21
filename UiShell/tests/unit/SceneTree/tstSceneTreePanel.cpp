@@ -18,9 +18,9 @@
 #include <QImage>
 #include <QTreeView>
 
-#include "UI/Documents/SceneTreeModel2D.h"
-#include "UI/Documents/SceneTreeModel3D.h"
-#include "SceneTreePanel.h"
+#include "UiCad/Kit/SceneTreeModel2D.h"
+#include "UiCad/Kit/SceneTreeModel3D.h"
+#include "UiCad/Kit/SceneTreePanel.h"
 
 namespace
 {
@@ -89,7 +89,7 @@ private slots:
 
 void SceneTreePanelTest::visColumnExposesCheckState2D()
 {
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode2D(flatTopology(), [](qint64 id, bool /*isGroup*/) { return rowMeta(id, true); },
         [](qint64 /*groupId*/) { return QVector<SceneTreeRow2D>{}; });
@@ -135,7 +135,7 @@ void SceneTreePanelTest::visColumnExposesCheckState3D()
     hiddenNode.visible = false;
     data.nodes = { visibleNode, hiddenNode };
 
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode3D(data);
 
@@ -156,7 +156,7 @@ void SceneTreePanelTest::visColumnExposesCheckState3D()
 void SceneTreePanelTest::visColumnRendersCheckState2D()
 {
     bool firstRowVisible = true;
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode2D(flatTopology(),
         [&firstRowVisible](qint64 id, bool /*isGroup*/) { return rowMeta(id, firstRowVisible); },
@@ -197,7 +197,7 @@ void SceneTreePanelTest::visColumnRendersCheckState3D()
     node.visible = true;
     data.nodes = { node };
 
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode3D(data);
     panel.show();
@@ -238,7 +238,7 @@ void SceneTreePanelTest::visColumnRendersEveryRow3D()
         data.nodes.append(node);
     }
 
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode3D(data);
     panel.show();
@@ -276,7 +276,7 @@ void SceneTreePanelTest::visColumnRendersEveryRow3D()
 
 void SceneTreePanelTest::clickingIndicatorRequestsVisibility2D()
 {
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode2D(flatTopology(), [](qint64 id, bool /*isGroup*/) { return rowMeta(id, true); },
         [](qint64 /*groupId*/) { return QVector<SceneTreeRow2D>{}; });
@@ -288,7 +288,7 @@ void SceneTreePanelTest::clickingIndicatorRequestsVisibility2D()
     QAbstractItemModel* model = view->model();
     QVERIFY(model);
 
-    QSignalSpy spy(&panel, &Apr::SceneTreePanel::visibilityToggled);
+    QSignalSpy spy(&panel, &CadUi::SceneTreePanel::visibilityToggled);
 
     // 点名称列不应触发显隐（命中区只在指示器上）。
     const QModelIndex nameIndex = model->index(0, 1);
@@ -315,7 +315,7 @@ void SceneTreePanelTest::clickingIndicatorRequestsVisibility3D()
     node.visible = true;
     data.nodes = { node };
 
-    Apr::SceneTreePanel panel;
+    CadUi::SceneTreePanel panel;
     panel.resize(360, 240);
     panel.setMode3D(data);
     panel.show();
@@ -326,7 +326,7 @@ void SceneTreePanelTest::clickingIndicatorRequestsVisibility3D()
     QAbstractItemModel* model = view->model();
     QVERIFY(model);
 
-    QSignalSpy spy(&panel, &Apr::SceneTreePanel::visibilityToggled);
+    QSignalSpy spy(&panel, &CadUi::SceneTreePanel::visibilityToggled);
     const QModelIndex index = model->index(0, 0);
     QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, indicatorCenter(*view, index));
     QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 2000);

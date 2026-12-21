@@ -8,20 +8,28 @@
 
 #include <QWidget>
 
-#include "DefaultViewportFactory.h"
-#include "ICadViewport.h"
-#include "bridge/AprilXBridge.h"
+#include "UiCad/MultiDocument.h"
+#include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
+#include "UiCad/MultiDocWiring.h"
+#include "bridge/AprilXBridge.h"
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
-#include "UiCad/CadCommandExecution.h"
+#include "UiCad/CommandIds.h"
 
 namespace AprX
 {
+    void CadDocumentViewportFactory::attach(CadUi::Runtime& runtime)
+    {
+        // S3 ②：不再持有 DocumentSceneStore（含占位用的自有实例）；文档/场景一律经
+        // Services 的公共口（multiDocument()/activeSceneAccess()）访问。
+        m_services = &runtime.services();
+    }
+
     void CadDocumentViewportFactory::setDocumentManager(DocumentManager* manager)
     {
+        // 身份源由 CustomerModule 经 bindMultiDocumentIdentity 公共接线注入，这里只留读者。
         m_documents = manager;
-        m_sceneStore.setIdentitySource(manager);
     }
 
     void CadDocumentViewportFactory::setBridge(AprilXBridge* bridge)
@@ -37,95 +45,58 @@ namespace AprX
 
     CadPorts::ICadViewport* CadDocumentViewportFactory::viewportForDocument(const QString& documentId) const
     {
-        const auto it = m_viewports.find(documentId);
-        return it == m_viewports.end() ? nullptr : it->second->adapter.get();
+        return m_services ? m_services->multiDocument().viewportForDocument(documentId) : nullptr;
     }
 
-    void CadDocumentViewportFactory::wireCallbacks(DocumentSession* session, CadPorts::ICadViewport* viewport)
+    void CadDocumentViewportFactory::activateDocument(const QString& documentId)
     {
-        const QString documentId = session->id();
-        // 坐标回写只进桥接（状态栏 X/Y/Z）；仅当前活动文档的光标才更新，避免后台标签串扰。
-        viewport->setPositionCallback([this, documentId](double x, double y) {
-            if (m_bridge && m_bridge->activeDocumentId() == documentId)
-                m_bridge->setCursorPosition(x, y, 0.0, true);
-        });
-        viewport->setPosition3DCallback([this, documentId](double x, double y, double z, bool valid) {
-            if (m_bridge && m_bridge->activeDocumentId() == documentId)
-                m_bridge->setCursorPosition(x, y, z, valid);
-        });
-        // Esc 等操作让视口退回 SelectTool：回写到会话，桥接/工具列随之同步。
-        viewport->setActiveToolCallback([this, documentId](const QString& toolName) {
-            if (!m_documents)
-                return;
-            if (DocumentSession* doc = m_documents->documentById(documentId))
-            {
-                const QString commandId = CadPorts::commandIdForToolName(toolName);
-                doc->setActiveTool(commandId.isEmpty() ? toolName : commandId);
-            }
-        });
-    }
-
-    DocumentSceneContext* CadDocumentViewportFactory::ensureContext(DocumentSession* session)
-    {
-#if BUILD_UI3D
-        return session->threeD() ? m_sceneStore.ensure3D(session->id())
-                                 : m_sceneStore.ensure2D(session->id());
-#else
-        Q_UNUSED(session);
-        return nullptr;
-#endif
+        // 与旧工厂语义对齐：切换标签时更新动作中枢的活动视口，而不是改文档激活态。
+        if (m_services)
+            m_services->multiDocument().activateViewport(documentId);
     }
 
     QWidget* CadDocumentViewportFactory::createViewport(DocumentSession* session, QWidget* parent)
     {
         if (!session)
             return new QWidget(parent);
-        if (!m_factory)
+        if (!m_services)
             return m_fallback.createViewport(session, parent);
 
-        DocumentSceneContext* ctx = m_sceneStore.ensure2D(session->id());
-#if BUILD_UI3D
-        if (ctx && session->threeD())
-            ctx = m_sceneStore.ensure3D(session->id());
-#endif
-        if (!ctx)
+        // S3 ②：上下文由 MultiDocService::createViewport 内部按维度解析/创建
+        // （resolveContext），工厂不再直建 ensure2D/ensure3D；失败由下方 widget/attached
+        // 判空捕获并降级占位面。
+        CadUi::DocumentViewportCallbacks callbacks;
+        const QString documentId = session->id();
+        callbacks.onCursor2D = [this, documentId](double x, double y) {
+            if (m_bridge && m_bridge->activeDocumentId() == documentId)
+                m_bridge->setCursorPosition(x, y, 0.0, true);
+        };
+        callbacks.onCursor3D = [this, documentId](double x, double y, double z, bool valid) {
+            if (m_bridge && m_bridge->activeDocumentId() == documentId)
+                m_bridge->setCursorPosition(x, y, z, valid);
+        };
+        callbacks.onActiveToolChanged = [this, documentId](const QString& toolName) {
+            if (!m_documents)
+                return;
+            if (DocumentSession* doc = m_documents->documentById(documentId))
+            {
+                const QString commandId = CadUi::commandIdForToolName(toolName);
+                doc->setActiveTool(commandId.isEmpty() ? toolName : commandId);
+            }
+        };
+
+        QWidget* widget = m_services->multiDocument().createViewport(documentId, parent, callbacks);
+        CadPorts::ICadViewport* attached = m_services->multiDocument().viewportForDocument(documentId);
+        if (!widget || !attached)
         {
-            // closing/unknown id 不得重新创建场景，也不能把新视口挂到已删除文档上。
+            delete widget;
             return m_fallback.createViewport(session, parent);
         }
+        widget->setObjectName(QStringLiteral("aprilx.viewport.%1").arg(documentId));
 
-        auto entry = std::make_unique<ViewportEntry>();
-        std::unique_ptr<CadPorts::ICadViewport> viewport;
-#if BUILD_UI3D
-        if (session->threeD())
-        {
-            entry->factory.setServices3D(ctx->services3D.get());
-            viewport = entry->factory.create3D(parent);
-        }
-        else
-#endif
-        {
-            entry->factory.setSceneDocument2D(ctx->document2D.get());
-            entry->factory.setOperationBus(ctx->operationBus2D.get());
-            entry->factory.setSelectionService(ctx->selectionService2D.get());
-            entry->factory.setLayerManager(ctx->layerManager2D.get());
-            entry->factory.setLayerManagerBridge(ctx->layerBridge2D.get());
-            entry->factory.setViewportActionHub(m_factory->viewportActionHub());
-            viewport = entry->factory.create2D(parent);
-        }
-        if (!viewport || !viewport->widget())
-            return m_fallback.createViewport(session, parent);
-
-        QWidget* widget = viewport->widget();
-        widget->setObjectName(QStringLiteral("aprilx.viewport.%1").arg(session->id()));
-        wireCallbacks(session, viewport.get());
-        entry->adapter = std::move(viewport);
-        m_sceneStore.setViewportAttached(session->id(), true);
-        CadPorts::ICadViewport* attached = entry->adapter.get();
-        m_viewports.emplace(session->id(), std::move(entry));
         if (!session->threeD())
         {
-            const QString toolName = CadPorts::toolNameForCommandId(session->activeTool());
+            const QString toolName = CadUi::toolNameForCommandId(session->activeTool());
             if (!toolName.isEmpty())
                 attached->setActiveTool(toolName);
         }
@@ -137,31 +108,14 @@ namespace AprX
         return widget;
     }
 
-    void CadDocumentViewportFactory::activateDocument(const QString& documentId)
-    {
-        auto it = m_viewports.find(documentId);
-        if (it == m_viewports.end() || !it->second->adapter)
-            return;
-        if (m_factory && m_factory->viewportActionHub())
-            m_factory->viewportActionHub()->clearViewport();
-        it->second->adapter->makeActive();
-    }
-
     void CadDocumentViewportFactory::destroyViewport(const QString& documentId, QWidget* viewport)
     {
-        const auto it = m_viewports.find(documentId);
-        if (it != m_viewports.end())
+        if (m_services)
         {
-            // 先析构适配器（注销中枢/回调），再删控件，最后随 map 条目释放 3D 服务。
-            it->second->adapter.reset();
-            delete viewport;
-            m_viewports.erase(it);
-            m_sceneStore.markViewportDetached(documentId);
+            m_services->multiDocument().destroyViewport(documentId, viewport);
             return;
         }
-        // 占位面没有适配器；场景域只能由文档关闭流程释放，重建视口不得删除。
         m_fallback.destroyViewport(documentId, viewport);
-        m_sceneStore.markViewportDetached(documentId);
     }
 }  // namespace AprX
 

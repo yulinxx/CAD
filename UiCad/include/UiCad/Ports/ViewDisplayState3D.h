@@ -14,6 +14,7 @@ namespace CadPorts
         bool showGrid = true;
         bool showBBox = true;
         bool showFloor = true;
+        bool toolpathXray = false;
     };
 }  // namespace CadPorts
 

@@ -1,23 +1,50 @@
-#include "UiCad/Algorithms/Array/ArrayCommandController.h"
+#include "ArrayCommandController.h"
+
+#include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "Algorithms/AlgorithmProgressHost.h"
 
 #include <QObject>
 #include <QUuid>
 
-namespace CadUi
+namespace Apr
 {
+    ArrayCommandController::ArrayCommandController(CadUi::IAlgorithmHost* host,
+        Eg::SceneManager* scene, QObject* parent)
+        : QObject(parent)
+        , m_host(host)
+        , m_scene(scene)
+    {
+        if (m_host)
+        {
+            m_host->registerContextCompute(kArrayAlgorithmId,
+                [](const AA::AlgorithmRequest& request, const CadUi::AlgorithmComputeContext& context) {
+                    CadPorts::ApplyingAlgorithmService::ComputeContext adapted;
+                    adapted.cancelRequested = context.cancelRequested;
+                    adapted.reportProgress = context.reportProgress;
+                    return computeArray(request, adapted);
+                });
+        }
+    }
+
     ArrayCommandController::ArrayCommandController(CadPorts::ApplyingAlgorithmService* service,
         Eg::SceneManager* scene, QObject* parent)
         : QObject(parent)
-        , m_service(service)
+        , m_directService(service)
         , m_scene(scene)
     {
-        if (m_service)
-            m_service->registerAlgorithm(kArrayAlgorithmId, &computeArray);
+        if (m_directService)
+        {
+            m_directService->registerAlgorithm(kArrayAlgorithmId,
+                [](const AA::AlgorithmRequest& request,
+                    const CadPorts::ApplyingAlgorithmService::ComputeContext& context) {
+                    return computeArray(request, context);
+                });
+        }
     }
 
     void ArrayCommandController::submit(const QJsonObject& params)
     {
-        if (!m_service || !m_scene)
+        if ((!m_host && !m_directService) || !m_scene)
         {
             if (m_statusSink)
                 m_statusSink(QStringLiteral("Array service is not ready"), true);
@@ -58,7 +85,11 @@ namespace CadUi
         request.inputPayload = snapshot;
 
         QPointer<ArrayCommandController> self(this);
-        m_service->submit(request, {}, [self](AA::AlgorithmResult result) {
+        AA::IAlgorithmService* service = m_host ? &m_host->service()
+                                                : static_cast<AA::IAlgorithmService*>(m_directService);
+        // 4g 批 0：进度对话框与交互锁由命令层的进度宿主所有，服务保持零 UI 职责。
+        CadUi::AlgorithmProgressHost::submit(*service, request, QStringLiteral("Array"), nullptr,
+            [self](AA::AlgorithmResult result) {
             if (!self || !self->m_guard || !self->m_statusSink)
                 return;
             if (result.state == AA::AlgorithmState::Succeeded)
@@ -76,4 +107,4 @@ namespace CadUi
             }
         });
     }
-}  // namespace CadUi
+}  // namespace Apr

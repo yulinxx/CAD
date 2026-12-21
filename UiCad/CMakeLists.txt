@@ -38,18 +38,17 @@ file(GLOB_RECURSE _uicad_services_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Services/*.h")
 
-file(GLOB_RECURSE _uicad_kit_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Kit/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Kit/*.h")
-
-file(GLOB_RECURSE _uicad_algorithms_sources CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.h")
-
+# 客户迁移进 UiCad 的标准客户端适配（P1 WP2）：场景树/拖放/命令状态/面板适配/急停。
 file(GLOB_RECURSE _uicad_client_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Client/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/Client/*.h")
 
+# 阵列算法纵切片（P1 WP2）：从 April/algorithm 迁入，内部可依赖 Engine。
+file(GLOB_RECURSE _uicad_algorithms_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/Algorithms/*.h")
+
+# 多文档引擎核心（P1 WP3）：从 AprilX/ports 迁入，内部可依赖 Engine。
 file(GLOB_RECURSE _uicad_multidoc_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/MultiDoc/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/MultiDoc/*.h")
@@ -58,13 +57,18 @@ target_sources(UiCad PRIVATE
     ${_uicad_ui_sources}
     ${_uicad_shared_sources}
     ${_uicad_services_sources}
-    ${_uicad_kit_sources}
-    ${_uicad_algorithms_sources}
     ${_uicad_client_sources}
+    ${_uicad_algorithms_sources}
     ${_uicad_multidoc_sources}
     ${_uicad_runtime_sources}
-    # Q_OBJECT 公共头加入目标源，AUTOMOC 才能生成并链接其 meta 对象。
-    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h")
+    # 公共头中的 Q_OBJECT 类需纳入 AUTOMOC 扫描。
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Ports/ApplyingAlgorithmService.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Kit/SceneTreePanel.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/SceneTreeBinding.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/FileDropHandler.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/CommandStateBridge.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/EmergencyStopOverlay.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad/Client/EmergencyStopShellBinding.h")
 
 set_target_properties(UiCad PROPERTIES
     AUTOMOC ON
@@ -83,19 +87,9 @@ target_include_directories(UiCad
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Adapters"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Interaction"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Documents"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Entities"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Render"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Services"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/UI/Widgets"
-        "${CMAKE_CURRENT_SOURCE_DIR}/ports"
         "${CMAKE_CURRENT_SOURCE_DIR}/commands"
-        "${CMAKE_SOURCE_DIR}/UiShell/customers/_compat"
         "${CMAKE_SOURCE_DIR}/Main/Src"
         "${CAD_GENERATED_INCLUDE_DIR}")
 
@@ -109,8 +103,7 @@ set_target_properties(UiCadCommandIds PROPERTIES
     UNITY_BUILD OFF
     POSITION_INDEPENDENT_CODE ON)
 target_include_directories(UiCadCommandIds
-    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/commands")
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(UiCadCommandIds
     PUBLIC Qt${QT_VERSION_MAJOR}::Core
     PRIVATE UI2D)
@@ -124,7 +117,6 @@ target_link_libraries(UiCad
         UiCadCommandIds
     PRIVATE
         CadApplication
-        UiShell
         UI2D)
 
 if(BUILD_UI3D)
@@ -163,6 +155,10 @@ if(BUILD_TESTS)
         get_filename_component(_test_name "${_test_src}" NAME_WE)
         add_executable(UiCad_${_test_name} "${_test_src}")
         target_link_libraries(UiCad_${_test_name} PRIVATE UiCad Qt${QT_VERSION_MAJOR}::Test)
+        # 内部测试与库使用一致的维度编译宏：3D 快照/场景树测试需要 BUILD_UI3D。
+        if(BUILD_UI3D)
+            target_compile_definitions(UiCad_${_test_name} PRIVATE BUILD_UI3D=1)
+        endif()
         # 测试在 UiCad 内部可见实现头（生产库自身仍是 PRIVATE include）。
         target_include_directories(UiCad_${_test_name} PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -179,7 +175,6 @@ if(BUILD_TESTS)
             "${CMAKE_SOURCE_DIR}/UI/2D/Include"
             "${CMAKE_SOURCE_DIR}/FileIO/FileIO/Include"
             "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-            "${CMAKE_SOURCE_DIR}/UiShell/customers/_compat"
             "${CAD_GENERATED_INCLUDE_DIR}")
         # 文档服务端口测试需要 UnitManager（UI2D）与 Import/Export dispatcher（Main → FileIO）
         # 的完整类型；只给这一个测试补依赖，不放宽 UiCad 的公共依赖。
@@ -206,28 +201,7 @@ if(BUILD_TESTS)
     # P3 WP1：全量遍历（不再手写 8 个）。若某头当前不自包含，先登记到
     # 豁免清单（只减不增）并注明 owner/迁移任务；新增公共头自动纳入。
     set(_public_header_probe_exemptions
-        # P3 WP1：相对转发头（../ -> src/ports/commands）依赖内部 include 路径，
-        # 在 P3 WP2/WP3 删除/内化前豁免（只减不增）。owner: P3 WP2/WP3。
-        "CadCommandExecution.h"
-        "Document.h"
-        "Safety.h"
-        "Selection.h"
-        "Services.h"
-        "Kit/Render.h"
-        "Kit/SceneTree.h"
-        "Composition/AlgorithmOperationRegistry.h"
-        "Composition/EditOperationRegistry.h"
-        "Composition/ImportExportServiceSetup.h"
-        "Composition/OpRegistryTypes.h"
-        "Composition/ViewOperationRegistry.h"
-        "Ports/DefaultViewportFactory.h"
-        "Ports/DeleteSelected3DResultApplier.h"
-        "Ports/DrawnEntity2DResultApplier.h"
-        "Ports/ICadViewport.h"
-        "Ports/RenderViewport2DAdapter.h"
-        "Ports/SceneCommand3DResultApplier.h"
-        "Ports/Viewport3DAdapter.h"
-        "Ports/Viewport3DServices.h"
+        # P3 WP1：所有公共头均已自包含；此清单保持为空（只减不增）。
     )
     file(GLOB_RECURSE _public_headers_all
         RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include/UiCad"

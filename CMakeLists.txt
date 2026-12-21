@@ -365,18 +365,24 @@ if(BUILD_METAL_VIEWPORT_PROTO)
     add_subdirectory(Tools/MetalViewportProto)
 endif()
 
-# 8. 应用入口
+# 8. 配置驱动 UI 外壳开关（产物落在 <build>/bin_Qt6/shell）。
+#    生产宿主与客户模块均由 UiShell 提供；Main 只保留 CadApplication 能力库。
+#    不需要时 -DBUILD_UI_SHELL=OFF。
+#    必须在 add_subdirectory(Main) 之前声明：MainTests 依据该开关决定是否链接
+#    UiCad（承载已迁入的共享 UI 实现）。若放到 Main 之后，首次 configure 时
+#    Main 读到的是未定义变量 → 跳过链接，libUiCad.a 中的符号在链接期全部未解析；
+#    第二次 configure 因缓存已写入 ON 才“自愈”，导致问题只在干净构建树复现。
+option(BUILD_UI_SHELL "Build the SampleFrame-style UiShell subsystem" ON)
+
+# 9. 应用入口
 add_subdirectory(Main)
 
-# 8.1 配置驱动 UI 外壳（示例框架架构）。
-# 生产宿主与客户模块均由 UiShell 提供；Main 只保留 CadApplication 能力库。
-# 不需要时 -DBUILD_UI_SHELL=OFF。产物落在 <build>/bin_Qt6/shell。
-option(BUILD_UI_SHELL "Build the SampleFrame-style UiShell subsystem" ON)
+# 10. 配置驱动 UI 外壳
 if(BUILD_UI_SHELL AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/UiShell/CMakeLists.txt")
     add_subdirectory(UiShell)
 endif()
 
-# 9. 客户 UI 插件（Clients/<clientId> 独立仓库 / submodule）
+# 11. 客户 UI 插件（Clients/<clientId> 独立仓库 / submodule）
 option(APR_BUILD_CLIENT_PLUGINS "Build per-client UI plugins from Clients/*" ON)
 if(APR_BUILD_CLIENT_PLUGINS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Clients/CMakeLists.txt")
     add_subdirectory(Clients)
@@ -394,7 +400,7 @@ endif()
 # 后端开关统一（2026）：APR_ENABLE_METAL_VIEWPORT 的默认值派生自
 # APR_DEFAULT_RENDER_BACKEND（Config.cmake 已在上方 include），不再各自为政，
 # 避免「APR_DEFAULT_RENDER_BACKEND=OPENGL 却仍编译 Metal 视口」的错配。
-# 用户仍可显式 -DSY_ENABLE_METAL_VIEWPORT=ON/OFF 覆盖默认。
+# 用户仍可显式 -DAPR_ENABLE_METAL_VIEWPORT=ON/OFF 覆盖默认。
 if(APR_DEFAULT_RENDER_BACKEND STREQUAL "METAL")
     set(_sy_metal_viewport_default ON)
 else()
@@ -430,8 +436,8 @@ endif()
 # （April、MainTests…）都必须拿到同一个取值——否则同一份头在不同 TU 里
 # 被解析成不同的类，链接期以 ODR 冲突的形式爆炸。用 PUBLIC 让定义随
 # target_link_libraries 自动传播，而不是逐个目标手工补。
-set(SY_VIEWPORT_BACKEND_TARGETS UI2D UI3D)
-foreach(_sy_viewport_target IN LISTS SY_VIEWPORT_BACKEND_TARGETS)
+set(APR_VIEWPORT_BACKEND_TARGETS UI2D UI3D)
+foreach(_sy_viewport_target IN LISTS APR_VIEWPORT_BACKEND_TARGETS)
     if(TARGET ${_sy_viewport_target} AND APR_ENABLE_METAL_VIEWPORT)
         target_compile_definitions(${_sy_viewport_target} PUBLIC APR_ENABLE_METAL_VIEWPORT=1)
     endif()

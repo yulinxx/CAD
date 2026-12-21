@@ -22,10 +22,6 @@ if(TARGET UICommon)
     target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UICommon)
 endif()
 
-# UiCad 公共头（命令执行/端口契约）在 OFF/ON 模式都需要。
-target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-    "${CMAKE_SOURCE_DIR}/UiCad/include")
-
 # ---------------------------------------------------------------------------
 # Phase 2a：真实 CAD 视口与命令（默认开）。打开时与 April 完全相同的装配方式：
 # CAD UI 与共享端口层由 UiCad 持有，客户库只链接 UiCad；关闭时回退 Phase 1 的
@@ -61,26 +57,17 @@ if(APRILX_WITH_CAD_APPLICATION)
         endif()
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-    "${CMAKE_SOURCE_DIR}/Main/Src"
-    "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
-    "${CMAKE_SOURCE_DIR}/UiCad/ports"
-    "${CMAKE_SOURCE_DIR}/UiCad/commands"
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
         "${CAD_GENERATED_INCLUDE_DIR}")
-    if(BUILD_UI3D)
-        target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Src")
-    else()
-        target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-            "${CMAKE_SOURCE_DIR}/Main/Src/Stubs")
-    endif()
 else()
     target_compile_definitions(${UI_CUSTOMER_TARGET} PRIVATE APRILX_WITH_CAD_APPLICATION=0)
-    # OFF 模式不链接 UiCad，但命令分发仍复用共享命令执行器。
-    target_sources(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CMAKE_SOURCE_DIR}/UiCad/commands/CadCommandExecution.cpp")
+    # OFF 模式不链接 UiCad，但命令 ID 映射仍复用共享轻量目标。
+    if(TARGET UiCadCommandIds)
+        target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UiCadCommandIds)
+    endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-        "${CMAKE_SOURCE_DIR}/UiCad/commands")
+        "${CMAKE_SOURCE_DIR}/UI/2D/Include")
 endif()
 
 # 纯逻辑单测：直接编译 model/laser/bridge/commands 源文件（端口分离的收益之一：
@@ -92,17 +79,16 @@ if(BUILD_TESTS)
             tests/tstAprilXLogic.cpp
             model/DocumentManager.cpp
             model/DocumentSession.cpp
-            model/DocumentLifecycle.h
             laser/LaserJobController.cpp
             ports/NullLaserProcessPort.cpp
             ports/NullCadCommandPort.cpp
             commands/Commands.cpp
             bridge/AprilXBridge.cpp)
         target_include_directories(AprilXLogicTests PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${CMAKE_SOURCE_DIR}/Main/Src")
+            "${CMAKE_SOURCE_DIR}"
+            "${CMAKE_CURRENT_SOURCE_DIR}")
         target_link_libraries(AprilXLogicTests PRIVATE
-            Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test)
+            Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui Qt${QT_VERSION_MAJOR}::Test UiCad)
         if(TARGET ${UI_CONTRACT_TARGET})
             target_link_libraries(AprilXLogicTests PRIVATE ${UI_CONTRACT_TARGET})
         endif()
@@ -117,10 +103,6 @@ if(BUILD_TESTS)
         # 真实引擎集成测试与纯状态机分开，避免 AprilXLogic 被迫链接 CAD/OpenGL。
         add_executable(AprilXSceneDomainTests
             tests/tstSceneDomainIntegration.cpp
-            model/DocumentLifecycle.h
-            ports/DocumentSceneStore.cpp
-            ports/DocumentOperationBindings.cpp
-            ports/DocumentExportBinding.cpp
             ports/CadCommandPort.cpp
             ports/CadSceneBindingPort.cpp
             ports/CadLaserProcessPort.cpp
@@ -130,12 +112,11 @@ if(BUILD_TESTS)
             UI_CUSTOMER_EXPORTS=1
             BUILD_UI3D=$<IF:$<BOOL:${BUILD_UI3D}>,1,0>)
         target_include_directories(AprilXSceneDomainTests PRIVATE
+            "${CMAKE_SOURCE_DIR}"
             "${CMAKE_CURRENT_SOURCE_DIR}"
-            "${CMAKE_SOURCE_DIR}/Main/Src"
-            "${CMAKE_SOURCE_DIR}/UiCad/src"
-            "${CMAKE_SOURCE_DIR}/UiCad/src/UI"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Include"
-            "${CMAKE_SOURCE_DIR}/UI/3D/Src")
+            # 引擎服务头（Export/Import/...）仍在根工程能力库下，仅测试目标保留该私有根；
+            # 客户库本身已不依赖（授权闸门头改根相对拼写，自包含）。
+            "${CMAKE_SOURCE_DIR}/Main/Src")
         target_link_libraries(AprilXSceneDomainTests PRIVATE
             Qt${QT_VERSION_MAJOR}::Core
             Qt${QT_VERSION_MAJOR}::Gui

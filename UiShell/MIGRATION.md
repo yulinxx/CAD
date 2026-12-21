@@ -28,12 +28,52 @@
 > 下文 M1–M6 中出现的 `AprilUi` / `AprilCore` 名称属于迁移过程的历史记录；
 > M7–M10 仍是设计草案，见 `Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md`。
 >
+> **2026-12-19 客户侧收口补漏**：删除 AprilX 三个 S3 空壳转发源（`ports/DocumentSceneStore.cpp` /
+> `DocumentExportBinding.cpp` / `DocumentOperationBindings.cpp`，实现早已在 UiCad），
+> `CustomerModule` / `CadComposition` / 测试中的 `AprX::` 别名用法改直 `CadUi::`；
+> 清理 April/AprilX 注释中的旧框架措辞（AprilUi/AprilCore/旧框架自建菜单等）；
+> 修正 `CMake/DeployQt.cmake` macOS `-qmldir` 选项内嵌双引号导致 cpack 失败的打包缺陷；
+> 客户构建预设统一为大写开头的 `April` / `AprilX`（构建目录 `build-April*`）。
+> 5 个 S3 别名转发头因 `CheckLayers` 内部头配额与公共接口缺口暂保留，最终移除见
+> `Docs/superpowers/plans/2026-12-19-aprilx-s3-alias-layer-removal.md`；
+> 客户侧 3 条 S9 边界债务收口见 `2026-12-19-s9-boundary-debt-closure.md`。
+>
+> **2026-12-20 S9 收口完成 + B2 端口读点收口**：文件对话框收口——UiDialogs 新增
+> `dialog.file.open` 默认工厂，AprilX 导入无路径时经 `IShellRuntime::openDialog` 取路径
+> （父窗口由 shell 解析）；拖放收口——契约新增 `AA::IFileDropHandler`/`setDropHandler`，
+> UiShell `DropEventRouter` 持全应用唯一拖放过滤器，April/AprilX 注册契约适配器，
+> `CadUi::FileDropHandler` 不再自装事件过滤器（S9 allowlist 客户条目清零）。
+> B2 批次：端口 `setSceneStore`/`setConnected` 全删，改走公共窄接口 `UiCad::IActiveSceneAccess`
+> （不透明句柄 `ActiveSceneHandle`），单测改注入桩。任务 A（S3 别名头移除）方向已落锤为
+> 窄接口/façade，剩余项见其计划文档；`kUiApiVersion` 升至 5。验证：AprilX 106/106、
+> April 116/116 全量 ctest；boundary/profile/layer 门禁通过；cpack dmg+zip 生成。
+> 真实窗口冒烟清单见 `2026-12-19-s9-boundary-debt-closure-plan.md` 执行结果段（已通过；同场景已补 UiE2E 自动化 e2e28/e2e29）。
+>
+> **2026-12-21 P3/B1d：激光 startJob 去 Engine 化（cap→0）**：公共头 `UiCad/Laser.h` 取代
+> `UiCad/Ports/LaserProcess.h`，新增 `LaserJobRequest{documentId, spec}`；`ILaserJobService::startJob`
+> 与 `compileLaserPreview` 改按 `documentId` 由 UiCad 内部（`MultiDocService`）解析场景/图层，
+> 公共头 `Eg::` cap 清零；`Services::laserJobs()` 改返回指针；B2 引入的 `ActiveSceneHandle`
+> 类型擦除代价（`void*`）在激光链路消除；AprilX 端口/测试同步切换。
+> `UiTstFileDialog` 探针改为事件驱动 + 看门狗兜底，消除偶发 300s 挂起。
+> 验证：AprilX 106/106、April 116/116、boundary `--strict`、layer/profile/公共头探针全绿。
+>
+> **后续（同日）**：新增 `AprilXUiE2E` 真实窗口 E2E（AprilX 客户模块经 shell 装配启动，
+> 断言初始文档页宿主真实 `RenderViewport2D`，并验证双视口下工具命令只落在活动文档视口）；
+> AprilX 全量 107/107。
+>
 > **2026-12-12 客户层收敛**：`customers/April` 与 `customers/AprilX` 原本各有一份
 > 约 1.9k 行的 CAD 端口实现（视口适配器 / 算法结果落库 / 视口 3D 服务），差异只有
-> 命名空间。现统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，
+> 命名空间。当时曾统一为 `customers/_shared/ports`（`CadPorts` 命名空间）单一实现，
 > 两个客户都经 `msUiAddSharedCadPorts()` 编译它；客户目录只保留本客户的面板、
 > 组合根与桥接接线。`Apr::` / `AprX::` 名称通过 `CadPortsAliases.h` 的命名空间别名
 > 继续可用，新代码建议直接写 `CadPorts::`。
+>
+> **更正（2026-12-19）**：上述 `customers/_shared/ports` / `msUiAddSharedCadPorts()` /
+> `CadPortsAliases.h` 是中途形态，随后随共享层整体并入 `UiCad` 而取消（见
+> `acd2dea2 refactor(ui): consolidate UiCad shared layer and tighten customer boundaries`）。
+> 当前树的实际形态：`CadPorts` 命名空间的共享端口实现在 `UiCad/ports/` 与
+> `UiCad/include/UiCad/Ports/`，`customers/` 下只有各客户自己的面板、组合根与桥接接线，
+> 不存在 `customers/_shared/` 目录。
 >
 > **2026-12-12 M7–M10 门禁 A/B 落地**：新增 `Tools/check_ui_boundaries.py`
 > （禁止项扫描 + `Tools/ui_boundary_allowlist.txt` 债务登记）与
@@ -127,7 +167,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
    - `AprilShell` + **完整 April profile** → 事件循环到达，**`MetalSurface` 正常创建**（此前仅 offscreen 崩，真实窗口不崩）；
    - 生产 `April.app` → 事件循环到达；`[Renderx] [metal] device ready: Apple M5`、24/24 管线、
      `createSurface`、`RenderWidget backend=Metal`、19 工具初始化、命令/场景接线完成、授权 trial 正常。
-4. **未覆盖**：真实人机交互级验收（M3 2D 绘图/选择/变换/撤销；M4 菜单点击/快捷键同一命令路径）仍未做，见 §6。
+4. **真实人机交互级验收**（M3 2D 绘图/选择/变换/撤销；M4 菜单点击/快捷键同一命令路径）：已由真实窗口 `UiE2E` 自动化覆盖，见 §6.2。
 5. 本轮修复的遗留问题见 §M6 末尾 2026-12-01 条目（`ruler.svg` 缺失等）。
 
 ## 1. M0 已完成的内容
@@ -608,7 +648,11 @@ M3/M4 自动化运行时验收已覆盖；M7–M10 需另行确认范围。
 编辑服务已绑定）→ 切回 2D（旧视口销毁、恢复 2D 数据）→ 再切 3D（重新绑定不崩溃）。
 `UiTst|UiLayerCheck` 28/28、真实窗口 `UiE2E` 通过、`AprilShell` 冒烟通过。
 
-**仍未做**：3D 场景树的增量刷新；当前 3D 场景变更整树重建。
+**3D 场景树增量刷新（2026-12-21 已实现）**：3D 场景树消费 `SceneManager3D` 的修订日志
+（`structureRevision`/`currentRevision`/`readChanges`），只追加/移除/更新受影响的行；
+cursor 过旧、变更与场景计数不一致时回退整树重建。公共接口见 `UiCad/SceneTree.h` 的
+`SceneTreeChangeSet3D`，面板原语为 `appendTopLevelNodes`/`removeTopLevelNodes`/
+`updateTopLevelNodes`，测试见 `UiCad/Test/tstSceneTreeSource.cpp`。
 
 ## 6.4 2026-12-12 M7–M10 门禁 A/B
 

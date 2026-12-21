@@ -92,7 +92,7 @@ G-03 装配/颜色/名称 ── 与上面三条互相独立，可并行；但�
 
 ### 2.1 精度基线
 
-- `GmcMeshData` 顶点是 `float`（[GmcTypes.h:110](file:///c:/Users/xx/Documents/Cpp/CAD/GeoModelCore/GeoModelCore/Include/GeoModelCore/GmcTypes.h#L110-L111)）。1e5 mm 处 float ulp ≈ 7.8e-3 mm，**任何轮廓/割缝计算禁止从网格取点**。
+- `GmcMeshData` 顶点是 `float`（[GmcTypes.h:110](../GeoModelCore/GeoModelCore/Include/GeoModelCore/GmcTypes.h#L110-L111)）。1e5 mm 处 float ulp ≈ 7.8e-3 mm，**任何轮廓/割缝计算禁止从网格取点**。
 - G-01 全部在 B-Rep 上用 `double`：`gp_Pnt` → 投影到 2D 仍是 `double`。1e5 mm 处 double ulp ≈ 1.5e-11 mm，余量足够。
 - `BRepModelService3D::alignShapeToMesh()` 用 float 网格包围盒算平移量喂给 double B-Rep，存在系统偏差（~1e-2 mm 量级）。**本方案不修它**，但要求：调用端传给 `GmcCutContour` 的是**与 CAM/场景一致的同一份变换**（见 3.4），并提供 `GmcSectionFrame.origin` 让调用方显式给出基准，禁止“从网格反推原点”。
 
@@ -286,7 +286,7 @@ namespace GeoModelCore
 
 新增私有实现：`Private/GmcCutContourImpl.cpp`（与公开头分离）。
 
-> 落地形态（2026-11-10 复核）：实现放在 `GeoModelCore/GeoModelCore/Source/GmcCutContour.cpp`，
+> 落地形态（2026-11-10 复核）：实现放在 `GeoModelCore/GeoModelCore/Src/GmcCutContour.cpp`，
 > 未单独拆出 `Private/GmcCutContourImpl.cpp`；行为与下面调用序列一致。
 
 调用序列：

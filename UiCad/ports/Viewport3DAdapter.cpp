@@ -1,5 +1,6 @@
 #include "Viewport3DAdapter.h"
 
+#include "ToolpathXrayControl3D.h"
 #include "UiCad/Ports/ViewDisplayState3D.h"
 
 #include <QString>
@@ -7,7 +8,7 @@
 
 #include <utility>
 
-// ---- AprilUi 3D 视口：只在 adapter 内部 include ----
+// ---- 3D 视口实现：只在 adapter 内部 include ----
 #include "UI/Render/UiViewport3D.h"   // Viewport3D
 
 #if BUILD_UI3D
@@ -24,7 +25,8 @@
 // 这层桥只转发到存活控件，视口销毁后自动退化为空实现，服务侧指针始终有效。
 class RenderWidgetBridge3D final : public UI3D::IViewportScene3D,
                                    public UI3D::IViewportDisplay3D,
-                                   public UI3D::IViewportTransform3D
+                                   public UI3D::IViewportTransform3D,
+                                   public CadPorts::ToolpathXrayControl3D
 {
 public:
     RenderWidgetBridge3D(RenderWidget3D* widget, CadPorts::ViewDisplayState3D* state)
@@ -49,6 +51,7 @@ public:
         m_widget->setShowGrid(m_state->showGrid);
         m_widget->setShowBBox(m_state->showBBox);
         m_widget->setShowFloor(m_state->showFloor);
+        m_widget->setToolpathXrayEnabled(m_state->toolpathXray);
     }
     RenderWidget3D* widget() const { return m_widget; }
 
@@ -144,6 +147,17 @@ public:
     QString glVendor() const override { return m_widget ? m_widget->glVendor() : QString(); }
     QString glRenderer() const override { return m_widget ? m_widget->glRenderer() : QString(); }
     QString glslVersion() const override { return m_widget ? m_widget->glslVersion() : QString(); }
+
+    // ---- ToolpathXrayControl3D ----
+    void setToolpathXrayEnabled(bool enabled) override
+    {
+        if (m_state) m_state->toolpathXray = enabled;
+        if (m_widget) m_widget->setToolpathXrayEnabled(enabled);
+    }
+    bool isToolpathXrayEnabled() const override
+    {
+        return m_state ? m_state->toolpathXray : (m_widget ? m_widget->isToolpathXrayEnabled() : false);
+    }
 
     // ---- IViewportTransform3D ----
     void setTransformMode(Eg::TransformMode mode) override

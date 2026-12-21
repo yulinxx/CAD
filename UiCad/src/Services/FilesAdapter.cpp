@@ -11,7 +11,9 @@ FilesAdapter::FilesAdapter(ImportCallback importFiles)
 
 ImportResult FilesAdapter::importFiles(const QStringList& files)
 {
-    return m_importFiles ? m_importFiles(files) : ImportResult{};
+    ImportResult result = m_importFiles ? m_importFiles(files) : ImportResult{};
+    notifyImportFinished(result);
+    return result;
 }
 
 QStringList FilesAdapter::importableExtensions(const QString& workbenchId) const
@@ -21,16 +23,37 @@ QStringList FilesAdapter::importableExtensions(const QString& workbenchId) const
 
 ImportResult FilesAdapter::importFile(const QString& path, const FileImportOptions& options)
 {
+    ImportResult result;
     if (m_importOne)
-        return m_importOne(path, options);
-    FileImportOptions opts = options;
-    (void)opts;
-    return importFiles(QStringList{path});
+        result = m_importOne(path, options);
+    else
+        result = m_importFiles ? m_importFiles(QStringList{path}) : ImportResult{};
+    notifyImportFinished(result);
+    return result;
 }
 
 ImportResult FilesAdapter::importImageAt(const QString& path, double worldX, double worldY)
 {
-    return m_importImage ? m_importImage(path, worldX, worldY) : ImportResult{};
+    ImportResult result = m_importImage ? m_importImage(path, worldX, worldY) : ImportResult{};
+    notifyImportFinished(result);
+    return result;
+}
+
+bool FilesAdapter::isImageExtension(const QString& extension) const
+{
+    return m_isImageExtension ? m_isImageExtension(extension) : false;
+}
+
+ImportResult FilesAdapter::importFileWithProgress(const QString& path, const FileImportOptions& options,
+                                                  QWidget* parent)
+{
+    if (m_importWithProgress)
+    {
+        ImportResult result = m_importWithProgress(path, options, parent);
+        notifyImportFinished(result);
+        return result;
+    }
+    return importFile(path, options);
 }
 
 bool FilesAdapter::dispatchImportCommand(const QString& commandId, QWidget* parent)
@@ -45,5 +68,15 @@ void FilesAdapter::setPostImportCallbacks(WorkbenchSwitchCallback onSwitch, View
 {
     m_onSwitch = std::move(onSwitch);
     m_onFit = std::move(onFit);
+}
+
+void FilesAdapter::notifyImportFinished(const ImportResult& result)
+{
+    if (!result.ok)
+        return;
+    if (m_onSwitch && !result.workbenchId.isEmpty())
+        m_onSwitch(result.workbenchId);
+    if (m_onFit)
+        m_onFit();
 }
 } // namespace CadUi

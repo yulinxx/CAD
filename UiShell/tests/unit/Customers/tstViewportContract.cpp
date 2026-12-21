@@ -12,11 +12,11 @@
 
 #include "Services/EditHistory.h"
 #include "panels/AprilWorkbench.h"
-#include "ports/CompositionRootAdapter.h"
-#include "UiCad/Ports/DefaultViewportFactory.h"
+#include "UiCad/Client/PanelServices.h"
+#include "../../../../UiCad/ports/DefaultViewportFactory.h"
 #include "UiCad/Ports/ICadViewport.h"
-#include "UiCad/Ports/RenderViewport2DAdapter.h"
-#include "UiCad/Ports/Viewport3DAdapter.h"
+#include "../../../../UiCad/ports/RenderViewport2DAdapter.h"
+#include "../../../../UiCad/ports/Viewport3DAdapter.h"
 
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
@@ -355,24 +355,26 @@ void UiViewportContractTest::nullServicesKeepAprilPortsSafe()
     // build() 之前 services() 是 NullServices：引用始终有效。
     CadUi::Services& services = runtime->services();
     {
-        CompositionRootAdapter adapter(services);
         AprilWorkbench workbench;
-        workbench.setViewportFactory(adapter.viewportFactory());
+        workbench.setViewportFactory(&services.view().viewportFactory());
 
-        QVERIFY(!adapter.hasSceneDocument2D());
-        QVERIFY(!adapter.hasOperationBus());
+        QVERIFY(!services.view().isAvailable());
 
-        const PropertyModel model = adapter.buildPropertyModel({});
+        auto property = CadUi::createPropertyPanelAdapter(services);
+        const PropertyModel model = property->buildPropertyModel({});
         QVERIFY(!model.hasSelection);
-        QVERIFY(!adapter.createEditTarget({}));
-        std::unique_ptr<ISelectionSubscription> subscription = adapter.subscribeSelectionChanged([] {});
+        QVERIFY(!property->createEditTarget({}));
+
+        auto selection = CadUi::createSelectionPanelAdapter(services);
+        std::unique_ptr<CadUi::ISelectionSubscription> subscription = selection->subscribeSelectionChanged([] {});
         Q_UNUSED(subscription);
-        QVERIFY(adapter.selectedEntityIds().isEmpty());
-        adapter.setSelectedEntityIds({});
-        QVERIFY(adapter.layerManager() == nullptr);
-        adapter.setCurrentLayer(0);
-        adapter.applyLayerActivation(0);
-        adapter.notifySelectionChanged();
+        QVERIFY(selection->selectedEntityIds().isEmpty());
+        selection->setSelectedEntityIds({});
+        selection->notifySelectionChanged();
+
+        auto layer = CadUi::createLayerPanelAdapter(services);
+        layer->setCurrentLayer(0);
+        layer->applyLayerActivation(0);
     }
     CadUi::destroyRuntime(runtime);
 

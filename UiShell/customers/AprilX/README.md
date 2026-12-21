@@ -7,8 +7,8 @@ AprilX 是与 `customers/April` 并列的第二个 UiShell 客户：同一个宿
 |---|---|---|
 | 界面技术 | C++ Widgets 面板 | **QML 面板**（中心标签条/视口占位也是 QML） |
 | 中心视图 | 单视口，2D/3D 全局切换、重建控件 | **多文档**：每文档独立视口槽，2D/3D 按文档切换 |
-| 命令出口 | `OperationCommandSink` → OperationBus | `AprilXCommandSink` → 文档管理器 / 激光控制器 / CAD 端口 |
-| 链接能力库 | CadApplication（全部 Main 客户源码） | 默认经端口接入同一 CadApplication（`APRILX_WITH_CAD_APPLICATION=ON`），关闭时回退占位模式 |
+| 命令出口 | `OperationCommandSink` → UiCad `ICommandExecutor` | `AprilXCommandSink` → 文档管理器 / 激光控制器 / UiCad 端口 |
+| 链接能力库 | UiCad（领域/应用依赖由 UiCad 传递提供） | 默认链接 UiCad 取同一套服务（`APRILX_WITH_CAD_APPLICATION=ON`），关闭时回退占位模式 |
 
 切换定制端：配置时 `-DUI_CUSTOMER=AprilX`（默认仍是 April，不选不影响现有生产构建）。
 产物为 `AprilX` EXE + `UiAprilX`/`UiShell` DLL，与 April 同一部署路径。
@@ -38,8 +38,8 @@ AprilX/
 │   ├─ ILaserProcessPort          加工/预览/急停（Null 或 CadLaserProcessPort）
 │   ├─ ICadCommandPort            edit/tool/view/file/algo/model 命令（Null / CadCommandPort）
 │   ├─ ICommandSink               命令分发 + 是否登记
-│   └─ *Adapter/*Services         2D/3D 视口适配链，与 April 共用 customers/_shared/ports
-├─ composition/              CadComposition：构建 ApplicationCompositionRoot 并注入工厂/端口
+│   └─ Document* 别名壳            多文档核心已迁入 UiCad/src/MultiDoc，此处保留 using 兼容名
+├─ composition/              CadComposition：借 Runtime.services() 经 UiCad 端口注入工厂/端口
 ├─ commands/                 命令目录（从 ui.json 登记）与路由分流
 ├─ bridge/                   AprilXBridge：QML 门面（BFF），见下
 ├─ panels/                   MultiDocCenterView：标签条 + 每文档视口堆叠
@@ -71,9 +71,9 @@ QML 不接触 DocumentSession 对象、不发信号给 C++ 内部类、不读文
   `refreshCenterView`。外壳的 workbench 过滤（菜单/面板可见性）随之按活动文档的 kind 同步。
 - **关闭保护**：脏文档关闭时桥接置 `pendingCloseId`，左侧面板弹确认框，用户选 Discard 才真正关闭；
   关闭活动文档后自动激活邻位（后继优先），关完最后一个则中心区显示空态引导页。
-- **中心视图以后用于渲染**：`PlaceholderViewportFactory` 是现在插占位面的那一格；
-  Phase 2 把工厂换成真实工厂（内部包装 RenderViewport2DAdapter / Viewport3DAdapter），
-  每个文档槽按会话 kind 拿到对应渲染控件——标签、切换、关闭逻辑全部不用改。
+- **中心视图渲染**：`CadDocumentViewportFactory` 为默认实现（`APRILX_WITH_CAD_APPLICATION=ON`），
+  经 `services.multiDocument().createViewport()` 按会话 kind 建真实视口；未接 UiCad 时
+  `PlaceholderViewportFactory` 回退占位面。标签、切换、关闭逻辑对两种实现一致。
 
 ## 界面布局（ui.json 驱动）
 
@@ -119,17 +119,18 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
 
 ## Phase 2a 已落地（真实视口 + CAD 命令，`APRILX_WITH_CAD_APPLICATION=ON` 默认）
 
-1. **真实渲染视口**：`CadDocumentViewportFactory` 按会话 kind 经 April 同款
-   `DefaultViewportFactory`（RenderViewport2DAdapter/Viewport3DAdapter，连同
-   DrawnEntity/DeleteSelected/SceneCommand 应用器与 ApplyingAlgorithmService 一起
-   **复用 `customers/_shared/ports/` 的同一份实现**，不再各自复刻）创建到对应多文档槽位；
-   光标坐标与活动工具经适配器回调回写桥接/会话。
-   `CadComposition::buildAndWireCad` 构建 `ApplicationCompositionRoot` 并注入工厂/端口
-   （与 April 的 attachCompositionRoot 同顺序）。逐文档场景域的后续实现与验收边界见
-   Phase 2b 第 2 条；不能仅凭多标签界面认定真实桌面验收已经完成。
-2. **CAD 命令与文件**：`CadCommandPort` 包装 OperationBus/OperationBus3D/ImportService，
-   与 April 的 OperationCommandSink 共用 CommandCatalog 映射；`tool.*` 直达对应文档的
-   视口适配器切换活动工具。桥接 `isCadConnected` 为真时菜单/工具栏的引擎命令自动解除置灰。
+1. **真实渲染视口**：`CadDocumentViewportFactory` 按会话 kind 经 `services.multiDocument()`
+   创建到对应多文档槽位；视图适配与 `DefaultViewportFactory`（RenderViewport2DAdapter/
+   Viewport3DAdapter，连同 DrawnEntity/DeleteSelected/SceneCommand 应用器与
+   ApplyingAlgorithmService）由 `UiCad/ports/` 统一持有，与 April 共用同一份实现。
+   光标坐标与活动工具经回调回写桥接/会话。
+   `CadComposition::buildAndWireCad` 借 `Runtime::build()` 产出的 `services()` 取能力并注入
+   工厂/端口（组合根由 UiCad::Runtime 独占，客户不再构建 ApplicationCompositionRoot）。
+   逐文档场景域的后续实现与验收边界见 Phase 2b 第 2 条；不能仅凭多标签界面认定真实桌面验收已经完成。
+2. **CAD 命令与文件**：`CadCommandPort` 优先委托 `services.multiDocument().executeCommand()`
+   分发（导入/导出分支与对话框兼容路径仍走端口）；与 April 共用 CommandCatalog 映射，
+   `tool.*` 直达对应文档的视口适配器切换活动工具。桥接 `isCadConnected` 为真时菜单/工具栏的
+   引擎命令自动解除置灰。
 3. **启动策略**：复用共享 `ProductStartup` 启动三段（PostAppInit/AfterBootstrap 含许可闸门/Shutdown），
    与 April 相同入口。开发机跳过开关：`APRILX_SKIP_LICENSE_GATE=1`（默认关；AprilX 正式发布
    必须为本产品名签发许可证，April 的许可按应用名隔离不可复用）。
@@ -144,7 +145,7 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
 ## Phase 2b（进行中）
 
 1. **场景树/属性绑定（已落地，最小可用）**：`ISceneBindingPort` 作为 QML 与引擎之间的窄端口，
-   `CadSceneBindingPort` 读取 2D `SceneManager` / 3D `SceneManager3D` 的实体与选择，
+   `CadSceneBindingPort` 薄适配到 `services.sceneBinding()`（多文档场景核心已迁入 `UiCad/src/MultiDoc`），
    经 `EntityPropertyEditSession2D/3D` 生成属性行，并支持点选、加选、显隐、锁定、重命名与属性写回。
    `AprilXBridge` 暴露 `sceneItems`/`propertyItems`/`selectionSummary` 及
    `sceneAvailable`/`selectedCount`/`selectedTypeName`；`ScenePanel.qml`/`InspectorPanel.qml`
@@ -153,7 +154,8 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
    `NullSceneBindingPort` 在 CAD 未接线时保持诚实空态。单测 `AprilXLogic.bridgeSceneFlow`
    用替身端口验证模型填充、选择透传和属性行。
    当前限制：场景树 3D 节点只展开顶层；完整属性、相机和真实多视口矩阵仍需桌面验收。
-2. **逐文档场景隔离（主体已落地，验收仍在进行）**：`DocumentSceneStore` 按稳定 documentId
+2. **逐文档场景隔离（主体已落地，验收仍在进行）**：多文档核心已迁入 `UiCad/src/MultiDoc`
+   （客户侧 `DocumentSceneStore` 等仅保留 `using CadUi::*` 别名）；按稳定 documentId
    持有独立 2D/3D 场景、选择、图层、编辑与撤销服务、命令总线、导入导出绑定和算法 runner。
    `CadCommandPort` 按显式 documentId 路由，不再回退到根场景；`CadSceneBindingPort` 随活动
    文档和维度重挂观察者。关闭文档与临时销毁视口已区分，算法任务、同步导入导出和视口 detach
@@ -175,11 +177,12 @@ Phase 1 端口是 `NullLaserProcessPort`：启动会进入 Error 并在状态栏
      来源文档。共享算法生命周期回归 15 项通过，April 主程序构建及 5 项 UiShell profile 测试通过。
    - Windows 真实桌面已验证 A/B 标签切换后的页面 UUID、活动标题和场景树隔离，干净文档直接关闭、
      脏文档确认/取消/放弃、最后文档关闭后的空态及空态退出；关闭过滤器晚绑定宿主窗口的问题已修复。
-     尚未覆盖真实 3D 视口切换、多份脏文档逐个确认、算法/导出进行中关闭、真实多视口工具路由和 UiE2E；
-     这些未完成项不得视为已交付。
+     真实 3D 视口切换、真实多视口工具路由与 UiE2E（`AprilXUiE2E`，真实窗口）已补自动化；
+     多份脏文档逐个确认与算法/导出进行中关闭由 AprilXLogic/SceneDomain 测试覆盖。
+     真实硬件仍未验证，不能把桩测试视为硬件加工验收。
    完整方案与逐项状态见
    `Docs/superpowers/specs/2026-12-11-aprilx-per-document-scene-isolation-design.md` 第 12 节及
-   `.trae/documents/aprilx-scene-domain-implementation_plan.md`。
+   `.trae/documents/aprilx-scene-domain-implementation_plan.md`（已随文档清理移出仓库）。
 3. **激光执行（已接真实端口，能力待实测）**：`CadLaserProcessPort` 经 `ProcessingJobService`
    走 CAM 编译与 Hardware 下发，暂停/继续/停止/急停接到真实服务与 `DeviceHost`；
    `NullLaserProcessPort` 仅用于 CAD 未接线或无硬件构建。

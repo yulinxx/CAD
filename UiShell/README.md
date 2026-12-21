@@ -16,7 +16,7 @@
 > 独立构建的 `configure.cmake` 说明已不适用（现在复用根工程 Qt/vcpkg 配置）。
 > 原文中的 MantiSoft/TyvokStudio/GoodLaser 已退出生产客户列表，仅保留
 > `tests/fixtures/customers/` 中仍被测试使用的 profile、翻译、图标及 About/QML 示例；
-> 完整参考工程仍保留在根目录 `示例框架/`（Git 忽略）。
+> 完整参考工程仍保留在根目录 `SampleFrame/`（Git 忽略）。
 
 # MantiSoft：配置驱动 UI 外壳（EXE + shell DLL + 客户 DLL）
 
@@ -323,7 +323,7 @@ sequenceDiagram
 
 ### ABI 版本
 
-- `kUiApiVersion = 3`（2 起 `CustomerModule` 带 `owner`；3 起 `CommandView` 带快捷键 / 提示 / checkable，新增 `ICommandState`，`IShellHost` 增加 `invokeWithArgs` / `commandAction` / `refreshCommands`），定义在 `include/UiShell/Contract/IApiObject.h`，只作为构建指纹里的 `api=` 字段；
+- `kUiApiVersion = 5`（2 起 `CustomerModule` 带 `owner`；3 起 `CommandView` 带快捷键 / 提示 / checkable，新增 `ICommandState`，`IShellHost` 增加 `invokeWithArgs` / `commandAction` / `refreshCommands`；4 起 `CustomerModule` 公开布局变化；5 起 `IShellHost` 增加 `setDropHandler`），定义在 `include/UiShell/Contract/IApiObject.h`，只作为构建指纹里的 `api=` 字段；
 - 改动跨 DLL 的结构体（`CustomerModule`、`ShellServices`、`TitleBarSpec`、`HostContext` 等）布局或接口虚函数表时提升它，便于从指纹与构建清单看出契约代际；
 - 跨 DLL 的结构体不带版本 / 大小头，`createShellRuntime()` / `createTitleBar()` 也不做这类校验：指纹一致即双方用同一份头文件编译；
 - 跨 DLL 传递的对象继承 `IApiObject`，由 `ApiPtr` 调用 `destroy()` 释放，避免跨 CRT `delete`；接口析构函数是 protected，直接 `delete` 编译不过（见下节「跨模块规则」）；
@@ -1249,5 +1249,5 @@ customers/customerX/
 
 ## 相关文档
 
-- [framework-atlas.html](framework-atlas.html)：分层、启动、装配、刷新、ABI 与部署的图示总览；
-- [json-pipeline.html](json-pipeline.html)：`ui.json` 从文件到 `AssemblyInfo` 的解析、校验与诊断细节。
+- [framework-atlas.html](Doc/framework-atlas.html)：分层、启动、装配、刷新、ABI 与部署的图示总览；
+- [json-pipeline.html](Doc/json-pipeline.html)：`ui.json` 从文件到 `AssemblyInfo` 的解析、校验与诊断细节。

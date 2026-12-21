@@ -1,25 +1,22 @@
 #pragma once
 
+#include "UiCad/ActiveSceneAccess.h"
 #include "UiCad/Algorithms.h"
 #include "UiCad/Commands.h"
 #include "UiCad/Document.h"
 #include "UiCad/Edit.h"
 #include "UiCad/Files.h"
 #include "UiCad/Layers.h"
+#include "UiCad/Laser.h"
 #include "UiCad/MultiDocument.h"
 #include "UiCad/Properties.h"
 #include "UiCad/Safety.h"
+#include "UiCad/SceneTree.h"
 #include "UiCad/Selection.h"
 #include "UiCad/View.h"
 
-// 共享服务实现：算法编排与文件对话框。
-#include "UI/Algorithm/AlgorithmApplicationService.h"
-#include "../../src/UI/Services/FileDialogService.h"
-
 namespace CadUi
 {
-class ILaserJobService;
-
 // Kit 域：共享 UI kit 的工厂入口。
 // 具体 kit 类型随 UiCad/Kit/* 落地；这里先保留稳定的可用性查询。
 class IKitFactory
@@ -46,7 +43,7 @@ public:
     virtual IViewService& view() = 0;
     virtual ISafetyService& safety() = 0;
     // 加工作业控制（启动/暂停/恢复/中止/急停）；未接线时 isAvailable() 为 false。
-    virtual ILaserJobService& laserJobs() = 0;
+    virtual ILaserJobService* laserJobs() = 0;
     virtual IKitFactory& kit() = 0;
     virtual AA::ICommandCatalog& commandCatalog() = 0;
     virtual AA::ICommandInvoker& commandInvoker() = 0;
@@ -58,5 +55,18 @@ public:
     virtual IAlgorithmHost& algorithms() = 0;
     virtual IMultiDocumentHost& multiDocument() = 0;
     virtual ISceneBinding& sceneBinding() = 0;
+
+    // 活动场景窄访问口（导入/加工读点）。默认空实现，避免波及仅有测试用的 Services 派生类。
+    virtual IActiveSceneAccess& activeSceneAccess()
+    {
+        static NullActiveSceneAccess nullAccess;
+        return nullAccess;
+    }
+
+    // 场景树域（实现：UiCad/src/Client/SceneTree/SceneTreeSource2D.* / SceneTreeSource3D.*）。
+    virtual ISceneTree2D& sceneTree2D() = 0;
+    virtual ISceneTreeEvents2D& sceneTreeEvents2D() = 0;
+    virtual ISceneTree3D& sceneTree3D() = 0;
+    virtual ISceneTreeEvents3D& sceneTreeEvents3D() = 0;
 };
 } // namespace CadUi

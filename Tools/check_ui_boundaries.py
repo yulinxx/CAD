@@ -27,6 +27,10 @@ class Rule:
     name: str
     pattern: re.Pattern[str]
     description: str
+    # 路径作用域（fnmatch，相对于仓库根）：paths 非空时只扫匹配的路径；
+    # exclude_paths 命中的路径跳过。默认都空 = 全扫描根。
+    paths: tuple[str, ...] = ()
+    exclude_paths: tuple[str, ...] = ()
 
 
 RULES: tuple[Rule, ...] = (
@@ -34,10 +38,14 @@ RULES: tuple[Rule, ...] = (
          "引用已删除的旧 UI 工作台"),
     Rule("active_window", re.compile(r"QApplication::activeWindow"),
          "用 QApplication::activeWindow 猜父窗口"),
+    # 对话框实现本身允许直连 QFileDialog（M7-M10 设计 §4.2 例外，编码进门禁）。
     Rule("direct_dialog", re.compile(r"((::|->|\.)\s*showDialog\s*\(|QFileDialog|QMessageBox)"),
-         "绕过 shell 对话框端口直接弹窗/选文件"),
+         "绕过 shell 对话框端口直接弹窗/选文件",
+         exclude_paths=("UiShell/dialogs/**",)),
+    # 应用级事件过滤器只禁止客户装兜底；shell 的 DropEventRouter 是唯一合法持有者。
     Rule("drop_event_filter", re.compile(r"installAppEventFilter"),
-         "安装应用级事件过滤器兜底"),
+         "安装应用级事件过滤器兜底",
+         paths=("UiShell/customers/**",)),
     Rule("ui_mutates_scene", re.compile(
         r"((->|\.)\s*(deleteEntities|deleteSelected|removeEntity|addEntityFromPointer|setEntitiesVisible)\s*\()"),
         "UI/适配层直接改场景源（应发意图 + IResultApplier 落库）"),
@@ -183,6 +191,10 @@ def scan(root: Path) -> list[Violation]:
         raw_lines = raw.splitlines()
         for idx, code in enumerate(code_lines):
             for rule in RULES:
+                if rule.paths and not any(fnmatch.fnmatch(rel, pat) for pat in rule.paths):
+                    continue
+                if any(fnmatch.fnmatch(rel, pat) for pat in rule.exclude_paths):
+                    continue
                 if rule.pattern.search(code):
                     text = raw_lines[idx].strip() if idx < len(raw_lines) else code.strip()
                     found.append(Violation(rel, idx + 1, rule.name, text[:200]))

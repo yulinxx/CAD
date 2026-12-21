@@ -6,7 +6,7 @@
 #include <QLabel>
 #include <QSpinBox>
 
-#include "UiCad/Algorithms/Array/ArrayAlgorithmSlice.h"
+#include "Algorithms/Array/ArrayAlgorithmSlice.h"
 #include "UiDialogs/SchemaParameterDialog.h"
 
 class AlgorithmSchemaTest : public QObject
@@ -23,16 +23,16 @@ private slots:
 
 void AlgorithmSchemaTest::catalogContainsArray()
 {
-    const AA::AlgorithmDescriptor descriptor = CadUi::createArrayAlgorithmDescriptor();
+    const AA::AlgorithmDescriptor descriptor = Apr::createArrayAlgorithmDescriptor();
     AA::AlgorithmCatalog catalog;
     catalog.add(descriptor);
 
-    QVERIFY(catalog.contains(CadUi::kArrayAlgorithmId));
-    QCOMPARE(catalog.descriptor(CadUi::kArrayAlgorithmId).fields.size(), 12);
+    QVERIFY(catalog.contains(Apr::kArrayAlgorithmId));
+    QCOMPARE(catalog.descriptor(Apr::kArrayAlgorithmId).fields.size(), 12);
     QVERIFY(!catalog.contains(QStringLiteral("missing")));
     QVERIFY(catalog.descriptor(QStringLiteral("missing")).id.isEmpty());
 
-    const AA::AlgorithmValidationResult result = catalog.validate(CadUi::kArrayAlgorithmId, {});
+    const AA::AlgorithmValidationResult result = catalog.validate(Apr::kArrayAlgorithmId, {});
     QVERIFY(result.valid);
     QCOMPARE(result.values.value(QStringLiteral("rows")).toInt(), 3);
     QCOMPARE(result.values.value(QStringLiteral("cols")).toInt(), 3);
@@ -42,11 +42,11 @@ void AlgorithmSchemaTest::catalogContainsArray()
 
 void AlgorithmSchemaTest::defaultsAndLegacyTypeAreAccepted()
 {
-    const AA::AlgorithmDescriptor descriptor = CadUi::createArrayAlgorithmDescriptor();
+    const AA::AlgorithmDescriptor descriptor = Apr::createArrayAlgorithmDescriptor();
     Eg::ArrayParams params;
     QString errorCode;
     QString errorMessage;
-    QVERIFY(CadUi::parseArrayParams(descriptor, {}, &params, &errorCode, &errorMessage));
+    QVERIFY(Apr::parseArrayParams(descriptor, {}, &params, &errorCode, &errorMessage));
     QCOMPARE(params.type, Eg::ArrayType::Rectangular);
     QCOMPARE(params.rows, 3);
     QCOMPARE(params.cols, 3);
@@ -56,7 +56,7 @@ void AlgorithmSchemaTest::defaultsAndLegacyTypeAreAccepted()
     QCOMPARE(params.clockwise, true);
     QCOMPARE(params.centerSpecified, false);
 
-    QVERIFY(CadUi::parseArrayParams(descriptor, {
+    QVERIFY(Apr::parseArrayParams(descriptor, {
         { QStringLiteral("rowSpacing"), 12.5 },
         { QStringLiteral("colSpacing"), -7.25 }
     }, &params, &errorCode, &errorMessage));
@@ -75,7 +75,7 @@ void AlgorithmSchemaTest::defaultsAndLegacyTypeAreAccepted()
         { QStringLiteral("centerX"), 12.5 },
         { QStringLiteral("centerY"), -7.0 }
     };
-    QVERIFY(CadUi::parseArrayParams(descriptor, circular, &params, &errorCode, &errorMessage));
+    QVERIFY(Apr::parseArrayParams(descriptor, circular, &params, &errorCode, &errorMessage));
     QCOMPARE(params.type, Eg::ArrayType::Circular);
     QCOMPARE(params.count, 8);
     QCOMPARE(params.angle, 180.0);
@@ -85,14 +85,14 @@ void AlgorithmSchemaTest::defaultsAndLegacyTypeAreAccepted()
     QCOMPARE(params.center.x(), 12.5);
     QCOMPARE(params.center.y(), -7.0);
 
-    QVERIFY(CadUi::parseArrayParams(descriptor,
+    QVERIFY(Apr::parseArrayParams(descriptor,
         { { QStringLiteral("type"), 1 } }, &params, &errorCode, &errorMessage));
     QCOMPARE(params.type, Eg::ArrayType::Circular);
 }
 
 void AlgorithmSchemaTest::invalidValuesHaveStableCodes()
 {
-    const AA::AlgorithmDescriptor descriptor = CadUi::createArrayAlgorithmDescriptor();
+    const AA::AlgorithmDescriptor descriptor = Apr::createArrayAlgorithmDescriptor();
     struct Case
     {
         QJsonObject input;
@@ -113,14 +113,14 @@ void AlgorithmSchemaTest::invalidValuesHaveStableCodes()
         Eg::ArrayParams params;
         QString code;
         QString message;
-        QVERIFY2(!CadUi::parseArrayParams(descriptor, test.input, &params, &code, &message), test.code);
+        QVERIFY2(!Apr::parseArrayParams(descriptor, test.input, &params, &code, &message), test.code);
         QCOMPARE(code, QString::fromLatin1(test.code));
     }
 }
 
 void AlgorithmSchemaTest::dialogSwitchesVisibleFields()
 {
-    const AA::AlgorithmDescriptor descriptor = CadUi::createArrayAlgorithmDescriptor();
+    const AA::AlgorithmDescriptor descriptor = Apr::createArrayAlgorithmDescriptor();
     UiDialogs::SchemaParameterDialog dialog(descriptor);
     dialog.show();
     QVERIFY(QTest::qWaitForWindowExposed(&dialog));
@@ -183,7 +183,7 @@ void AlgorithmSchemaTest::dialogSwitchesVisibleFields()
 
 void AlgorithmSchemaTest::dialogRejectsInvalidCombination()
 {
-    const AA::AlgorithmDescriptor descriptor = CadUi::createArrayAlgorithmDescriptor();
+    const AA::AlgorithmDescriptor descriptor = Apr::createArrayAlgorithmDescriptor();
     UiDialogs::SchemaParameterDialog dialog(descriptor);
     auto* typeCombo = dialog.findChild<QComboBox*>(QStringLiteral("schemaEditor_type"));
     auto* rows = dialog.findChild<QSpinBox*>(QStringLiteral("schemaEditor_rows"));

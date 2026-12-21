@@ -7,7 +7,7 @@
 
 #include "DocumentKind.h"
 #include "DocumentSession.h"
-#include "IDocumentIdentitySource.h"
+#include "UiCad/DocumentIdentity.h"
 
 namespace AprX
 {
@@ -49,7 +49,7 @@ namespace AprX
 
     // 多文档集合的唯一所有者：只管会话的增删、激活与编号，不创建任何控件、不发命令。
     // 视图（MultiDocCenterView）与 QML 桥接只订阅它的信号，互不感知（DIP + Demeter）。
-    class DocumentManager final : public QObject, public IDocumentIdentitySource
+    class DocumentManager final : public QObject, public CadUi::IDocumentIdentitySource
     {
         Q_OBJECT
     public:

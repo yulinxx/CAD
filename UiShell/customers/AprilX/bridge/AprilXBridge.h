@@ -5,9 +5,10 @@
 #include <QString>
 #include <QVariantList>
 
+#include <functional>
+
 #include "UiShell/Contract/Command.h"
 #include "laser/LaserJobController.h"
-#include "model/IDocumentIdentitySource.h"
 
 class QWidget;
 
@@ -59,7 +60,7 @@ namespace AprX
         void setCommandInvoker(AA::ICommandInvoker* invoker) { m_invoker = invoker; }
         void setLaserController(LaserJobController* controller);
         void setCadPort(ICadCommandPort* port);
-        void setCloseGuard(IDocumentCloseGuard* guard) { m_closeGuard = guard; }
+        void setCloseGuard(std::function<QString(const QString&)> guard) { m_closeGuard = std::move(guard); }
         void setSceneBindingPort(ISceneBindingPort* port);
 
         QAbstractItemModel* documentsModel() const;
@@ -144,7 +145,7 @@ namespace AprX
         AA::ICommandInvoker* m_invoker = nullptr;
         LaserJobController* m_laser = nullptr;
         ICadCommandPort* m_cadPort = nullptr;
-        IDocumentCloseGuard* m_closeGuard = nullptr;
+        std::function<QString(const QString&)> m_closeGuard;
         ISceneBindingPort* m_scenePort = nullptr;
         QVariantList m_sceneItems;
         QVariantList m_propertyItems;
