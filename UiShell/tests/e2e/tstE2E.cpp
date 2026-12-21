@@ -34,6 +34,7 @@
 #include <QMenuBar>
 #include <QModelIndex>
 #include <QMouseEvent>
+#include <QEvent>
 #include <QPointer>
 #include <QPushButton>
 #include <QScreen>
@@ -2672,7 +2673,7 @@ namespace
     // 对话框探测（同 tstFileDialog 的 DialogProbe 手法）：exec() 阻塞期间经定时器
     // 找到对话框后记录父窗口归属并执行 accept/reject；超时兜底放行，显式失败。
     // 诊断增强：除 QFileDialog 外也抓任意 QDialog（记录真实类名），保证 exec() 一定放行。
-    struct E2EDialogProbe
+    struct E2EDialogProbe : QObject
     {
         QFileDialog* dialog = nullptr;
         QDialog* anyDialog = nullptr;
@@ -2680,49 +2681,67 @@ namespace
         bool parentedToWindow = false;
         bool timedOut = false;
         std::function<void(QFileDialog*)> onShown;
-        int attemptsLeft = 3000;
+        QMainWindow* expectedParent = nullptr;
 
-        void arm(const QMainWindow* expectedParent)
+        ~E2EDialogProbe() override
         {
-            QTimer::singleShot(10, qApp, [this, expectedParent]() {
-                for (QWidget* widget : QApplication::topLevelWidgets())
-                {
-                    if (auto* dialog = qobject_cast<QFileDialog*>(widget))
-                    {
-                        this->dialog = dialog;
-                        anyDialog = dialog;
-                        dialogClass = QString::fromUtf8(dialog->metaObject()->className());
-                        // QDialog 自身即 window()，判父归属要看 parentWidget() 的顶层是否宿主。
-                        parentedToWindow = dialog->parentWidget() != nullptr
-                            && dialog->parentWidget()->window() == expectedParent;
-                        if (onShown)
-                            onShown(dialog);
-                        return;
-                    }
-                }
-                for (QWidget* widget : QApplication::topLevelWidgets())
-                {
-                    if (auto* dialog = qobject_cast<QDialog*>(widget))
-                    {
-                        // 非 QFileDialog 的模态对话框：记录并关闭，让 exec() 放行。
-                        anyDialog = dialog;
-                        dialogClass = QString::fromUtf8(dialog->metaObject()->className());
-                        dialog->reject();
-                        return;
-                    }
-                }
-                if (attemptsLeft > 0)
-                {
-                    arm(expectedParent);
+            if (qApp)
+                qApp->removeEventFilter(this);
+        }
+
+        // 事件驱动捕获：Show 事件无论何时到达都能立即命中；
+        // 轮询窗口一旦错过迟到对话框，exec() 就会永久阻塞到 watchdog。
+        void arm(QMainWindow* parent)
+        {
+            expectedParent = parent;
+            qApp->installEventFilter(this);
+            // 看门狗兜底：30s 内未捕获则置 timedOut 并关掉已出现的模态框，让 exec() 返回。
+            QPointer<E2EDialogProbe> guard(this);
+            QTimer::singleShot(30000, qApp, [guard]() {
+                if (!guard || guard->dialog || guard->anyDialog)
                     return;
-                }
-                timedOut = true;
+                guard->timedOut = true;
                 for (QWidget* widget : QApplication::topLevelWidgets())
                 {
-                    if (auto* dialog = qobject_cast<QDialog*>(widget))
-                        dialog->reject();
+                    if (auto* modal = qobject_cast<QDialog*>(widget))
+                        modal->reject();
                 }
             });
+        }
+
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (dialog || anyDialog || event->type() != QEvent::Show)
+                return QObject::eventFilter(watched, event);
+            if (auto* fileDialog = qobject_cast<QFileDialog*>(watched))
+            {
+                dialog = fileDialog;
+                anyDialog = fileDialog;
+                dialogClass = QString::fromUtf8(fileDialog->metaObject()->className());
+                // QDialog 自身即 window()，判父归属要看 parentWidget() 的顶层是否宿主。
+                parentedToWindow = fileDialog->parentWidget() != nullptr
+                    && fileDialog->parentWidget()->window() == expectedParent;
+                if (onShown)
+                {
+                    // 延迟到 exec() 的事件循环启动后执行，避免 Show 期间 accept()/reject() 被吞。
+                    QPointer<QFileDialog> captured(fileDialog);
+                    const auto action = onShown;
+                    QTimer::singleShot(0, qApp, [captured, action]() {
+                        if (captured)
+                            action(captured);
+                    });
+                }
+                return QObject::eventFilter(watched, event);
+            }
+            if (auto* modal = qobject_cast<QDialog*>(watched); modal && modal->isModal() && modal->isVisible())
+            {
+                // 非 QFileDialog 的模态对话框：记录并关闭，让 exec() 放行。
+                anyDialog = modal;
+                dialogClass = QString::fromUtf8(modal->metaObject()->className());
+                modal->reject();
+            }
+            return QObject::eventFilter(watched, event);
         }
     };
 }

@@ -3,9 +3,11 @@
 #include <QApplication>
 #include <QCoreApplication>
 #include <QDialog>
+#include <QEvent>
 #include <QFileDialog>
 #include <QFile>
 #include <QJsonObject>
+#include <QPointer>
 #include <QTimer>
 #include <QTemporaryDir>
 
@@ -16,10 +18,12 @@ using namespace AA::filedialog;
 
 namespace
 {
-    // 工厂内部 exec() 会阻塞：预约定时器找到对话框后记录属性、执行动作并关闭。
-    // 检索窗口给足余量（并行 ctest 负载下 offscreen 对话框可能秒级才出现）；超时兜底
-    // 关掉滞留对话框让 exec 返回，并置 timedOut 让用例显式失败，而不是挂到全局超时。
-    struct DialogProbe
+    // 工厂内部 exec() 会阻塞：探针以事件过滤器监听对话框的 Show 事件，
+    // 无论对话框何时出现（并行 ctest 负载下可能很晚）都能立即捕获；
+    // 轮询窗口一旦错过迟到者，exec() 就会永久阻塞到全局 watchdog。
+    // 兜底：30s 内仍未捕获则置 timedOut 并关掉任何已出现的模态对话框，
+    // 让 exec() 返回、用例显式失败，而不是挂死。
+    struct DialogProbe : QObject
     {
         QFileDialog* dialog = nullptr;
         QString windowTitle;
@@ -28,37 +32,58 @@ namespace
         bool dontUseNative = false;
         bool timedOut = false;
         std::function<void(QFileDialog*)> onShown;
-        int attemptsLeft = 3000;  // 30s 检索窗口
+
+        ~DialogProbe() override
+        {
+            if (qApp)
+                qApp->removeEventFilter(this);
+        }
 
         void arm()
         {
-            QTimer::singleShot(10, qApp, [this]() {
-                for (QWidget* widget : QApplication::topLevelWidgets())
-                {
-                    if (auto* dialog = qobject_cast<QFileDialog*>(widget))
-                    {
-                        this->dialog = dialog;
-                        windowTitle = dialog->windowTitle();
-                        nameFilters = dialog->nameFilters();
-                        directory = dialog->directory().absolutePath();
-                        dontUseNative = dialog->testOption(QFileDialog::DontUseNativeDialog);
-                        if (onShown)
-                            onShown(dialog);
-                        return;
-                    }
-                }
-                if (attemptsLeft > 0)
-                {
-                    arm();  // 没出现就稍后重试
+            qApp->installEventFilter(this);
+            // 看门狗只兜底放行：事件过滤器正常路径下会先捕获。
+            QPointer<DialogProbe> guard(this);
+            QTimer::singleShot(30000, qApp, [guard]() {
+                if (!guard || guard->dialog)
                     return;
-                }
-                timedOut = true;
+                guard->timedOut = true;
                 for (QWidget* widget : QApplication::topLevelWidgets())
                 {
-                    if (auto* dialog = qobject_cast<QFileDialog*>(widget))
-                        dialog->reject();  // 兜底放行 exec()，用例按 timedOut 判失败
+                    if (auto* fileDialog = qobject_cast<QFileDialog*>(widget))
+                        fileDialog->reject();  // 放行 exec()，用例按 timedOut 判失败
+                    else if (auto* modal = qobject_cast<QDialog*>(widget);
+                             modal && modal->isModal() && modal->isVisible())
+                        modal->reject();  // 意外模态框也不能让 exec() 悬挂
                 }
             });
+        }
+
+    protected:
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (dialog || event->type() != QEvent::Show)
+                return QObject::eventFilter(watched, event);
+            auto* fileDialog = qobject_cast<QFileDialog*>(watched);
+            if (!fileDialog)
+                return QObject::eventFilter(watched, event);
+            dialog = fileDialog;
+            windowTitle = fileDialog->windowTitle();
+            nameFilters = fileDialog->nameFilters();
+            directory = fileDialog->directory().absolutePath();
+            dontUseNative = fileDialog->testOption(QFileDialog::DontUseNativeDialog);
+            if (onShown)
+            {
+                // 延迟到 exec() 的事件循环启动后执行：Show 事件期间 accept()/reject()
+                // 可能被吞掉，导致阻塞循环永不退出。
+                QPointer<QFileDialog> captured(fileDialog);
+                const auto action = onShown;
+                QTimer::singleShot(0, qApp, [captured, action]() {
+                    if (captured)
+                        action(captured);
+                });
+            }
+            return QObject::eventFilter(watched, event);
         }
     };
 }
