@@ -1,7 +1,7 @@
 # 后续任务：客户侧 S9 边界债务收口（3 条）
 
 - 日期：2026-12-19
-- 状态：方案已定，待评审通过后排期实施
+- 状态：✅ 已实施并验证（2026-12-20；执行结果见 `2026-12-19-s9-boundary-debt-closure-plan.md`）
 - 关联：`Tools/ui_boundary_allowlist.txt`；`Docs/01-当前架构/UiShell框架迁移-M7-M10设计.md` §4.2；
   设计文档 `Docs/superpowers/specs/2026-12-19-s9-boundary-debt-closure-design.md`
 

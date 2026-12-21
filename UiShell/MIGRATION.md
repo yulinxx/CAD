@@ -47,7 +47,15 @@
 > （不透明句柄 `ActiveSceneHandle`），单测改注入桩。任务 A（S3 别名头移除）方向已落锤为
 > 窄接口/façade，剩余项见其计划文档；`kUiApiVersion` 升至 5。验证：AprilX 106/106、
 > April 116/116 全量 ctest；boundary/profile/layer 门禁通过；cpack dmg+zip 生成。
-> 真实窗口冒烟清单见 `2026-12-19-s9-boundary-debt-closure-plan.md` 执行结果段（唯一待办）。
+> 真实窗口冒烟清单见 `2026-12-19-s9-boundary-debt-closure-plan.md` 执行结果段（已通过；同场景已补 UiE2E 自动化 e2e28/e2e29）。
+>
+> **2026-12-21 P3/B1d：激光 startJob 去 Engine 化（cap→0）**：公共头 `UiCad/Laser.h` 取代
+> `UiCad/Ports/LaserProcess.h`，新增 `LaserJobRequest{documentId, spec}`；`ILaserJobService::startJob`
+> 与 `compileLaserPreview` 改按 `documentId` 由 UiCad 内部（`MultiDocService`）解析场景/图层，
+> 公共头 `Eg::` cap 清零；`Services::laserJobs()` 改返回指针；B2 引入的 `ActiveSceneHandle`
+> 类型擦除代价（`void*`）在激光链路消除；AprilX 端口/测试同步切换。
+> `UiTstFileDialog` 探针改为事件驱动 + 看门狗兜底，消除偶发 300s 挂起。
+> 验证：AprilX 106/106、April 116/116、boundary `--strict`、layer/profile/公共头探针全绿。
 >
 > **2026-12-12 客户层收敛**：`customers/April` 与 `customers/AprilX` 原本各有一份
 > 约 1.9k 行的 CAD 端口实现（视口适配器 / 算法结果落库 / 视口 3D 服务），差异只有
@@ -155,7 +163,7 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
    - `AprilShell` + **完整 April profile** → 事件循环到达，**`MetalSurface` 正常创建**（此前仅 offscreen 崩，真实窗口不崩）；
    - 生产 `April.app` → 事件循环到达；`[Renderx] [metal] device ready: Apple M5`、24/24 管线、
      `createSurface`、`RenderWidget backend=Metal`、19 工具初始化、命令/场景接线完成、授权 trial 正常。
-4. **未覆盖**：真实人机交互级验收（M3 2D 绘图/选择/变换/撤销；M4 菜单点击/快捷键同一命令路径）仍未做，见 §6。
+4. **真实人机交互级验收**（M3 2D 绘图/选择/变换/撤销；M4 菜单点击/快捷键同一命令路径）：已由真实窗口 `UiE2E` 自动化覆盖，见 §6.2。
 5. 本轮修复的遗留问题见 §M6 末尾 2026-12-01 条目（`ruler.svg` 缺失等）。
 
 ## 1. M0 已完成的内容
