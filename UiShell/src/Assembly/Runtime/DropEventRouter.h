@@ -26,7 +26,7 @@ namespace AA
         ~DropEventRouter() override;
 
         void setHandler(IFileDropHandler* handler);
-        IFileDropHandler* handler() const;
+        IFileDropHandler* handler() const { return m_handler; }
 
     protected:
         bool eventFilter(QObject* watched, QEvent* event) override;

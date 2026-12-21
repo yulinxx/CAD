@@ -117,6 +117,7 @@ target_link_libraries(UiCad
         UiCadCommandIds
     PRIVATE
         CadApplication
+        UiShell
         UI2D)
 
 if(BUILD_UI3D)

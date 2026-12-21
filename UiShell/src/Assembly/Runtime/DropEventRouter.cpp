@@ -27,11 +27,6 @@ namespace AA
         m_handler = handler;
     }
 
-    IFileDropHandler* DropEventRouter::handler() const
-    {
-        return m_handler;
-    }
-
     bool DropEventRouter::eventFilter(QObject* watched, QEvent* event)
     {
         switch (event->type())
