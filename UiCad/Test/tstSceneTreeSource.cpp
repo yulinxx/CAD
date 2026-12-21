@@ -65,30 +65,54 @@ public:
 class FakeTree3D final : public CadUi::ISceneTree3D
 {
 public:
+    FakeTree3D()
+    {
+        SceneTreeNode3D node;
+        node.id = QStringLiteral("1");
+        node.displayName = QStringLiteral("Body");
+        node.typeName = QStringLiteral("Mesh");
+        nodes.insert(1, node);
+    }
+
     bool isAvailable() const override { return true; }
 
     SceneTreeModel3D buildModel() const override
     {
-        SceneTreeNode3D node;
-        node.id = QStringLiteral("mesh-1");
-        node.displayName = QStringLiteral("Body");
-        node.typeName = QStringLiteral("Mesh");
-
         SceneTreeModel3D model;
-        model.nodes.append(node);
-        model.totalCount = 1;
+        for (const auto& node : nodes)
+            model.nodes.append(node);
+        model.totalCount = model.nodes.size();
         return model;
+    }
+
+    SceneTreeNode3D buildNode(CadUi::EntityId id) const override
+    {
+        return nodes.value(static_cast<qint64>(id));
+    }
+
+    std::uint64_t structureRevision() const override { return structureRevisionValue; }
+    std::uint64_t currentRevision() const override { return cursor; }
+    std::size_t entityCount() const override { return static_cast<std::size_t>(entityCountValue); }
+    bool hasEntity(CadUi::EntityId id) const override { return nodes.contains(static_cast<qint64>(id)); }
+
+    bool readChanges(std::uint64_t from, CadUi::SceneTreeChangeSet3D& output) const override
+    {
+        if (readChangesFails)
+            return false;
+        output.fromRevision = from;
+        output.toRevision = cursor;
+        output.changes = pendingChanges;
+        return true;
     }
 
     void setVisible(CadUi::EntityId, bool) override { ++setVisibleCalls; }
 
-    SceneTreeNode3D buildNode(CadUi::EntityId) const override { return {}; }
-    std::uint64_t structureRevision() const override { return 0; }
-    std::uint64_t currentRevision() const override { return 0; }
-    std::size_t entityCount() const override { return 1; }
-    bool hasEntity(CadUi::EntityId) const override { return true; }
-    bool readChanges(std::uint64_t, CadUi::SceneTreeChangeSet3D&) const override { return false; }
-
+    QMap<qint64, SceneTreeNode3D> nodes;
+    QVector<CadUi::SceneTreeChange3D> pendingChanges;
+    bool readChangesFails = false;
+    std::uint64_t structureRevisionValue = 0;
+    std::uint64_t cursor = 0;
+    int entityCountValue = 1;
     int setVisibleCalls = 0;
 };
 
@@ -139,12 +163,13 @@ public:
     CadUi::ISceneTreeEvents2D& sceneTreeEvents2D() override { return *m_events2D; }
     CadUi::ISceneTree3D& sceneTree3D() override { return *m_tree3D; }
     CadUi::ISceneTreeEvents3D& sceneTreeEvents3D() override { return *m_events3D; }
+    FakeTree3D& tree3D() { return *m_tree3D; }
 
 private:
     CadUi::NullServices m_null;
     std::unique_ptr<CadUi::ISceneTree2D> m_tree2D;
     std::unique_ptr<CadUi::ISceneTreeEvents2D> m_events2D;
-    std::unique_ptr<CadUi::ISceneTree3D> m_tree3D;
+    std::unique_ptr<FakeTree3D> m_tree3D;
     std::unique_ptr<CadUi::ISceneTreeEvents3D> m_events3D;
 };
 }  // namespace
@@ -157,6 +182,8 @@ private slots:
     void sourcesRefreshPanelsFromDomainModels();
     void deadCallbackGuardReturnsEmptyMeta();
     void subscriptionsAreRaiiHandles();
+    void threeDIncrementalAppliesChanges();
+    void threeDIncrementalFallsBackToFullRefresh();
 };
 
 void TstSceneTreeSource::nullServicesExposeEmptySceneTrees()
@@ -225,6 +252,65 @@ void TstSceneTreeSource::subscriptionsAreRaiiHandles()
     QVERIFY(sub);
     sub.reset();
     QVERIFY(!services.sceneTreeEvents2D().subscribeChanged({}));
+}
+
+void TstSceneTreeSource::threeDIncrementalAppliesChanges()
+{
+    FakeServices services;
+    auto source3D = CadUi::makeSceneTreeDataSource3D(services);
+    QVERIFY(source3D);
+    CadUi::SceneTreePanel panel;
+    source3D->refresh(panel);
+    auto* view = panel.findChild<QTreeView*>();
+    QVERIFY(view && view->model());
+    QCOMPARE(view->model()->rowCount(), 1);
+
+    // Updated：行内容更新（含选择/显隐/几何等并集 kind）
+    services.tree3D().nodes[1].displayName = QStringLiteral("Renamed");
+    services.tree3D().pendingChanges = { { 1, CadUi::SceneTreeChangeType3D::Updated } };
+    QVERIFY(source3D->applyIncremental(panel));
+    QCOMPARE(view->model()->index(0, 1).data().toString(), QStringLiteral("Renamed"));
+
+    // Added：追加行
+    SceneTreeNode3D second;
+    second.id = QStringLiteral("2");
+    second.displayName = QStringLiteral("Second");
+    second.typeName = QStringLiteral("Mesh");
+    services.tree3D().nodes.insert(2, second);
+    services.tree3D().entityCountValue = 2;
+    services.tree3D().pendingChanges = { { 2, CadUi::SceneTreeChangeType3D::Added } };
+    QVERIFY(source3D->applyIncremental(panel));
+    QCOMPARE(view->model()->rowCount(), 2);
+
+    // Removed：删除行
+    services.tree3D().nodes.remove(1);
+    services.tree3D().entityCountValue = 1;
+    services.tree3D().pendingChanges = { { 1, CadUi::SceneTreeChangeType3D::Removed } };
+    QVERIFY(source3D->applyIncremental(panel));
+    QCOMPARE(view->model()->rowCount(), 1);
+}
+
+void TstSceneTreeSource::threeDIncrementalFallsBackToFullRefresh()
+{
+    FakeServices services;
+    auto source3D = CadUi::makeSceneTreeDataSource3D(services);
+    QVERIFY(source3D);
+    CadUi::SceneTreePanel panel;
+    source3D->refresh(panel);
+
+    // cursor 过旧/场景重置：读变更失败 → 必须全量
+    services.tree3D().readChangesFails = true;
+    QVERIFY(!source3D->applyIncremental(panel));
+    services.tree3D().readChangesFails = false;
+
+    // 空变更集但场景计数不一致 → 全量
+    services.tree3D().entityCountValue = 5;
+    QVERIFY(!source3D->applyIncremental(panel));
+
+    // 变更集与场景不一致（Added 的实体不存在）→ 全量
+    services.tree3D().entityCountValue = 1;
+    services.tree3D().pendingChanges = { { 99, CadUi::SceneTreeChangeType3D::Added } };
+    QVERIFY(!source3D->applyIncremental(panel));
 }
 
 QTEST_MAIN(TstSceneTreeSource)

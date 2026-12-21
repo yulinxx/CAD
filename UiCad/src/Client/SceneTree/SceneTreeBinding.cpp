@@ -216,10 +216,11 @@ void SceneTreeBinding::refresh3D()
 
 void SceneTreeBinding::applyIncremental()
 {
-    // 3D 场景变更先整树重建；3D 场景规模远小于 2D，暂不需要增量。
+    // 3D 场景优先走修订日志增量；失败（cursor 过旧/结构不一致）整树重建。
     if (m_threeD)
     {
-        refresh3D();
+        if (!m_source3D || !m_source3D->applyIncremental(*m_panel))
+            refresh3D();
         return;
     }
 

@@ -140,7 +140,7 @@ private:
     std::uint64_t m_topologyRevision = 0;
 };
 
-// 3D 数据源：整树重建；场景可用性由 ISceneTree3D 现取判定。
+// 3D 数据源：整树重建 + 修订日志增量；场景可用性由 ISceneTree3D 现取判定。
 class Source3D final : public SceneTreeDataSource
 {
 public:
@@ -156,11 +156,90 @@ public:
 
     void refresh(SceneTreePanel& panel) override
     {
-        panel.setMode3D(m_tree.isAvailable() ? m_tree.buildModel() : SceneTreeModel3D{});
+        if (!m_tree.isAvailable())
+        {
+            panel.setMode3D(SceneTreeModel3D{});
+            return;
+        }
+        panel.setMode3D(m_tree.buildModel());
+        syncRevisions();
+    }
+
+    bool applyIncremental(SceneTreePanel& panel) override
+    {
+        if (!m_tree.isAvailable())
+            return true;
+
+        SceneTreeChangeSet3D changes;
+        if (!m_tree.readChanges(m_cursor, changes))
+        {
+            m_cursor = m_tree.currentRevision();
+            return false;
+        }
+        m_cursor = changes.toRevision;
+
+        if (changes.changes.isEmpty())
+        {
+            return m_tree.entityCount() == m_entityCount
+                && m_tree.structureRevision() == m_structureRevision;
+        }
+
+        QVector<qint64> removed;
+        QList<SceneTreeNode3D> added;
+        QList<SceneTreeNode3D> updated;
+        for (const SceneTreeChange3D& change : changes.changes)
+        {
+            switch (change.type)
+            {
+            case SceneTreeChangeType3D::Removed:
+                removed.append(change.entityId);
+                break;
+            case SceneTreeChangeType3D::Added:
+            {
+                const SceneTreeNode3D node = m_tree.buildNode(static_cast<EntityId>(change.entityId));
+                if (node.id.isEmpty())
+                    return false;  // 变更与场景不一致：交给整树重建兜底
+                added.append(node);
+                break;
+            }
+            case SceneTreeChangeType3D::Updated:
+            {
+                const SceneTreeNode3D node = m_tree.buildNode(static_cast<EntityId>(change.entityId));
+                if (node.id.isEmpty())
+                    return false;
+                updated.append(node);
+                break;
+            }
+            }
+        }
+
+        panel.removeTopLevelNodes(removed);
+        panel.appendTopLevelNodes(added);
+        panel.updateTopLevelNodes(updated);
+
+        // 对账：上次计数 + 追加 − 移除 必须与场景一致，否则说明漏行/残行，回退全量。
+        const qint64 expected = static_cast<qint64>(m_entityCount) + added.size() - removed.size();
+        if (expected != static_cast<qint64>(m_tree.entityCount()))
+            return false;
+
+        syncRevisions();
+        return true;
     }
 
 private:
+    void syncRevisions()
+    {
+        if (!m_tree.isAvailable())
+            return;
+        m_cursor = m_tree.currentRevision();
+        m_entityCount = m_tree.entityCount();
+        m_structureRevision = m_tree.structureRevision();
+    }
+
     ISceneTree3D& m_tree;
+    std::uint64_t m_cursor = 0;
+    std::size_t m_entityCount = 0;
+    std::uint64_t m_structureRevision = 0;
 };
 } // namespace
 
