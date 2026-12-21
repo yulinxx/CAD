@@ -21,7 +21,8 @@ CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     LayerEditService* layerEditService,
     UnitManager* unitManager,
     QWidget* parentWidget,
-    Ui::ViewCaptureService* captureService)
+    Ui::ViewCaptureService* captureService,
+    CadUi::IAlgorithmHost* algorithmHost)
     : m_bus(bus)
     , m_editService(editService)
     , m_undoManager(undoManager)
@@ -32,6 +33,7 @@ CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     , m_unitManager(unitManager)
     , m_parentWidget(parentWidget)
     , m_captureService(captureService)
+    , m_algorithmHost(algorithmHost)
 {
 }
 
@@ -53,7 +55,8 @@ void CoreOperationRegistry::registerAll()
         m_bus, m_viewportActionHub, m_layerEditService, m_unitManager, m_captureService, m_parentWidget);
     viewRegistry.registerAll();
 
-    AlgorithmOperationRegistry algoRegistry(m_bus, m_algorithmRunner, m_editService, m_parentWidget);
+    AlgorithmOperationRegistry algoRegistry(m_bus, m_algorithmRunner, m_editService, m_parentWidget,
+        m_algorithmHost);
     algoRegistry.registerAll();
 
     HelpOperationRegistry helpRegistry(m_bus, m_parentWidget);

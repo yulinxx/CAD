@@ -36,13 +36,14 @@ class QWidget;
 namespace Eg { class EntityClipboard; }
 namespace Ui { class ViewCaptureService; }
 #if BUILD_UI3D
-namespace CadPorts { class Viewport3DServices; }
+namespace CadPorts { class Viewport3DServices; class DrawnEntity2DResultApplier; }
 class AlgorithmApplicationService;
 class AlgorithmRunner3D;
 #endif
 
 namespace CadUi
 {
+class IAlgorithmHost;
     class UndoRedoObserverBridge;
 
     // 具体命令注册器由组合层创建；场景核心只持有其寿命，避免耦合对话框/视口实现。
@@ -96,6 +97,8 @@ namespace CadUi
         std::unique_ptr<UndoRedoManager> undoRedo2D;
         std::unique_ptr<UndoRedoObserverBridge> undoObserver2D;
         std::unique_ptr<SceneEditService> sceneEdit2D;
+        // 4g 批 0：按文档的 2D 落库 applier（算法结果经 documentId 解析到这里）。
+        std::unique_ptr<CadPorts::DrawnEntity2DResultApplier> entity2DApplier;
         std::unique_ptr<SelectionService> selectionService2D;
         std::unique_ptr<LayerEditService> layerEdit2D;
         std::unique_ptr<QtLayerManagerBridge> layerBridge2D;
@@ -116,6 +119,8 @@ namespace CadUi
     // 只打包跨文档共享的非场景服务；不得传入组合根或 root 场景。
     struct DocumentSharedServices
     {
+        // 4g 批 0：算法宿主（由 CadServices 注入），逐文档操作绑定据此提交新算法服务。
+        IAlgorithmHost* algorithmHost = nullptr;
         Eg::EntityClipboard* clipboard = nullptr;
         ViewportActionHub* viewportActionHub = nullptr;
         UnitManager* unitManager = nullptr;
@@ -151,6 +156,7 @@ namespace CadUi
         bool isClosing(const QString& sessionId) const { return m_lifecycle.isClosing(sessionId); }
         void setSharedServices(const DocumentSharedServices& services) { m_shared = services; }
         const DocumentSharedServices& sharedServices() const { return m_shared; }
+        void setAlgorithmHost(IAlgorithmHost* host) { m_shared.algorithmHost = host; }
         // 场景服务首次就绪后通知端口挂观察者；context 析构前再通知解绑。
         std::function<void(const QString&)> contextCreated;
         std::function<void(const QString&)> contextReleasing;

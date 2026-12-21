@@ -85,7 +85,8 @@ void OperationRegistrar::registerAll()
         m_root.layerEditService(),
         m_root.unitManager(),
         m_root.mainWindow(),
-        m_root.captureService());
+        m_root.captureService(),
+        m_root.algorithmHost());
 
     coreOps.registerAll();
 

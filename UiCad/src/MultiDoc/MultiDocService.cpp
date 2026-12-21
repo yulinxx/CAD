@@ -1,5 +1,7 @@
 #include "MultiDocService.h"
 
+#include "../ports/DrawnEntity2DResultApplier.h"
+
 #include "Composition/ApplicationCompositionRoot.h"
 #include "DocumentOperationBindings.h"
 #include "UI/Services/SelectionService.h"
@@ -552,6 +554,17 @@ quint64 MultiDocService::documentRevision2D(const QString& documentId) const
     return ctx && ctx->scene2D
         ? static_cast<quint64>(ctx->scene2D->currentRevision())
         : ~quint64(0);
+}
+
+AA::IResultApplier* MultiDocService::documentApplier2D(const QString& documentId) const
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    return ctx ? ctx->entity2DApplier.get() : nullptr;
+}
+
+void MultiDocService::setAlgorithmHost(IAlgorithmHost* host)
+{
+    m_store.setAlgorithmHost(host);
 }
 
 void MultiDocService::exportFile(const QString& documentId, const DocumentExportRequest& request,

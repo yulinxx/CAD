@@ -22,8 +22,14 @@ class ICadViewport;
 class DefaultViewportFactory;
 } // namespace CadPorts
 
+namespace AA
+{
+class IResultApplier;
+} // namespace AA
+
 namespace CadUi
 {
+class IAlgorithmHost;
 // S2：多文档宿主 + 场景绑定的真实实现（内部持有 DocumentSceneStore）。
 // 目标：替换 CadServices 中的空壳，使 Services::multiDocument()/sceneBinding() 可用。
 class MultiDocService final : public IMultiDocumentHost, public ISceneBinding, public IActiveSceneAccess
@@ -75,6 +81,12 @@ public:
     // 4g 批 0：目标文档 2D 场景当前修订号；文档不存在/无场景返回 ~0。
     // 供根级算法服务按 documentId 做 Stale 校验（不进公共契约，UiCad 内部使用）。
     quint64 documentRevision2D(const QString& documentId) const;
+
+    // 4g 批 0：按文档的 2D 落库 applier；文档不存在返回 nullptr。
+    AA::IResultApplier* documentApplier2D(const QString& documentId) const;
+
+    // 4g 批 0：把算法宿主注入 DocumentSharedServices，供逐文档操作绑定提交到新服务。
+    void setAlgorithmHost(IAlgorithmHost* host);
 
     // ISceneBinding
     void setChangeHandler(ChangeHandler handler) override;

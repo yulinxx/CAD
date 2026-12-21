@@ -104,7 +104,8 @@ namespace CadUi
             shared.parentWidget);
         bindings->algorithm = std::make_unique<AlgorithmOperationRegistry>(
             context.operationBus2D.get(), context.algorithmRunner2D.get(),
-            context.sceneEdit2D.get(), shared.parentWidget);
+            context.sceneEdit2D.get(), shared.parentWidget, shared.algorithmHost,
+            context.documentId);
         bindings->edit->registerAll();
         bindings->view->registerAll();
         bindings->algorithm->registerAll();

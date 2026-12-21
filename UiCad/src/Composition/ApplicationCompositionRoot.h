@@ -50,7 +50,13 @@ class ProcessingJobService;
 class EmergencyStopController;
 class OperationRegistrar;
 
+namespace CadUi
+{
+class IAlgorithmHost;
+} // namespace CadUi
+
 #ifdef ENABLE_VISION
+
 namespace VisHost
 {
     class StagePoseProvider;
@@ -192,6 +198,10 @@ public:
     void setWorkbenchIdProvider(std::function<QString()> provider) { m_workbenchIdProvider = std::move(provider); }
     QString currentWorkbenchId() const { return m_workbenchIdProvider ? m_workbenchIdProvider() : QString(); }
 
+    // 4g 批 0：算法宿主由 CadServices 注入（UiCad 内部接线，供根级操作绑定提交新算法服务）。
+    void setAlgorithmHost(CadUi::IAlgorithmHost* host) { m_algorithmHost = host; }
+    CadUi::IAlgorithmHost* algorithmHost() const { return m_algorithmHost; }
+
     /// 获取场景管理器
     Eg::SceneManager* sceneManager()
     {
@@ -319,6 +329,7 @@ private:
 
     /// 3D 场景管理器
     std::unique_ptr<Eg::SceneManager3D> m_sceneManager3D;
+    CadUi::IAlgorithmHost* m_algorithmHost{ nullptr };
 
     /// 撤销重做管理器（新系统）
     std::unique_ptr<UndoRedoManager> m_undoRedoManager;

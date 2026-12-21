@@ -15,6 +15,8 @@
 #include "UiCad/Laser.h"
 #include "Services/LaserJobDocumentBinding.h"
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
+#include "../ports/DrawnEntity2DResultApplier.h"
+#include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -482,7 +484,9 @@ public:
         applyContext.workbenchId = QStringLiteral("2D");
         m_service->setApplyContext(applyContext);
         m_service->setCallbackGuard(QCoreApplication::instance());
-        (void)root;
+        // 4g 批 0：无文档上下文的单文档路径回退根场景 applier/修订号。
+        if (SceneEditService* rootEdit = root.sceneEditService())
+            m_rootApplier = std::make_unique<CadPorts::DrawnEntity2DResultApplier>(rootEdit);
     }
     AA::IAlgorithmService& service() override { return *m_service; }
     AA::AlgorithmCatalog& catalog() override { return m_catalog; }
@@ -525,14 +529,35 @@ public:
             m_service->setDocumentRevisionSource(algorithmId, source);
     }
     void setCallbackGuard(QObject* guard) override { m_service->setCallbackGuard(guard); }
-    void setDocumentRevisionResolver(std::function<quint64(const QString&)> resolver)
+    // 4g 批 0：按 documentId 解析 applier/修订号；无文档上下文时回退根场景。
+    void installDocumentResolvers(MultiDocService& multiDoc, ApplicationCompositionRoot& root)
     {
-        m_service->setDocumentRevisionResolver(std::move(resolver));
+        m_service->setDocumentApplierResolver(
+            [this, &multiDoc](const QString& documentId) -> AA::IResultApplier* {
+                if (!documentId.isEmpty())
+                {
+                    if (AA::IResultApplier* docApplier = multiDoc.documentApplier2D(documentId))
+                        return docApplier;
+                }
+                return m_rootApplier.get();
+            });
+        m_service->setDocumentRevisionResolver([&multiDoc, &root](const QString& documentId) -> quint64 {
+            if (!documentId.isEmpty())
+            {
+                const quint64 revision = multiDoc.documentRevision2D(documentId);
+                if (revision != ~quint64(0))
+                    return revision;
+            }
+            if (Eg::SceneManager* scene = root.sceneManager())
+                return static_cast<quint64>(scene->currentRevision());
+            return ~quint64(0);
+        });
     }
     CadPorts::ApplyingAlgorithmService* applyingService() const { return m_service.get(); }
 
 private:
     std::unique_ptr<CadPorts::ApplyingAlgorithmService> m_service;
+    std::unique_ptr<CadPorts::DrawnEntity2DResultApplier> m_rootApplier;
     AA::AlgorithmCatalog m_catalog;
 };
 
@@ -644,27 +669,20 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_sceneTree2D(std::make_unique<SceneTreeSource2D>(root))
     , m_sceneTree3D(std::make_unique<SceneTreeSource3D>(m_defaultViewportFactory))
 {
-    // 4g 批 0：算法服务按 documentId 解析修订号；单文档客户（documentId 为空或
-    // 无上下文）回退根场景修订号，保持旧行为。
+    // 加工作业与预览的 documentId → 场景解析需要 MultiDocService；
+    // m_multiDoc 已由初始化列表创建，此处注入给 laserJobs 域与预览编译路径。
+    // 4g 批 0：算法宿主同样按 documentId 解析 applier/修订号（单文档客户回退根场景）。
     if (m_multiDoc)
     {
         m_laserJobs->bindMultiDocService(*m_multiDoc);
         bindMultiDocService(*m_multiDoc);
-        MultiDocService* multiDoc = m_multiDoc.get();
-        ApplicationCompositionRoot* compositionRoot = &root;
-        m_algorithms->setDocumentRevisionResolver(
-            [multiDoc, compositionRoot](const QString& documentId) -> quint64 {
-                if (!documentId.isEmpty())
-                {
-                    const quint64 revision = multiDoc->documentRevision2D(documentId);
-                    if (revision != ~quint64(0))
-                        return revision;
-                }
-                if (Eg::SceneManager* scene = compositionRoot->sceneManager())
-                    return static_cast<quint64>(scene->currentRevision());
-                return ~quint64(0);
-            });
+        m_multiDoc->setAlgorithmHost(m_algorithms.get());
+        m_algorithms->installDocumentResolvers(*m_multiDoc, root);
+        // 根级操作绑定（单文档客户）同样经算法宿主提交。
+        m_root.setAlgorithmHost(m_algorithms.get());
     }
+    // 4g 批 1：测试图形生成迁入新算法服务（纯计算 + 按文档 applier 落库）。
+    Apr::attachTestGenerateAlgorithm(*this);
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();
