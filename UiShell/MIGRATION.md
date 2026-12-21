@@ -644,7 +644,11 @@ M3/M4 自动化运行时验收已覆盖；M7–M10 需另行确认范围。
 编辑服务已绑定）→ 切回 2D（旧视口销毁、恢复 2D 数据）→ 再切 3D（重新绑定不崩溃）。
 `UiTst|UiLayerCheck` 28/28、真实窗口 `UiE2E` 通过、`AprilShell` 冒烟通过。
 
-**仍未做**：3D 场景树的增量刷新；当前 3D 场景变更整树重建。
+**3D 场景树增量刷新（2026-12-21 已实现）**：3D 场景树消费 `SceneManager3D` 的修订日志
+（`structureRevision`/`currentRevision`/`readChanges`），只追加/移除/更新受影响的行；
+cursor 过旧、变更与场景计数不一致时回退整树重建。公共接口见 `UiCad/SceneTree.h` 的
+`SceneTreeChangeSet3D`，面板原语为 `appendTopLevelNodes`/`removeTopLevelNodes`/
+`updateTopLevelNodes`，测试见 `UiCad/Test/tstSceneTreeSource.cpp`。
 
 ## 6.4 2026-12-12 M7–M10 门禁 A/B
 
