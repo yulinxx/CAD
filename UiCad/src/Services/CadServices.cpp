@@ -17,6 +17,7 @@
 #include "UiCad/Ports/ApplyingAlgorithmService.h"
 #include "../ports/DrawnEntity2DResultApplier.h"
 #include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
+#include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -681,8 +682,9 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         // 根级操作绑定（单文档客户）同样经算法宿主提交。
         m_root.setAlgorithmHost(m_algorithms.get());
     }
-    // 4g 批 1：测试图形生成迁入新算法服务（纯计算 + 按文档 applier 落库）。
+    // 4g 批 1/2：测试图形生成与布尔运算迁入新算法服务（纯计算 + 按文档 applier 落库）。
     Apr::attachTestGenerateAlgorithm(*this);
+    Apr::attachBooleanAlgorithm(*this);
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();

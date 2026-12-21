@@ -446,11 +446,15 @@ namespace CadPorts
         }
 
         std::vector<AA::Entity2DValue> values;
+        std::vector<qint64> removals;
         if (submission)
             values = collectValues(*submission);
         else if (const auto payload =
                      std::dynamic_pointer_cast<Entity2DBatchPayload>(result.outputPayload))
+        {
             values = payload->entities;
+            removals = payload->removeEntityIds;
+        }
         if (values.empty())
         {
             outcome.status = AA::ApplyStatus::Rejected;
@@ -480,6 +484,22 @@ namespace CadPorts
         Eg::DocumentTransaction transaction(*scene, m_sceneEdit->undoManager());
         transaction.setDescription(description);
         transaction.begin();
+
+        // 先删除（同一事务），再新增：布尔运算等「替换原图元」语义不产生残留。
+        // 源图元在提交与落库之间消失说明文档已变（Stale 应先行拦截）；此处整体拒绝，
+        // 事务析构回滚，场景与撤销栈零改动。
+        for (qint64 id : removals)
+        {
+            const auto entityId = static_cast<Eg::EntityId>(id);
+            if (!scene->findAprEntityById(entityId))
+            {
+                outcome.status = AA::ApplyStatus::Rejected;
+                outcome.errorCode = QStringLiteral("source_missing");
+                outcome.errorMessage = QStringLiteral("source entity disappeared before apply");
+                return outcome;
+            }
+            transaction.deleteEntity(entityId);
+        }
 
         for (const AA::Entity2DValue& value : values)
         {

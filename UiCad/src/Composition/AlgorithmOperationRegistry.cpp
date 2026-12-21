@@ -11,6 +11,8 @@
 
 #include "Algorithms/AlgorithmProgressHost.h"
 #include "Algorithms/TestGenerate/TestGenerateAlgorithmSlice.h"
+#include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
+#include "Engine2D/Algorithm/Boolean/BooleanParameters.h"
 #include "UiCad/Algorithms.h"
 
 #include "UI2D/Operation/OperationBus.h"
@@ -75,10 +77,41 @@ void AlgorithmOperationRegistry::registerAll()
 #endif
     registerAlgoOp(OperationId::Algo_Offset);
     registerAlgoOp(OperationId::Algo_Array);
-    registerAlgoOp(OperationId::Algo_BooleanUnion);
-    registerAlgoOp(OperationId::Algo_BooleanIntersection);
-    registerAlgoOp(OperationId::Algo_BooleanDifference);
-    registerAlgoOp(OperationId::Algo_BooleanXor);
+    // 4g 批 2：布尔运算已迁到新算法服务；有算法宿主时走新路径（对话框/快照/进度宿主），
+    // 否则回退旧 Runner。
+    if (m_algorithmHost)
+    {
+        QWidget* parentWidget = m_parentWidget;
+        OperationBus* bus = m_bus;
+        SceneEditService* sceneEdit = m_sceneEdit;
+        const QString documentId = m_documentId;
+        CadUi::IAlgorithmHost* host = m_algorithmHost;
+        const auto registerBoolean = [&reg, parentWidget, bus, sceneEdit, documentId, host](
+                                          OperationId id, Eg::EBooleanOp op) {
+            Ops::declareParam(reg, id, [=](const QVariantMap&) {
+                Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
+                Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(op),
+                    [bus, id](AA::AlgorithmResult result) {
+                        if (!bus)
+                            return;
+                        bus->notifyOperationCompleted(id,
+                            result.state == AA::AlgorithmState::Succeeded,
+                            result.errorMessage.isEmpty() ? result.errorCode : result.errorMessage);
+                    });
+            });
+        };
+        registerBoolean(OperationId::Algo_BooleanUnion, Eg::EBooleanOp::Union);
+        registerBoolean(OperationId::Algo_BooleanIntersection, Eg::EBooleanOp::Intersection);
+        registerBoolean(OperationId::Algo_BooleanDifference, Eg::EBooleanOp::Difference);
+        registerBoolean(OperationId::Algo_BooleanXor, Eg::EBooleanOp::Xor);
+    }
+    else
+    {
+        registerAlgoOp(OperationId::Algo_BooleanUnion);
+        registerAlgoOp(OperationId::Algo_BooleanIntersection);
+        registerAlgoOp(OperationId::Algo_BooleanDifference);
+        registerAlgoOp(OperationId::Algo_BooleanXor);
+    }
     // 4g 批 1：测试图形生成已迁到新算法服务；仅在注入算法宿主时走新路径，
     // 未注入（无 Services 的旧装配）仍回退旧 Runner。
     if (m_algorithmHost)

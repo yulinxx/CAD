@@ -11,6 +11,7 @@
 #include "Services/CadServices.h"
 #include "Services/NullServices.h"
 #include "Services/ProductInfoStore.h"
+#include "UI/Interaction/UiInteractionGate.h"
 #include "UI/Settings/SettingsService.h"
 
 namespace CadUi
@@ -50,6 +51,9 @@ public:
 
         auto root = std::make_unique<ApplicationCompositionRoot>();
         root->setMainWindow(window);
+        // 算法长任务期间由 UiInteractionGate 禁用主界面；必须在这里把根窗口交给 Gate，
+        // 否则 lock() 只增加计数、界面实际不会禁用（进度框是独立窗口，不受影响）。
+        UiInteractionGate::instance().setRootWidget(window);
         if (!root->build())
         {
             CadUi::setProductInfo(previousInfo);
@@ -90,6 +94,7 @@ public:
         // 先释放依赖组合根的服务，再销毁组合根。
         m_services.reset();
         m_root.reset();
+        UiInteractionGate::instance().setRootWidget(nullptr);
         if (s_activeRuntime == this)
             s_activeRuntime = nullptr;
     }

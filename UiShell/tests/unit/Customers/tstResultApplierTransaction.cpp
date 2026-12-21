@@ -18,6 +18,7 @@
 
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/SceneWriteGateway.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Edit/UndoRedoManager.h"
 
@@ -78,6 +79,8 @@ private slots:
     void multipleEntitiesAreOneUndoStep();
     void nullEntityRejectsWholeBatch();
     void occupiedIdIsRemappedNotRejected();
+    void payloadRemovalsAndAddsAreOneUndoStep();
+    void payloadMissingRemovalRejectsWholeBatch();
 
 #ifdef BUILD_UI3D
     void deleteSelectedIsOneUndoStep();
@@ -87,6 +90,67 @@ private slots:
     void selectAllAndClearAreApplied();
 #endif
 };
+
+// 4g 批 2：服务路径的 payload（新增 + 删除源图元）在同一事务内一次落库。
+void ResultApplierTransactionTest::payloadRemovalsAndAddsAreOneUndoStep()
+{
+    Eg::SceneManager scene;
+    UndoRedoManager undo(&scene);
+    SceneEditService edit(&scene, &undo);
+    CadPorts::DrawnEntity2DResultApplier applier(&edit);
+
+    std::vector<std::unique_ptr<Eg::AprEntity>> batch;
+    batch.push_back(makeLine(0.0, 0.0, 10.0, 0.0));
+    batch.push_back(makeLine(0.0, 5.0, 10.0, 5.0));
+    std::vector<Eg::EntityId> sourceIds;
+    for (auto& entity : batch)
+        sourceIds.push_back(entity->id);
+    Eg::SceneWriteGateway::addEntities(scene, std::move(batch));
+    QCOMPARE(scene.getAllEntities().size(), size_t(2));
+
+    auto payload = std::make_shared<CadPorts::Entity2DBatchPayload>();
+    auto replacement = makeLine(-5.0, -5.0, 20.0, 20.0);
+    payload->entities.push_back(CadPorts::AprEntitySubmission::fromEntity(*replacement));
+    for (Eg::EntityId id : sourceIds)
+        payload->removeEntityIds.push_back(static_cast<qint64>(id));
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+    result.outputPayload = payload;
+
+    const AA::ApplyOutcome outcome = applier.apply(result, context("boolean.union"));
+    QCOMPARE(outcome.status, AA::ApplyStatus::Applied);
+    QCOMPARE(scene.getAllEntities().size(), size_t(1));   // 2 删 1 增
+    QCOMPARE(undo.undoCount(), size_t(1));                // 一条撤销
+
+    undo.undo();
+    QCOMPARE(scene.getAllEntities().size(), size_t(2));
+    undo.redo();
+    QCOMPARE(scene.getAllEntities().size(), size_t(1));
+}
+
+// 源图元在提交与落库之间消失：整批拒绝，场景与撤销栈零改动。
+void ResultApplierTransactionTest::payloadMissingRemovalRejectsWholeBatch()
+{
+    Eg::SceneManager scene;
+    UndoRedoManager undo(&scene);
+    SceneEditService edit(&scene, &undo);
+    CadPorts::DrawnEntity2DResultApplier applier(&edit);
+
+    auto payload = std::make_shared<CadPorts::Entity2DBatchPayload>();
+    auto line = makeLine(0.0, 0.0, 10.0, 0.0);
+    payload->entities.push_back(CadPorts::AprEntitySubmission::fromEntity(*line));
+    payload->removeEntityIds.push_back(12345);            // 场景中不存在
+
+    AA::AlgorithmResult result;
+    result.state = AA::AlgorithmState::Succeeded;
+    result.outputPayload = payload;
+
+    const AA::ApplyOutcome outcome = applier.apply(result, context("boolean.union"));
+    QCOMPARE(outcome.status, AA::ApplyStatus::Rejected);
+    QCOMPARE(scene.getAllEntities().size(), size_t(0));
+    QCOMPARE(undo.undoCount(), size_t(0));
+}
 
 void ResultApplierTransactionTest::singleEntityIsOneUndoStep()
 {

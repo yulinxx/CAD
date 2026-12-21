@@ -114,3 +114,12 @@
 - [ ] 迁移 5 个测试文件 + `tstSceneDomainIntegration` 的 algorithmService 槽。
 - [ ] 更新 MIGRATION、P2/P3 文档与 `ApplyingAlgorithmService.h` 的 4f/4g 注释。
 - [ ] 两树全量 + 门禁 + 推送。
+
+## 执行记录
+
+- **批 1（2026-12-21，TestGenerate2D）**：完成。`UiCad/src/Algorithms/TestGenerate/` 纯值生成；`Entity2DBatchPayload` 经 outputPayload 传递；按文档 applier（`DocumentSceneContext::entity2DApplier`）经解析器落到目标文档；操作绑定经 `AlgorithmProgressHost` 提交。UI 子模块删除旧 handler/生成器。
+- **批 2（2026-12-21，Boolean2D）**：完成。
+  - 决策（实施者判断）：**复用 `DrawnEntity2DResultApplier`**，`Entity2DBatchPayload` 扩展 `removeEntityIds`，在同一 `DocumentTransaction` 内先删源后增新，一次撤销；不新建 applier 类。
+  - 参数对话框直接复用公共 `AlgorithmTaskUiHost2D::collectBoolean`（UI/2D 公共头），无需在 UiCad 再建 hook。
+  - 快照助手 `UiCad/src/Algorithms/AlgorithmSnapshot2D`（等价 UI 侧 `captureComputeSnapshot`，供后续算法复用）。
+  - 顺带修复：`FileDialogService` 在 `AA_DontUseNativeDialogs` 下改走 widget 对话框（静态辅助函数在 macOS 不可靠）；E2E 前置 `APR_DISABLE_DOCUMENT_RECOVERY`，避免崩溃残留恢复文件弹出模态框挂死。

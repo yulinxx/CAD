@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QMetaObject>
 #include <QPointer>
+#include <QThread>
 #include <QThreadPool>
 
 #include <utility>
@@ -38,16 +39,35 @@ namespace CadPorts
             r.errorCode = QStringLiteral("cancelled");
             return r;
         }
+
+        /// 算法专用线程池：与 QThreadPool::globalInstance() 隔离，避免长算法占满
+        /// 全局池拖慢 UI/IO 侧的后台任务；线程数预留至少 1 核给主线程。
+        class AlgorithmThreadPool final : public QThreadPool
+        {
+        public:
+            AlgorithmThreadPool()
+            {
+                setMaxThreadCount(qMax(2, QThread::idealThreadCount() - 1));
+                setExpiryTimeout(30000);
+            }
+        };
     }
 
     ApplyingAlgorithmService::ApplyingAlgorithmService(AA::IResultApplier* applier, QObject* parent)
         : QObject(parent)
         , m_applier(applier)
+        , m_lifetime(std::make_shared<ServiceLifetime>())
     {
+        m_lifetime->service = this;
     }
 
     ApplyingAlgorithmService::~ApplyingAlgorithmService()
     {
+        // 先摘掉 service 指针：worker 线程随后只经 lifetime 互斥锁访问，拿到空即丢弃投递。
+        {
+            std::lock_guard<std::mutex> lock(m_lifetime->mutex);
+            m_lifetime->service = nullptr;
+        }
         // 不再向外回调；Qt 会移除发往本对象的 queued event。
         for (const auto& pending : m_pending)
         {
@@ -56,6 +76,32 @@ namespace CadPorts
         }
         m_pending.clear();
         m_activeTaskIds.clear();
+    }
+
+    QThreadPool& ApplyingAlgorithmService::algorithmPool()
+    {
+        static AlgorithmThreadPool pool;
+        return pool;
+    }
+
+    void ApplyingAlgorithmService::postToMain(const std::shared_ptr<ServiceLifetime>& lifetime,
+        std::function<void(ApplyingAlgorithmService&)> fn)
+    {
+        QCoreApplication* app = QCoreApplication::instance();
+        if (!app || !lifetime || !fn)
+            return;
+
+        QMetaObject::invokeMethod(app,
+            [lifetime, fn = std::move(fn)]() mutable {
+                ApplyingAlgorithmService* service = nullptr;
+                {
+                    std::lock_guard<std::mutex> lock(lifetime->mutex);
+                    service = lifetime->service;
+                }
+                if (service)
+                    fn(*service);
+            },
+            Qt::QueuedConnection);
     }
 
     void ApplyingAlgorithmService::registerAlgorithm(const QString& algorithmId, Compute compute)
@@ -82,6 +128,16 @@ namespace CadPorts
         return QPointer<QObject>(QCoreApplication::instance());
     }
 
+    AA::IResultApplier* ApplyingAlgorithmService::resolveApplier(const AA::AlgorithmRequest& request) const
+    {
+        AA::IResultApplier* applier = m_algorithmAppliers.value(request.algorithmId, nullptr);
+        if (!applier && m_documentApplierResolver)
+            applier = m_documentApplierResolver(request.documentId);
+        if (!applier)
+            applier = m_applier;
+        return applier;
+    }
+
     void ApplyingAlgorithmService::scheduleRejected(FinishedHandler onFinished,
         QPointer<QObject> uiGuard,
         AA::AlgorithmResult result)
@@ -99,62 +155,51 @@ namespace CadPorts
             Qt::QueuedConnection);
     }
 
-    void ApplyingAlgorithmService::scheduleProgress(const std::shared_ptr<Pending>& pending,
-        const AA::AlgorithmProgress& progress)
+    void ApplyingAlgorithmService::drainProgress(const std::shared_ptr<Pending>& pending)
     {
-        if (!pending || pending->cancelled.load(std::memory_order_acquire))
+        if (!pending)
+            return;
+
+        // 先复位标志再取最新值：worker 若在之后写入，会看到 false 并再投递一次 drain，
+        // 不会漏掉最后一次进度；期间被覆盖的中间值按 latest-wins 丢弃。
+        pending->progressScheduled.store(false, std::memory_order_release);
+
+        if (pending->cancelled.load(std::memory_order_acquire))
             return;
         if (pending->finished.load(std::memory_order_acquire))
             return;
+        if (!pending->uiGuard)
+            return;
 
-        QPointer<ApplyingAlgorithmService> serviceGuard(this);
-        QMetaObject::invokeMethod(QCoreApplication::instance(),
-            [serviceGuard, pending, progress]() {
-                if (!serviceGuard)
-                    return;
-                // 取消后不再发进度；已结束任务也不再发进度。
-                if (pending->cancelled.load(std::memory_order_acquire))
-                    return;
-                if (pending->finished.load(std::memory_order_acquire))
-                    return;
-                if (!pending->uiGuard)
-                    return;
+        int percent = -1;
+        QString stage;
+        {
+            std::lock_guard<std::mutex> lock(pending->progressMutex);
+            percent = pending->latestPercent;
+            stage = pending->latestStage;
+            pending->latestPercent = -1;
+            pending->latestStage.clear();
+        }
+        if (percent < 0)
+            return;
 
-                ProgressHandler onProgress = pending->onProgress;
-                if (onProgress)
-                    onProgress(progress);
-            },
-            Qt::QueuedConnection);
+        AA::AlgorithmProgress progress;
+        progress.taskId = pending->request.taskId;
+        progress.percent = percent;
+        progress.stage = stage;
+
+        ProgressHandler onProgress = pending->onProgress;
+        if (onProgress)
+            onProgress(progress);
     }
 
-    void ApplyingAlgorithmService::scheduleApply(const std::shared_ptr<Pending>& pending, AA::AlgorithmResult result)
+    void ApplyingAlgorithmService::finishCancelled(const std::shared_ptr<Pending>& pending)
     {
         if (!pending)
             return;
-
-        QPointer<ApplyingAlgorithmService> serviceGuard(this);
-        QMetaObject::invokeMethod(QCoreApplication::instance(),
-            [serviceGuard, pending, result = std::move(result)]() mutable {
-                if (!serviceGuard)
-                    return;
-                serviceGuard->applyPending(pending, std::move(result));
-            },
-            Qt::QueuedConnection);
-    }
-
-    void ApplyingAlgorithmService::scheduleCancelled(const std::shared_ptr<Pending>& pending)
-    {
-        if (!pending)
+        if (pending->finished.load(std::memory_order_acquire))
             return;
-
-        QPointer<ApplyingAlgorithmService> serviceGuard(this);
-        QMetaObject::invokeMethod(QCoreApplication::instance(),
-            [serviceGuard, pending]() {
-                if (!serviceGuard)
-                    return;
-                serviceGuard->finishOnce(pending, cancelledResult(pending->request.taskId));
-            },
-            Qt::QueuedConnection);
+        finishOnce(pending, cancelledResult(pending->request.taskId));
     }
 
     std::shared_ptr<AA::IAlgorithmTask> ApplyingAlgorithmService::submit(
@@ -202,51 +247,60 @@ namespace CadPorts
         m_activeTaskIds.insert(taskId);
         m_pending.insert(taskId, pending);
 
-        // 任务句柄：cancel 设置原子标志；重复/失效安全；不等待线程结束。
+        // 任务句柄：cancel 设置原子标志并在主线程立即收尾（不等不可强杀的 Compute 返回）；
+        // 重复/失效安全；不等待线程结束；onFinished 恰好一次由 finishOnce 保证。
+        const std::shared_ptr<ServiceLifetime> lifetime = m_lifetime;
         std::weak_ptr<Pending> weak = pending;
-        auto cancelFn = [weak]() {
-            if (auto p = weak.lock())
+        auto cancelFn = [weak, lifetime]() {
+            auto p = weak.lock();
+            if (!p)
+                return;
+            if (p->finished.load(std::memory_order_acquire))
+                return;
+            const bool firstCancel = !p->cancelled.exchange(true, std::memory_order_acq_rel);
+            if (firstCancel)
             {
-                // 已结束/已取消则忽略；不额外发 Cancelled（onFinished 恰好一次由 finishOnce 保证）。
-                if (!p->finished.load(std::memory_order_acquire))
-                    p->cancelled.store(true, std::memory_order_release);
+                postToMain(lifetime, [p](ApplyingAlgorithmService& service) {
+                    service.finishCancelled(p);
+                });
             }
         };
 
-        QPointer<ApplyingAlgorithmService> serviceGuard(this);
         AA::AlgorithmRequest requestCopy = request;
 
-        // 4f：纯计算在线程池；worker 不持有 service 指针，只捕获 weak_ptr 与值。
-        QThreadPool::globalInstance()->start(
-            [serviceGuard, pending, requestCopy = std::move(requestCopy), compute = std::move(compute)]() mutable {
-                if (!serviceGuard)
+        // 4f：纯计算在线程池；worker 不持有 service 指针/QPointer，只捕获 lifetime 与值，
+        // 所有回到 UI/service 线程的动作都经 postToMain 在主线程取 service 指针后执行。
+        algorithmPool().start(
+            [lifetime, pending, requestCopy = std::move(requestCopy), compute = std::move(compute)]() mutable {
+                if (pending->cancelled.load(std::memory_order_acquire) ||
+                    pending->finished.load(std::memory_order_acquire))
                     return;
 
-                auto scheduleCancelledIfCancelled = [&]() -> bool {
-                    if (pending->cancelled.load(std::memory_order_acquire))
+                // 进度合并：只保留最新值，主线程一次 drain 取走，避免高频进度淹没事件队列。
+                auto queueProgress = [lifetime, pending, taskId = requestCopy.taskId](
+                                         int percent, const QString& stage) {
+                    if (pending->finished.load(std::memory_order_acquire) ||
+                        pending->cancelled.load(std::memory_order_acquire))
+                        return;
                     {
-                        if (serviceGuard)
-                            serviceGuard->scheduleCancelled(pending);
-                        return true;
+                        std::lock_guard<std::mutex> lock(pending->progressMutex);
+                        pending->latestPercent = percent;
+                        pending->latestStage = stage;
                     }
-                    return false;
+                    if (!pending->progressScheduled.exchange(true, std::memory_order_acq_rel))
+                    {
+                        postToMain(lifetime, [pending](ApplyingAlgorithmService& service) {
+                            service.drainProgress(pending);
+                        });
+                    }
                 };
-
-                if (scheduleCancelledIfCancelled())
-                    return;
 
                 ComputeContext computeContext;
                 computeContext.cancelRequested = [pending]() {
                     return pending->cancelled.load(std::memory_order_acquire);
                 };
-                computeContext.reportProgress = [serviceGuard, pending, requestCopy](int percent, const QString& stage) {
-                    if (!serviceGuard || pending->finished.load(std::memory_order_acquire))
-                        return;
-                    AA::AlgorithmProgress progress;
-                    progress.taskId = requestCopy.taskId;
-                    progress.percent = qBound(0, percent, 99);
-                    progress.stage = stage;
-                    serviceGuard->scheduleProgress(pending, progress);
+                computeContext.reportProgress = [queueProgress](int percent, const QString& stage) {
+                    queueProgress(qBound(0, percent, 99), stage);
                 };
 
                 AA::AlgorithmResult result;
@@ -266,26 +320,22 @@ namespace CadPorts
                 if (result.taskId.isEmpty())
                     result.taskId = requestCopy.taskId;
 
-                // 取消检查：取消后不再发进度，最终发一次 Cancelled。
-                if (scheduleCancelledIfCancelled())
+                // 取消/已收尾：不再发进度、不落库；最终 Cancelled 已由 finishCancelled 投递。
+                if (pending->cancelled.load(std::memory_order_acquire) ||
+                    pending->finished.load(std::memory_order_acquire))
                     return;
 
                 // 非 Succeeded 不落库；由 applyPending 统一 discard + finish。
-                // Succeeded 先发进度，再排队落库；queued 顺序保证 progress → apply → finished。
-                if (result.state == AA::AlgorithmState::Succeeded && !pending->cancelled.load(std::memory_order_acquire))
+                // Succeeded 先排队最终进度，再排队落库；queued 顺序保证 progress → apply → finished。
+                if (result.state == AA::AlgorithmState::Succeeded)
                 {
-                    AA::AlgorithmProgress progress;
-                    progress.taskId = requestCopy.taskId;
-                    progress.percent = 100;
-                    if (serviceGuard)
-                        serviceGuard->scheduleProgress(pending, progress);
+                    queueProgress(100, QString());
                 }
 
-                if (scheduleCancelledIfCancelled())
-                    return;
-
-                if (serviceGuard)
-                    serviceGuard->scheduleApply(pending, std::move(result));
+                postToMain(lifetime, [pending, result = std::move(result)](
+                                         ApplyingAlgorithmService& service) mutable {
+                    service.applyPending(pending, std::move(result));
+                });
             });
 
         return std::make_shared<AlgorithmTask>(taskId, std::move(cancelFn));
@@ -297,12 +347,11 @@ namespace CadPorts
             return;
 
         const QString taskId = pending->request.taskId;
-        // 解析优先级：按 algorithmId 注册 > 按 documentId 解析 > 全局设置。
-        AA::IResultApplier* applier = m_algorithmAppliers.value(pending->request.algorithmId, nullptr);
-        if (!applier && m_documentApplierResolver)
-            applier = m_documentApplierResolver(pending->request.documentId);
-        if (!applier)
-            applier = m_applier;
+        AA::IResultApplier* applier = resolveApplier(pending->request);
+
+        // 已由取消/其它终态收尾：不再落库，也不再重复回调（onFinished 恰好一次）。
+        if (pending->finished.load(std::memory_order_acquire))
+            return;
 
         // 取消后不再落库；最终发一次 Cancelled。
         if (pending->cancelled.load(std::memory_order_acquire))
@@ -426,7 +475,7 @@ namespace CadPorts
         m_activeTaskIds.remove(taskId);
         m_pending.remove(taskId);
 
-        // 取消后不再发进度：finished 已置 true，已排队的 progress 会被 scheduleProgress 过滤；
+        // 取消后不再发进度：finished 已置 true，已排队的 drain 会被过滤；
         // 本函数只发送一次 onFinished。
         if (!pending->uiGuard)
             return;

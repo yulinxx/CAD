@@ -6,7 +6,9 @@
  */
 #include "UI/Services/FileDialogService.h"
 
+#include <QApplication>
 #include <QCoreApplication>
+#include <QDialog>
 #include <QFileDialog>
 #include <QWidget>
 
@@ -24,7 +26,22 @@ QString FileDialogService::getOpenFileName(QWidget* parent, const QString& title
         title.toUtf8().constData(),
         filter.toUtf8().constData());
 
-    QString result = QFileDialog::getOpenFileName(parent, title, QString(), filter);
+    QString result;
+    if (QApplication::testAttribute(Qt::AA_DontUseNativeDialogs))
+    {
+        // 应用显式禁用原生面板（自动化/嵌入场景）：静态辅助函数在 macOS 上不一定遵守，
+        // 改用实例 API 并显式设置选项，保证可寻址的 widget 对话框。
+        QFileDialog dialog(parent, title, QString(), filter);
+        dialog.setOption(QFileDialog::DontUseNativeDialog, true);
+        dialog.setFileMode(QFileDialog::ExistingFile);
+        dialog.setAcceptMode(QFileDialog::AcceptOpen);
+        if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty())
+            result = dialog.selectedFiles().constFirst();
+    }
+    else
+    {
+        result = QFileDialog::getOpenFileName(parent, title, QString(), filter);
+    }
 
     APR_DEBUGF("[FileDialogService] getOpenFileName returned: %s", result.toUtf8().constData());
 

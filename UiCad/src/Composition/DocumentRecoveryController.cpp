@@ -275,6 +275,12 @@ QString DocumentRecoveryController::displayNameFor(const QString& originalPath) 
 
 void DocumentRecoveryController::checkResidualRecovery()
 {
+    // 自动化（UiE2E 等）不弹恢复对话框：崩溃残留的恢复文件会让模态框无限等待人工点击。
+    // 正常启动不受影响，仅在显式设置环境变量时跳过。
+    if (qEnvironmentVariableIsSet("APR_DISABLE_DOCUMENT_RECOVERY"))
+    {
+        return;
+    }
     QString directory;
     char dirBuffer[1024] = { 0 };
     const size_t dirLength = m_store->recoveryDirectory(dirBuffer, sizeof(dirBuffer));

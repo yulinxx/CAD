@@ -24,16 +24,20 @@
 #include <QObject>
 #include <QPointer>
 #include <QSet>
+#include <QString>
 
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 
 #include "UiShell/Contract/AlgorithmTypes.h"
 #include "UiShell/Contract/IResultApplier.h"
 #include "UiShell/Contract/IDocumentRevisionSource.h"
 #include "UiShell/Contract/IAlgorithmService.h"
 #include "UiShell/Export.h"
+
+class QThreadPool;
 
 namespace CadPorts
 {
@@ -110,12 +114,34 @@ namespace CadPorts
             std::atomic_bool cancelled{ false };
             std::atomic_bool finished{ false };
             QPointer<QObject> uiGuard;
+            // 进度合并（latest-wins）：worker 只写最新进度，主线程 drain 一次取走；
+            // progressScheduled 保证同一时刻最多一个 drain 事件在队列里。
+            std::mutex progressMutex;
+            int latestPercent{ -1 };
+            QString latestStage;
+            std::atomic_bool progressScheduled{ false };
         };
 
+        /// 服务生命周期令牌：worker 线程只通过它 + 互斥锁取 service 指针，
+        /// 不再跨线程解引用 QPointer（析构可能并发清空 QPointer）。
+        struct ServiceLifetime
+        {
+            std::mutex mutex;
+            ApplyingAlgorithmService* service{ nullptr };
+        };
+
+        /// 从任意线程投递到主线程执行；服务已析构时静默丢弃。
+        static void postToMain(const std::shared_ptr<ServiceLifetime>& lifetime,
+            std::function<void(ApplyingAlgorithmService&)> fn);
+
+        /// 算法专用线程池（不与 QThreadPool::globalInstance() 争抢 UI/IO 任务）
+        static QThreadPool& algorithmPool();
+
+        AA::IResultApplier* resolveApplier(const AA::AlgorithmRequest& request) const;
+
         void scheduleRejected(FinishedHandler onFinished, QPointer<QObject> uiGuard, AA::AlgorithmResult result);
-        void scheduleProgress(const std::shared_ptr<Pending>& pending, const AA::AlgorithmProgress& progress);
-        void scheduleApply(const std::shared_ptr<Pending>& pending, AA::AlgorithmResult result);
-        void scheduleCancelled(const std::shared_ptr<Pending>& pending);
+        void drainProgress(const std::shared_ptr<Pending>& pending);
+        void finishCancelled(const std::shared_ptr<Pending>& pending);
         void applyPending(const std::shared_ptr<Pending>& pending, AA::AlgorithmResult result);
         void finishOnce(const std::shared_ptr<Pending>& pending, AA::AlgorithmResult result);
         QPointer<QObject> currentUiGuard() const;
@@ -132,6 +158,7 @@ namespace CadPorts
         AA::ApplyContext m_applyContext;
         AA::IDocumentRevisionSource* m_revisionSource = nullptr;
         QPointer<QObject> m_callbackGuard;
+        std::shared_ptr<ServiceLifetime> m_lifetime;
     };
 }  // namespace CadPorts
 

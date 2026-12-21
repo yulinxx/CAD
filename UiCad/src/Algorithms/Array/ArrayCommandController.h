@@ -5,6 +5,8 @@
 
 #include <functional>
 
+class QWidget;
+
 #include "ArrayAlgorithmSlice.h"
 #include "UiCad/Algorithms.h"
 
@@ -33,6 +35,8 @@ namespace Apr
             m_guard = guard;
             m_statusSink = std::move(sink);
         }
+        /// 进度对话框父窗口（用于居中与随父窗口销毁），可为空。
+        void setParentWidget(QWidget* parent) { m_parentWidget = parent; }
         void submit(const QJsonObject& params);
 
     private:
@@ -41,6 +45,7 @@ namespace Apr
         Eg::SceneManager* m_scene = nullptr;
         StatusSink m_statusSink;
         QPointer<QObject> m_guard;
+        QWidget* m_parentWidget = nullptr;
         quint64 m_taskSequence = 0;
     };
 }  // namespace Apr

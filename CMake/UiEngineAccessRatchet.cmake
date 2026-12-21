@@ -234,6 +234,9 @@ function(apr_check_ui_engine_include_ratchet)
         "Engine/Text/FontParameters.h"
         "Engine2D/Algorithm/ArrayAlgorithm.h"
         "Engine2D/Algorithm/ArrayParams.h"
+        # Boolean 算法纵切片（UiCad/src/Algorithms/Boolean）：纯值布尔内核与参数，供 4g 新算法服务直接调用
+        "Engine2D/Algorithm/Boolean/BooleanParameters.h"
+        "Engine2D/Algorithm/Boolean/EntityBoolean.h"
         "Engine2D/Algorithm/Discretizer/EntityDiscretizer.h"
         "Engine2D/Algorithm/EntityTransform.h"
         "Engine2D/Algorithm/FillGeometryUpdater.h"

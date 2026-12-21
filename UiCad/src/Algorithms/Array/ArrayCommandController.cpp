@@ -88,7 +88,7 @@ namespace Apr
         AA::IAlgorithmService* service = m_host ? &m_host->service()
                                                 : static_cast<AA::IAlgorithmService*>(m_directService);
         // 4g 批 0：进度对话框与交互锁由命令层的进度宿主所有，服务保持零 UI 职责。
-        CadUi::AlgorithmProgressHost::submit(*service, request, QStringLiteral("Array"), nullptr,
+        CadUi::AlgorithmProgressHost::submit(*service, request, QStringLiteral("Array"), m_parentWidget,
             [self](AA::AlgorithmResult result) {
             if (!self || !self->m_guard || !self->m_statusSink)
                 return;

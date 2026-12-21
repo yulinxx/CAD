@@ -42,6 +42,8 @@ namespace CadPorts
     struct UI_CUSTOMER_API Entity2DBatchPayload : AA::AlgorithmPayload
     {
         std::vector<AA::Entity2DValue> entities;
+        // 同一事务内删除的既有图元（如布尔运算替换原图元）；keepOriginal 时为空。
+        std::vector<qint64> removeEntityIds;
     };
 
     class UI_CUSTOMER_API DrawnEntity2DResultApplier : public AA::IResultApplier
