@@ -14,7 +14,6 @@ namespace UiDialogs
 namespace Apr
 {
     class ArrayResultApplier;
-    class ArrayRevisionSource;
     class ArrayCommandController;
     class ArrayCommandInterceptor;
 }
@@ -34,7 +33,6 @@ namespace CadUi
 
     private:
         std::unique_ptr<Apr::ArrayResultApplier> m_applier;
-        std::unique_ptr<Apr::ArrayRevisionSource> m_revision;
         std::unique_ptr<Apr::ArrayCommandController> m_controller;
         std::unique_ptr<Apr::ArrayCommandInterceptor> m_interceptor;
     };

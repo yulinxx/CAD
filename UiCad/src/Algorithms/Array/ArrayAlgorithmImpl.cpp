@@ -1,7 +1,6 @@
 #include "ArrayAlgorithmImpl.h"
 
 #include "ArrayAlgorithmSlice.h"
-#include "ArrayRevisionSource.h"
 #include "ArrayCommandController.h"
 #include "ArrayCommandInterceptor.h"
 
@@ -42,9 +41,7 @@ namespace CadUi
 
         // 结果落库 + 文档修订号来源（与旧 CustomerModule 一致）。
         m_applier = std::make_unique<Apr::ArrayResultApplier>(edit);
-        m_revision = std::make_unique<Apr::ArrayRevisionSource>(scene);
         host.setResultApplier(Apr::kArrayAlgorithmId, m_applier.get());
-        host.setDocumentRevisionSource(Apr::kArrayAlgorithmId, m_revision.get());
         host.setCallbackGuard(QCoreApplication::instance());
 
         // 提交控制器：构造时注册纯计算（带取消/进度）。

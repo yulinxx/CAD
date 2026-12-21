@@ -7,7 +7,6 @@
 #include "Algorithms/Array/ArrayAlgorithmSlice.h"
 #include "Algorithms/Array/ArrayCommandController.h"
 #include "Algorithms/Array/ArrayCommandInterceptor.h"
-#include "Algorithms/Array/ArrayRevisionSource.h"
 #include "commands/Commands.h"
 #include "Engine2D/AprEntity/AprLine.h"
 #include "Engine2D/Core/SceneWriteGateway.h"
@@ -62,6 +61,20 @@ namespace
         }, &ids);
         return ids;
     }
+
+    // 已退役的 ArrayRevisionSource 的测试替身：跟随真实场景修订号。
+    class SceneRevisionSource : public AA::IDocumentRevisionSource
+    {
+    public:
+        explicit SceneRevisionSource(Eg::SceneManager& scene) : m_scene(scene) {}
+        quint64 currentRevision(const QString&) const override
+        {
+            return static_cast<quint64>(m_scene.currentRevision());
+        }
+
+    private:
+        Eg::SceneManager& m_scene;
+    };
 
     class StubRevisionSource : public AA::IDocumentRevisionSource
     {
@@ -301,7 +314,7 @@ void ArrayAlgorithmSliceTest::commandToTransactionEndToEnd()
     CadPorts::ApplyingAlgorithmService service;
     QStringList observedEntityIds;
     Apr::ArrayResultApplier applier(&fixture.edit);
-    Apr::ArrayRevisionSource revision(&fixture.scene);
+    SceneRevisionSource revision(fixture.scene);
     service.setResultApplier(Apr::kArrayAlgorithmId, &applier);
     service.setDocumentRevisionSource(Apr::kArrayAlgorithmId, &revision);
 
@@ -430,7 +443,7 @@ void ArrayAlgorithmSliceTest::staleRevisionDoesNotInsert()
     StubRevisionSource otherRevision(static_cast<quint64>(fixture.scene.currentRevision()) + 1);
     CadPorts::ApplyingAlgorithmService service(&otherApplier);
     Apr::ArrayResultApplier applier(&fixture.edit);
-    Apr::ArrayRevisionSource revision(&fixture.scene);
+    SceneRevisionSource revision(fixture.scene);
     service.setDocumentRevisionSource(&otherRevision);
     service.setResultApplier(Apr::kArrayAlgorithmId, &applier);
     service.setDocumentRevisionSource(Apr::kArrayAlgorithmId, &revision);

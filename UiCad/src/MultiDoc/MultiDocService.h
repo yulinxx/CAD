@@ -72,6 +72,10 @@ public:
     QString closeBlockReason(const QString& documentId) const override;
     void beginShutdown() override;
 
+    // 4g 批 0：目标文档 2D 场景当前修订号；文档不存在/无场景返回 ~0。
+    // 供根级算法服务按 documentId 做 Stale 校验（不进公共契约，UiCad 内部使用）。
+    quint64 documentRevision2D(const QString& documentId) const;
+
     // ISceneBinding
     void setChangeHandler(ChangeHandler handler) override;
     void refresh() override;

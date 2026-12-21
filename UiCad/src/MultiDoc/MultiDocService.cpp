@@ -544,6 +544,16 @@ void MultiDocService::beginShutdown()
     m_store.beginShutdown();
 }
 
+quint64 MultiDocService::documentRevision2D(const QString& documentId) const
+{
+    if (documentId.isEmpty())
+        return ~quint64(0);
+    const DocumentSceneContext* ctx = resolveContext(documentId);
+    return ctx && ctx->scene2D
+        ? static_cast<quint64>(ctx->scene2D->currentRevision())
+        : ~quint64(0);
+}
+
 void MultiDocService::exportFile(const QString& documentId, const DocumentExportRequest& request,
                                  std::function<void(bool, const QString&)> completion)
 {

@@ -525,6 +525,10 @@ public:
             m_service->setDocumentRevisionSource(algorithmId, source);
     }
     void setCallbackGuard(QObject* guard) override { m_service->setCallbackGuard(guard); }
+    void setDocumentRevisionResolver(std::function<quint64(const QString&)> resolver)
+    {
+        m_service->setDocumentRevisionResolver(std::move(resolver));
+    }
     CadPorts::ApplyingAlgorithmService* applyingService() const { return m_service.get(); }
 
 private:
@@ -640,12 +644,26 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     , m_sceneTree2D(std::make_unique<SceneTreeSource2D>(root))
     , m_sceneTree3D(std::make_unique<SceneTreeSource3D>(m_defaultViewportFactory))
 {
-    // 加工作业与预览的 documentId → 场景解析需要 MultiDocService；
-    // m_multiDoc 已由初始化列表创建，此处注入给 laserJobs 域与预览编译路径。
+    // 4g 批 0：算法服务按 documentId 解析修订号；单文档客户（documentId 为空或
+    // 无上下文）回退根场景修订号，保持旧行为。
     if (m_multiDoc)
     {
         m_laserJobs->bindMultiDocService(*m_multiDoc);
         bindMultiDocService(*m_multiDoc);
+        MultiDocService* multiDoc = m_multiDoc.get();
+        ApplicationCompositionRoot* compositionRoot = &root;
+        m_algorithms->setDocumentRevisionResolver(
+            [multiDoc, compositionRoot](const QString& documentId) -> quint64 {
+                if (!documentId.isEmpty())
+                {
+                    const quint64 revision = multiDoc->documentRevision2D(documentId);
+                    if (revision != ~quint64(0))
+                        return revision;
+                }
+                if (Eg::SceneManager* scene = compositionRoot->sceneManager())
+                    return static_cast<quint64>(scene->currentRevision());
+                return ~quint64(0);
+            });
     }
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
