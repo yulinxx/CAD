@@ -351,7 +351,14 @@ QWidget* MultiDocService::createViewport(const QString& documentId, QWidget* par
                                          const DocumentViewportCallbacks& callbacks)
 {
     ensureSharedServices();
-    DocumentSceneContext* ctx = resolveContext(documentId);
+    // 按维度解析/创建上下文（ensure 语义）：文档首次打开视口时上下文可能尚不存在，
+    // 只查不建会让视图降级为占位面（S3 ② 回归）。
+    const bool want3D = isThreeD(documentId);
+    DocumentSceneContext* ctx = resolveContext(documentId, false);
+#if BUILD_UI3D
+    if (ctx && want3D)
+        ctx = resolveContext(documentId, true);
+#endif
     if (!ctx)
         return new QWidget(parent);
 
@@ -359,7 +366,6 @@ QWidget* MultiDocService::createViewport(const QString& documentId, QWidget* par
     entry->factory = std::make_unique<CadPorts::DefaultViewportFactory>();
     std::unique_ptr<CadPorts::ICadViewport> viewport;
 
-    const bool want3D = isThreeD(documentId);
 #if BUILD_UI3D
     if (want3D)
     {

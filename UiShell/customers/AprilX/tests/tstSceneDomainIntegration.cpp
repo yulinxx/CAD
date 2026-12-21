@@ -449,6 +449,42 @@ class TstSceneDomainIntegration final : public QObject
     Q_OBJECT
 
 private slots:
+    // 回归：S3 ② 之后客户工厂不再 ensure 上下文，MultiDocService::createViewport 必须自己 ensure，
+    // 否则视图降级为占位面（无渲染视图）。
+    void createViewportEnsuresDocumentContext()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QWidget parent;  // 先声明：runtime 先析构，再销毁父窗口，避免视口控件悬空。
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QMainWindow window;
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        QVERIFY(store->find(QStringLiteral("A")) == nullptr);  // 前提：上下文尚不存在
+
+        services.multiDocument().createViewport(QStringLiteral("A"), &parent,
+            CadUi::DocumentViewportCallbacks{});
+
+        QVERIFY2(store->find(QStringLiteral("A")) != nullptr,
+            "createViewport must ensure the document context, else the view degrades to placeholder");
+    }
     void realTwoDContextsAreIndependentAndReleaseOnce()
     {
         TestIdentity identity;
