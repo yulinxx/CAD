@@ -46,6 +46,7 @@ namespace CadUi
 
         // 提交控制器：构造时注册纯计算（带取消/进度）。
         m_controller = std::make_unique<Apr::ArrayCommandController>(&host, scene);
+        m_controller->setParentWidget(dialogParent);
         m_controller->setStatusSink(QCoreApplication::instance(),
             [shell](const QString& message, bool error) {
                 Q_UNUSED(error);

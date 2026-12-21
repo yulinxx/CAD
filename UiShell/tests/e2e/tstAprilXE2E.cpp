@@ -175,5 +175,13 @@ void AprilXE2ETest::cleanupTestCase()
         m_window->close();
 }
 
-QTEST_MAIN(AprilXE2ETest)
+// 自动化前置：widget 形态文件对话框 + 不弹崩溃恢复对话框。
+int main(int argc, char** argv)
+{
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+    qputenv("APR_DISABLE_DOCUMENT_RECOVERY", "1");
+    QApplication app(argc, argv);
+    AprilXE2ETest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "tstAprilXE2E.moc"

@@ -344,8 +344,6 @@ void E2ETest::initTestCase()
     m_window->setWindowTitle(QStringLiteral("April E2E Regression"));
     AprLogger::GetInstance().Initialize("UiE2E", AprLogLevel::Debug, true, false);
     AA::setHostMainWindow(m_window.get());
-    // 文件对话框统一用 widget 形态：macOS 原生面板不是 QWidget，自动化无法寻址/驱动。
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
 
     m_module = AA::createCustomerModule();
     if (!m_module.owner)
@@ -2849,5 +2847,14 @@ void E2ETest::cleanupTestCase()
     m_window.reset();
 }
 
-QTEST_MAIN(E2ETest)
+// 自动化前置：widget 形态文件对话框（macOS 原生面板不是 QWidget，无法寻址），
+// 且不弹崩溃恢复对话框（残留恢复文件会无限等待人工点击）。
+int main(int argc, char** argv)
+{
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+    qputenv("APR_DISABLE_DOCUMENT_RECOVERY", "1");
+    QApplication app(argc, argv);
+    E2ETest test;
+    return QTest::qExec(&test, argc, argv);
+}
 #include "tstE2E.moc"

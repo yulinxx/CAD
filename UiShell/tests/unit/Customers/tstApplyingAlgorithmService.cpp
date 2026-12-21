@@ -1,7 +1,10 @@
 #include <QtTest/QtTest>
 
 #include <QHash>
+#include <QProgressBar>
+#include <QPushButton>
 #include <QThread>
+#include <QWidget>
 
 #include <atomic>
 #include <QJsonObject>
@@ -72,12 +75,21 @@ private slots:
     void duplicateApplyAfterAppliedIsNotReapplied();
     void cancelIsSafe();
     void cancelBeforeComputeProducesCancelledNoProgress();
+    void cancelFinishesImmediatelyWhileComputeBlocked();
+    void progressIsCoalescedLatestWins();
     void applyFailureNotSwallowedAndDiscard();
     void duplicateApplyRejectedNotReapplied();
     void staleRevisionNotApplied();
     void typedPayloadSurvivesWorkerThread();
     void documentResolversPickPerDocumentTargets();
     void progressHostShowsDialogCancelsAndUnlocks();
+    void progressHostUpdatesProgressAndCancelButtonCancels();
+    void progressHostEscCancelsWithoutDialogFocus();
+    void progressHostBlocksMainUiAndRestores();
+    void progressHostLogicalLockOnlyWhenPolicyFalse();
+
+private slots:
+    void cleanup();
 };
 
 void ApplyingAlgorithmServiceTest::submitToApplyClosedLoop()
@@ -298,8 +310,102 @@ void ApplyingAlgorithmServiceTest::cancelBeforeComputeProducesCancelledNoProgres
     QCOMPARE(applier.discardCalls, 0);           // 取消不触碰文档
 }
 
-void ApplyingAlgorithmServiceTest::typedPayloadSurvivesWorkerThread()
+void ApplyingAlgorithmServiceTest::cancelFinishesImmediatelyWhileComputeBlocked()
 {
+    RecordingApplier applier;
+    CadPorts::ApplyingAlgorithmService service(&applier);
+
+    std::atomic_bool started{ false };
+    std::atomic_bool release{ false };
+    service.registerAlgorithm(QStringLiteral("blocker"),
+        [&](const AA::AlgorithmRequest& req, const CadPorts::ApplyingAlgorithmService::ComputeContext&) {
+            started.store(true);
+            // 故意不轮询 cancelRequested：模拟不可强杀的内核
+            while (!release.load())
+                QThread::msleep(5);
+            AA::AlgorithmResult r;
+            r.taskId = req.taskId;
+            r.state = AA::AlgorithmState::Succeeded;
+            return r;
+        });
+
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("blocked"), QStringLiteral("blocker"));
+    int finished = 0;
+    AA::AlgorithmResult got;
+    auto task = service.submit(req, {}, [&](AA::AlgorithmResult r) {
+        ++finished;
+        got = std::move(r);
+    });
+    QVERIFY(task);
+    QTRY_VERIFY(started.load());
+
+    task->cancel();
+    // 不等 compute 返回：取消应立即在主线程收尾为 Cancelled
+    QTRY_COMPARE_WITH_TIMEOUT(finished, 1, 1000);
+    QCOMPARE(got.state, AA::AlgorithmState::Cancelled);
+    QCOMPARE(got.taskId, QStringLiteral("blocked"));
+
+    // 放行被卡住的 compute：不得二次回调，也不得落库/清理
+    release.store(true);
+    QTest::qWait(150);
+    QCOMPARE(finished, 1);
+    QCOMPARE(applier.applyCalls, 0);
+    QCOMPARE(applier.discardCalls, 0);
+
+    // 取消已释放 active：同一 taskId 可以立即重新提交
+    service.registerAlgorithm(QStringLiteral("blocker"), succeed);
+    int againFinished = 0;
+    AA::AlgorithmResult again;
+    auto againTask = service.submit(makeRequest(QStringLiteral("blocked"), QStringLiteral("blocker")), {},
+        [&](AA::AlgorithmResult r) {
+            ++againFinished;
+            again = std::move(r);
+        });
+    QVERIFY(againTask);
+    QTRY_COMPARE(againFinished, 1);
+    QCOMPARE(again.state, AA::AlgorithmState::Succeeded);
+}
+
+void ApplyingAlgorithmServiceTest::progressIsCoalescedLatestWins()
+{
+    RecordingApplier applier;
+    CadPorts::ApplyingAlgorithmService service(&applier);
+
+    constexpr int reports = 500;
+    service.registerAlgorithm(QStringLiteral("chatty"),
+        [](const AA::AlgorithmRequest& req, const CadPorts::ApplyingAlgorithmService::ComputeContext& ctx) {
+            for (int i = 1; i <= reports; ++i)
+            {
+                if (ctx.reportProgress)
+                {
+                    const int percent = 1 + (i * 99) / reports;
+                    ctx.reportProgress(percent, QStringLiteral("step-%1").arg(i));
+                }
+            }
+            AA::AlgorithmResult r;
+            r.taskId = req.taskId;
+            r.state = AA::AlgorithmState::Succeeded;
+            return r;
+        });
+
+    QList<int> seen;
+    int finished = 0;
+    auto task = service.submit(makeRequest(QStringLiteral("chatty-1"), QStringLiteral("chatty")),
+        [&](const AA::AlgorithmProgress& p) { seen.append(p.percent); },
+        [&](AA::AlgorithmResult) { ++finished; });
+    QVERIFY(task);
+    QTRY_COMPARE(finished, 1);
+
+    QVERIFY(!seen.isEmpty());
+    // latest-wins：进度单调不回退（中间值被合并），并以最终 100 收尾
+    for (int i = 1; i < seen.size(); ++i)
+        QVERIFY2(seen.at(i) >= seen.at(i - 1), "progress must not regress after coalescing");
+    QCOMPARE(seen.last(), 100);
+    // 合并生效：不应把 500 次上报原样灌进主线程（否则 seen 长度会接近 reports + 1）
+    QVERIFY2(seen.size() < reports, "progress events should be coalesced, not queued one-by-one");
+}
+
+void ApplyingAlgorithmServiceTest::typedPayloadSurvivesWorkerThread(){
     struct Payload : AA::AlgorithmPayload
     {
         int value = 41;
@@ -448,6 +554,174 @@ void ApplyingAlgorithmServiceTest::progressHostShowsDialogCancelsAndUnlocks()
     QVERIFY(QMetaObject::invokeMethod(dialog, "taskCanceled", Qt::DirectConnection));
     QTRY_COMPARE(finished, 1);                       // 恰好一次
     QVERIFY(!UiInteractionGate::instance().isLocked());
+}
+
+namespace
+{
+    ProgressDialog* findVisibleProgressDialog()
+    {
+        for (QWidget* widget : QApplication::topLevelWidgets())
+        {
+            auto* dialog = qobject_cast<ProgressDialog*>(widget);
+            if (dialog && dialog->isVisible())
+                return dialog;
+        }
+        return nullptr;
+    }
+
+    void registerSlowCancellableAlgorithm(CadPorts::ApplyingAlgorithmService& service, const QString& id,
+        std::atomic_bool& started)
+    {
+        service.registerAlgorithm(id,
+            [&started](const AA::AlgorithmRequest& req,
+                const CadPorts::ApplyingAlgorithmService::ComputeContext& context) {
+                started.store(true);
+                if (context.reportProgress)
+                    context.reportProgress(25, QStringLiteral("phase-1"));
+                for (int i = 0; i < 400 && !context.cancelRequested(); ++i)
+                {
+                    QThread::msleep(5);
+                    if (i == 20 && context.reportProgress)
+                        context.reportProgress(60, QStringLiteral("phase-2"));
+                }
+                AA::AlgorithmResult result;
+                result.taskId = req.taskId;
+                result.state = context.cancelRequested() ? AA::AlgorithmState::Cancelled
+                                                         : AA::AlgorithmState::Succeeded;
+                return result;
+            });
+    }
+} // namespace
+
+void ApplyingAlgorithmServiceTest::progressHostUpdatesProgressAndCancelButtonCancels()
+{
+    CadPorts::ApplyingAlgorithmService service;
+    std::atomic_bool started{ false };
+    registerSlowCancellableAlgorithm(service, QStringLiteral("host.progress"), started);
+
+    QWidget parent;
+    AA::AlgorithmRequest request = makeRequest(QStringLiteral("host-progress"), QStringLiteral("host.progress"));
+    int finished = 0;
+    AA::AlgorithmState finalState = AA::AlgorithmState::Queued;
+    CadUi::AlgorithmProgressHost::submit(service, request, QStringLiteral("Host Progress"), &parent,
+        [&finished, &finalState](AA::AlgorithmResult result) {
+            ++finished;
+            finalState = result.state;
+        });
+    QTRY_VERIFY(started.load());
+    ProgressDialog* dialog = findVisibleProgressDialog();
+    QVERIFY(dialog);
+    auto* bar = dialog->findChild<QProgressBar*>();
+    QVERIFY(bar);
+    QTRY_VERIFY_WITH_TIMEOUT(bar->value() >= 25, 2000);
+    QVERIFY(bar->value() < 100);
+
+    auto* cancel = dialog->findChild<QPushButton*>();
+    QVERIFY(cancel);
+    QTRY_VERIFY(cancel->isEnabled());
+    QTest::mouseClick(cancel, Qt::LeftButton);
+
+    QTRY_COMPARE(finished, 1);
+    QCOMPARE(finalState, AA::AlgorithmState::Cancelled);
+    QVERIFY(!UiInteractionGate::instance().isLocked());
+}
+
+void ApplyingAlgorithmServiceTest::progressHostEscCancelsWithoutDialogFocus()
+{
+    CadPorts::ApplyingAlgorithmService service;
+    std::atomic_bool started{ false };
+    registerSlowCancellableAlgorithm(service, QStringLiteral("host.esc"), started);
+
+    QWidget parent;
+    parent.show();
+    AA::AlgorithmRequest request = makeRequest(QStringLiteral("host-esc"), QStringLiteral("host.esc"));
+    int finished = 0;
+    CadUi::AlgorithmProgressHost::submit(service, request, QStringLiteral("Host Esc"), &parent,
+        [&finished](AA::AlgorithmResult) { ++finished; });
+    QTRY_VERIFY(started.load());
+    QVERIFY(findVisibleProgressDialog());
+
+    // 焦点在主窗口（不是进度框）时按 Esc，应用级快捷键仍应触发取消。
+    QTest::keyClick(&parent, Qt::Key_Escape);
+    QTRY_COMPARE(finished, 1);
+    QVERIFY(!UiInteractionGate::instance().isLocked());
+    parent.hide();
+}
+
+void ApplyingAlgorithmServiceTest::progressHostBlocksMainUiAndRestores()
+{
+    CadPorts::ApplyingAlgorithmService service;
+    std::atomic_bool started{ false };
+    registerSlowCancellableAlgorithm(service, QStringLiteral("host.block"), started);
+
+    QWidget parent;
+    auto* child = new QPushButton(QStringLiteral("child"), &parent);
+    Q_UNUSED(child);
+    UiInteractionGate::instance().setRootWidget(&parent);
+
+    AA::AlgorithmRequest request = makeRequest(QStringLiteral("host-block"), QStringLiteral("host.block"));
+    int finished = 0;
+    auto task = CadUi::AlgorithmProgressHost::submit(service, request, QStringLiteral("Host Block"), &parent,
+        [&finished](AA::AlgorithmResult) { ++finished; });
+    QTRY_VERIFY(started.load());
+    QVERIFY(UiInteractionGate::instance().isUiBlocked());
+    QVERIFY(!parent.isEnabled());
+
+    // 进度框是独立窗口，主界面禁用期间仍必须可操作。
+    ProgressDialog* dialog = findVisibleProgressDialog();
+    QVERIFY(dialog);
+    QVERIFY(dialog->isEnabled());
+
+    QVERIFY(QMetaObject::invokeMethod(dialog, "taskCanceled", Qt::DirectConnection));
+    QTRY_COMPARE(finished, 1);
+    QVERIFY(parent.isEnabled());
+    QVERIFY(!UiInteractionGate::instance().isLocked());
+}
+
+void ApplyingAlgorithmServiceTest::progressHostLogicalLockOnlyWhenPolicyFalse()
+{
+    CadPorts::ApplyingAlgorithmService service;
+    std::atomic_bool started{ false };
+    registerSlowCancellableAlgorithm(service, QStringLiteral("host.noblock"), started);
+
+    QWidget parent;
+    UiInteractionGate::instance().setRootWidget(&parent);
+
+    AA::AlgorithmRequest request = makeRequest(QStringLiteral("host-noblock"), QStringLiteral("host.noblock"));
+    int finished = 0;
+    auto task = CadUi::AlgorithmProgressHost::submit(service, request, QStringLiteral("Host NoBlock"), &parent,
+        [&finished](AA::AlgorithmResult) { ++finished; }, /*blockMainUi=*/false);
+    QTRY_VERIFY(started.load());
+    QVERIFY(UiInteractionGate::instance().isLocked());
+    QVERIFY(!UiInteractionGate::instance().isUiBlocked());
+    QVERIFY(parent.isEnabled());
+
+    // 逻辑忙锁仍阻止重入。
+    QString busyCode;
+    auto busyTask = CadUi::AlgorithmProgressHost::submit(service,
+        makeRequest(QStringLiteral("host-noblock-2"), QStringLiteral("host.noblock")),
+        QStringLiteral("Second"), &parent, [&busyCode](AA::AlgorithmResult result) { busyCode = result.errorCode; });
+    QVERIFY(!busyTask);
+    QCOMPARE(busyCode, QStringLiteral("UiBusy"));
+
+    QVERIFY(task);
+    task->cancel();
+    QTRY_COMPARE(finished, 1);
+    QVERIFY(!UiInteractionGate::instance().isLocked());
+}
+
+void ApplyingAlgorithmServiceTest::cleanup()
+{
+    for (QWidget* widget : QApplication::topLevelWidgets())
+    {
+        if (auto* dialog = qobject_cast<ProgressDialog*>(widget))
+        {
+            dialog->close();
+            dialog->deleteLater();
+        }
+    }
+    QCoreApplication::processEvents();
+    UiInteractionGate::instance().resetForTest();
 }
 
 QTEST_MAIN(ApplyingAlgorithmServiceTest)
