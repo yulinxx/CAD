@@ -105,6 +105,90 @@ AA::AlgorithmResult computeNestingFromMesh(const AA::AlgorithmRequest& request,
 }
 
 #if BUILD_UI3D
+bool submitNestingFromMesh(OperationContext3D& ctx, CadUi::IAlgorithmHost& host,
+    QWidget* parentWidget, const QString& documentId, OperationResult3D& r)
+{
+    Eg::SceneManager3D* scene = ctx.sceneManager;
+    if (!scene || scene->isEmpty())
+    {
+        r.message = QObject::tr("No mesh entities in scene");
+        return true;
+    }
+
+    std::vector<Eg::AprMeshEntity*> meshes = gatherMeshes(scene);
+    if (meshes.empty())
+    {
+        r.message = QObject::tr("No mesh entities available for nesting");
+        return true;
+    }
+
+    // 参数对话框：公共 UI 宿主（主线程）。
+    AlgorithmTaskContext taskCtx;
+    taskCtx.dimension = AlgorithmDimension::Dim3D;
+    taskCtx.sceneNative = scene;
+    taskCtx.sceneEditNative = ctx.sceneEdit;
+    // 对话框父窗口用 shell 主窗口（MainWindow3D 由 3D 工作台内部持有，不在此转换）。
+    taskCtx.parentWidget = parentWidget;
+    taskCtx.hasUi = true;
+    Eg::NestingParameters params;
+    AlgorithmTaskResult prep;
+    if (!AlgorithmTaskUiHost3D::instance().collectNestingFromMesh(taskCtx, params, prep))
+    {
+        r.success = prep.userCancelled;
+        r.message = prep.userCancelled ? QObject::tr("Nesting cancelled") : prep.message;
+        return true;
+    }
+
+    const UI3D::MeshNestingPartAdapterResult adapted = UI3D::MeshNestingPartAdapter3D::buildParts(meshes);
+    if (adapted.parts.empty())
+    {
+        r.message = QObject::tr("No valid mesh footprints for nesting");
+        return true;
+    }
+
+    auto payload = std::make_shared<NestingFromMeshInputPayload>();
+    payload->params = params;
+    payload->parts = adapted.parts;
+    for (Eg::AprMeshEntity* mesh : adapted.meshes)
+        payload->meshIds.push_back(mesh ? static_cast<qint64>(mesh->id) : 0);
+
+    AA::AlgorithmRequest request;
+    request.taskId = QStringLiteral("nesting3d-%1")
+        .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    request.algorithmId = kNestingFromMeshAlgorithmId;
+    request.workbenchId = QStringLiteral("3D");
+    request.documentId = documentId;
+    request.documentRevision = static_cast<quint64>(scene->currentRevision());
+    request.inputPayload = payload;
+
+    // 求解完成后在主线程落库（applier 内部压撤销记录）。
+    auto finished = [scene, sceneEdit = ctx.sceneEdit](AA::AlgorithmResult result) {
+        if (result.state != AA::AlgorithmState::Succeeded)
+            return;
+        const auto output = std::dynamic_pointer_cast<NestingFromMeshOutputPayload>(result.outputPayload);
+        if (!output)
+            return;
+        UI3D::MeshNestingApplyInput applyIn;
+        applyIn.scene = scene;
+        applyIn.sceneEdit = sceneEdit;
+        applyIn.parts = output->parts;
+        applyIn.result = output->result;
+        for (qint64 id : output->meshIds)
+        {
+            if (Eg::AprMeshEntity* mesh = scene ? scene->findMeshById(static_cast<Eg::EntityId>(id)) : nullptr)
+                applyIn.meshes.push_back(mesh);
+        }
+        UI3D::MeshNestingResultApplier3D::apply(applyIn);
+    };
+    CadUi::AlgorithmProgressHost::submit(host.service(), request, QStringLiteral("Nesting"),
+        parentWidget, std::move(finished));
+
+    r.success = true;
+    r.phase = Cmd::OperationPhase::Started;
+    r.message = QObject::tr("Nesting from mesh started");
+    return true;
+}
+
 void registerNestingFromMeshOperation(OperationBus3D& bus, CadUi::IAlgorithmHost& host,
     QWidget* parentWidget, const QString& documentId)
 {
@@ -112,84 +196,7 @@ void registerNestingFromMeshOperation(OperationBus3D& bus, CadUi::IAlgorithmHost
         [hostPtr = &host, parentWidget, documentId](
             OperationContext3D& ctx, const OperationRequest3D&) {
             OperationResult3D r;
-            Eg::SceneManager3D* scene = ctx.sceneManager;
-            if (!scene || scene->isEmpty())
-            {
-                r.message = QObject::tr("No mesh entities in scene");
-                return r;
-            }
-
-            std::vector<Eg::AprMeshEntity*> meshes = gatherMeshes(scene);
-            if (meshes.empty())
-            {
-                r.message = QObject::tr("No mesh entities available for nesting");
-                return r;
-            }
-
-            // 参数对话框：公共 UI 宿主（主线程）。
-            AlgorithmTaskContext taskCtx;
-            taskCtx.dimension = AlgorithmDimension::Dim3D;
-            taskCtx.sceneNative = scene;
-            taskCtx.sceneEditNative = ctx.sceneEdit;
-            // 对话框父窗口用 shell 主窗口（MainWindow3D 由 3D 工作台内部持有，不在此转换）。
-            taskCtx.parentWidget = parentWidget;
-            taskCtx.hasUi = true;
-            Eg::NestingParameters params;
-            AlgorithmTaskResult prep;
-            if (!AlgorithmTaskUiHost3D::instance().collectNestingFromMesh(taskCtx, params, prep))
-            {
-                r.success = prep.userCancelled;
-                r.message = prep.userCancelled ? QObject::tr("Nesting cancelled") : prep.message;
-                return r;
-            }
-
-            const UI3D::MeshNestingPartAdapterResult adapted = UI3D::MeshNestingPartAdapter3D::buildParts(meshes);
-            if (adapted.parts.empty())
-            {
-                r.message = QObject::tr("No valid mesh footprints for nesting");
-                return r;
-            }
-
-            auto payload = std::make_shared<NestingFromMeshInputPayload>();
-            payload->params = params;
-            payload->parts = adapted.parts;
-            for (Eg::AprMeshEntity* mesh : adapted.meshes)
-                payload->meshIds.push_back(mesh ? static_cast<qint64>(mesh->id) : 0);
-
-            AA::AlgorithmRequest request;
-            request.taskId = QStringLiteral("nesting3d-%1")
-                .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-            request.algorithmId = kNestingFromMeshAlgorithmId;
-            request.workbenchId = QStringLiteral("3D");
-            request.documentId = documentId;
-            request.documentRevision = static_cast<quint64>(scene->currentRevision());
-            request.inputPayload = payload;
-
-            // 求解完成后在主线程落库（applier 内部压撤销记录）。
-            auto finished = [scene, sceneEdit = ctx.sceneEdit](AA::AlgorithmResult result) {
-                if (result.state != AA::AlgorithmState::Succeeded)
-                    return;
-                const auto output = std::dynamic_pointer_cast<NestingFromMeshOutputPayload>(result.outputPayload);
-                if (!output)
-                    return;
-                UI3D::MeshNestingApplyInput applyIn;
-                applyIn.scene = scene;
-                applyIn.sceneEdit = sceneEdit;
-                applyIn.parts = output->parts;
-                applyIn.result = output->result;
-                for (qint64 id : output->meshIds)
-                {
-                    if (Eg::AprMeshEntity* mesh = scene ? scene->findMeshById(static_cast<Eg::EntityId>(id)) : nullptr)
-                        applyIn.meshes.push_back(mesh);
-                }
-                UI3D::MeshNestingResultApplier3D::apply(applyIn);
-            };
-            CadUi::AlgorithmProgressHost::submit(hostPtr->service(), request,
-                QStringLiteral("Nesting"), parentWidget, std::move(finished));
-
-            r.success = true;
-            r.phase = Cmd::OperationPhase::Started;
-            r.message = QObject::tr("Nesting from mesh started");
+            submitNestingFromMesh(ctx, *hostPtr, parentWidget, documentId, r);
             return r;
         }));
 }

@@ -17,6 +17,12 @@
 class QWidget;
 class OperationBus3D;
 
+#if BUILD_UI3D
+struct OperationContext3D;
+struct OperationRequest3D;
+struct OperationResult3D;
+#endif
+
 namespace Eg
 {
 class SceneManager3D;
@@ -56,4 +62,11 @@ void registerNestingFromMeshOperation(OperationBus3D& bus, CadUi::IAlgorithmHost
     QWidget* parentWidget, const QString& documentId);
 
 void attachNestingFromMeshAlgorithm(CadUi::Services& services);
+
+// 3D 操作上下文版提交入口（逐文档操作与 MainWindow3D 钩子共用）。
+// 返回 true 表示已处理（result 已填写）。
+#if BUILD_UI3D
+bool submitNestingFromMesh(OperationContext3D& ctx, CadUi::IAlgorithmHost& host,
+    QWidget* parentWidget, const QString& documentId, OperationResult3D& result);
+#endif
 } // namespace Apr

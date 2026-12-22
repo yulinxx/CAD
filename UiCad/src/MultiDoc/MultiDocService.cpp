@@ -556,6 +556,18 @@ quint64 MultiDocService::documentRevision2D(const QString& documentId) const
         : ~quint64(0);
 }
 
+quint64 MultiDocService::documentRevision(const QString& documentId) const
+{
+    if (documentId.isEmpty())
+        return ~quint64(0);
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    if (!ctx)
+        return ~quint64(0);
+    if (isThreeD(documentId) && ctx->scene3D)
+        return static_cast<quint64>(ctx->scene3D->currentRevision());
+    return ctx->scene2D ? static_cast<quint64>(ctx->scene2D->currentRevision()) : ~quint64(0);
+}
+
 AA::IResultApplier* MultiDocService::documentApplier2D(const QString& documentId) const
 {
     DocumentSceneContext* ctx = resolveContext(documentId);

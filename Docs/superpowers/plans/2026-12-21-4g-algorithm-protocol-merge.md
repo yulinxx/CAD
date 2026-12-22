@@ -145,3 +145,4 @@
   2. April 的 `MainWindow3D` 3D 算法入口；
   3. 两者迁完后才能删除 `UI::AlgorithmApplicationService`。
 - **NestingFromMesh3D 续（2026-12-22）**：AprilX 侧已在逐文档 3D 操作总线注册（UiCad 切片，compute + 主线程落库），April 的 MainWindow3D 入口暂保持旧路径。验证 April 121/121、AprilX 112/112。
+- **April 3D 钩子（2026-12-22）**：UI3D 新增 `AlgorithmOperations3DHook`（提交钩子，UI 不依赖 UiCad）；UiCad 在 CadServices 装配时注入并复用同一 3D 套料提交入口，MainWindow3D 路径优先走新服务、未注入时回退旧 runner。修订号解析器增加 `workbenchId` 并按文档维度取场景修订号（3D 文档/单文档 3D 回退取 3D 场景），修复 3D 算法 Stale 误判。验证 April 121/121、AprilX 112/112。

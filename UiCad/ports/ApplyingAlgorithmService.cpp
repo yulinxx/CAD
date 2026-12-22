@@ -406,7 +406,7 @@ namespace CadPorts
         else if (m_documentRevisionResolver)
         {
             revisionChecked = true;
-            currentRevision = m_documentRevisionResolver(context.documentId);
+            currentRevision = m_documentRevisionResolver(context.documentId, context.workbenchId);
         }
 
         if (!applier)

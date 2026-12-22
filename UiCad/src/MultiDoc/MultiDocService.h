@@ -82,6 +82,9 @@ public:
     // 供根级算法服务按 documentId 做 Stale 校验（不进公共契约，UiCad 内部使用）。
     quint64 documentRevision2D(const QString& documentId) const;
 
+    // 4g 批 6：按文档维度返回场景修订号（3D 文档取 3D 场景）。
+    quint64 documentRevision(const QString& documentId) const;
+
     // 4g 批 0：按文档的 2D 落库 applier；文档不存在返回 nullptr。
     AA::IResultApplier* documentApplier2D(const QString& documentId) const;
 

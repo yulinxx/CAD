@@ -23,6 +23,9 @@
 #include "Algorithms/Fill/FillResultApplier.h"
 #include "Algorithms/Nesting/NestingAlgorithmSlice.h"
 #include "Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.h"
+#if BUILD_UI3D
+#include "UI3D/Operation/AlgorithmOperations3DHook.h"
+#endif
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -556,17 +559,24 @@ public:
                 }
                 return m_rootApplier.get();
             });
-        m_service->setDocumentRevisionResolver([&multiDoc, &root](const QString& documentId) -> quint64 {
-            if (!documentId.isEmpty())
-            {
-                const quint64 revision = multiDoc.documentRevision2D(documentId);
-                if (revision != ~quint64(0))
-                    return revision;
-            }
-            if (Eg::SceneManager* scene = root.sceneManager())
-                return static_cast<quint64>(scene->currentRevision());
-            return ~quint64(0);
-        });
+        m_service->setDocumentRevisionResolver(
+            [&multiDoc, &root](const QString& documentId, const QString& workbenchId) -> quint64 {
+                if (!documentId.isEmpty())
+                {
+                    const quint64 revision = multiDoc.documentRevision(documentId);
+                    if (revision != ~quint64(0))
+                        return revision;
+                }
+                // 单文档客户无文档上下文：按工作台回退根场景（3D 算法在 3D 场景上做 Stale 校验）。
+                if (workbenchId == QStringLiteral("3D"))
+                {
+                    if (Eg::SceneManager3D* scene3D = root.sceneManager3D())
+                        return static_cast<quint64>(scene3D->currentRevision());
+                }
+                if (Eg::SceneManager* scene = root.sceneManager())
+                    return static_cast<quint64>(scene->currentRevision());
+                return ~quint64(0);
+            });
     }
     CadPorts::ApplyingAlgorithmService* applyingService() const { return m_service.get(); }
 
@@ -704,6 +714,14 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
 #ifdef ENABLE_NESTING
     Apr::attachNestingAlgorithm(*this);
     Apr::attachNestingFromMeshAlgorithm(*this);
+#if BUILD_UI3D
+    // 3D 工作台的算法操作入口（UI 自有总线）经此钩子交回本服务提交，
+    // 避免 UI 依赖 UiCad，同时保留 April 的 MainWindow3D 路径。
+    AlgorithmOperations3DHook::setNestingFromMeshSubmitHook(
+        [this, &root](OperationContext3D& ctx, const OperationRequest3D&, OperationResult3D& result) {
+            return Apr::submitNestingFromMesh(ctx, *m_algorithms, root.mainWindow(), QString(), result);
+        });
+#endif
 #endif
     // 填充落库：按 documentId 解析目标文档服务，空 id 回退根场景（单文档客户）。
     m_fillApplier = std::make_unique<Apr::FillResultApplier>(
@@ -913,6 +931,11 @@ CadServices::~CadServices() = default;
 
 void CadServices::setShellHost(AA::IShellHost* shellHost)
 {
+#if BUILD_UI3D
+    // 钩子持有本对象与组合根引用：析构前必须解除。
+    AlgorithmOperations3DHook::setNestingFromMeshSubmitHook({});
+#endif
+
     m_shellHost = shellHost;
 }
 

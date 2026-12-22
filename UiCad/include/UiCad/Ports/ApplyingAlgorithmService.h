@@ -88,7 +88,8 @@ namespace CadPorts
         // 优先级：按 algorithmId 注册 > 按 documentId 解析 > 全局设置。
         using DocumentApplierResolver =
             std::function<AA::IResultApplier*(const QString& documentId, const QString& algorithmId)>;
-        using DocumentRevisionResolver = std::function<quint64(const QString& documentId)>;
+        using DocumentRevisionResolver =
+            std::function<quint64(const QString& documentId, const QString& workbenchId)>;
         void setDocumentApplierResolver(DocumentApplierResolver resolver)
         {
             m_documentApplierResolver = std::move(resolver);
