@@ -22,6 +22,7 @@
 #include "Algorithms/Fill/FillAlgorithmSlice.h"
 #include "Algorithms/Fill/FillResultApplier.h"
 #include "Algorithms/Nesting/NestingAlgorithmSlice.h"
+#include "Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.h"
 #include "UiCad/CommandIds.h"
 
 #include <QCoreApplication>
@@ -702,6 +703,7 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
     Apr::attachFillAlgorithm(*this);
 #ifdef ENABLE_NESTING
     Apr::attachNestingAlgorithm(*this);
+    Apr::attachNestingFromMeshAlgorithm(*this);
 #endif
     // 填充落库：按 documentId 解析目标文档服务，空 id 回退根场景（单文档客户）。
     m_fillApplier = std::make_unique<Apr::FillResultApplier>(

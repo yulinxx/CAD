@@ -144,3 +144,4 @@
   1. `Algo_Array` / `Edit_Array` 操作路径仍是旧 runner（阵列命令拦截器只覆盖另一条入口）；
   2. April 的 `MainWindow3D` 3D 算法入口；
   3. 两者迁完后才能删除 `UI::AlgorithmApplicationService`。
+- **NestingFromMesh3D 续（2026-12-22）**：AprilX 侧已在逐文档 3D 操作总线注册（UiCad 切片，compute + 主线程落库），April 的 MainWindow3D 入口暂保持旧路径。验证 April 121/121、AprilX 112/112。

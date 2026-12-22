@@ -1,6 +1,7 @@
 #include "DocumentOperationBindings.h"
 
 #include "Composition/AlgorithmOperationRegistry.h"
+#include "Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.h"
 #include "Composition/EditOperationRegistry.h"
 #include "Composition/ImportExportServiceSetup.h"
 #include "Composition/ViewOperationRegistry.h"
@@ -109,6 +110,16 @@ namespace CadUi
         bindings->edit->registerAll();
         bindings->view->registerAll();
         bindings->algorithm->registerAll();
+#if BUILD_UI3D
+#ifdef ENABLE_NESTING
+        // 4g 批 6：网格套料操作由 UiCad 注册到逐文档 3D 操作总线（3D 场景/撤销栈属于文档）。
+        if (context.services3D && context.services3D->operationBus() && shared.algorithmHost)
+        {
+            Apr::registerNestingFromMeshOperation(*context.services3D->operationBus(),
+                *shared.algorithmHost, shared.parentWidget, context.documentId);
+        }
+#endif
+#endif
         return bindings;
     }
 } // namespace CadUi
