@@ -5,7 +5,6 @@
 #include "OpRegistryTypes.h"
 
 class OperationBus;
-class AlgorithmRunner;
 class QWidget;
 class SceneEditService;
 
@@ -25,15 +24,14 @@ class IAlgorithmHost;
 class AlgorithmOperationRegistry
 {
 public:
-    AlgorithmOperationRegistry(OperationBus* bus, AlgorithmRunner* algorithmRunner, SceneEditService* sceneEdit,
-        QWidget* parentWidget, CadUi::IAlgorithmHost* algorithmHost = nullptr,
+    AlgorithmOperationRegistry(OperationBus* bus, SceneEditService* sceneEdit,
+        QWidget* parentWidget, CadUi::IAlgorithmHost* algorithmHost,
         QString documentId = QString());
 
     void registerAll();
 
 private:
     OperationBus* m_bus;
-    AlgorithmRunner* m_algorithmRunner;
     SceneEditService* m_sceneEdit{ nullptr };
     QWidget* m_parentWidget;
     CadUi::IAlgorithmHost* m_algorithmHost{ nullptr };

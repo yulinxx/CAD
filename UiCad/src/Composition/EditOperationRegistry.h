@@ -6,7 +6,6 @@
 class OperationBus;
 class SceneEditService;
 class IUndoRedoManager;
-class AlgorithmRunner;
 class ViewportActionHub;
 class LayerEditService;
 class UnitManager;
@@ -25,7 +24,6 @@ public:
         SceneEditService* editService,
         IUndoRedoManager* undoManager,
         Eg::EntityClipboard* clipboard,
-        AlgorithmRunner* algorithmRunner,
         ViewportActionHub* viewportActionHub,
         LayerEditService* layerEditService,
         UnitManager* unitManager,
@@ -49,7 +47,6 @@ private:
     SceneEditService* m_editService;
     IUndoRedoManager* m_undoManager;
     Eg::EntityClipboard* m_clipboard;
-    AlgorithmRunner* m_algorithmRunner;
     ViewportActionHub* m_viewportActionHub;
     LayerEditService* m_layerEditService;
     UnitManager* m_unitManager;

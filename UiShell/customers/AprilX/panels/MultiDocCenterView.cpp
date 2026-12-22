@@ -21,6 +21,7 @@ namespace AprX
         : QWidget(parent)
         , m_documents(documents)
         , m_viewportFactory(viewportFactory)
+        , m_themeId(themeId)
     {
         setObjectName(QStringLiteral("aprilx.center"));
         auto* layout = new QVBoxLayout(this);
@@ -100,6 +101,26 @@ namespace AprX
         m_pageKinds.clear();
     }
 
+    void MultiDocCenterWidget::setHostContext(const AA::HostContext& context)
+    {
+        if (context.strThemeId == m_themeId)
+            return;
+        m_themeId = context.strThemeId;
+        applyThemeToQuickWidgets();
+    }
+
+    void MultiDocCenterWidget::applyThemeToQuickWidgets()
+    {
+        // msTheme 是 QML 侧 Theme.qml 的唯一输入：重设上下文属性会驱动所有
+        // 依赖它的颜色绑定（标签条、空页、各文档视口占位面）。
+        const QList<QQuickWidget*> quickWidgets = findChildren<QQuickWidget*>();
+        for (QQuickWidget* quick : quickWidgets)
+        {
+            if (QQmlContext* ctx = quick->rootContext())
+                ctx->setContextProperty(QStringLiteral("msTheme"), m_themeId);
+        }
+    }
+
     QWidget* MultiDocCenterWidget::createPage(DocumentSession* session)
     {
         if (!session || m_pages.contains(session->id()))
@@ -108,6 +129,13 @@ namespace AprX
             ? m_viewportFactory->createViewport(session, m_stack)
             : new QWidget(m_stack);
         page->setObjectName(QStringLiteral("aprilx.page.%1").arg(session->id()));
+        // 工厂用创建时的主题 id 初始化 QML；若期间皮肤已切换，这里以中心视图的
+        // 当前主题覆盖，保证新打开的文档页与其它页一致。
+        if (auto* quick = qobject_cast<QQuickWidget*>(page))
+        {
+            if (QQmlContext* ctx = quick->rootContext())
+                ctx->setContextProperty(QStringLiteral("msTheme"), m_themeId);
+        }
         m_pages.insert(session->id(), page);
         m_pageKinds.insert(session->id(), session->kindText());
         m_stack->addWidget(page);

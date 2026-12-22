@@ -19,8 +19,6 @@
 #include "../ports/DrawnEntity2DResultApplier.h"
 #include "../Algorithms/Array/ArrayAlgorithmSlice.h"
 #include "UI/Services/SelectionService.h"
-#include "UI2D/AlgorithmTaskRegistration2D.h"
-#include "UI2D/Operation/AlgorithmRunner.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "Composition/OpRegistryTypes.h"
@@ -29,8 +27,6 @@
 #if BUILD_UI3D
 #include "Engine3D/SceneManager3D.h"
 #include "../../ports/Viewport3DServices.h"
-#include "UI3D/Algorithm/AlgorithmTaskRegistration3D.h"
-#include "UI3D/Operation/AlgorithmRunner3D.h"
 #include "UI3D/Operation/IOperation3D.h"
 #include "UI3D/Operation/OperationBus3D.h"
 #include "UI3D/Edit/UndoRedoManager3D.h"
@@ -80,8 +76,6 @@ namespace CadUi
         if (layerManager2D)
             layerManager2D->setHardwareProfileManager(nullptr);
 #if BUILD_UI3D
-        algorithmRunner3D.reset();
-        algorithmService3D.reset();
         if (services3D && services3D->operationBus())
             services3D->operationBus()->context().renderWidget = nullptr;
         services3D.reset();
@@ -91,8 +85,6 @@ namespace CadUi
         exportBinding.reset();
         operationBindings2D.reset();
         operationBus2D.reset();
-        algorithmRunner2D.reset();
-        algorithmService2D.reset();
         document2D.reset();
         layerBridge2D.reset();
         layerEdit2D.reset();
@@ -183,23 +175,6 @@ namespace CadUi
             slot->layerBridge2D = std::make_unique<QtLayerManagerBridge>(nullptr);
             slot->layerManager2D->addObserver(slot->layerBridge2D.get());
             slot->document2D = std::make_unique<SceneDocument2D>(slot->sceneEdit2D.get());
-            slot->algorithmService2D = std::make_unique<AlgorithmApplicationService>();
-            AlgorithmTaskRegistration2D::registerAll(*slot->algorithmService2D);
-            slot->algorithmRunner2D = std::make_unique<AlgorithmRunner>(
-                slot->algorithmService2D.get(), slot->scene2D.get(), slot->sceneEdit2D.get(),
-                slot->layerEdit2D.get(), m_shared.unitManager, m_shared.parentWidget);
-            const quint64 generation = slot->lifecycle->generation();
-            slot->algorithmRunner2D->setTaskLifecycleCallbacks(
-                [this, sessionId, generation]() {
-                    DocumentLifecycle* current = m_lifecycle.lifecycle(sessionId);
-                    return current && current->generation() == generation
-                        && m_lifecycle.beginAlgorithmTask(sessionId);
-                },
-                [this, sessionId, generation]() {
-                    DocumentLifecycle* current = m_lifecycle.lifecycle(sessionId);
-                    if (current && current->generation() == generation)
-                        m_lifecycle.endAlgorithmTask(sessionId);
-                });
             if (m_shared.createOperationBindings)
                 slot->operationBindings2D = m_shared.createOperationBindings(*slot);
         }
@@ -230,23 +205,6 @@ namespace CadUi
                 return nullptr;
             }
             // 3D 算法服务和总线均属于本文档；不得使用 MainWindow3D/root runner。
-            slot->algorithmService3D = std::make_unique<AlgorithmApplicationService>();
-            AlgorithmTaskRegistration3D::registerAll(*slot->algorithmService3D);
-            slot->algorithmRunner3D = std::make_unique<AlgorithmRunner3D>(
-                slot->algorithmService3D.get(), slot->scene3D.get(),
-                slot->services3D->sceneEditService(), m_shared.parentWidget);
-            const quint64 generation = slot->lifecycle->generation();
-            slot->algorithmRunner3D->setTaskLifecycleCallbacks(
-                [this, sessionId, generation]() {
-                    DocumentLifecycle* current = m_lifecycle.lifecycle(sessionId);
-                    return current && current->generation() == generation
-                        && m_lifecycle.beginAlgorithmTask(sessionId);
-                },
-                [this, sessionId, generation]() {
-                    DocumentLifecycle* current = m_lifecycle.lifecycle(sessionId);
-                    if (current && current->generation() == generation)
-                        m_lifecycle.endAlgorithmTask(sessionId);
-                });
             // 复用该文档唯一的场景监视器；选择/相机不发 sceneChanged，因此不会误标 dirty。
             // 监视器同时承载选择/相机等非内容通知；dirty 只读取真实写入点维护的场景标志。
             QObject::connect(slot->services3D->sceneMonitor(), &SceneMonitor3D::sceneChanged,
@@ -259,25 +217,6 @@ namespace CadUi
             // 补齐全选、变换与微调等既有编辑操作；撤销、删除等已由 Viewport3DServices 注册，
             // 注册表采用先到优先，因此不会替换这些文档安全实现。
             slot->services3D->registerEditOperations();
-            operationBus->context().algorithmRunner = slot->algorithmRunner3D.get();
-            const auto registerAlgorithm = [operationBus](OperationId3D operation) {
-                operationBus->registerOperation(std::make_unique<LambdaOperation3D>(operation,
-                    [operation](OperationContext3D& ctx, const OperationRequest3D& request) {
-                        OperationResult3D result;
-                        if (!ctx.algorithmRunner || !ctx.sceneManager || ctx.sceneManager->isEmpty())
-                            return result;
-                        ctx.algorithmRunner->runForOperation(operation, request);
-                        result.success = true;
-                        result.phase = Cmd::OperationPhase::Started;
-                        return result;
-                    }));
-            };
-#ifdef ENABLE_NESTING
-            registerAlgorithm(OperationId3D::Algo_NestingFromMesh);
-#endif
-#ifdef ENABLE_ENGRAVING
-            registerAlgorithm(OperationId3D::Algo_ReliefEngraving);
-#endif
             if (context3DReady)
                 context3DReady(sessionId);
         }

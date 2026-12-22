@@ -32,6 +32,7 @@
 
 #include "UI/CursorManager.h"
 #include "UI/CursorRole.h"
+#include "UI/ThemeManager.h"
 
 #include <QGuiApplication>
 #include <QScreen>
@@ -44,6 +45,30 @@
 
 #include "Log/AprLogger.h"
 #include <QTimer>
+
+namespace
+{
+    /// UiShell 的皮肤 id → UICommon 的 AppTheme。
+    /// 两套主题系统各自独立（UiShell 只管外壳样式，UICommon 管控件配色），
+    /// 这里做唯一一次映射，避免画布自己再猜一套字符串。
+    AppTheme appThemeFromShellId(const QString& themeId)
+    {
+        const QString id = themeId.trimmed().toLower();
+        if (id == QLatin1String("dark"))
+            return AppTheme::Dark;
+        if (id == QLatin1String("blue"))
+            return AppTheme::Blue;
+        if (id == QLatin1String("slate"))
+            return AppTheme::Slate;
+        if (id == QLatin1String("high_contrast") || id == QLatin1String("highcontrast"))
+            return AppTheme::HighContrast;
+        if (id == QLatin1String("system"))
+            return AppTheme::System;
+        if (id == QLatin1String("default"))
+            return AppTheme::Default;
+        return AppTheme::Light;
+    }
+}  // namespace
 
 // ---- RenderViewport2D 实现 ----
 
@@ -125,6 +150,14 @@ RenderViewport2D::~RenderViewport2D()
         m_refreshCoordinator->stop();
     }
     // P5: 观察者注销由 SceneRefreshCoordinator 析构时自动处理
+}
+
+void RenderViewport2D::setHostContext(const AA::HostContext& context)
+{
+    if (m_renderWidget)
+    {
+        m_renderWidget->setCanvasTheme(appThemeFromShellId(context.strThemeId));
+    }
 }
 
 void RenderViewport2D::releaseGLResources()

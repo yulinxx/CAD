@@ -18,15 +18,18 @@
 #include <QUuid>
 
 #include "Engine2D/Core/SceneManager.h"
+#include "Engine2D/Core/SceneWriteGateway.h"
+#include "Engine2D/AprEntity/AprPolygon.h"
 #include "Engine2D/Edit/SceneEditService.h"
 #include "Engine2D/Algorithm/FillGeometryUpdater.h"
 #include "Engine2D/Edit/LayerEditService.h"
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
 #include "Engine2D/Interaction/GridSnapManager.h"
+#include "Algorithm/NestingPreviewConfirmer.h"
+#include "UiCad/src/Algorithms/Nesting/NestingAlgorithmSlice.h"
 #include "UiCad/Document.h"
 #include "UiCad/Services.h"
-#include "UI2D/Operation/AlgorithmRunner.h"
 #include "UI2D/Operation/CommandCatalog.h"
 #include "UI2D/Operation/OperationBus.h"
 #include "ports/CadCommandPort.h"
@@ -303,78 +306,7 @@ namespace
         bool released = false;
     };
 
-    class BarrierBackgroundHandler final : public IAlgorithmTaskHandler
-    {
-    public:
-        AlgorithmTaskId taskId() const override { return AlgorithmTaskId::TestGenerate2D; }
-        bool canRun(const AlgorithmTaskContext&) const override { return true; }
-        AlgorithmTaskResult run(const AlgorithmTaskContext&, const AlgorithmTaskRequest&) override
-        {
-            AlgorithmTaskResult result;
-            result.success = true;
-            return result;
-        }
-        bool canRunInBackground() const override { return true; }
-        bool prepareBackgroundRun(const AlgorithmTaskContext&, const AlgorithmTaskRequest&,
-            AlgorithmTaskResult&) override
-        {
-            return true;
-        }
-        void computeBackgroundRun() override
-        {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                started = true;
-            }
-            startedCv.notify_all();
-            std::unique_lock<std::mutex> lock(mutex);
-            releaseCv.wait(lock, [this] { return released; });
-        }
-        void applyBackgroundRun(const AlgorithmTaskContext& context, AlgorithmTaskResult& result) override
-        {
-            ++applyCalls;
-            if (applyHook)
-                applyHook(context);
-            result.success = true;
-        }
 
-        void waitUntilStarted()
-        {
-            std::unique_lock<std::mutex> lock(mutex);
-            QVERIFY(startedCv.wait_for(lock, std::chrono::seconds(10), [this] { return started; }));
-        }
-        void releaseCompute()
-        {
-            {
-                std::lock_guard<std::mutex> lock(mutex);
-                released = true;
-            }
-            releaseCv.notify_all();
-        }
-
-        std::atomic<int> applyCalls{0};
-        std::function<void(const AlgorithmTaskContext&)> applyHook;
-
-    private:
-        std::mutex mutex;
-        std::condition_variable startedCv;
-        std::condition_variable releaseCv;
-        bool started = false;
-        bool released = false;
-    };
-
-    class SyncTestHandler final : public IAlgorithmTaskHandler
-    {
-    public:
-        AlgorithmTaskId taskId() const override { return AlgorithmTaskId::TestGenerate2D; }
-        bool canRun(const AlgorithmTaskContext&) const override { return true; }
-        AlgorithmTaskResult run(const AlgorithmTaskContext&, const AlgorithmTaskRequest&) override
-        {
-            AlgorithmTaskResult result;
-            result.success = true;
-            return result;
-        }
-    };
 
     class RecordingLaserTransport final : public AprX::ILaserJobTransport
     {
@@ -485,6 +417,80 @@ private slots:
         QVERIFY2(store->find(QStringLiteral("A")) != nullptr,
             "createViewport must ensure the document context, else the view degrades to placeholder");
     }
+
+#ifdef ENABLE_NESTING
+    // 真实套料全链路：prepare（主线程）→ compute（线程池）→ 预览确认 → apply 落库。
+    void nestingRunsPrepareComputeApplyWithAutoConfirm()
+    {
+        struct AutoConfirm final : INestingPreviewConfirmer
+        {
+            bool confirm(const NestingPreviewRequest&) override
+            {
+                ++calls;
+                return true;
+            }
+            int calls = 0;
+        };
+        auto confirmer = std::make_unique<AutoConfirm>();
+        AutoConfirm* rawConfirmer = confirmer.get();
+        NestingPreviewConfirmer::set(std::move(confirmer));
+        struct RestoreConfirmer
+        {
+            ~RestoreConfirmer() { NestingPreviewConfirmer::set(nullptr); }
+        } restoreConfirmer;
+
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        QWidget parent;
+        services.multiDocument().createViewport(QStringLiteral("A"), &parent,
+            CadUi::DocumentViewportCallbacks{});
+        CadUi::DocumentSceneContext* a = store->find(QStringLiteral("A"));
+        QVERIFY(a);
+
+        auto square = std::make_unique<Eg::AprPolygon>();
+        square->setVertices({ { 0, 0 }, { 40, 0 }, { 40, 20 }, { 0, 20 } });
+        std::vector<std::unique_ptr<Eg::AprEntity>> batch;
+        batch.push_back(std::move(square));
+        Eg::SceneWriteGateway::addEntities(*a->scene2D, std::move(batch));
+
+        Eg::NestingParameters params;
+        params.sheetWidth = 200.0;
+        params.sheetHeight = 150.0;
+        params.autoSheetSize = false;
+        params.iterations = 5;
+        params.timeLimitMs = 2000;
+
+        int finished = 0;
+        AA::AlgorithmResult last;
+        QVERIFY(Apr::runNestingOperation(services.algorithms(), a->scene2D.get(), a->sceneEdit2D.get(),
+            nullptr, QStringLiteral("A"),
+            [&](AA::AlgorithmResult result) { ++finished; last = std::move(result); }, &params));
+        QTRY_COMPARE_WITH_TIMEOUT(finished, 1, 30000);
+        QCOMPARE(rawConfirmer->calls, 1);
+        QCOMPARE(last.state, AA::AlgorithmState::Succeeded);
+    }
+#endif
 
     // 真实 DXF：经真实 ImportDispatcher/ImportService 落入目标文档，图层按名映射，
     // 其他文档不受影响（逐文档场景隔离的导入侧验收）。
@@ -1663,46 +1669,6 @@ private slots:
         QVERIFY(!manager.setActiveTool(QStringLiteral("NoSuchTool")));
     }
 
-    void algorithmRunnerTracksValidationFallbackAndClosingRejection()
-    {
-        TestIdentity identity;
-        identity.ids.insert(QStringLiteral("A"));
-        CadUi::DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
-        QVERIFY(ctx != nullptr);
-        QVERIFY(ctx->algorithmService2D != nullptr);
-        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
-
-        int finishedCallbacks = 0;
-        ctx->algorithmRunner2D->setCompletionCallback(
-            [&finishedCallbacks](OperationId, bool success, const QString&) {
-                ++finishedCallbacks;
-                if (finishedCallbacks == 2)
-                    QVERIFY(success);
-                else
-                    QVERIFY(!success);
-            });
-
-        OperationRequest unmapped;
-        ctx->algorithmRunner2D->runForOperation(OperationId::None, unmapped);
-        QCOMPARE(finishedCallbacks, 0);
-        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
-
-        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::None);
-        QCOMPARE(finishedCallbacks, 1);
-        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
-
-        ctx->algorithmService2D->registerHandler(std::make_unique<SyncTestHandler>());
-        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D);
-        QCOMPARE(finishedCallbacks, 2);
-        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
-
-        store.closeDocument(QStringLiteral("A"));
-        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D);
-        QCOMPARE(finishedCallbacks, 2);
-        QCOMPARE(ctx->lifecycle->algorithmTasks(), 0);
-    }
 
 #if BUILD_UI3D
     void threeDContextsAndCommandsAreIndependent()
@@ -1744,7 +1710,6 @@ private slots:
         QVERIFY(a->services3D->operationBus() && b->services3D->operationBus());
         QVERIFY(a->services3D->operationBus() != b->services3D->operationBus());
         QVERIFY(a->operationBus2D && b->operationBus2D);
-        QVERIFY(a->algorithmRunner3D && b->algorithmRunner3D);
 
         QHash<QString, bool> dirtyStates;
         store->documentDirtyChanged = [&dirtyStates](const QString& id, bool dirty) {
@@ -2081,170 +2046,7 @@ private slots:
         QCOMPARE(completions, 1);
     }
 
-    void closingWaitsForBarrierAlgorithmAndKeepsOtherDocumentAvailable()
-    {
-        TestIdentity identity;
-        identity.ids.insert(QStringLiteral("A"));
-        identity.ids.insert(QStringLiteral("B"));
-        identity.activeId = QStringLiteral("A");
-        QMainWindow window;
-        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
-            CadUi::createRuntime(), &CadUi::destroyRuntime);
-        QVERIFY(runtime != nullptr);
-        CadUi::ProductInfo info;
-        info.applicationName = QStringLiteral("AprilXTest");
-        info.organizationName = QStringLiteral("AprilXTest");
-        info.fileFilterName = QStringLiteral("AprilX Test File");
-        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
-        QVERIFY(runtime->build(&window, info));
-        auto& services = runtime->services();
-        CadUi::bindMultiDocumentIdentity(services,
-            [&]() { return identity.activeDocumentId(); },
-            [&](const QString& id) { return identity.containsDocument(id); },
-            [&](const QString& id) { return identity.isThreeD(id); });
-        CadUi::syncMultiDocumentState(services,
-            {QStringLiteral("A"), QStringLiteral("B")}, identity.activeId,
-            [&](const QString& id) { return identity.isThreeD(id); });
-        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
-        QVERIFY(store);
-        store->setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* a = store->ensure2D(QStringLiteral("A"));
-        CadUi::DocumentSceneContext* b = store->ensure2D(QStringLiteral("B"));
-        QVERIFY(a && b);
-        auto handler = std::make_unique<BarrierBackgroundHandler>();
-        BarrierBackgroundHandler* rawHandler = handler.get();
-        a->algorithmService2D->registerHandler(std::move(handler));
-        int completions = 0;
-        int applyCallsAtCompletion = 0;
-        a->algorithmRunner2D->setCompletionCallback(
-            [&completions, &applyCallsAtCompletion, rawHandler](OperationId, bool success, const QString&) {
-                QVERIFY(success);
-                applyCallsAtCompletion = rawHandler->applyCalls.load();
-                ++completions;
-            });
 
-        int releasesA = 0;
-        QEventLoop releaseLoop;
-        store->contextReleasing = [&releasesA, &releaseLoop](const QString& id) {
-            if (id == QStringLiteral("A"))
-            {
-                ++releasesA;
-                releaseLoop.quit();
-            }
-        };
-
-        AlgorithmRunOptions options;
-        a->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
-        rawHandler->waitUntilStarted();
-        QCOMPARE(a->lifecycle->algorithmTasks(), 1);
-
-        identity.ids.remove(QStringLiteral("A"));
-        store->closeDocument(QStringLiteral("A"));
-        QVERIFY(store->find(QStringLiteral("A")) == nullptr);
-        QVERIFY(store->findForTeardown(QStringLiteral("A")) == a);
-        QCOMPARE(a->lifecycle->algorithmTasks(), 1);
-        QCOMPARE(completions, 0);
-
-        CadCommandPort port;
-        port.attach(*runtime);
-        QVERIFY(!port.dispatch(QStringLiteral("edit.undo"),
-            {{QStringLiteral("documentId"), QStringLiteral("A")}, {QStringLiteral("kind"), QStringLiteral("2D")}}));
-        QVERIFY(store->find(QStringLiteral("B")) == b);
-
-        rawHandler->releaseCompute();
-        QTimer::singleShot(15000, &releaseLoop, &QEventLoop::quit);
-        releaseLoop.exec();
-        QCOMPARE(releasesA, 1);
-        QCOMPARE(completions, 1);
-        QCOMPARE(applyCallsAtCompletion, 1);
-        QVERIFY(store->findForTeardown(QStringLiteral("A")) == nullptr);
-        QVERIFY(store->find(QStringLiteral("B")) == b);
-        QCOMPARE(b->scene2D->entityCount(), size_t(0));
-        runtime->shutdown();
-    }
-
-    void backgroundResultApplierUsesSourceTwoDContextAfterDocumentSwitch()
-    {
-        TestIdentity identity;
-        identity.ids.insert(QStringLiteral("A"));
-        identity.ids.insert(QStringLiteral("B"));
-        identity.activeId = QStringLiteral("A");
-        CadUi::DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* a = store.ensure2D(QStringLiteral("A"));
-        CadUi::DocumentSceneContext* b = store.ensure2D(QStringLiteral("B"));
-        QVERIFY(a && b);
-
-        auto handler = std::make_unique<BarrierBackgroundHandler>();
-        BarrierBackgroundHandler* rawHandler = handler.get();
-        std::atomic<int> applyStatus{ -1 };
-        rawHandler->applyHook = [&applyStatus](const AlgorithmTaskContext& context) {
-            // 模拟生产后台算法：计算阶段只产出值，UI 落库阶段由来源 runner 注入 A 的编辑服务。
-            CadPorts::AprEntitySubmission submission;
-            submission.entity.kind = QStringLiteral("circle");
-            submission.entity.fields = QJsonObject{
-                { QStringLiteral("basePoint"), QJsonObject{ { QStringLiteral("x"), 4.0 }, { QStringLiteral("y"), 6.0 } } },
-                { QStringLiteral("radius"), 3.0 },
-            };
-            CadPorts::DrawnEntity2DResultApplier applier(context.sceneEdit2d);
-            AA::ApplyContext applyContext;
-            applyContext.documentId = QStringLiteral("A");
-            applyContext.sourceCommandId = QStringLiteral("test.background_result");
-            const AA::ApplyOutcome outcome = applier.apply(submission, applyContext);
-            applyStatus.store(static_cast<int>(outcome.status));
-        };
-        a->algorithmService2D->registerHandler(std::move(handler));
-
-        QEventLoop completionLoop;
-        int completions = 0;
-        a->algorithmRunner2D->setCompletionCallback(
-            [&completions, &completionLoop](OperationId, bool success, const QString&) {
-                QVERIFY(success);
-                ++completions;
-                completionLoop.quit();
-            });
-
-        AlgorithmRunOptions options;
-        a->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
-        rawHandler->waitUntilStarted();
-
-        // 计算未完成时切到 B；后续 apply 不能改用 B 的编辑服务。
-        identity.activeId = QStringLiteral("B");
-
-        rawHandler->releaseCompute();
-        QTimer::singleShot(15000, &completionLoop, &QEventLoop::quit);
-        completionLoop.exec();
-        QCOMPARE(completions, 1);
-        QCOMPARE(rawHandler->applyCalls.load(), 1);
-        QCOMPARE(applyStatus.load(), static_cast<int>(AA::ApplyStatus::Applied));
-        QCOMPARE(a->scene2D->entityCount(), size_t(1));
-        QCOMPARE(b->scene2D->entityCount(), size_t(0));
-        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
-        QCOMPARE(b->undoRedo2D->undoCount(), size_t(0));
-        QVERIFY(a->scene2D->isDirty());
-        QVERIFY(!b->scene2D->isDirty());
-
-        // B 自己的结果仍落在 B；两个文档的实体与撤销栈继续独立。
-        CadPorts::AprEntitySubmission submissionB;
-        submissionB.entity.kind = QStringLiteral("line");
-        submissionB.entity.fields = QJsonObject{
-            { QStringLiteral("basePoint"), QJsonObject{ { QStringLiteral("x"), 0.0 }, { QStringLiteral("y"), 0.0 } } },
-            { QStringLiteral("endPoint"), QJsonObject{ { QStringLiteral("x"), 8.0 }, { QStringLiteral("y"), 2.0 } } },
-        };
-        CadPorts::DrawnEntity2DResultApplier applierB(b->sceneEdit2D.get());
-        AA::ApplyContext contextB;
-        contextB.documentId = QStringLiteral("B");
-        QCOMPARE(applierB.apply(submissionB, contextB).status, AA::ApplyStatus::Applied);
-        QCOMPARE(a->scene2D->entityCount(), size_t(1));
-        QCOMPARE(b->scene2D->entityCount(), size_t(1));
-        QCOMPARE(a->undoRedo2D->undoCount(), size_t(1));
-        QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
-
-        a->undoRedo2D->undo();
-        QCOMPARE(a->scene2D->entityCount(), size_t(0));
-        QCOMPARE(b->scene2D->entityCount(), size_t(1));
-        QCOMPARE(b->undoRedo2D->undoCount(), size_t(1));
-    }
 
     // B1d：加工读点按 documentId 解析（UiCad 内部取场景/图层），端口不再持有 store。
     void laserStartJobResolvesDocumentFromServices()
@@ -2823,58 +2625,6 @@ private slots:
     }
 #endif
 
-    void shutdownWaitsForAlgorithmAndCompletesOnce()
-    {
-        TestIdentity identity;
-        identity.ids.insert(QStringLiteral("A"));
-        CadUi::DocumentSceneStore store;
-        store.setIdentitySource(&identity);
-        CadUi::DocumentSceneContext* ctx = store.ensure2D(QStringLiteral("A"));
-        QVERIFY(ctx);
-        QVERIFY(!ctx->document2D->createLine(QPointF(0, 0), QPointF(10, 10)).isEmpty());
-        auto handler = std::make_unique<BarrierBackgroundHandler>();
-        BarrierBackgroundHandler* rawHandler = handler.get();
-        ctx->algorithmService2D->registerHandler(std::move(handler));
-
-        int shutdownCompletions = 0;
-        store.shutdownCompleted = [&shutdownCompletions]() { ++shutdownCompletions; };
-        int algorithmCompletions = 0;
-        QString algorithmMessage;
-        ctx->algorithmRunner2D->setCompletionCallback(
-            [&algorithmCompletions, &algorithmMessage](OperationId, bool, const QString& message) {
-                ++algorithmCompletions;
-                algorithmMessage = message;
-            });
-        AlgorithmRunOptions options;
-        ctx->algorithmRunner2D->runTask(AlgorithmTaskId::TestGenerate2D, options);
-        QVERIFY2(algorithmMessage.isEmpty(), algorithmMessage.toUtf8().constData());
-        QCOMPARE(algorithmCompletions, 0);
-        rawHandler->waitUntilStarted();
-        QCOMPARE(ctx->lifecycle->algorithmTasks(), 1);
-
-        store.beginShutdown();
-        QVERIFY(store.isShuttingDown());
-        QVERIFY(store.ensure2D(QStringLiteral("A")) == nullptr);
-        QVERIFY(store.find(QStringLiteral("A")) == nullptr);
-        QVERIFY(store.findForTeardown(QStringLiteral("A")) == ctx);
-        store.beginShutdown();
-        QCOMPARE(shutdownCompletions, 0);
-        store.markViewportDetached(QStringLiteral("A"));
-        QCoreApplication::processEvents();
-        QCOMPARE(shutdownCompletions, 0);
-        QVERIFY(store.findForTeardown(QStringLiteral("A")) == ctx);
-
-        rawHandler->releaseCompute();
-        QElapsedTimer timer;
-        timer.start();
-        while (shutdownCompletions == 0 && timer.elapsed() < 15000)
-            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        QCOMPARE(shutdownCompletions, 1);
-        QVERIFY(store.findForTeardown(QStringLiteral("A")) == nullptr);
-        QVERIFY(store.lifecycle(QStringLiteral("A")) == nullptr);
-        store.beginShutdown();
-        QCOMPARE(shutdownCompletions, 1);
-    }
 
     void activeSceneObserverRebindsWithoutNotificationsFromInactiveDocument()
     {

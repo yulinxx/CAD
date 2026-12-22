@@ -465,11 +465,11 @@ void ApplyingAlgorithmServiceTest::documentResolversPickPerDocumentTargets()
 
     QHash<QString, AA::IResultApplier*> appliers{
         { QStringLiteral("A"), &applierA }, { QStringLiteral("B"), &applierB } };
-    service.setDocumentApplierResolver([&appliers](const QString& documentId) {
+    service.setDocumentApplierResolver([&appliers](const QString& documentId, const QString&) {
         return appliers.value(documentId, nullptr);
     });
     QHash<QString, quint64> revisions{ { QStringLiteral("A"), 7 }, { QStringLiteral("B"), 9 } };
-    service.setDocumentRevisionResolver([&revisions](const QString& documentId) {
+    service.setDocumentRevisionResolver([&revisions](const QString& documentId, const QString&) {
         return revisions.value(documentId, ~quint64(0));
     });
 

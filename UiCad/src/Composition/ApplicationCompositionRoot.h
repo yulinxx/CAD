@@ -38,8 +38,6 @@ class PersistenceService;
 
 class SelectionService;
 class ISelectionService;
-class AlgorithmApplicationService;
-class AlgorithmRunner;
 class ViewportActionHub;
 class UnitManager;
 
@@ -283,8 +281,6 @@ private:
     // 供 build() 中途失败时立即回滚，以及析构时显式清理，不依赖成员声明顺序。
     // 幂等：每步都做空值守卫，重复调用安全。
     void teardownAssembled();
-    // 惰性创建 2D 算法服务与执行器
-    AlgorithmRunner* algorithmRunner();
 
 #ifdef ENABLE_VISION
     /**
@@ -344,10 +340,8 @@ private:
     std::unique_ptr<Eg::EntityClipboard> m_clipboard;
 
     /// 2D 算法应用服务（Fill/Nesting/Offset/Array/Boolean 任务编排）
-    std::unique_ptr<AlgorithmApplicationService> m_algorithmService;
 
     /// 2D 算法执行器（OperationId::Algo_* → AlgorithmTaskId 路由）
-    std::unique_ptr<AlgorithmRunner> m_algorithmRunner;
 
     /// 视口动作中枢（视图缩放/平移/重置）
     std::unique_ptr<ViewportActionHub> m_viewportActionHub;

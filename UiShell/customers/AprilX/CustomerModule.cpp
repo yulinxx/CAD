@@ -204,6 +204,9 @@ namespace AprX
                 statusConnection = {};
                 runtime = shellRuntime;
                 sink.setShellRuntime(shellRuntime);
+                // 中心视图的 QML 主题在创建时就要正确：之后主题变化由 HostContext 推送。
+                if (shellRuntime)
+                    centerView.setThemeId(shellRuntime->theme());
 #if APRILX_WITH_CAD_APPLICATION
                 // 外壳运行时晚于客户模块创建；解绑时显式清空，避免 Runtime 留下悬空宿主指针。
                 if (cadRuntime)

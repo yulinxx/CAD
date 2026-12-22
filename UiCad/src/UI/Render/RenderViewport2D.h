@@ -23,6 +23,7 @@
 #include "UI/IViewportHost.h"  // P1: 2D/3D 公共视口宿主接口
 #include "Engine2D/Interaction/GridSnapManager.h"  // 网格+对象捕捉管理器（本视口持有）
 #include "UiShell/Export.h"
+#include "UiShell/Contract/HostContext.h"  // 宿主主题/语言上下文（IHostContextAware）
 
 class RenderWidget;
 class SceneDocument2D;
@@ -68,13 +69,19 @@ namespace Eg
  * 输入路由委托给 ViewportInputRouter（P5 大文件收口）。
  */
 // 由共享库编译；E2E 测试直接使用，故类级导出。
-class UI_CUSTOMER_API RenderViewport2D : public QWidget, public UI::IViewportHost  // P1: 实现 2D/3D 公共视口宿主接口
+class UI_CUSTOMER_API RenderViewport2D : public QWidget,
+                                        public UI::IViewportHost,  // P1: 实现 2D/3D 公共视口宿主接口
+                                        public AA::IHostContextAware
 {
     Q_OBJECT
 
 public:
     explicit RenderViewport2D(QWidget* parent = nullptr);
     ~RenderViewport2D() override;
+
+    // ==================== AA::IHostContextAware ====================
+    /// UiShell 主题切换不经过 UICommon 的 ThemeManager，画布颜色由这里同步。
+    void setHostContext(const AA::HostContext& context) override;
 
 public:
     // ==================== 外部接口（与 Viewport2D 兼容）====================

@@ -488,6 +488,8 @@ namespace AA
             host->clearCenterWidget();
             if (QWidget* widget = m_shellServices.centerView->createCenterView(host))
                 host->setCenterWidget(widget);
+            // 新控件刚创建时还不知道当前皮肤/语言：立即补推一次宿主上下文。
+            notifyHostContext();
             break;
         }
     }

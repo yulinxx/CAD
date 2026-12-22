@@ -146,3 +146,11 @@
   3. 两者迁完后才能删除 `UI::AlgorithmApplicationService`。
 - **NestingFromMesh3D 续（2026-12-22）**：AprilX 侧已在逐文档 3D 操作总线注册（UiCad 切片，compute + 主线程落库），April 的 MainWindow3D 入口暂保持旧路径。验证 April 121/121、AprilX 112/112。
 - **April 3D 钩子（2026-12-22）**：UI3D 新增 `AlgorithmOperations3DHook`（提交钩子，UI 不依赖 UiCad）；UiCad 在 CadServices 装配时注入并复用同一 3D 套料提交入口，MainWindow3D 路径优先走新服务、未注入时回退旧 runner。修订号解析器增加 `workbenchId` 并按文档维度取场景修订号（3D 文档/单文档 3D 回退取 3D 场景），修复 3D 算法 Stale 误判。验证 April 121/121、AprilX 112/112。
+
+## 批 7 执行记录（2026-12-22）
+
+- 删除旧协议：`UI::AlgorithmApplicationService`、`IAlgorithmTaskHandler`、`BackgroundAlgorithmTaskHandler`、2D/3D `AlgorithmRunner`、`AlgorithmTaskRegistration2D/3D` 及其测试（UI 子模块 `2c3f2d56`）。
+- UiCad 侧拆除：组合根的根算法服务/runner、逐文档算法服务与生命周期回调、注册器的旧 Runner 回退（无宿主时告警跳过）、`EditOperationRegistry` 的 runner 依赖、`AlgorithmOperationRegistry` 的 Array 旧路径。
+- `MainWindow3D`/`ServicePack3D` 移除旧 runner 字段；`Main/Src/Stubs` 旧协议前向头删除；`UiEngineAccessRatchet` 相应条目收缩。
+- 遗留说明：旧 runner 承担的「算法期间文档忙标记」（`DocumentLifecycle::beginAlgorithmTask`）随协议删除；文档关闭仍受关闭闸门/关停编排保护，如需按任务粒度阻断应在新服务侧另行接线（后续项）。
+- 验证：April 119/119、AprilX 110/110（并行下个别快速测试瞬态失败，单跑均通过）；boundary 门禁待跑。

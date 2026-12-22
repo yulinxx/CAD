@@ -15,6 +15,7 @@ Item {
     property var theme: Theme {}
 
     Canvas {
+        id: viewportCanvas
         anchors.fill: parent
         onPaint: {
             var ctx = getContext("2d");
@@ -44,6 +45,14 @@ Item {
         Component.onCompleted: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
+    }
+
+    // Canvas 的 onPaint 不是属性绑定：Theme.qml 的 dark 变化不会自动重绘。
+    Connections {
+        target: root.theme
+        function onDarkChanged() {
+            viewportCanvas.requestPaint();
+        }
     }
 
     ColumnLayout {

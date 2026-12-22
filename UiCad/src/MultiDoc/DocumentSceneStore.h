@@ -24,8 +24,6 @@ class LayerManager;
 class LayerEditService;
 class QtLayerManagerBridge;
 class HardwareProfileManager;
-class AlgorithmApplicationService;
-class AlgorithmRunner;
 class ImportService;
 class ImportDispatcher;
 class ExportDispatcher;
@@ -38,8 +36,6 @@ namespace Ui { class ViewCaptureService; }
 #if BUILD_UI3D
 namespace CadPorts { class Viewport3DServices; class DrawnEntity2DResultApplier; }
 namespace Apr { class ArrayResultApplier; }
-class AlgorithmApplicationService;
-class AlgorithmRunner3D;
 #endif
 
 namespace CadUi
@@ -106,16 +102,12 @@ class IAlgorithmHost;
         std::unique_ptr<LayerEditService> layerEdit2D;
         std::unique_ptr<QtLayerManagerBridge> layerBridge2D;
         std::unique_ptr<SceneDocument2D> document2D;
-        std::unique_ptr<AlgorithmApplicationService> algorithmService2D;
-        std::unique_ptr<AlgorithmRunner> algorithmRunner2D;
         std::unique_ptr<OperationBus> operationBus2D;
         std::unique_ptr<IDocumentOperationBindings> operationBindings2D;
         std::unique_ptr<IDocumentExportBinding> exportBinding;
 #if BUILD_UI3D
         std::unique_ptr<Eg::SceneManager3D> scene3D;
         std::unique_ptr<CadPorts::Viewport3DServices> services3D;
-        std::unique_ptr<AlgorithmApplicationService> algorithmService3D;
-        std::unique_ptr<AlgorithmRunner3D> algorithmRunner3D;
 #endif
     };
 

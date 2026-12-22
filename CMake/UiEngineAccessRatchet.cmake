@@ -123,7 +123,6 @@ function(apr_check_ui_engine_include_ratchet)
         "Engine/Edit/GeometryEditResult.h"
         "Engine/Parallel/EngineParallel.h"
         "Engine/Render/TessParams.h"
-        "Engine/AprEntity/AprEntity.h"
         "Engine/Text/FontParameters.h"
         "Engine/Tool/IToolModel.h"
         "Engine2D/Core/GroupManager.h"

@@ -1,6 +1,6 @@
 #pragma once
 
-// 完整异步 IAlgorithmService 实现（4f）。
+// 完整异步 IAlgorithmService 实现（4f/4g 收口）。
 //
 // 固定调用链：
 //   UI 命令 → submit（仅校验/暂存）
@@ -18,7 +18,7 @@
 //   * 失败/取消/Stale/Rejected/Failed 均由 IResultApplier 处理，不吞 ApplyOutcome。
 // 落库原子性已在 4e 收口：2D 适配器用 DocumentTransaction 暂存后整体提交，
 // 3D 删除先整批校验再执行；失败不落库，成功只压一条撤销记录。
-// 仍未完成（4g）：2D 纯值几何与 applier 自建实体；与 UI::IAlgorithmTaskHandler 合并。
+// 4g 已收口（2026-12-22）：旧 UI::IAlgorithmTaskHandler 协议已删除，本服务是唯一算法协议；
 
 #include <QHash>
 #include <QObject>

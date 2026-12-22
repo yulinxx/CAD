@@ -3,7 +3,6 @@
 #include <memory>
 
 class ApplicationCompositionRoot;
-class AlgorithmRunner;
 class FileOperationRegistry;
 class LaserOperationRegistry;
 
@@ -43,8 +42,7 @@ class OperationRegistrar
 {
 public:
     /// @param root 组合根（借用；本对象由组合根持有，生命周期不会超出）
-    /// @param algorithmRunner 惰性创建的算法执行器（组合根先行创建后传入）
-    OperationRegistrar(ApplicationCompositionRoot& root, AlgorithmRunner* algorithmRunner);
+    explicit OperationRegistrar(ApplicationCompositionRoot& root);
 
     /// 析构必须在 .cpp 定义：成员是注册表的 unique_ptr，销毁需要完整类型
     ~OperationRegistrar();
@@ -58,7 +56,6 @@ private:
     std::unique_ptr<HardwareProfileManager> m_hwProfileManager;
 
     ApplicationCompositionRoot& m_root;
-    AlgorithmRunner* m_algorithmRunner{ nullptr };
     std::unique_ptr<FileOperationRegistry> m_fileOperationRegistry;
     std::unique_ptr<LaserOperationRegistry> m_laserOperationRegistry;
 };

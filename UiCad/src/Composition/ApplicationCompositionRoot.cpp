@@ -86,9 +86,6 @@ private:
 #include "UI/Services/ViewportActionHub.h"
 #include "UI/Service/ViewCaptureService.h"
 
-#include "UI/Algorithm/AlgorithmApplicationService.h"
-#include "UI2D/Operation/AlgorithmRunner.h"
-#include "UI2D/AlgorithmTaskRegistration2D.h"
 #include "UI2D/Manager/UnitManager.h"
 
 #include "Import/ImportService.h"
@@ -360,7 +357,7 @@ bool ApplicationCompositionRoot::build()
     setupVisionHostBridges();
 #endif
 
-    m_operationRegistrar = std::make_unique<OperationRegistrar>(*this, algorithmRunner());
+    m_operationRegistrar = std::make_unique<OperationRegistrar>(*this);
     m_operationRegistrar->registerAll();
 
     // 桥接 UndoRedoManager 观察者 → OperationBus::undoStateChanged
@@ -386,11 +383,6 @@ void ApplicationCompositionRoot::attachSceneServices()
     // 创建最近文件服务
     m_recentFileService = std::make_unique<RecentFileService>(persistenceService());
     m_helpDialogService = std::make_unique<HelpDialogService>();
-
-    // 算法应用服务供工作台在算法运行期间禁用工具交互。
-    // 提前创建，避免操作注册器拿到空算法服务；后续 OperationRegistrar 仍会复用
-    // m_algorithmService，不再重复创建。
-    algorithmRunner();
 
     // LayerManagerBridge 注册为 LayerManager 观察者
     m_layerManager->addObserver(m_layerManagerBridge.get());
@@ -473,21 +465,6 @@ void ApplicationCompositionRoot::teardownAssembled()
     }
 }
 
-AlgorithmRunner* ApplicationCompositionRoot::algorithmRunner()
-{
-    if (!m_algorithmRunner)
-    {
-        m_algorithmService = std::make_unique<AlgorithmApplicationService>(nullptr);
-        AlgorithmTaskRegistration2D::registerAll(*m_algorithmService);
-        m_algorithmRunner = std::make_unique<AlgorithmRunner>(m_algorithmService.get(),
-            m_sceneManager.get(),
-            m_sceneEditService.get(),
-            m_layerEditService.get(),
-            m_unitManager.get(),
-            m_mainWindow);
-    }
-    return m_algorithmRunner.get();
-}
 
 OperationBus* ApplicationCompositionRoot::operationBus()
 {

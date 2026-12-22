@@ -16,7 +16,6 @@ CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     SceneEditService* editService,
     IUndoRedoManager* undoManager,
     Eg::EntityClipboard* clipboard,
-    AlgorithmRunner* algorithmRunner,
     ViewportActionHub* viewportActionHub,
     LayerEditService* layerEditService,
     UnitManager* unitManager,
@@ -27,7 +26,6 @@ CoreOperationRegistry::CoreOperationRegistry(OperationBus* bus,
     , m_editService(editService)
     , m_undoManager(undoManager)
     , m_clipboard(clipboard)
-    , m_algorithmRunner(algorithmRunner)
     , m_viewportActionHub(viewportActionHub)
     , m_layerEditService(layerEditService)
     , m_unitManager(unitManager)
@@ -43,7 +41,6 @@ void CoreOperationRegistry::registerAll()
         m_editService,
         m_undoManager,
         m_clipboard,
-        m_algorithmRunner,
         m_viewportActionHub,
         m_layerEditService,
         m_unitManager,
@@ -55,8 +52,7 @@ void CoreOperationRegistry::registerAll()
         m_bus, m_viewportActionHub, m_layerEditService, m_unitManager, m_captureService, m_parentWidget);
     viewRegistry.registerAll();
 
-    AlgorithmOperationRegistry algoRegistry(m_bus, m_algorithmRunner, m_editService, m_parentWidget,
-        m_algorithmHost);
+    AlgorithmOperationRegistry algoRegistry(m_bus, m_editService, m_parentWidget, m_algorithmHost);
     algoRegistry.registerAll();
 
     HelpOperationRegistry helpRegistry(m_bus, m_parentWidget);

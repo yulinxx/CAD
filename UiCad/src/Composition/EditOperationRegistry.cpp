@@ -45,7 +45,6 @@
 #include "UI/Services/HelpDialogService.h"
 #include "UI/Adapters/TransformDialogAdapter.h"
 #include "UI/TransformParameters.h"
-#include "UI2D/Operation/AlgorithmRunner.h"
 #include "Option/TextPasteService.h"
 #include "Option/ImagePasteService.h"
 #include "UI2D/Option/TextInputSettingsStore.h"
@@ -78,7 +77,6 @@ EditOperationRegistry::EditOperationRegistry(OperationBus* bus,
     SceneEditService* editService,
     IUndoRedoManager* undoManager,
     Eg::EntityClipboard* clipboard,
-    AlgorithmRunner* algorithmRunner,
     ViewportActionHub* viewportActionHub,
     LayerEditService* layerEditService,
     UnitManager* unitManager,
@@ -88,7 +86,6 @@ EditOperationRegistry::EditOperationRegistry(OperationBus* bus,
     , m_editService(editService)
     , m_undoManager(undoManager)
     , m_clipboard(clipboard)
-    , m_algorithmRunner(algorithmRunner)
     , m_viewportActionHub(viewportActionHub)
     , m_layerEditService(layerEditService)
     , m_unitManager(unitManager)

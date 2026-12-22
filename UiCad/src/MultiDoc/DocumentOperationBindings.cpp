@@ -96,7 +96,7 @@ namespace CadUi
 
         bindings->edit = std::make_unique<EditOperationRegistry>(
             context.operationBus2D.get(), context.sceneEdit2D.get(), context.undoRedo2D.get(),
-            shared.clipboard, nullptr, shared.viewportActionHub,
+            shared.clipboard, shared.viewportActionHub,
             context.layerEdit2D.get(), shared.unitManager, shared.parentWidget,
             shared.captureService);
         bindings->view = std::make_unique<ViewOperationRegistry>(
@@ -104,7 +104,7 @@ namespace CadUi
             context.layerEdit2D.get(), shared.unitManager, shared.captureService,
             shared.parentWidget);
         bindings->algorithm = std::make_unique<AlgorithmOperationRegistry>(
-            context.operationBus2D.get(), context.algorithmRunner2D.get(),
+            context.operationBus2D.get(),
             context.sceneEdit2D.get(), shared.parentWidget, shared.algorithmHost,
             context.documentId);
         bindings->edit->registerAll();

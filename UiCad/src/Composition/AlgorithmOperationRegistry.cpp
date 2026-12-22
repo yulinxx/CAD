@@ -27,7 +27,6 @@
 #include "UI2D/Operation/OperationBus.h"
 #include "UI2D/Operation/OperationId.h"
 #include "UI2D/Operation/IOperation.h"
-#include "UI2D/Operation/AlgorithmRunner.h"
 
 #include "Operation/ReliefEngravingOperation2D.h"
 #ifdef BUILD_RASTER
@@ -35,10 +34,9 @@
 #endif
 
 AlgorithmOperationRegistry::AlgorithmOperationRegistry(
-    OperationBus* bus, AlgorithmRunner* algorithmRunner, SceneEditService* sceneEdit, QWidget* parentWidget,
+    OperationBus* bus, SceneEditService* sceneEdit, QWidget* parentWidget,
     CadUi::IAlgorithmHost* algorithmHost, QString documentId)
     : m_bus(bus)
-    , m_algorithmRunner(algorithmRunner)
     , m_sceneEdit(sceneEdit)
     , m_parentWidget(parentWidget)
     , m_algorithmHost(algorithmHost)
@@ -48,7 +46,7 @@ AlgorithmOperationRegistry::AlgorithmOperationRegistry(
 
 void AlgorithmOperationRegistry::registerAll()
 {
-    if (!m_bus || !m_algorithmRunner)
+    if (!m_bus)
         return;
 
     QWidget* parentWidget = m_parentWidget;
@@ -58,31 +56,6 @@ void AlgorithmOperationRegistry::registerAll()
     CadUi::IAlgorithmHost* host = m_algorithmHost;
     Eg::SceneManager* scene = sceneEdit ? sceneEdit->sceneManager() : nullptr;
     auto& reg = m_bus->registry();
-
-    AlgorithmRunner* runner = m_algorithmRunner;
-    // 算法是异步执行的：OperationBus 在 dispatch 返回时只看到"已受理"，
-    // 真实完成后再由 declareParam 注册的闭包链路补发 operationCompleted，
-    // 让状态栏/场景树等统一刷新，无需 AlgorithmRunner 手工调用 notifySceneChanged。
-    if (runner)
-    {
-        runner->setCompletionCallback([bus](OperationId id, bool success, const QString& message) {
-            if (bus)
-            {
-                bus->notifyOperationCompleted(id, success, message);
-            }
-        });
-    }
-    const auto registerAlgoOp = [&reg, runner](OperationId id) {
-        Ops::declareParam(reg, id, [id, runner](const QVariantMap& params) {
-            if (!runner)
-                return;
-            OperationRequest req;
-            req.id = id;
-            req.params = params;
-            req.source = OperationSource::Menu;
-            runner->runForOperation(id, req);
-        });
-    };
 
     // 新服务路径的完成回调：统一把算法结果通知 OperationBus。
     const auto finishedFor = [bus](OperationId id) {
@@ -97,10 +70,11 @@ void AlgorithmOperationRegistry::registerAll()
     // 4g：已迁到新算法服务的操作在有算法宿主时直接提交（对话框/快照/进度宿主在命令层），
     // 否则回退旧 Runner（无 Services 的旧装配）。
     using MigratedRun = std::function<void(std::function<void(const AA::AlgorithmResult&)>)>;
-    const auto registerMigrated = [&reg, host, &registerAlgoOp, &finishedFor](OperationId id, MigratedRun run) {
+    const auto registerMigrated = [&reg, host, &finishedFor](OperationId id, MigratedRun run) {
         if (!host)
         {
-            registerAlgoOp(id);
+            qWarning("[AlgorithmOperationRegistry] no algorithm host; operation %d not registered",
+                static_cast<int>(id));
             return;
         }
         Ops::declareParam(reg, id, [run = std::move(run), done = finishedFor(id)](const QVariantMap&) {
@@ -177,7 +151,7 @@ void AlgorithmOperationRegistry::registerAll()
     }
     else
     {
-        registerAlgoOp(OperationId::Algo_Array);
+        qWarning("[AlgorithmOperationRegistry] no algorithm host; array operation not registered");
     }
 
     Ops::declare(reg, OperationId::Algo_ReliefEngravingFromImage, [parentWidget = m_parentWidget] {

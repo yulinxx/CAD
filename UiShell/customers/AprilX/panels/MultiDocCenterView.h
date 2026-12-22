@@ -6,6 +6,7 @@
 #include <QWidget>
 
 #include "UiShell/Contract/WidgetFactory.h"
+#include "UiShell/Contract/HostContext.h"
 
 class QStackedWidget;
 
@@ -19,7 +20,7 @@ namespace AprX
     // 多文档中心视图的外壳控件：标签条（QML）+ QStackedWidget（每文档一个视口槽）。
     // 只按 DocumentManager 的信号增删/切换页，视口内容由 IDocumentViewportFactory 提供，
     // 因此 Phase 2 换真实渲染视口时本类不变（OCP）；文档增删时旧视口先销毁，避免悬空回调。
-    class MultiDocCenterWidget final : public QWidget
+    class MultiDocCenterWidget final : public QWidget, public AA::IHostContextAware
     {
         Q_OBJECT
     public:
@@ -30,6 +31,9 @@ namespace AprX
                              QWidget* parent = nullptr);
         ~MultiDocCenterWidget() override;
 
+        /// 皮肤切换：把新的 msTheme 推给本控件下所有 QML 子视图（标签条/空页/视口槽）。
+        void setHostContext(const AA::HostContext& context) override;
+
     private:
         QWidget* createPage(DocumentSession* session);
         void destroyPage(const QString& documentId);
@@ -37,6 +41,7 @@ namespace AprX
         void syncActivePage();
         void syncAllPages();
         void updatePlaceholderProps(DocumentSession* session);
+        void applyThemeToQuickWidgets();
 
         DocumentManager* m_documents = nullptr;
         IDocumentViewportFactory* m_viewportFactory = nullptr;
@@ -44,6 +49,7 @@ namespace AprX
         QWidget* m_emptyPage = nullptr;
         QHash<QString, QWidget*> m_pages;       // docId -> viewport widget
         QHash<QString, QString> m_pageKinds;    // docId -> kind at creation
+        QString m_themeId = QStringLiteral("light");
     };
 
     // AA::ICenterViewProvider 实现：每次向外壳交付一个全新的 MultiDocCenterWidget，

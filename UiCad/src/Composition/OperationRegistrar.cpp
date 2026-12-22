@@ -55,9 +55,8 @@ ToolpathJobSpec buildToolpathJobSpec(const ILayerQuery* layerManager, const Eg::
     return spec;
 }
 
-OperationRegistrar::OperationRegistrar(ApplicationCompositionRoot& root, AlgorithmRunner* algorithmRunner)
+OperationRegistrar::OperationRegistrar(ApplicationCompositionRoot& root)
     : m_root(root)
-    , m_algorithmRunner(algorithmRunner)
 {
     // 实例化 HardwareProfileManager 并注入 LayerManager，使 layerHardwareProfile()
     // 能返回非空值；不注入则 LayerManager 会返回默认 HardwareProfile，specProvider
@@ -80,7 +79,6 @@ void OperationRegistrar::registerAll()
         m_root.sceneEditService(),
         m_root.undoRedoManager(),
         m_root.clipboard(),
-        m_algorithmRunner,
         m_root.viewportActionHub(),
         m_root.layerEditService(),
         m_root.unitManager(),
