@@ -88,6 +88,9 @@ public:
     // 4g 批 0：按文档的 2D 落库 applier；文档不存在返回 nullptr。
     AA::IResultApplier* documentApplier2D(const QString& documentId) const;
 
+    // 4g：按文档的阵列落库 applier；文档不存在返回 nullptr。
+    AA::IResultApplier* documentArrayApplier2D(const QString& documentId) const;
+
     // 4g 批 4：目标文档的填充服务（场景编辑/图层/图层编辑）；文档不存在返回 false。
     bool documentFillServices(const QString& documentId, SceneEditService*& edit,
         LayerManager*& layers, LayerEditService*& layerEdit) const;

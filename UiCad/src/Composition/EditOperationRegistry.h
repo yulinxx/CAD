@@ -43,7 +43,6 @@ private:
     void registerBboxOps();
     void registerDiscretizeOp();
     void registerBezierOps();
-    void registerArrayOp();
     void registerTextOps();
 
     OperationBus* m_bus;

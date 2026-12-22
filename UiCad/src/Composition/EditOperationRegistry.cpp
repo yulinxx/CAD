@@ -337,7 +337,6 @@ void EditOperationRegistry::registerAll()
     registerBboxOps();
     registerDiscretizeOp();
     registerBezierOps();
-    registerArrayOp();
     registerTextOps();
 }
 
@@ -1324,18 +1323,6 @@ void EditOperationRegistry::registerBezierOps()
     });
 }
 
-void EditOperationRegistry::registerArrayOp()
-{
-    auto& reg = m_bus->registry();
-    Ops::declare(reg, OperationId::Edit_Array, [m_algorithmRunner = m_algorithmRunner] {
-        if (!m_algorithmRunner)
-            return;
-        OperationRequest req;
-        req.id = OperationId::Algo_Array;
-        req.source = OperationSource::Menu;
-        m_algorithmRunner->runForOperation(OperationId::Algo_Array, req);
-    });
-}
 
 void EditOperationRegistry::registerTextOps()
 {

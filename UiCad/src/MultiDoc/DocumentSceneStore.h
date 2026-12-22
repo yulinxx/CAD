@@ -37,6 +37,7 @@ namespace Eg { class EntityClipboard; }
 namespace Ui { class ViewCaptureService; }
 #if BUILD_UI3D
 namespace CadPorts { class Viewport3DServices; class DrawnEntity2DResultApplier; }
+namespace Apr { class ArrayResultApplier; }
 class AlgorithmApplicationService;
 class AlgorithmRunner3D;
 #endif
@@ -99,6 +100,8 @@ class IAlgorithmHost;
         std::unique_ptr<SceneEditService> sceneEdit2D;
         // 4g 批 0：按文档的 2D 落库 applier（算法结果经 documentId 解析到这里）。
         std::unique_ptr<CadPorts::DrawnEntity2DResultApplier> entity2DApplier;
+        // 4g：按文档的阵列落库 applier（阵列 + 群组一条撤销）。
+        std::unique_ptr<Apr::ArrayResultApplier> arrayApplier;
         std::unique_ptr<SelectionService> selectionService2D;
         std::unique_ptr<LayerEditService> layerEdit2D;
         std::unique_ptr<QtLayerManagerBridge> layerBridge2D;

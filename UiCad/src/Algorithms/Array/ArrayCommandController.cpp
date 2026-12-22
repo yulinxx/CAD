@@ -78,6 +78,7 @@ namespace Apr
         request.algorithmId = kArrayAlgorithmId;
         request.workbenchId = QStringLiteral("2D");
         request.params = params;
+        request.documentId = m_documentId;
         request.documentRevision = static_cast<quint64>(m_scene->currentRevision());
         request.inputEntityIds.reserve(static_cast<int>(snapshot->sources.size()));
         for (const ArraySource& source : snapshot->sources)

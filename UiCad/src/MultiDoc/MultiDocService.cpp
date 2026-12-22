@@ -1,6 +1,7 @@
 #include "MultiDocService.h"
 
 #include "../ports/DrawnEntity2DResultApplier.h"
+#include "../Algorithms/Array/ArrayAlgorithmSlice.h"
 
 #include "Composition/ApplicationCompositionRoot.h"
 #include "DocumentOperationBindings.h"
@@ -572,6 +573,12 @@ AA::IResultApplier* MultiDocService::documentApplier2D(const QString& documentId
 {
     DocumentSceneContext* ctx = resolveContext(documentId);
     return ctx ? ctx->entity2DApplier.get() : nullptr;
+}
+
+AA::IResultApplier* MultiDocService::documentArrayApplier2D(const QString& documentId) const
+{
+    DocumentSceneContext* ctx = resolveContext(documentId);
+    return ctx ? ctx->arrayApplier.get() : nullptr;
 }
 
 bool MultiDocService::documentFillServices(const QString& documentId, SceneEditService*& edit,

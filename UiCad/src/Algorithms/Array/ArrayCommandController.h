@@ -37,6 +37,8 @@ namespace Apr
         }
         /// 进度对话框父窗口（用于居中与随父窗口销毁），可为空。
         void setParentWidget(QWidget* parent) { m_parentWidget = parent; }
+        /// 目标文档 id（逐文档注册路径）；修订号取本控制器绑定的场景。
+        void setDocumentId(const QString& documentId) { m_documentId = documentId; }
         void submit(const QJsonObject& params);
 
     private:
@@ -46,6 +48,7 @@ namespace Apr
         StatusSink m_statusSink;
         QPointer<QObject> m_guard;
         QWidget* m_parentWidget = nullptr;
+        QString m_documentId;
         quint64 m_taskSequence = 0;
     };
 }  // namespace Apr

@@ -20,6 +20,7 @@
 #include "Algorithms/Boolean/BooleanAlgorithmSlice.h"
 #include "Algorithms/Offset/OffsetAlgorithmSlice.h"
 #include "Algorithms/Fill/FillAlgorithmSlice.h"
+#include "Algorithms/Array/ArrayAlgorithmSlice.h"
 #include "Algorithms/Fill/FillResultApplier.h"
 #include "Algorithms/Nesting/NestingAlgorithmSlice.h"
 #include "Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.h"
@@ -495,7 +496,10 @@ public:
         m_service->setCallbackGuard(QCoreApplication::instance());
         // 4g 批 0：无文档上下文的单文档路径回退根场景 applier/修订号。
         if (SceneEditService* rootEdit = root.sceneEditService())
+        {
             m_rootApplier = std::make_unique<CadPorts::DrawnEntity2DResultApplier>(rootEdit);
+            m_rootArrayApplier = std::make_unique<Apr::ArrayResultApplier>(rootEdit);
+        }
     }
     AA::IAlgorithmService& service() override { return *m_service; }
     AA::AlgorithmCatalog& catalog() override { return m_catalog; }
@@ -543,6 +547,13 @@ public:
     {
         m_service->setDocumentApplierResolver(
             [this, &multiDoc](const QString& documentId, const QString& algorithmId) -> AA::IResultApplier* {
+                // 阵列有独立的逐文档 applier（阵列 + 群组一条撤销）。
+                if (algorithmId == Apr::kArrayAlgorithmId)
+                {
+                    return documentId.isEmpty()
+                        ? m_rootArrayApplier.get()
+                        : multiDoc.documentArrayApplier2D(documentId);
+                }
                 // 只有纯值批次写入类算法（实体批次 payload）才走 2D 实体 applier；
                 // 其余算法（如套料）自行处理落库，不能被误接。
                 const bool pureValueWrite = algorithmId == Apr::kTestGenerateAlgorithmId
@@ -583,6 +594,7 @@ public:
 private:
     std::unique_ptr<CadPorts::ApplyingAlgorithmService> m_service;
     std::unique_ptr<CadPorts::DrawnEntity2DResultApplier> m_rootApplier;
+    std::unique_ptr<Apr::ArrayResultApplier> m_rootArrayApplier;
     AA::AlgorithmCatalog m_catalog;
 };
 

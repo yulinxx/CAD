@@ -17,6 +17,12 @@
 #include "Algorithms/Nesting/NestingAlgorithmSlice.h"
 #include "Engine2D/Algorithm/Boolean/BooleanParameters.h"
 #include "UiCad/Algorithms.h"
+#include "Algorithms/Array/ArrayCommandController.h"
+#include "UiDialogs/SchemaParameterDialog.h"
+
+#include <QCoreApplication>
+#include <QDialog>
+#include <QJsonObject>
 
 #include "UI2D/Operation/OperationBus.h"
 #include "UI2D/Operation/OperationId.h"
@@ -135,12 +141,44 @@ void AlgorithmOperationRegistry::registerAll()
             QStringLiteral("Generate Test Shapes"), parentWidget, std::move(done));
     });
 
-    registerAlgoOp(OperationId::Algo_Array);
 #ifdef ENABLE_NESTING
     registerMigrated(OperationId::Algo_Nesting, [=](std::function<void(const AA::AlgorithmResult&)> done) {
         Apr::runNestingOperation(*host, scene, sceneEdit, parentWidget, documentId, std::move(done));
     });
 #endif
+
+    // 4g：阵列统一走新服务（参数表单/选择捕获/提交由控制器完成）；
+    // Edit_Array 与 Algo_Array 同一入口。
+    if (host)
+    {
+        const auto submitArray = [=](const QVariantMap& params) {
+            QJsonObject values = QJsonObject::fromVariantMap(params);
+            if (values.isEmpty())
+            {
+                UiDialogs::SchemaParameterDialog dialog(
+                    Apr::createArrayAlgorithmDescriptor(), {}, parentWidget);
+                if (dialog.exec() != QDialog::Accepted)
+                    return;
+                values = dialog.values();
+            }
+            Apr::ArrayCommandController controller(host, scene);
+            controller.setDocumentId(documentId);
+            controller.setParentWidget(parentWidget);
+            controller.setStatusSink(QCoreApplication::instance(),
+                [bus](const QString& message, bool error) {
+                    if (bus)
+                        bus->notifyOperationCompleted(OperationId::Algo_Array, !error, message);
+                });
+            controller.submit(values);
+        };
+        Ops::declareParam(reg, OperationId::Algo_Array,
+            [submitArray](const QVariantMap& params) { submitArray(params); });
+        Ops::declare(reg, OperationId::Edit_Array, [submitArray]() { submitArray({}); });
+    }
+    else
+    {
+        registerAlgoOp(OperationId::Algo_Array);
+    }
 
     Ops::declare(reg, OperationId::Algo_ReliefEngravingFromImage, [parentWidget = m_parentWidget] {
         ReliefEngravingOperation2D::run(parentWidget);
