@@ -129,3 +129,18 @@
 - **批 6（2026-12-22，3D）**：部分完成。
   - ✅ `ReliefEngraving3D` 命令化：`AlgorithmOperations3D` 直接调 `ReliefEngravingService3D::showDialog`（纯 UI 工作流，不经算法服务），删除 `ReliefEngraving3DTaskHandler` 与注册。
   - ⏸ `NestingFromMesh3D` 暂缓：3D 操作总线在 April 由 `MainWindow3D`（`Viewport3DServices`）注册，UiCad 侧再从逐文档绑定注册会造成同一总线重复注册；需先决定 3D 算法入口的归属（UI 主窗口 vs 逐文档宿主）再迁移。当前保留旧路径。
+
+## 归属决定：NestingFromMesh3D（2026-12-22）
+
+- **归属：逐文档 3D 宿主（UiCad `DocumentSceneContext.services3D` 的 `OperationBus3D`）**。
+  3D 场景、场景编辑与撤销栈都属于文档；`DocumentSceneStore.cpp:230` 既有注释已明确
+  「3D 算法服务和总线均属于本文档；不得使用 MainWindow3D/root runner」。
+- **澄清**：UI 的 `MainWindow3D` 持有的是 UI 自有的 `MainWindow3DServices` 总线，
+  与 `CadPorts::Viewport3DServices` 不是同一条总线，两边注册互不冲突。
+- **现状**：April 的 3D 算法入口仍在 `MainWindow3D`（UI 总线，走旧 runner）；
+  AprilX 的 3D 入口在逐文档总线。迁移顺序：先把 AprilX 侧注册到文档总线（新服务），
+  April 的 `MainWindow3D` 路径再经 UI 侧提交钩子迁移（未做）。
+- **批 7 阻塞项**（不止 NestingFromMesh3D）：
+  1. `Algo_Array` / `Edit_Array` 操作路径仍是旧 runner（阵列命令拦截器只覆盖另一条入口）；
+  2. April 的 `MainWindow3D` 3D 算法入口；
+  3. 两者迁完后才能删除 `UI::AlgorithmApplicationService`。
