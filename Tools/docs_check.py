@@ -531,10 +531,12 @@ def check_index(
             resolved.relative_to(docs_resolved)
         except ValueError:
             continue
+        # 历史快照/本地忽略目录：参与断链检查，但豁免索引要求
+        if is_snapshot_or_ignored(root, path):
+            continue
         result.add_warning(
             f"{display_path(path, root)}: 未被 README 或 Docs/00-索引与总览 中的文档链接"
         )
-
 
 def tracked_markdown_files(root: Path) -> Optional[List[Path]]:
     try:

@@ -23,7 +23,7 @@
 
 - 目录条目**不在** `ENABLE_NESTING` 之类的条件块内（[CommandCatalog3D.cpp](../../../UI/3D/Src/Operation/CommandCatalog3D.cpp#L246-L256)）；真正被 `ENABLE_ENGRAVING` 条件编译的是操作处理器的注册（L83、L94）。`ENABLE_ENGRAVING` 由 `UI/3D/CMakeLists.txt` 无条件定义（[CMakeLists.txt](../../../UI/3D/CMakeLists.txt#L174-L174)），因此正常构建中菜单可用。
 - `Cmd::RequiresSelection` 让菜单项在有选中时可用；但服务自身的取网格逻辑在“无选中”时会回退到全场景（§2、§6）。
-- 该功能**没有**走 `AlgorithmTask` 框架：`AlgorithmTaskId` 中虽定义了 `ReliefEngraving3D`（[AlgorithmTaskId.h](../../../UI/Common/Include/UI/Algorithm/AlgorithmTaskId.h#L28-L28)），`AlgorithmOperationMapping3D` 也给出 `Algo_ReliefEngraving → ReliefEngraving3D` 的映射（[AlgorithmOperationMapping3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperationMapping3D.cpp#L16-L17)），但 `AlgorithmTaskRegistration3D::registerAll` 只注册 `NestingFromMesh3D`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L397-L403)）。该映射是死配置，若真按任务分发会因找不到 handler 而失败。
+- 该功能**没有**走 `AlgorithmTask` 框架：`AlgorithmTaskId` 中虽定义了 `ReliefEngraving3D`（[AlgorithmTaskId.h](../../../UI/Common/Include/UI/Algorithm/AlgorithmTaskId.h#L28-L28)），`AlgorithmOperationMapping3D` 也给出 `Algo_ReliefEngraving → ReliefEngraving3D` 的映射（[AlgorithmOperationMapping3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperationMapping3D.cpp#L16-L17)），但 `AlgorithmTaskRegistration3D::registerAll` 只注册 `NestingFromMesh3D`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。该映射是死配置，若真按任务分发会因找不到 handler 而失败。
 
 ## 2. 调用链路
 

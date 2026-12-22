@@ -20,7 +20,7 @@
 `Cmd::Always` 只表示菜单项永远可点，真正的门槛在处理器与任务 handler：
 
 - `AlgorithmOperations3D` 的 lambda 先调用 `sceneHasMeshes`，场景无网格时直接返回失败，消息 `No mesh entities in scene`（[AlgorithmOperations3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperations3D.cpp#L59-L80)）。
-- `NestingFromMesh3DTaskHandler::canRun` 要求场景非空（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L140-L144)）。
+- `NestingFromMesh3DTaskHandler::canRun` 要求场景非空（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。
 - 对话框宿主 `collectNestingFromMesh` 再次检查 `scene->isEmpty()`，失败消息同名（[AlgorithmTaskUiHost3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskUiHost3D.cpp#L26-L40)）。
 
 因此“有没有选中实体”不是启用条件：默认会对全场景网格套料（见 §3、§6）。
@@ -30,18 +30,18 @@
 逐跳说明（同一跳内给出的函数名均可直接搜索）：
 
 1. 菜单点击 → `base.json` 菜单项 `algo.nesting_from_mesh` → `CommandCatalog3D` 目录 → 操作总线 `OperationBus3D`。
-2. `AlgorithmOperations3D::registerAll` 注册 `Algo_NestingFromMesh` lambda（[AlgorithmOperations3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperations3D.cpp#L57-L80)）→ `resolveAlgorithmRunner` → `AlgorithmRunner3D::runForOperation`（[AlgorithmRunner3D.cpp](../../../UI/3D/Src/Operation/AlgorithmRunner3D.cpp#L71-L89)）。
+2. `AlgorithmOperations3D::registerAll` 注册 `Algo_NestingFromMesh` lambda（[AlgorithmOperations3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperations3D.cpp#L57-L80)）→ `resolveAlgorithmRunner` → `AlgorithmRunner3D::runForOperation`（[AlgorithmRunner3D.cpp](../../../UiCad/src/Algorithms/AlgorithmProgressHost.cpp)）。
 3. `algorithmTaskForOperation3D` 把操作映射为 `AlgorithmTaskId::NestingFromMesh3D`（[AlgorithmOperationMapping3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperationMapping3D.cpp#L13-L14)）。
-4. `AlgorithmRunner3D::runTask` 构造 `AlgorithmTaskContext` 后调用 `AlgorithmApplicationService::runSync`（[AlgorithmRunner3D.cpp](../../../UI/3D/Src/Operation/AlgorithmRunner3D.cpp#L91-L112)）。
-5. `runSync` 在 UI 线程同步执行 handler，并用 `UiInteractionGate::GateLock` 锁界面；不是异步任务（[AlgorithmApplicationService.cpp](../../../UI/Common/Src/Algorithm/AlgorithmApplicationService.cpp#L144-L201)）。
-6. `NestingFromMesh3DTaskHandler::doPrepare`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L147-L223)）：
+4. `AlgorithmRunner3D::runTask` 构造 `AlgorithmTaskContext` 后调用 `AlgorithmApplicationService::runSync`（[AlgorithmRunner3D.cpp](../../../UiCad/src/Algorithms/AlgorithmProgressHost.cpp)）。
+5. `runSync` 在 UI 线程同步执行 handler，并用 `UiInteractionGate::GateLock` 锁界面；不是异步任务（[AlgorithmApplicationService.cpp](../../../UiCad/src/Algorithms/AlgorithmProgressHost.cpp)）。
+6. `NestingFromMesh3DTaskHandler::doPrepare`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）：
    - `AlgorithmTaskUiHost3D::collectNestingFromMesh` 弹 `NestingFromMesh3DDialog`（[AlgorithmTaskUiHost3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskUiHost3D.cpp#L42-L52)）；
-   - `gatherMeshes`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L34-L88)）；
-   - `buildBBoxPart` 生成 `NestingPartInput`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L90-L123)）；
+   - `gatherMeshes`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）；
+   - `buildBBoxPart` 生成 `NestingPartInput`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）；
    - 记录变换前顶点/法线快照（L209-L220）。
-7. `doCompute` 调用 `Eg::NestingEngine::runNestingAlgorithm`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L225-L261)）→ [NestingEngine.cpp](../../../UI/Common/Src/Algorithm/NestingEngine.cpp#L259-L587)。
+7. `doCompute` 调用 `Eg::NestingEngine::runNestingAlgorithm`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）→ [NestingEngine.cpp](../../../UI/Common/Src/Algorithm/NestingEngine.cpp#L259-L587)。
 8. 引擎通过 C API `Nesting_CreateJob` / `Nesting_SetOptions` / `Nesting_AddSheet` / `Nesting_AddPart` / `Nesting_Run` / `Nesting_GetReport` / `Nesting_GetPlacement` 驱动库（接口定义见 [NestingApi.h](../../../Nesting/Nesting/Include/Nesting/NestingApi.h#L218-L268)）。
-9. `doApply` 按 `placement.offsetX/offsetY` 平移网格并在主线程提交撤销（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L263-L371)）。
+9. `doApply` 按 `placement.offsetX/offsetY` 平移网格并在主线程提交撤销（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。
 
 ## 3. 输入与参数
 
@@ -54,7 +54,7 @@
 - `area = (maxX-minX)*(maxY-minY)`，`quantity = 1`；
 - Z 不参与，网格高度不影响排样。
 
-**这不是真实投影轮廓**：凹形零件按外接矩形占位，排样结果偏保守（不会重叠，但浪费料）。代码注释也只称其为 bbox 零件（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L112-L121)）。
+**这不是真实投影轮廓**：凹形零件按外接矩形占位，排样结果偏保守（不会重叠，但浪费料）。代码注释也只称其为 bbox 零件（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。
 
 `NestingPartInput` 的权威定义在 `UI/Common/Include/UI/Algorithm/INestingJobRunner.h`：`verts`、`contours`、`nestLocalVerts`、`center`、`refPoint`、`area`、`quantity`（[INestingJobRunner.h](../../../UI/Common/Include/UI/Algorithm/INestingJobRunner.h#L78-L97)）。
 
@@ -115,19 +115,19 @@
 
 ## 5. 输出形态与撤销
 
-**回写方式**：`doApply` 遍历 `placements`，`dx = offsetX - ref.x`、`dy = offsetY - ref.y`，调用 `mesh->translate(Vec3f(dx, dy, 0))`，随后 `updateEntityBounds`、`markEntitiesGeometryChanged`、`markDataChanged`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L299-L325)）。平移是**就地改写顶点**。
+**回写方式**：`doApply` 遍历 `placements`，`dx = offsetX - ref.x`、`dy = offsetY - ref.y`，调用 `mesh->translate(Vec3f(dx, dy, 0))`，随后 `updateEntityBounds`、`markEntitiesGeometryChanged`、`markDataChanged`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。平移是**就地改写顶点**。
 
 **撤销**：不是 `ReplaceEntitiesCommand3D`，而是：
 
 - `doPrepare` 保存每个受影响实体的 `vertices` / `normals` 快照；
-- `doApply` 收集变换后数据，展平为 POD 数组，调用 `SceneEditService3D::commitTransformUndo(...)`，矩阵参数传单位阵 `identity`，再 `notifySceneModified()`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L327-L361)）。
+- `doApply` 收集变换后数据，展平为 POD 数组，调用 `SceneEditService3D::commitTransformUndo(...)`，矩阵参数传单位阵 `identity`，再 `notifySceneModified()`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。
 
 因此撤销能恢复顶点与法线，但**不更新 B-Rep**：处理器全程没有 `attachBRep` 或任何 B-Rep 重建调用。若该实体同时持有 `TopoShape`，撤销/回写后网格与 B-Rep 位置会不一致，后续布尔、分割、STEP 导出会用到旧 B-Rep 坐标。
 
 **结果反馈**：
 
-- 成功消息为 `Nesting completed: <placed>/<total> placed, utilization=<..>%, elapsed=<..>ms`，`stats` 写入 `totalParts/placedParts/unplacedParts/utilization`（[NestingEngine.cpp](../../../UI/Common/Src/Algorithm/NestingEngine.cpp#L570-L577)、[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L363-L370)）。
-- 一个零件都没放下时返回 `success = true` 且不发任何位移，消息 `No parts could be placed. Try enlarging the sheet or reducing spacing.`（[AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L291-L297)）。
+- 成功消息为 `Nesting completed: <placed>/<total> placed, utilization=<..>%, elapsed=<..>ms`，`stats` 写入 `totalParts/placedParts/unplacedParts/utilization`（[NestingEngine.cpp](../../../UI/Common/Src/Algorithm/NestingEngine.cpp#L570-L577)、[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。
+- 一个零件都没放下时返回 `success = true` 且不发任何位移，消息 `No parts could be placed. Try enlarging the sheet or reducing spacing.`（[AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp)）。
 - 没有预览层、没有文件导出；产物就是场景中平移后的网格。
 
 ## 6. 限制与边界行为
@@ -153,8 +153,8 @@
 | `base.json` | 菜单项定义 | L210-L225 |
 | [CommandCatalog3D.cpp](../../../UI/3D/Src/Operation/CommandCatalog3D.cpp#L238-L247) | 目录注册、`Cmd::Always` | L238-L247 |
 | [AlgorithmOperations3D.cpp](../../../UI/3D/Src/Operation/AlgorithmOperations3D.cpp#L57-L80) | 操作 lambda | L57-L80 |
-| [AlgorithmRunner3D.cpp](../../../UI/3D/Src/Operation/AlgorithmRunner3D.cpp#L71-L112) | 分发与 `runSync` | L71-L112 |
-| [AlgorithmTaskRegistration3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskRegistration3D.cpp#L132-L393) | 任务 handler 全部逻辑 | L132-L393 |
+| [AlgorithmRunner3D.cpp](../../../UiCad/src/Algorithms/AlgorithmProgressHost.cpp) | 分发与 `runSync` | L71-L112 |
+| [AlgorithmTaskRegistration3D.cpp](../../../UiCad/src/Algorithms/Nesting3D/NestingFromMeshAlgorithmSlice3D.cpp) | 任务 handler 全部逻辑 | L132-L393 |
 | [AlgorithmTaskUiHost3D.cpp](../../../UI/3D/Src/Algorithm/AlgorithmTaskUiHost3D.cpp#L26-L60) | 弹窗收集参数 | L26-L60 |
 | [NestingFromMesh3DDialog.cpp](../../../UI/3D/Src/UI/Dlg/NestingFromMesh3DDialog.cpp#L9-L71) | 对话框与参数 | L9-L71 |
 | [INestingJobRunner.h](../../../UI/Common/Include/UI/Algorithm/INestingJobRunner.h#L15-L108) | 参数/输入/输出结构 | L15-L108 |
