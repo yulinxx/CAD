@@ -9,7 +9,7 @@
  *
  *   - applicationName（日志里区分是哪个视口）
  *   - enableDepth    （3D 靠深度缓冲遮挡，2D 靠排序键，是唯一的 Surface 差异）
- *   - clearColor     （2D 是浅灰纸面，3D 是深色背景）
+ *   - clearColor     （2D 是画布外围色，跟随皮肤；3D 是深色背景）
  *   - backend        （OpenGL / Metal，见下）
  *   - nativeWindow   （Metal 需要的 NSView*，OpenGL 不使用）
  *
@@ -219,6 +219,14 @@ namespace RenderBridge
 
         /// 把后端能力打一条日志；tag 是调用方前缀（两个视口前缀不同）
         void logCapabilities(const char* tag) const;
+
+        /**
+         * @brief 更新会话清屏色（RGBA，0~1）
+         *
+         * 台面不可见时视口由清屏色填充，2D 视口因此在皮肤切换时同步它。
+         * 尚未 initialize 或会话已销毁时为空操作。
+         */
+        void setClearColor(float r, float g, float b, float a);
 
         /**
          * @brief 请求销毁进程级共享的 Metal Runtime（应用退出时调用一次）

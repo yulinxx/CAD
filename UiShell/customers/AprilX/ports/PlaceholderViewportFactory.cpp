@@ -9,6 +9,7 @@
 
 #include "bridge/AprilXBridge.h"
 #include "model/DocumentSession.h"
+#include "qml/QmlTheme.h"
 
 namespace AprX
 {
@@ -25,7 +26,7 @@ namespace AprX
         if (QQmlContext* ctx = view->rootContext())
         {
             ctx->setContextProperty(QStringLiteral("aprilx"), m_bridge);
-            ctx->setContextProperty(QStringLiteral("msTheme"), m_themeId);
+            ctx->setContextProperty(QStringLiteral("msTheme"), AprX::effectiveThemeId(m_themeId));
             ctx->setContextProperty(QStringLiteral("docId"), session->id());
             ctx->setContextProperty(QStringLiteral("docTitle"), session->displayTitle());
             ctx->setContextProperty(QStringLiteral("docKind"), session->kindText());

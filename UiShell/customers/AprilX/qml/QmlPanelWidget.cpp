@@ -7,6 +7,7 @@
 #include <QUrl>
 
 #include "bridge/AprilXBridge.h"
+#include "QmlTheme.h"
 
 namespace AprX
 {
@@ -73,7 +74,7 @@ namespace AprX
         if (!ctx)
             return;
         ctx->setContextProperty(QStringLiteral("aprilx"), m_bridge);
-        ctx->setContextProperty(QStringLiteral("msTheme"), m_context.strThemeId);
+        ctx->setContextProperty(QStringLiteral("msTheme"), effectiveThemeId(m_context.strThemeId));
         ctx->setContextProperty(QStringLiteral("msLanguage"), m_context.strLanguageId);
         ctx->setContextProperty(QStringLiteral("msPanelId"), m_panelId);
         ctx->setContextProperty(QStringLiteral("msStatusText"), m_statusText);

@@ -137,7 +137,7 @@ namespace AA
         app->setStyleSheet(sheets.join(QStringLiteral("\n")));
         // 记录当前皮肤 id：晚于本次切换创建的控件（如按文档懒创建的 2D 视口）
         // 收不到 notifyHostContext，需要能自行读到当前值。
-        app->setProperty("UiShellThemeId", themeId);
+        app->setProperty(ThemeProperty::ShellThemeId, themeId);
         return true;
     }
 }  // namespace AA

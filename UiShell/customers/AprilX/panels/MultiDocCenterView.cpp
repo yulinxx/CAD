@@ -10,6 +10,7 @@
 #include "model/DocumentManager.h"
 #include "model/DocumentSession.h"
 #include "ports/IDocumentViewportFactory.h"
+#include "qml/QmlTheme.h"
 
 namespace AprX
 {
@@ -35,7 +36,7 @@ namespace AprX
         if (QQmlContext* ctx = tabs->rootContext())
         {
             ctx->setContextProperty(QStringLiteral("aprilx"), bridge);
-            ctx->setContextProperty(QStringLiteral("msTheme"), themeId);
+            ctx->setContextProperty(QStringLiteral("msTheme"), AprX::effectiveThemeId(themeId));
         }
         tabs->setSource(QUrl(QStringLiteral("qrc:/AprilX/qml/DocumentTabs.qml")));
         layout->addWidget(tabs);
@@ -50,7 +51,7 @@ namespace AprX
         if (QQmlContext* ctx = static_cast<QQuickWidget*>(m_emptyPage)->rootContext())
         {
             ctx->setContextProperty(QStringLiteral("aprilx"), bridge);
-            ctx->setContextProperty(QStringLiteral("msTheme"), themeId);
+            ctx->setContextProperty(QStringLiteral("msTheme"), AprX::effectiveThemeId(themeId));
         }
         static_cast<QQuickWidget*>(m_emptyPage)->setSource(
             QUrl(QStringLiteral("qrc:/AprilX/qml/EmptyWorkspace.qml")));
@@ -117,7 +118,7 @@ namespace AprX
         for (QQuickWidget* quick : quickWidgets)
         {
             if (QQmlContext* ctx = quick->rootContext())
-                ctx->setContextProperty(QStringLiteral("msTheme"), m_themeId);
+                ctx->setContextProperty(QStringLiteral("msTheme"), AprX::effectiveThemeId(m_themeId));
         }
     }
 
@@ -134,7 +135,7 @@ namespace AprX
         if (auto* quick = qobject_cast<QQuickWidget*>(page))
         {
             if (QQmlContext* ctx = quick->rootContext())
-                ctx->setContextProperty(QStringLiteral("msTheme"), m_themeId);
+                ctx->setContextProperty(QStringLiteral("msTheme"), AprX::effectiveThemeId(m_themeId));
         }
         m_pages.insert(session->id(), page);
         m_pageKinds.insert(session->id(), session->kindText());

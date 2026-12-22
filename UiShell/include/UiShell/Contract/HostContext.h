@@ -21,6 +21,13 @@ namespace AA
         constexpr const char* System = "system";
     }  // namespace ThemeId
 
+    // 当前皮肤 id 在 QApplication 动态属性上的键：UiShell 写入，
+    // 晚于皮肤切换创建的控件（如按文档懒创建的 2D 视口）自行读取。
+    namespace ThemeProperty
+    {
+        inline constexpr const char* ShellThemeId = "UiShellThemeId";
+    }
+
     // 六套皮肤的稳定 id 与菜单显示文本源；core 之外的菜单/运行时共用。
     namespace ThemeCatalog
     {

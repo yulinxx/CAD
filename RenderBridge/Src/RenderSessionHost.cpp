@@ -468,6 +468,15 @@ namespace RenderBridge
             Render::RT::rxValid(toSession(m_session));
     }
 
+    void RenderSessionHost::setClearColor(float r, float g, float b, float a)
+    {
+        if (!Render::RT::rxValid(toSession(m_session)))
+        {
+            return;
+        }
+        Render::RT::rxSessionSetClearColor(toSession(m_session), r, g, b, a);
+    }
+
     void RenderSessionHost::logCapabilities(const char* tag) const
     {
         Render::RT::Capabilities caps{};

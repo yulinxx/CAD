@@ -32,7 +32,6 @@
 
 #include "UI/CursorManager.h"
 #include "UI/CursorRole.h"
-#include "UI/CanvasThemeHelper.h"
 #include "UI/ThemeManager.h"
 
 #include <QGuiApplication>
@@ -103,19 +102,11 @@ RenderViewport2D::RenderViewport2D(QWidget* parent)
     // 这里补读一次；之后的切换仍由 setHostContext 推送。
     if (QCoreApplication* app = QCoreApplication::instance())
     {
-        const QString shellThemeId = app->property("UiShellThemeId").toString();
+        const QString shellThemeId = app->property(AA::ThemeProperty::ShellThemeId).toString();
         if (!shellThemeId.isEmpty() && m_renderWidget)
         {
-            const AppTheme shellTheme = appThemeFromShellId(shellThemeId);
-            const auto isDarkCanvas = [](AppTheme theme) {
-                return QColor(CanvasThemePalette::forTheme(theme).tableOuter).lightness() < 128;
-            };
-            // 两套主题系统（UiShell / UICommon）可能各说各话：深色优先，
-            // 避免真正的暗色界面被另一边的浅色状态覆盖；浅色切换由 HostContext 显式生效。
-            if (isDarkCanvas(shellTheme) || !isDarkCanvas(TM->currentTheme()))
-            {
-                m_renderWidget->setCanvasTheme(shellTheme);
-            }
+            // 深浅解析（含 macOS 深色调色板）在 setCanvasTheme 内部完成。
+            m_renderWidget->setCanvasTheme(appThemeFromShellId(shellThemeId));
         }
     }
 

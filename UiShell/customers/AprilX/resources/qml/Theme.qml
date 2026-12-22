@@ -1,7 +1,8 @@
 import QtQuick
 
 // 共享主题（OCP：换肤只改这一文件双色板，全部面板经 msTheme 上下文切换深/浅）。
-// msTheme 由 QmlPanelWidget 在加载前注入（AA::HostContext.strThemeId）。
+// msTheme 由 QmlPanelWidget 在加载前注入（AA::HostContext.strThemeId，
+// 调色板为深色时已经 QmlTheme.h 折算为 "dark"，与 C++ 画布同一规则）。
 QtObject {
     readonly property bool dark: msTheme === "dark" || msTheme === "high_contrast"
 
