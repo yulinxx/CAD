@@ -5,7 +5,7 @@ namespace AprX
     bool NullLaserProcessPort::reject(QString* error)
     {
         if (error)
-            *error = QStringLiteral("Laser device is not connected (hardware port pending, Phase 2).");
+            *error = QStringLiteral("Laser device is not available in this build.");
         return false;
     }
 

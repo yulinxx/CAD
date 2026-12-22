@@ -561,7 +561,9 @@ Step 0 为使 April 满足共享集成测试契约，在 `customers/April/Custom
 
 ## 6. 本轮未做的事
 
-- 生产路径未搬入旧 `UICommon` 的 QSS 原文；UiShell 使用数据化 profile 与等价的薄差异层；
+- 生产路径未搬入旧 `UICommon` 的 QSS 原文；UiShell 使用数据化 profile 与等价的薄差异层。
+  **决策（2026-12-22）：不搬**——数据化 profile + 薄差异层是既定方向，逐字搬 QSS 原文会与
+  profile 驱动机制冲突且无行为收益；此项以「有意不做」关闭。
 - M7–M10 的行为/schema 尚未实现；门禁 A/B 已于 2026-12-12 落地（见 §0 与设计文档 §4.3），
   `UiShell框架迁移-M7-M10设计.md` 其余内容仍为设计草案；
 - 未修改 `SampleFrame/`，未触碰用户 WIP（`.gitignore`、`Tools/`、小写子模块、`Docs/00-*`、`Docs/06-*`、
