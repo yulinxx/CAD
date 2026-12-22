@@ -41,6 +41,28 @@ namespace AA
         constexpr const char* LogoPath = "logoPath";
     }  // namespace DialogParam
 
+    // 对话框契约描述（可选）：声明入参/出参的类型与必填键，由 shell 统一校验。
+    // paramTypes/resultTypes 的值为 JSON 类型名：string/number/bool/object/array/null/any。
+    struct DialogDescriptor
+    {
+        QJsonObject paramTypes;
+        QJsonObject resultTypes;
+        QStringList requiredParams;
+        QStringList requiredResults;
+
+        bool isEmpty() const
+        {
+            return paramTypes.isEmpty() && resultTypes.isEmpty()
+                && requiredParams.isEmpty() && requiredResults.isEmpty();
+        }
+    };
+
+    // 校验：必填键必须存在；已声明的键类型必须匹配；未声明的键放行。
+    UI_SHELL_API bool validateDialogParams(const DialogDescriptor& descriptor, const QJsonObject& params,
+        QString* error = nullptr);
+    UI_SHELL_API bool validateDialogResult(const DialogDescriptor& descriptor, const QJsonObject& data,
+        QString* error = nullptr);
+
     // 对话框工厂接口
     class IDialogFactory
     {
@@ -49,6 +71,9 @@ namespace AA
 
         // 创建并显示对话框
         virtual DialogResult openDialog(QWidget* parent, const QJsonObject& params = {}) = 0;
+
+        // 可选：对话框的入参/出参契约；默认空表示不校验（向后兼容）。
+        virtual DialogDescriptor descriptor() const { return {}; }
     };
 
     // 对话框工厂注册

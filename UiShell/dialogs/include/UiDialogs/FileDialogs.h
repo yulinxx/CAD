@@ -31,5 +31,7 @@ namespace AA::filedialog
     {
     public:
         DialogResult openDialog(QWidget* parent, const QJsonObject& params = {}) override;
+        // 入参：title/filter/initialDir 均为可选字符串；出参：选中路径 filePath。
+        DialogDescriptor descriptor() const override;
     };
 }  // namespace AA::filedialog

@@ -42,3 +42,18 @@ namespace AA::filedialog
         return result;
     }
 }  // namespace AA::filedialog
+
+    AA::DialogDescriptor AA::filedialog::FileDialogFactory::descriptor() const
+    {
+        AA::DialogDescriptor descriptor;
+        descriptor.paramTypes = QJsonObject{
+            { QString::fromLatin1(Param::Title), QStringLiteral("string") },
+            { QString::fromLatin1(Param::Filter), QStringLiteral("string") },
+            { QString::fromLatin1(Param::InitialDir), QStringLiteral("string") },
+        };
+        descriptor.resultTypes = QJsonObject{
+            { QString::fromLatin1(Result::FilePath), QStringLiteral("string") },
+        };
+        descriptor.requiredResults = { QString::fromLatin1(Result::FilePath) };
+        return descriptor;
+    }

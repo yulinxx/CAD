@@ -41,6 +41,8 @@ private slots:
     void unknownIdReturnsNull();
     void laterRegistrationOverrides();
     void ignoresInvalidBindings();
+    void validatesDeclaredParams();
+    void validatesDeclaredResult();
 };
 
 void DialogRegistryTest::findsRegisteredFactory()
@@ -88,6 +90,44 @@ void DialogRegistryTest::ignoresInvalidBindings()
 
     QVERIFY(registry->find(QString()) == nullptr);
     QVERIFY(registry->find(QStringLiteral("dialog.b")) == nullptr);
+}
+
+// 描述符校验：必填键必须存在；声明类型必须匹配；未声明的键放行。
+void DialogRegistryTest::validatesDeclaredParams()
+{
+    DialogDescriptor descriptor;
+    descriptor.paramTypes = QJsonObject{
+        { QStringLiteral("title"), QStringLiteral("string") },
+        { QStringLiteral("count"), QStringLiteral("number") },
+    };
+    descriptor.requiredParams = { QStringLiteral("title") };
+
+    QString error;
+    QVERIFY(validateDialogParams(descriptor, QJsonObject{
+        { QStringLiteral("title"), QStringLiteral("T") } }, &error));
+    QVERIFY(!validateDialogParams(descriptor, QJsonObject{}, &error));   // 缺必填
+    QVERIFY(!error.isEmpty());
+    QVERIFY(!validateDialogParams(descriptor, QJsonObject{
+        { QStringLiteral("title"), 1 } }, &error));                       // 类型错
+    QVERIFY(validateDialogParams(descriptor, QJsonObject{
+        { QStringLiteral("title"), QStringLiteral("T") },
+        { QStringLiteral("extra"), true } }, &error));                    // 未声明键放行
+}
+
+void DialogRegistryTest::validatesDeclaredResult()
+{
+    DialogDescriptor descriptor;
+    descriptor.resultTypes = QJsonObject{
+        { QStringLiteral("filePath"), QStringLiteral("string") },
+    };
+    descriptor.requiredResults = { QStringLiteral("filePath") };
+
+    QString error;
+    QVERIFY(validateDialogResult(descriptor, QJsonObject{
+        { QStringLiteral("filePath"), QStringLiteral("/tmp/a.dxf") } }, &error));
+    QVERIFY(!validateDialogResult(descriptor, QJsonObject{}, &error));    // 缺必填结果
+    QVERIFY(!validateDialogResult(descriptor, QJsonObject{
+        { QStringLiteral("filePath"), 3 } }, &error));                    // 类型错
 }
 
 QTEST_GUILESS_MAIN(DialogRegistryTest)

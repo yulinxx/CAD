@@ -46,7 +46,35 @@ namespace AA
             return DialogResult{};
         }
 
-        return factory->openDialog(parent, resolveParams(params));
+        const QJsonObject effectiveParams = resolveParams(params);
+        const DialogDescriptor descriptor = factory->descriptor();
+        if (!descriptor.isEmpty())
+        {
+            QString error;
+            if (!validateDialogParams(descriptor, effectiveParams, &error))
+            {
+                qWarning().noquote() << "[DialogController] dialog" << dialogId << "params rejected:" << error;
+                if (lastMessage)
+                    *lastMessage = error;
+                return DialogResult{};
+            }
+        }
+
+        DialogResult result = factory->openDialog(parent, effectiveParams);
+
+        if (!descriptor.isEmpty())
+        {
+            QString error;
+            if (!validateDialogResult(descriptor, result.data, &error))
+            {
+                qWarning().noquote() << "[DialogController] dialog" << dialogId << "result rejected:" << error;
+            }
+            // 往返记录：id + 状态 + 结果键数（出参内容不落日志，避免路径等敏感信息）。
+            qDebug().noquote() << "[DialogController] roundtrip" << dialogId
+                               << "status" << static_cast<int>(result.status)
+                               << "resultKeys" << result.data.size();
+        }
+        return result;
     }
 
     QJsonObject DialogController::resolveParams(const QJsonObject& params) const
