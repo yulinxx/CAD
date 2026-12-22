@@ -42,7 +42,6 @@ namespace Eg
 
 class SceneEditService;
 class IUndoRedoManager;
-class AlgorithmRunner;
 class ViewportActionHub;
 class LayerEditService;
 class UnitManager;
