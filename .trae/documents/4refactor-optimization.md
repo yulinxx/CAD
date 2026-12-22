@@ -154,7 +154,7 @@ namespace Render2D
 - line 4 的 `../../../../Render/Common/Include/Render/RenderTypes.h` 改为 `#include "Render/RenderTypes.h"`
 
 **`Render/Common/CMakeLists.txt` 改动**：
-- 在 `RenderCommon` 现有 PUBLIC include 列表加 `${SANYI_ENGINE_2D_DIR}/Include`（SceneConverter2D.h 需要 Engine 类型）
+- 在 `RenderCommon` 现有 PUBLIC include 列表加 `${APR_ENGINE_2D_DIR}/Include`（SceneConverter2D.h 需要 Engine 类型）
 - 同步 `RenderCommon/CMakeLists.txt` 把 Render/2D 的 include 列表里移除重复项
 
 ### 关键文件

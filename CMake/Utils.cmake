@@ -13,7 +13,7 @@ if(NOT DEFINED APR_LEGAL_COPYRIGHT)
     set(APR_LEGAL_COPYRIGHT "Copyright (C) 2026 April Technology. All rights reserved.")
 endif()
 
-set(APR_UTILS_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "Directory containing Sanyi utility modules")
+set(APR_UTILS_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "Directory containing April utility modules")
 
 function(apr_add_version_info target target_name description)
     if(MSVC)

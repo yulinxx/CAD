@@ -48,46 +48,36 @@ AA::AlgorithmResult computeFill(const AA::AlgorithmRequest& request,
     }
 
     const auto isCancelled = [&context]() { return context.cancelRequested && context.cancelRequested(); };
-    const auto progress = [&context](double value) {
-        if (context.reportProgress)
-            context.reportProgress(2 + static_cast<int>(value * 93.0), QStringLiteral("Filling..."));
-    };
 
     auto output = std::make_shared<FillOutputPayload>();
     output->params = input->params;
     output->sourceIds = input->sourceIds;
     const std::vector<Eg::AprEntity*> entities = snapshotEntities(*input);
 
-    // 纯计算：只读快照克隆，不碰活场景；取消/进度透传内核。
+    // 纯计算：只读快照克隆，不碰活场景。
+    if (context.reportProgress)
+        context.reportProgress(2, QStringLiteral("Filling..."));
     const ::FillStyle style = input->params.style;
     if (style == ::FillStyle::LineFill)
     {
-        Eg::EntityFiller::computeFill(
-            entities, input->params.lineParams, output->hatchLines, isCancelled, progress);
+        Eg::EntityFiller::computeFill(entities, input->params.lineParams, output->hatchLines);
     }
     else if (style == ::FillStyle::ColorFill)
     {
-        Eg::EntityColorFiller::computeRegions(
-            entities, input->params.colorParams, output->regions, isCancelled, progress);
+        Eg::EntityColorFiller::computeRegions(entities, input->params.colorParams, output->regions);
     }
     else if (style == ::FillStyle::ContourFill)
     {
-        Eg::GeometryContext geoCtx;
-        geoCtx.isCancelled = isCancelled;
-        geoCtx.onProgress = progress;
         output->computeOk = Eg::EntityContourFiller::computeRings(entities,
             input->params.contourParams, output->contourLayers, output->contourLength,
             &output->openPathsSkipped, &output->contourCenterlines, &output->fallbackStats,
-            &output->contourAnnulusCenterlines, &geoCtx);
+            &output->contourAnnulusCenterlines);
     }
     else if (style == ::FillStyle::SpiralFill)
     {
-        Eg::GeometryContext geoCtx;
-        geoCtx.isCancelled = isCancelled;
-        geoCtx.onProgress = progress;
         output->computeOk = Eg::EntityContourFiller::computeSpiralPaths(entities,
             input->params.spiralParams, output->spiralPaths, output->spiralLength,
-            output->spiralJumps, &output->openPathsSkipped, &geoCtx);
+            output->spiralJumps, &output->openPathsSkipped);
     }
 
     if (isCancelled())

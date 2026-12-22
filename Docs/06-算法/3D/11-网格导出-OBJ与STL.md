@@ -62,7 +62,7 @@ File_ExportOBJ / File_ExportSTL            FileOperations3D.cpp L1118-L1134
 ### 4.2 二进制 STL
 
 1. 以 `QIODevice::WriteOnly` 打开；失败返回 `Cannot open file for writing: %1`。
-2. 写 80 字节头：`QByteArray header(80, 0)`，`memcpy` 写入 19 字节 `SanYi 3D STL export`（[L143-L145](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L143-L145)）。用固定 80 字节是为避免 `replace` 缩短数组导致后续数据错位一字节。
+2. 写 80 字节头：`QByteArray header(80, 0)`，`memcpy` 写入 19 字节 `April 3D STL export`（[L143-L145](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L143-L145)）。用固定 80 字节是为避免 `replace` 缩短数组导致后续数据错位一字节。
 3. 在偏移 80 先写 4 字节占位三角形数 0（[L146-L147](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L146-L147)）。
 4. 遍历实体：顶点数 < 3 的实体整体跳过，且不计入 `totalTriangles`（[L88-L93](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L88-L93)）。
 5. 每个三角形先判退化；通过则写“面法线 3 float + v0/v1/v2 各 3 float + `quint16` 属性 0”，共 50 字节（[L113-L127](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L113-L127)）。法线由几何叉积计算，**不使用**实体里存的平滑法线。
@@ -72,7 +72,7 @@ File_ExportOBJ / File_ExportSTL            FileOperations3D.cpp L1118-L1134
 ### 4.3 OBJ
 
 1. 以 `WriteOnly | Text` 打开；失败文本同上。
-2. 写文件头 `# SanYi 3D OBJ export`。
+2. 写文件头 `# April 3D OBJ export`。
 3. 遍历实体（顶点数 < 3 整体跳过），每个实体先写 `o <name>`，空名回退 `mesh`（[L179-L180](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L179-L180)）。
 4. 先一次性写出该实体全部 `v` 行（包含属于退化面的顶点），保证后续面索引连续可算。
 5. 仅当 `normals.size() == vertices.size()` 才写 `vn` 行并按 `//` 形式引用；数量不匹配则整块法线不写、面退化为纯顶点形式（[L186-L193](../../../UI/3D/Src/Operation/MeshExport3D.cpp#L186-L193)）。

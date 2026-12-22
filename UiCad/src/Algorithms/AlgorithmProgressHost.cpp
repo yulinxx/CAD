@@ -51,7 +51,10 @@ std::shared_ptr<AA::IAlgorithmTask> AlgorithmProgressHost::submit(
     auto state = std::make_shared<RunState>();
     state->onFinished = std::move(onFinished);
     // 交互锁：全程持有，完成回调里释放（与落库收尾无关地保证恢复）。
-    state->gateLock = std::make_shared<UiInteractionGate::GateLock>(UiInteractionGate::instance(), blockMainUi);
+    if (blockMainUi)
+    {
+        state->gateLock = std::make_shared<UiInteractionGate::GateLock>(UiInteractionGate::instance());
+    }
 
     auto* dialog = new ProgressDialog(tracker, title, parent);
     dialog->setAttribute(Qt::WA_DeleteOnClose);

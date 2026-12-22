@@ -53,16 +53,12 @@ AA::AlgorithmResult computeOffset(const AA::AlgorithmRequest& request,
         return result;
     }
 
-    // 纯计算：只读快照克隆，不碰活场景；取消/进度透传到偏移内核。
-    Eg::GeometryContext geoCtx;
-    geoCtx.isCancelled = [&context]() { return context.cancelRequested && context.cancelRequested(); };
-    geoCtx.onProgress = [&context](double progress) {
-        if (context.reportProgress)
-            context.reportProgress(5 + static_cast<int>(progress * 90.0), QStringLiteral("Offsetting..."));
-    };
+    // 纯计算：只读快照克隆，不碰活场景。
+    if (context.reportProgress)
+        context.reportProgress(5, QStringLiteral("Offsetting..."));
     std::vector<std::unique_ptr<Eg::AprEntity>> created;
     const bool hadContours =
-        Eg::EntityOffset::computeOffsetEntities(snapshotEntities(*payload), payload->params, created, geoCtx);
+        Eg::EntityOffset::computeOffsetEntities(snapshotEntities(*payload), payload->params, created);
 
     if (context.cancelRequested && context.cancelRequested())
     {

@@ -43,7 +43,7 @@ namespace
     /// 临时文件路径：测试结束后由调用方删除
     std::filesystem::path makeTempFile(const std::string& name)
     {
-        return std::filesystem::temp_directory_path() / ("sanyi_p0_sy_" + name);
+        return std::filesystem::temp_directory_path() / ("apr_p0_apr_" + name);
     }
 
     /// 往场景加一条线；SceneManager::addEntity 内部会 clone 并分配持久 id
