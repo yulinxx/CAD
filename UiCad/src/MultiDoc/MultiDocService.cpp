@@ -569,6 +569,16 @@ quint64 MultiDocService::documentRevision(const QString& documentId) const
     return ctx->scene2D ? static_cast<quint64>(ctx->scene2D->currentRevision()) : ~quint64(0);
 }
 
+bool MultiDocService::beginDocumentAlgorithmTask(const QString& documentId)
+{
+    return m_store.lifecycleHost().beginAlgorithmTask(documentId);
+}
+
+void MultiDocService::endDocumentAlgorithmTask(const QString& documentId)
+{
+    m_store.lifecycleHost().endAlgorithmTask(documentId);
+}
+
 AA::IResultApplier* MultiDocService::documentApplier2D(const QString& documentId) const
 {
     DocumentSceneContext* ctx = resolveContext(documentId);

@@ -570,6 +570,14 @@ public:
                 }
                 return m_rootApplier.get();
             });
+        // 文档忙标记：任务期间阻止文档延迟释放（关闭等待算法收尾）。
+        m_service->setDocumentTaskTracker(
+            [&multiDoc](const QString& documentId) {
+                return multiDoc.beginDocumentAlgorithmTask(documentId);
+            },
+            [&multiDoc](const QString& documentId) {
+                multiDoc.endDocumentAlgorithmTask(documentId);
+            });
         m_service->setDocumentRevisionResolver(
             [&multiDoc, &root](const QString& documentId, const QString& workbenchId) -> quint64 {
                 if (!documentId.isEmpty())

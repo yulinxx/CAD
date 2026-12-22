@@ -32,6 +32,7 @@
 
 #include "UI/CursorManager.h"
 #include "UI/CursorRole.h"
+#include "UI/CanvasThemeHelper.h"
 #include "UI/ThemeManager.h"
 
 #include <QGuiApplication>
@@ -96,6 +97,27 @@ RenderViewport2D::RenderViewport2D(QWidget* parent)
     }
 
     initRenderWidget();
+
+    // 视口可能晚于皮肤切换创建（例如先切主题再打开文档），此时 HostContext 的
+    // 那次推送已经过去。ThemeController::apply 把当前皮肤记在 QApplication 上，
+    // 这里补读一次；之后的切换仍由 setHostContext 推送。
+    if (QCoreApplication* app = QCoreApplication::instance())
+    {
+        const QString shellThemeId = app->property("UiShellThemeId").toString();
+        if (!shellThemeId.isEmpty() && m_renderWidget)
+        {
+            const AppTheme shellTheme = appThemeFromShellId(shellThemeId);
+            const auto isDarkCanvas = [](AppTheme theme) {
+                return QColor(CanvasThemePalette::forTheme(theme).tableOuter).lightness() < 128;
+            };
+            // 两套主题系统（UiShell / UICommon）可能各说各话：深色优先，
+            // 避免真正的暗色界面被另一边的浅色状态覆盖；浅色切换由 HostContext 显式生效。
+            if (isDarkCanvas(shellTheme) || !isDarkCanvas(TM->currentTheme()))
+            {
+                m_renderWidget->setCanvasTheme(shellTheme);
+            }
+        }
+    }
 
     // 刷新协调器：封装四级刷新策略与增量渲染管线
     m_refreshCoordinator = std::make_unique<SceneRefreshCoordinator>(this);

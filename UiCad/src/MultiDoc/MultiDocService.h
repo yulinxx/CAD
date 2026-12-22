@@ -88,6 +88,10 @@ public:
     // 4g 批 0：按文档的 2D 落库 applier；文档不存在返回 nullptr。
     AA::IResultApplier* documentApplier2D(const QString& documentId) const;
 
+    // 算法忙标记：任务期间计入文档生命周期；文档关闭中 begin 返回 false。
+    bool beginDocumentAlgorithmTask(const QString& documentId);
+    void endDocumentAlgorithmTask(const QString& documentId);
+
     // 4g：按文档的阵列落库 applier；文档不存在返回 nullptr。
     AA::IResultApplier* documentArrayApplier2D(const QString& documentId) const;
 

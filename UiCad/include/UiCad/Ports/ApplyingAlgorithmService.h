@@ -99,6 +99,16 @@ namespace CadPorts
             m_documentRevisionResolver = std::move(resolver);
         }
 
+        // 文档忙标记：任务开始/结束（begin 返回 false 表示文档关闭中，拒绝任务）。
+        // 结束回调在任务收尾时恰好调用一次（成功/失败/取消均如此）。
+        using DocumentTaskBegin = std::function<bool(const QString& documentId)>;
+        using DocumentTaskEnd = std::function<void(const QString& documentId)>;
+        void setDocumentTaskTracker(DocumentTaskBegin begin, DocumentTaskEnd end)
+        {
+            m_beginDocumentTask = std::move(begin);
+            m_endDocumentTask = std::move(end);
+        }
+
         // UI 生命周期守卫：对象销毁后丢弃排队回调。默认守卫 QCoreApplication。
         void setCallbackGuard(QObject* guard) { m_callbackGuard = QPointer<QObject>(guard); }
 
@@ -153,6 +163,8 @@ namespace CadPorts
         QHash<QString, AA::IDocumentRevisionSource*> m_algorithmRevisionSources;
         DocumentApplierResolver m_documentApplierResolver;
         DocumentRevisionResolver m_documentRevisionResolver;
+        DocumentTaskBegin m_beginDocumentTask;
+        DocumentTaskEnd m_endDocumentTask;
         QHash<QString, ContextCompute> m_algorithms;
         QHash<QString, std::shared_ptr<Pending>> m_pending;   // 按 taskId；已完成/取消移除
         QSet<QString> m_activeTaskIds;                         // 同一时刻不得重复

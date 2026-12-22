@@ -154,3 +154,4 @@
 - `MainWindow3D`/`ServicePack3D` 移除旧 runner 字段；`Main/Src/Stubs` 旧协议前向头删除；`UiEngineAccessRatchet` 相应条目收缩。
 - 遗留说明：旧 runner 承担的「算法期间文档忙标记」（`DocumentLifecycle::beginAlgorithmTask`）随协议删除；文档关闭仍受关闭闸门/关停编排保护，如需按任务粒度阻断应在新服务侧另行接线（后续项）。
 - 验证：April 119/119、AprilX 110/110（并行下个别快速测试瞬态失败，单跑均通过）；boundary 门禁待跑。
+- **忙标记回归修复（2026-12-22）**：`ApplyingAlgorithmService` 新增 `setDocumentTaskTracker`（begin/end）——任务开始计入 `DocumentLifecycle` 算法计数、收尾恰好一次结束；文档关闭中 begin 失败即以 `document_closing` 拒绝。`MultiDocService` 暴露 begin/end，`CadServices` 接线。关闭文档重新等待运行中的算法（延迟释放语义恢复），无需旧 runner。测试：UiTstApplyingAlgorithmService 22/22。

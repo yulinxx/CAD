@@ -238,6 +238,15 @@ namespace CadPorts
         if (!compute)
             return reject(QStringLiteral("unknown_algorithm"), QStringLiteral("algorithmId not registered"));
 
+        // 文档忙标记：任务期间计入文档生命周期，关闭文档时延迟释放直到任务收尾。
+        // 文档已进入 closing 时拒绝新任务（不得把已关闭场景重新建回来）。
+        if (!request.documentId.isEmpty() && m_beginDocumentTask
+            && !m_beginDocumentTask(request.documentId))
+        {
+            return reject(QStringLiteral("document_closing"),
+                QStringLiteral("document is closing or unavailable"));
+        }
+
         auto pending = std::make_shared<Pending>();
         pending->request = request;
         pending->onFinished = std::move(onFinished);
@@ -464,6 +473,9 @@ namespace CadPorts
 
     void ApplyingAlgorithmService::finishOnce(const std::shared_ptr<Pending>& pending, AA::AlgorithmResult result)
     {
+        // 与 begin 配对：finishOnce 由 CAS 保证恰好一次。
+        if (!pending->request.documentId.isEmpty() && m_endDocumentTask)
+            m_endDocumentTask(pending->request.documentId);
         if (!pending)
             return;
 
