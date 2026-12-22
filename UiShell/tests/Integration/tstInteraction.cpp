@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QBoxLayout>
+#include <QColor>
 #include <QDialog>
 #include <QDir>
 #include <QFile>
@@ -17,6 +18,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QMenuBar>
+#include <QPalette>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QStyle>
@@ -2300,9 +2302,12 @@ void InteractionTest::allSixThemesApply()
         QVERIFY(!qApp->styleSheet().isEmpty());
     }
 
-    // 非深色主题走 standardPalette 回退分支：调色板必须真的回到系统标准色。
+    // 浅色主题显式给出浅色调色板：macOS 深色模式下不能回落到系统标准深色调色板。
     runtime->switchTheme(QString::fromLatin1(ThemeId::Light));
-    QCOMPARE(qApp->palette(), QApplication::style()->standardPalette());
+    const QPalette lightPalette = qApp->palette();
+    QCOMPARE(lightPalette.color(QPalette::Window), QColor(QStringLiteral("#f5f7fa")));
+    QCOMPARE(lightPalette.color(QPalette::WindowText), QColor(QStringLiteral("#1f2937")));
+    QCOMPARE(lightPalette.color(QPalette::Base), QColor(QStringLiteral("#ffffff")));
 
     // 未知主题：ThemeController 找不到任何 qss → 拒绝应用，当前主题保持不变。
     const QString before = runtime->theme();
