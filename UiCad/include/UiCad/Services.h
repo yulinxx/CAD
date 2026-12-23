@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include "UiCad/ActiveSceneAccess.h"
 #include "UiCad/Algorithms.h"
 #include "UiCad/Commands.h"
@@ -14,6 +16,8 @@
 #include "UiCad/SceneTree.h"
 #include "UiCad/Selection.h"
 #include "UiCad/View.h"
+
+class QString;
 
 namespace CadUi
 {
@@ -55,6 +59,9 @@ public:
     virtual IAlgorithmHost& algorithms() = 0;
     virtual IMultiDocumentHost& multiDocument() = 0;
     virtual ISceneBinding& sceneBinding() = 0;
+
+    // 最近文件与导出路径需要当前工作台/文档维度；客户销毁前必须清空捕获。
+    virtual void setWorkbenchIdProvider(std::function<QString()> /*provider*/) {}
 
     // 活动场景窄访问口（导入/加工读点）。默认空实现，避免波及仅有测试用的 Services 派生类。
     virtual IActiveSceneAccess& activeSceneAccess()

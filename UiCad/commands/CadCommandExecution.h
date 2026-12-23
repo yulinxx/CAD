@@ -10,6 +10,7 @@
 #include <cstddef>
 
 #include "UI/Command/OperationTypes.h"
+#include "UiCad/CommandIds.h"
 #include "UiCad/Commands.h"
 
 class OperationBus;
@@ -20,20 +21,14 @@ class OperationBus3D;
 
 namespace CadPorts
 {
-    struct ImportCommandSpec
-    {
-        const char* command = nullptr;
-        const char* title = nullptr;
-        const char* filter = nullptr;
-    };
+    using ImportCommandSpec = CadUi::ImportCommandSpec;
 
     // 文件对话框描述只属于命令策略；真正的文件选择与导入由客户装配提供。
     const ImportCommandSpec* importCommandSpecs(std::size_t& count);
     const ImportCommandSpec* findImportCommandSpec(const QString& commandId);
     bool isImportCommand(const QString& commandId);
 
-    // 绘图命令与视口工具名的双向转换；唯一事实来源是 CommandCatalog 的 toolName 条目。
-    // 支持 tool.line 等 canonical ID、2d.draw_line 等历史别名以及 LineTool 回写名。
+    // 绘图命令与视口工具名的双向转换；唯一事实来源是 UiCad/CommandIds 的映射。
     QString toolNameForCommandId(const QString& commandId);
     QString commandIdForToolName(const QString& toolName);
 
