@@ -11,7 +11,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace Apr
+namespace CadUi
 {
     namespace
     {
@@ -435,4 +435,4 @@ namespace Apr
         if (const auto output = std::dynamic_pointer_cast<ArrayOutputPayload>(result.outputPayload))
             output->entities.clear();
     }
-}  // namespace Apr
+}  // namespace CadUi

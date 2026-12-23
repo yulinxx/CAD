@@ -12,7 +12,7 @@
 #include "UiCad/Algorithms.h"
 #include "UiCad/Services.h"
 
-namespace Apr
+namespace CadUi
 {
 namespace
 {
@@ -170,4 +170,4 @@ void attachBooleanAlgorithm(CadUi::Services& services)
 {
     services.algorithms().registerCompute(kBooleanAlgorithmId, &computeBoolean);
 }
-} // namespace Apr
+} // namespace CadUi

@@ -13,7 +13,7 @@
 #include "Engine2D/Edit/UndoRedoManager.h"
 #include "Engine2D/Interaction/LayerManager.h"
 
-namespace Apr
+namespace CadUi
 {
 namespace
 {
@@ -197,4 +197,4 @@ void FillResultApplier::discard(const AA::AlgorithmResult& /*result*/)
 {
     // 纯计算结果不携带临时产物；不改文档。
 }
-} // namespace Apr
+} // namespace CadUi

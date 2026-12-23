@@ -1,6 +1,6 @@
 #include "AlgorithmSnapshot2D.h"
 
-namespace Apr
+namespace CadUi
 {
 void ComputeSnapshot2D::clear()
 {
@@ -59,4 +59,4 @@ bool captureComputeSnapshot2D(Eg::SceneManager* scene, const std::vector<Eg::Apr
     }
     return true;
 }
-} // namespace Apr
+} // namespace CadUi

@@ -10,7 +10,7 @@
 #include "UiCad/Algorithms.h"
 #include "UiCad/Services.h"
 
-namespace Apr
+namespace CadUi
 {
 AA::AlgorithmResult computeNesting(const AA::AlgorithmRequest& request,
     const CadUi::AlgorithmComputeContext& context)
@@ -146,4 +146,4 @@ void attachNestingAlgorithm(CadUi::Services& services)
 {
     services.algorithms().registerContextCompute(kNestingAlgorithmId, &computeNesting);
 }
-} // namespace Apr
+} // namespace CadUi

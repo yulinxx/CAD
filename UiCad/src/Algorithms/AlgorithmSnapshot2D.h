@@ -11,7 +11,7 @@
 #include "Engine/Scene/RenderSnapshot.h"
 #include "Engine2D/Core/SceneManager.h"
 
-namespace Apr
+namespace CadUi
 {
 struct ComputeSnapshot2D
 {
@@ -26,4 +26,4 @@ struct ComputeSnapshot2D
 // 必须在主线程调用；失败时 error 给出原因。
 bool captureComputeSnapshot2D(Eg::SceneManager* scene, const std::vector<Eg::AprEntity*>& selected,
     ComputeSnapshot2D& out, QString& error);
-} // namespace Apr
+} // namespace CadUi

@@ -13,7 +13,7 @@ class SceneEditService;
 class LayerManager;
 class LayerEditService;
 
-namespace Apr
+namespace CadUi
 {
 class FillResultApplier final : public AA::IResultApplier
 {
@@ -30,4 +30,4 @@ public:
 private:
     ServicesResolver m_resolver;
 };
-} // namespace Apr
+} // namespace CadUi

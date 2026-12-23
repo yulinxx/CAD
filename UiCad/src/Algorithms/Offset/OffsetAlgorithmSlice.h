@@ -27,7 +27,7 @@ class IAlgorithmHost;
 class Services;
 }
 
-namespace Apr
+namespace CadUi
 {
 inline constexpr char kOffsetAlgorithmId[] = "2d.offset";
 
@@ -48,4 +48,4 @@ bool runOffsetOperation(CadUi::IAlgorithmHost& host, Eg::SceneManager* scene, QW
     const QString& documentId, std::function<void(const AA::AlgorithmResult&)> onFinished = {});
 
 void attachOffsetAlgorithm(CadUi::Services& services);
-} // namespace Apr
+} // namespace CadUi

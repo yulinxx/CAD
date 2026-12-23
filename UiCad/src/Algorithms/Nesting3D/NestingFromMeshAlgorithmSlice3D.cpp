@@ -18,7 +18,7 @@
 #include "UI3D/Operation/OperationId3D.h"
 #endif
 
-namespace Apr
+namespace CadUi
 {
 #if BUILD_UI3D
 namespace
@@ -208,4 +208,4 @@ void attachNestingFromMeshAlgorithm(CadUi::Services& services)
 {
     services.algorithms().registerContextCompute(kNestingFromMeshAlgorithmId, &computeNestingFromMesh);
 }
-} // namespace Apr
+} // namespace CadUi

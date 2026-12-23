@@ -84,30 +84,30 @@ void AlgorithmOperationRegistry::registerAll()
     };
 
     registerMigrated(OperationId::Algo_Fill, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runFillOperation(*host, scene, parentWidget, documentId, false, std::move(done));
+        CadUi::runFillOperation(*host, scene, parentWidget, documentId, false, std::move(done));
     });
     registerMigrated(OperationId::Algo_FillColor, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runFillOperation(*host, scene, parentWidget, documentId, true, std::move(done));
+        CadUi::runFillOperation(*host, scene, parentWidget, documentId, true, std::move(done));
     });
     registerMigrated(OperationId::Algo_Offset, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runOffsetOperation(*host, scene, parentWidget, documentId, std::move(done));
+        CadUi::runOffsetOperation(*host, scene, parentWidget, documentId, std::move(done));
     });
     registerMigrated(OperationId::Algo_BooleanUnion, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Union), std::move(done));
+        CadUi::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Union), std::move(done));
     });
     registerMigrated(OperationId::Algo_BooleanIntersection, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Intersection), std::move(done));
+        CadUi::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Intersection), std::move(done));
     });
     registerMigrated(OperationId::Algo_BooleanDifference, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Difference), std::move(done));
+        CadUi::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Difference), std::move(done));
     });
     registerMigrated(OperationId::Algo_BooleanXor, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Xor), std::move(done));
+        CadUi::runBooleanOperation(*host, scene, parentWidget, documentId, static_cast<int>(Eg::EBooleanOp::Xor), std::move(done));
     });
     registerMigrated(OperationId::Algo_GenerateTestShapes, [=](std::function<void(const AA::AlgorithmResult&)> done) {
         AA::AlgorithmRequest request;
         request.taskId = QStringLiteral("test-generate-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-        request.algorithmId = Apr::kTestGenerateAlgorithmId;
+        request.algorithmId = CadUi::kTestGenerateAlgorithmId;
         request.workbenchId = QStringLiteral("2D");
         request.documentId = documentId;
         request.documentRevision = scene ? static_cast<quint64>(scene->currentRevision()) : 0;
@@ -117,7 +117,7 @@ void AlgorithmOperationRegistry::registerAll()
 
 #ifdef ENABLE_NESTING
     registerMigrated(OperationId::Algo_Nesting, [=](std::function<void(const AA::AlgorithmResult&)> done) {
-        Apr::runNestingOperation(*host, scene, sceneEdit, parentWidget, documentId, std::move(done));
+        CadUi::runNestingOperation(*host, scene, sceneEdit, parentWidget, documentId, std::move(done));
     });
 #endif
 
@@ -130,12 +130,12 @@ void AlgorithmOperationRegistry::registerAll()
             if (values.isEmpty())
             {
                 UiDialogs::SchemaParameterDialog dialog(
-                    Apr::createArrayAlgorithmDescriptor(), {}, parentWidget);
+                    CadUi::createArrayAlgorithmDescriptor(), {}, parentWidget);
                 if (dialog.exec() != QDialog::Accepted)
                     return;
                 values = dialog.values();
             }
-            Apr::ArrayCommandController controller(host, scene);
+            CadUi::ArrayCommandController controller(host, scene);
             controller.setDocumentId(documentId);
             controller.setParentWidget(parentWidget);
             controller.setStatusSink(QCoreApplication::instance(),

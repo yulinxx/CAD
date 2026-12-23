@@ -11,7 +11,7 @@ namespace UiDialogs
     class SchemaParameterDialog;
 }
 
-namespace Apr
+namespace CadUi
 {
     class ArrayResultApplier;
     class ArrayCommandController;
@@ -32,8 +32,8 @@ namespace CadUi
         bool dispatch(const QString& commandId, const QVariantMap& params) override;
 
     private:
-        std::unique_ptr<Apr::ArrayResultApplier> m_applier;
-        std::unique_ptr<Apr::ArrayCommandController> m_controller;
-        std::unique_ptr<Apr::ArrayCommandInterceptor> m_interceptor;
+        std::unique_ptr<CadUi::ArrayResultApplier> m_applier;
+        std::unique_ptr<CadUi::ArrayCommandController> m_controller;
+        std::unique_ptr<CadUi::ArrayCommandInterceptor> m_interceptor;
     };
 } // namespace CadUi

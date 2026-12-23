@@ -34,7 +34,7 @@ class IAlgorithmHost;
 class Services;
 }
 
-namespace Apr
+namespace CadUi
 {
 inline constexpr char kNestingFromMeshAlgorithmId[] = "3d.nesting_from_mesh";
 
@@ -69,4 +69,4 @@ void attachNestingFromMeshAlgorithm(CadUi::Services& services);
 bool submitNestingFromMesh(OperationContext3D& ctx, CadUi::IAlgorithmHost& host,
     QWidget* parentWidget, const QString& documentId, OperationResult3D& result);
 #endif
-} // namespace Apr
+} // namespace CadUi

@@ -6,7 +6,7 @@
 #include <QJsonObject>
 #include <QSet>
 
-namespace Apr
+namespace CadUi
 {
     ArrayCommandInterceptor::ArrayCommandInterceptor()
     {
@@ -103,4 +103,4 @@ namespace Apr
         m_submit(request.parameters);
         return true;
     }
-}  // namespace Apr
+}  // namespace CadUi

@@ -31,7 +31,7 @@ class IAlgorithmHost;
 class Services;
 }
 
-namespace Apr
+namespace CadUi
 {
 inline constexpr char kFillAlgorithmId[] = "2d.fill";
 inline constexpr char kFillColorAlgorithmId[] = "2d.fill_color";
@@ -76,4 +76,4 @@ bool runFillOperation(CadUi::IAlgorithmHost& host, Eg::SceneManager* scene, QWid
     std::function<void(const AA::AlgorithmResult&)> onFinished = {});
 
 void attachFillAlgorithm(CadUi::Services& services);
-} // namespace Apr
+} // namespace CadUi

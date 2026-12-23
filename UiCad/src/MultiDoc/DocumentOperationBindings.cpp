@@ -115,7 +115,7 @@ namespace CadUi
         // 4g 批 6：网格套料操作由 UiCad 注册到逐文档 3D 操作总线（3D 场景/撤销栈属于文档）。
         if (context.services3D && context.services3D->operationBus() && shared.algorithmHost)
         {
-            Apr::registerNestingFromMeshOperation(*context.services3D->operationBus(),
+            CadUi::registerNestingFromMeshOperation(*context.services3D->operationBus(),
                 *shared.algorithmHost, shared.parentWidget, context.documentId);
         }
 #endif

@@ -28,7 +28,7 @@ class IAlgorithmHost;
 class Services;
 }
 
-namespace Apr
+namespace CadUi
 {
 inline constexpr char kNestingAlgorithmId[] = "2d.nesting";
 
@@ -50,4 +50,4 @@ bool runNestingOperation(CadUi::IAlgorithmHost& host, Eg::SceneManager* scene, S
     const Eg::NestingParameters* preCollectedParams = nullptr);
 
 void attachNestingAlgorithm(CadUi::Services& services);
-} // namespace Apr
+} // namespace CadUi

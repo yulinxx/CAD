@@ -13,7 +13,7 @@ namespace CadUi
 class Services;
 }
 
-namespace Apr
+namespace CadUi
 {
 inline constexpr char kTestGenerateAlgorithmId[] = "2d.test_generate";
 
@@ -23,4 +23,4 @@ AA::AlgorithmResult computeTestGenerate(const AA::AlgorithmRequest& request);
 
 // 注册纯计算。
 void attachTestGenerateAlgorithm(CadUi::Services& services);
-} // namespace Apr
+} // namespace CadUi

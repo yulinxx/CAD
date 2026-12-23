@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QUuid>
 
-namespace Apr
+namespace CadUi
 {
     ArrayCommandController::ArrayCommandController(CadUi::IAlgorithmHost* host,
         Eg::SceneManager* scene, QObject* parent)
@@ -108,4 +108,4 @@ namespace Apr
             }
         });
     }
-}  // namespace Apr
+}  // namespace CadUi

@@ -14,7 +14,7 @@
 #include "UiCad/Algorithms.h"
 #include "UiCad/Services.h"
 
-namespace Apr
+namespace CadUi
 {
 namespace
 {
@@ -174,4 +174,4 @@ void attachFillAlgorithm(CadUi::Services& services)
     services.algorithms().registerContextCompute(kFillAlgorithmId, &computeFill);
     services.algorithms().registerContextCompute(kFillColorAlgorithmId, &computeFill);
 }
-} // namespace Apr
+} // namespace CadUi

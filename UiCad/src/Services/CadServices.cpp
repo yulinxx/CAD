@@ -498,7 +498,7 @@ public:
         if (SceneEditService* rootEdit = root.sceneEditService())
         {
             m_rootApplier = std::make_unique<CadPorts::DrawnEntity2DResultApplier>(rootEdit);
-            m_rootArrayApplier = std::make_unique<Apr::ArrayResultApplier>(rootEdit);
+            m_rootArrayApplier = std::make_unique<CadUi::ArrayResultApplier>(rootEdit);
         }
     }
     AA::IAlgorithmService& service() override { return *m_service; }
@@ -548,7 +548,7 @@ public:
         m_service->setDocumentApplierResolver(
             [this, &multiDoc](const QString& documentId, const QString& algorithmId) -> AA::IResultApplier* {
                 // 阵列有独立的逐文档 applier（阵列 + 群组一条撤销）。
-                if (algorithmId == Apr::kArrayAlgorithmId)
+                if (algorithmId == CadUi::kArrayAlgorithmId)
                 {
                     return documentId.isEmpty()
                         ? m_rootArrayApplier.get()
@@ -556,11 +556,11 @@ public:
                 }
                 // 只有纯值批次写入类算法（实体批次 payload）才走 2D 实体 applier；
                 // 其余算法（如套料）自行处理落库，不能被误接。
-                const bool pureValueWrite = algorithmId == Apr::kTestGenerateAlgorithmId
-                    || algorithmId == Apr::kBooleanAlgorithmId
-                    || algorithmId == Apr::kOffsetAlgorithmId
-                    || algorithmId == Apr::kFillAlgorithmId
-                    || algorithmId == Apr::kFillColorAlgorithmId;
+                const bool pureValueWrite = algorithmId == CadUi::kTestGenerateAlgorithmId
+                    || algorithmId == CadUi::kBooleanAlgorithmId
+                    || algorithmId == CadUi::kOffsetAlgorithmId
+                    || algorithmId == CadUi::kFillAlgorithmId
+                    || algorithmId == CadUi::kFillColorAlgorithmId;
                 if (!pureValueWrite)
                     return nullptr;
                 if (!documentId.isEmpty())
@@ -602,7 +602,7 @@ public:
 private:
     std::unique_ptr<CadPorts::ApplyingAlgorithmService> m_service;
     std::unique_ptr<CadPorts::DrawnEntity2DResultApplier> m_rootApplier;
-    std::unique_ptr<Apr::ArrayResultApplier> m_rootArrayApplier;
+    std::unique_ptr<CadUi::ArrayResultApplier> m_rootArrayApplier;
     AA::AlgorithmCatalog m_catalog;
 };
 
@@ -727,24 +727,24 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
         m_root.setAlgorithmHost(m_algorithms.get());
     }
     // 4g 批 1/2：测试图形生成与布尔运算迁入新算法服务（纯计算 + 按文档 applier 落库）。
-    Apr::attachTestGenerateAlgorithm(*this);
-    Apr::attachBooleanAlgorithm(*this);
-    Apr::attachOffsetAlgorithm(*this);
-    Apr::attachFillAlgorithm(*this);
+    CadUi::attachTestGenerateAlgorithm(*this);
+    CadUi::attachBooleanAlgorithm(*this);
+    CadUi::attachOffsetAlgorithm(*this);
+    CadUi::attachFillAlgorithm(*this);
 #ifdef ENABLE_NESTING
-    Apr::attachNestingAlgorithm(*this);
-    Apr::attachNestingFromMeshAlgorithm(*this);
+    CadUi::attachNestingAlgorithm(*this);
+    CadUi::attachNestingFromMeshAlgorithm(*this);
 #if BUILD_UI3D
     // 3D 工作台的算法操作入口（UI 自有总线）经此钩子交回本服务提交，
     // 避免 UI 依赖 UiCad，同时保留 April 的 MainWindow3D 路径。
     AlgorithmOperations3DHook::setNestingFromMeshSubmitHook(
         [this, &root](OperationContext3D& ctx, const OperationRequest3D&, OperationResult3D& result) {
-            return Apr::submitNestingFromMesh(ctx, *m_algorithms, root.mainWindow(), QString(), result);
+            return CadUi::submitNestingFromMesh(ctx, *m_algorithms, root.mainWindow(), QString(), result);
         });
 #endif
 #endif
     // 填充落库：按 documentId 解析目标文档服务，空 id 回退根场景（单文档客户）。
-    m_fillApplier = std::make_unique<Apr::FillResultApplier>(
+    m_fillApplier = std::make_unique<CadUi::FillResultApplier>(
         [multiDoc = m_multiDoc.get(), compositionRoot = &root](const QString& documentId,
             SceneEditService*& edit, LayerManager*& layers, LayerEditService*& layerEdit) {
             if (!documentId.isEmpty()
@@ -755,8 +755,8 @@ CadServices::CadServices(ApplicationCompositionRoot& root)
             layerEdit = compositionRoot->layerEditService();
             return edit != nullptr;
         });
-    m_algorithms->applyingService()->setResultApplier(Apr::kFillAlgorithmId, m_fillApplier.get());
-    m_algorithms->applyingService()->setResultApplier(Apr::kFillColorAlgorithmId, m_fillApplier.get());
+    m_algorithms->applyingService()->setResultApplier(CadUi::kFillAlgorithmId, m_fillApplier.get());
+    m_algorithms->applyingService()->setResultApplier(CadUi::kFillColorAlgorithmId, m_fillApplier.get());
     // FilesAdapter 回调：扩展名/单文件导入/文件对话框命令/位图拖放导入。
     m_files.setExtensionsCallback([&root](const QString& workbenchId) {
         ImportService* svc = root.importService();

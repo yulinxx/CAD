@@ -168,7 +168,7 @@ namespace CadUi
             // 4g 批 0：算法结果按 documentId 解析到本文档的事务落库 applier。
             slot->entity2DApplier =
                 std::make_unique<CadPorts::DrawnEntity2DResultApplier>(slot->sceneEdit2D.get());
-            slot->arrayApplier = std::make_unique<Apr::ArrayResultApplier>(slot->sceneEdit2D.get());
+            slot->arrayApplier = std::make_unique<CadUi::ArrayResultApplier>(slot->sceneEdit2D.get());
             slot->selectionService2D = std::make_unique<SelectionService>(slot->scene2D.get());
             slot->layerEdit2D = std::make_unique<LayerEditService>(
                 slot->layerManager2D.get(), slot->undoRedo2D.get(), slot->scene2D.get());

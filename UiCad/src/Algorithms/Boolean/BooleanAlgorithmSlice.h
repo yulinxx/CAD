@@ -27,7 +27,7 @@ class IAlgorithmHost;
 class Services;
 }
 
-namespace Apr
+namespace CadUi
 {
 inline constexpr char kBooleanAlgorithmId[] = "2d.boolean";
 
@@ -52,4 +52,4 @@ bool runBooleanOperation(CadUi::IAlgorithmHost& host, Eg::SceneManager* scene, Q
 
 // 注册纯计算。
 void attachBooleanAlgorithm(CadUi::Services& services);
-} // namespace Apr
+} // namespace CadUi

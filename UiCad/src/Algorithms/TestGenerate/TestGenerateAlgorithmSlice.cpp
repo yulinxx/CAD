@@ -10,7 +10,7 @@
 #include "UiCad/Services.h"
 #include "../ports/DrawnEntity2DResultApplier.h"
 
-namespace Apr
+namespace CadUi
 {
 namespace
 {
@@ -91,4 +91,4 @@ void attachTestGenerateAlgorithm(CadUi::Services& services)
 {
     services.algorithms().registerCompute(kTestGenerateAlgorithmId, &computeTestGenerate);
 }
-} // namespace Apr
+} // namespace CadUi

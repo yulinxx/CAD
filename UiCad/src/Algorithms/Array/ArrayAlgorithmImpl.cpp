@@ -40,12 +40,12 @@ namespace CadUi
         IAlgorithmHost& host = services.algorithms();
 
         // 结果落库 + 文档修订号来源（与旧 CustomerModule 一致）。
-        m_applier = std::make_unique<Apr::ArrayResultApplier>(edit);
-        host.setResultApplier(Apr::kArrayAlgorithmId, m_applier.get());
+        m_applier = std::make_unique<CadUi::ArrayResultApplier>(edit);
+        host.setResultApplier(CadUi::kArrayAlgorithmId, m_applier.get());
         host.setCallbackGuard(QCoreApplication::instance());
 
         // 提交控制器：构造时注册纯计算（带取消/进度）。
-        m_controller = std::make_unique<Apr::ArrayCommandController>(&host, scene);
+        m_controller = std::make_unique<CadUi::ArrayCommandController>(&host, scene);
         m_controller->setParentWidget(dialogParent);
         m_controller->setStatusSink(QCoreApplication::instance(),
             [shell](const QString& message, bool error) {
@@ -55,11 +55,11 @@ namespace CadUi
             });
 
         // descriptor 登记到客户可见的目录（外壳对话框据此生成表单）。
-        host.catalog().add(Apr::createArrayAlgorithmDescriptor());
+        host.catalog().add(CadUi::createArrayAlgorithmDescriptor());
 
         // 命令拦截：由外壳提供的 hook 决定参数来源与对话框，提交转给控制器。
-        m_interceptor = std::make_unique<Apr::ArrayCommandInterceptor>();
-        m_interceptor->setDescriptor(Apr::createArrayAlgorithmDescriptor());
+        m_interceptor = std::make_unique<CadUi::ArrayCommandInterceptor>();
+        m_interceptor->setDescriptor(CadUi::createArrayAlgorithmDescriptor());
         m_interceptor->setSubmit([this](const QJsonObject& values) {
             if (m_controller)
                 m_controller->submit(values);

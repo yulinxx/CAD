@@ -18,7 +18,7 @@
 #include "Engine2D/Core/SceneManager.h"
 #include "Engine2D/Edit/SceneEditService.h"
 
-namespace Apr
+namespace CadUi
 {
     inline const QString kArrayAlgorithmId = QStringLiteral("2d.array");
 
@@ -77,4 +77,4 @@ namespace Apr
     private:
         SceneEditService* m_editService = nullptr;
     };
-}  // namespace Apr
+}  // namespace CadUi

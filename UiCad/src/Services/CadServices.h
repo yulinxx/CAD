@@ -22,7 +22,7 @@ namespace AA
 class IShellHost;
 }
 
-namespace Apr { class FillResultApplier; }
+namespace CadUi { class FillResultApplier; }
 
 namespace CadUi
 {
@@ -121,7 +121,7 @@ private:
     std::unique_ptr<SelectionEvents> m_selectionEvents;
     std::unique_ptr<AlgorithmHost> m_algorithms;
     std::unique_ptr<MultiDocService> m_multiDoc;
-    std::unique_ptr<Apr::FillResultApplier> m_fillApplier;
+    std::unique_ptr<CadUi::FillResultApplier> m_fillApplier;
     std::unique_ptr<SceneTreeSource2D> m_sceneTree2D;
     std::unique_ptr<SceneTreeSource3D> m_sceneTree3D;
     NullServices m_fallback;

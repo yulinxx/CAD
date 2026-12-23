@@ -15,7 +15,7 @@ namespace CadPorts
 class ApplyingAlgorithmService;
 }
 
-namespace Apr
+namespace CadUi
 {
     class ArrayCommandController : public QObject
     {
@@ -51,4 +51,4 @@ namespace Apr
         QString m_documentId;
         quint64 m_taskSequence = 0;
     };
-}  // namespace Apr
+}  // namespace CadUi

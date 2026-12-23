@@ -13,7 +13,7 @@
 #include "UiCad/Algorithms.h"
 #include "UiCad/Services.h"
 
-namespace Apr
+namespace CadUi
 {
 namespace
 {
@@ -172,4 +172,4 @@ void attachOffsetAlgorithm(CadUi::Services& services)
 {
     services.algorithms().registerContextCompute(kOffsetAlgorithmId, &computeOffset);
 }
-} // namespace Apr
+} // namespace CadUi
