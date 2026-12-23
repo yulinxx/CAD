@@ -2,8 +2,6 @@
 
 #include <memory>
 
-#include <QPoint>
-
 namespace AA
 {
     class IShellRuntime;
@@ -50,6 +48,4 @@ namespace Apr
                                Commands& commands,
                                CompositionRootWiring& wiring,
                                OperationCommandSink& sink);
-
-    void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos);
 }  // namespace Apr

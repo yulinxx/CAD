@@ -1,4 +1,5 @@
 #include "CompositionRoot.h"
+#include "AprilIdentity.h"
 
 #include <QVariantMap>
 
@@ -153,21 +154,16 @@ namespace Apr
                                CompositionRootWiring& wiring,
                                OperationCommandSink& sink)
     {
-        CadUi::ProductInfo productInfo;
-        productInfo.applicationName = QStringLiteral("April");
-        productInfo.organizationName = QStringLiteral("April");
-        productInfo.fileFilterName = QStringLiteral("April 2D File");
-        productInfo.screenshotsSubdir = QStringLiteral("April/Screenshots");
-        wiring.built = runtime.build(AA::hostMainWindow(), productInfo);
+        wiring.built = runtime.build(AA::hostMainWindow(), Apr::makeProductInfo());
+        if (!wiring.built)
+        {
+            wiring.services = nullptr;
+            wiring.wired = false;
+            return false;
+        }
 
         wiring.services = &runtime.services();
         wiring.wired = wireCompositionRoot(*wiring.services, workbench, commands, sink);
         return wiring.built;
-    }
-
-    void showRuntimeContextMenu(AA::IShellRuntime* runtime, const char* menuId, const QPoint& globalPos)
-    {
-        if (runtime)
-            runtime->showContextMenu(QString::fromUtf8(menuId), globalPos, nullptr);
     }
 }  // namespace Apr

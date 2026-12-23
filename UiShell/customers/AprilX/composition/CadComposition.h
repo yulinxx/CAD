@@ -10,7 +10,6 @@ namespace CadUi
 {
     class Runtime;
     class Services;
-    class CompositionPorts;   // UiCad 内部迁移窄口；只在 .cpp include
 }
 
 namespace AprX
@@ -30,7 +29,6 @@ namespace AprX
         CadWiring& operator=(const CadWiring&) = delete;
 
         CadUi::Services* services = nullptr;         // Runtime::services()（未装配时是 NullServices）
-        CadUi::CompositionPorts* ports = nullptr;    // 迁移期窄口；NullServices 时为 nullptr
         bool built = false;
     };
 

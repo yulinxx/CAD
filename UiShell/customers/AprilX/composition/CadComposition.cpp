@@ -9,11 +9,10 @@
 #include <QMainWindow>
 #include <QWidget>
 
+#include "AprilXIdentity.h"
 #include "UiShell/Assembly/HostWindow.h"
 #include "ports/CadCommandPort.h"
 #include "ports/CadDocumentViewportFactory.h"
-#include "UiCad/Ports/CompositionPorts.h"
-#include "UiCad/ProductInfo.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
 
@@ -28,19 +27,17 @@ namespace AprX
         Q_UNUSED(port);
 
         // 主窗口由 UiShell 在 createCustomerModule() 之前发布；Runtime 是组合根的唯一 owner。
-        CadUi::ProductInfo productInfo;
-        productInfo.applicationName = QStringLiteral("AprilX");
-        productInfo.organizationName = QStringLiteral("AprilX");
-        productInfo.fileFilterName = QStringLiteral("AprilX CAD File");
-        productInfo.screenshotsSubdir = QStringLiteral("AprilX/Screenshots");
-        wiring.built = runtime.build(AA::hostMainWindow(), productInfo);
+        wiring.built = runtime.build(AA::hostMainWindow(), AprX::makeProductInfo());
 
         CadUi::Services& services = runtime.services();
-        auto* ports = dynamic_cast<CadUi::CompositionPorts*>(&services);
-        wiring.services = &services;
-        wiring.ports = ports;
-        if (!wiring.built || !ports)
+        if (!wiring.built)
+        {
+            wiring.built = false;
+            wiring.services = nullptr;
             return false;
+        }
+
+        wiring.services = &services;
 
         // build() 之后 Runtime 才产出真实 CadServices；视口工厂必须在此时绑定 Services，
         // 提前绑定会拿到 NullServices 并退回占位面。
@@ -50,7 +47,7 @@ namespace AprX
         // （unitManager/capture/dispatcher/activateTool/createOperationBindings 全部自取），
         // 客户不再拼 DocumentSharedServices，也不再持有 store。
         CadUi::Services* servicesPtr = &services;
-        ports->setWorkbenchIdProvider([servicesPtr]() {
+        servicesPtr->setWorkbenchIdProvider([servicesPtr]() {
             const QString id = servicesPtr->multiDocument().activeDocumentId();
             if (id.isEmpty())
                 return QString();
