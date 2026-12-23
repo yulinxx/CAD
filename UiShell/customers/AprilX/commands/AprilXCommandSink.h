@@ -47,6 +47,7 @@ namespace AprX
         static bool isShellCommand(const QString& commandId);
         static bool isCadCommand(const QString& commandId);
         static bool isLaserCommand(const QString& commandId);
+        static bool isUnsupportedPersistenceCommand(const QString& commandId);
 
     signals:
         void statusMessage(const QString& text);

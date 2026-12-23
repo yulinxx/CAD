@@ -118,7 +118,11 @@ namespace AprX
         // 测试可注入传输桩；生产由 CustomerModule 注入 CadLaserJobTransport，
         // 直接 attach(Runtime) 时也认 Services 的加工作业域（未 build 时不可用）。
         if (m_jobTransport)
+        {
+            if (const auto* cad = dynamic_cast<const CadLaserJobTransport*>(m_jobTransport))
+                return cad->isConnected();
             return true;
+        }
         CadUi::ILaserJobService* jobs = jobService();
         return jobs != nullptr && jobs->isAvailable();
     }

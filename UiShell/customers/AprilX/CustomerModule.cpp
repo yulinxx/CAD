@@ -19,6 +19,7 @@
 #include "UiDialogs/AboutDialogs.h"
 #include "UiDialogs/FileDialogs.h"
 
+#include "AprilXIdentity.h"
 #include "bridge/AprilXBridge.h"
 #include "commands/AprilXCommandSink.h"
 #include "commands/Commands.h"
@@ -36,11 +37,11 @@
 #include <QApplication>
 
 #include "AppPathManager.h"
-#include "Main/Src/Runtime/LicensingBootstrap.h"
+#include "Runtime/LicensingBootstrap.h"
 #include "UiCad/Client/FileDropHandler.h"
 #include "UiCad/ProductStartup.h"
 #include "UiCad/Services.h"
-#include "UiCad/Ports/CompositionPorts.h"
+
 #include "UiCad/MultiDocument.h"
 #include "Ut/FileUtils.h"
 #include "composition/CadComposition.h"
@@ -48,7 +49,7 @@
 #include "ports/CadDocumentViewportFactory.h"
 #include "ports/CadLaserProcessPort.h"
 #include "ports/CadSceneBindingPort.h"
-#include "ports/FileDropHandlerAdapter.h"
+#include "../common/CadFileDropHandlerAdapter.h"
 #include "UiCad/Ports/ICadViewport.h"
 #include "UiCad/MultiDocWiring.h"
 #include "UiCad/Runtime.h"
@@ -68,10 +69,6 @@ namespace AprX
 {
     namespace
     {
-        QString customerDisplayName()
-        {
-            return QStringLiteral("AprilX");
-        }
 
         // 本客户全部部件的组合根（合成复用：只组合，不从任何客户基类继承）。
         // 【声明顺序】成员逆序析构：bridge/sink/center 等视图必须先于 manager/ports 销毁，
@@ -128,7 +125,7 @@ namespace AprX
             CadLaserProcessPort laserPort;
             // 文件拖放导入：共享 handler + 外壳 drop 路由器的契约适配（与 April 同款）。
             CadUi::FileDropHandler fileDropHandler;
-            FileDropHandlerAdapter dropAdapter{ fileDropHandler };
+            UiShellCommon::CadFileDropHandlerAdapter dropAdapter{ fileDropHandler };
 #else
             NullCadCommandPort cadPort;
             NullSceneBindingPort scenePort;
@@ -159,11 +156,12 @@ namespace AprX
                 // 回调捕获本客户的文档仓库/端口，必须在成员开始析构前解除；
                 // Runtime 析构 remove() 会同步触发 contextReleasing，不能留悬空回调。
 #if APRILX_WITH_CAD_APPLICATION
-                if (cadWiring.ports)
-                    cadWiring.ports->setWorkbenchIdProvider({});
-                // S3 ③：回调经公共生命周期回调面解除；MultiDocService 内部观察者不受影响。
                 if (cadWiring.services)
+                {
+                    cadWiring.services->setWorkbenchIdProvider({});
+                    // S3 ③：回调经公共生命周期回调面解除；MultiDocService 内部观察者不受影响。
                     cadWiring.services->multiDocument().setLifecycleCallbacks({});
+                }
 #endif
             }
 
@@ -434,28 +432,29 @@ namespace AA
         if (parts->cadRuntime)
             AprX::buildAndWireCad(parts->cadWiring, *parts->cadRuntime, parts->cadPort, parts->cadViewportFactory);
         parts->cadViewportFactory.setDocumentManager(&parts->documents);
-        if (parts->cadRuntime)
+        if (parts->cadWiring.built && parts->cadWiring.services)
         {
             auto* docs = &parts->documents;
-            CadUi::bindMultiDocumentIdentity(parts->cadRuntime->services(),
+            CadUi::Services& cadServices = *parts->cadWiring.services;
+            CadUi::bindMultiDocumentIdentity(cadServices,
                 [docs]() { return docs->activeDocumentId(); },
                 [docs](const QString& id) { return docs->containsDocument(id); },
                 [docs](const QString& id) { return docs->isThreeD(id); });
             QStringList ids;
             for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
-            CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+            CadUi::syncMultiDocumentState(cadServices, ids, docs->activeDocumentId(),
                 [docs](const QString& id) { return docs->isThreeD(id); });
         }
         {
             // S3 ③：关闭闸门原因经公共窄接口查询，不再取 store->lifecycleHost()。
-            auto* sceneAccess = parts->cadWiring.services
+            auto* sceneAccess = (parts->cadWiring.built && parts->cadWiring.services)
                 ? &parts->cadWiring.services->activeSceneAccess() : nullptr;
             parts->bridge.setCloseGuard([sceneAccess](const QString& id) {
                 return sceneAccess ? sceneAccess->closeBlockReason(id) : QString();
             });
         }
         parts->cadViewportFactory.setBridge(&parts->bridge);
-        if (parts->cadRuntime)
+        if (parts->cadWiring.built && parts->cadRuntime)
             parts->cadPort.attach(*parts->cadRuntime);
         parts->cadPort.setToolCommandHandler([factory = &parts->cadViewportFactory](
             const QString& documentId, const QString& commandId) {
@@ -544,7 +543,7 @@ namespace AA
                     return result;
                 });
         }
-        if (parts->cadRuntime)
+        if (parts->cadWiring.built && parts->cadRuntime)
         {
             parts->scenePort.attach(*parts->cadRuntime);
             parts->laserPort.attach(*parts->cadRuntime);
@@ -553,37 +552,37 @@ namespace AA
             parts->laserPort.setJobTransport(&parts->laserTransport);
         }
         // 禁止沿用组合根场景的填充回调；首个活动文档 context 就绪后再绑定。
-        if (parts->cadRuntime)
-            parts->cadRuntime->services().activeSceneAccess().unbindFillGeometry();
+        if (parts->cadWiring.built && parts->cadWiring.services)
+            parts->cadWiring.services->activeSceneAccess().unbindFillGeometry();
         QObject::connect(&parts->documents, &AprX::DocumentManager::activeChanged, &parts->scenePort,
             [parts]() {
-                if (parts->cadRuntime)
+                if (parts->cadWiring.built && parts->cadWiring.services)
                 {
                     auto* docs = &parts->documents;
                     QStringList ids;
                     for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
-                    CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                    CadUi::syncMultiDocumentState(*parts->cadWiring.services, ids, docs->activeDocumentId(),
                         [docs](const QString& id) { return docs->isThreeD(id); });
                 }
                 parts->scenePort.refreshActiveContext();
-                if (parts->cadRuntime)
-                    parts->cadRuntime->services().activeSceneAccess().rebindActiveFillGeometry();
+                if (parts->cadWiring.built && parts->cadWiring.services)
+                    parts->cadWiring.services->activeSceneAccess().rebindActiveFillGeometry();
                 const QString activeId = parts->documents.activeDocumentId();
                 if (!activeId.isEmpty() && !parts->documents.isThreeD(activeId))
                     parts->cadViewportFactory.activateDocument(activeId);
             });
         QObject::connect(&parts->documents, &AprX::DocumentManager::documentChanged, &parts->scenePort,
             [parts](const QString& id) {
-                if (!parts->cadRuntime)
+                if (!parts->cadWiring.built || !parts->cadWiring.services)
                     return;
                 auto* docs = &parts->documents;
                 QStringList ids;
                 for (auto* s : docs->documents()) if (s) ids.push_back(s->id());
-                CadUi::syncMultiDocumentState(parts->cadRuntime->services(), ids, docs->activeDocumentId(),
+                CadUi::syncMultiDocumentState(*parts->cadWiring.services, ids, docs->activeDocumentId(),
                     [docs](const QString& sid) { return docs->isThreeD(sid); });
                 if (id == docs->activeDocumentId())
                 {
-                    parts->cadRuntime->services().activeSceneAccess().rebindActiveFillGeometry();
+                    parts->cadWiring.services->activeSceneAccess().rebindActiveFillGeometry();
                     parts->scenePort.refreshActiveContext();
                 }
             });
@@ -593,8 +592,8 @@ namespace AA
             if (id == parts->documents.activeDocumentId())
             {
                 parts->scenePort.refreshActiveContext();
-                if (parts->cadRuntime)
-                    parts->cadRuntime->services().activeSceneAccess().rebindActiveFillGeometry();
+                if (parts->cadWiring.built && parts->cadWiring.services)
+                    parts->cadWiring.services->activeSceneAccess().rebindActiveFillGeometry();
                 if (!parts->documents.isThreeD(id))
                     parts->cadViewportFactory.activateDocument(id);
             }

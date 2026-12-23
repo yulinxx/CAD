@@ -24,13 +24,14 @@
 #include "commands/Commands.h"
 #include "commands/OperationCommandSink.h"
 #include "CompositionRoot.h"
+#include "AprilIdentity.h"
 
 // P1 WP2：客户侧接线统一走 UiCad 的标准客户端适配（UiCad/src/Client）。
 #include "UiCad/Client/SceneTreeBinding.h"
 #include "UiCad/Client/FileDropHandler.h"
 #include "UiCad/Client/CommandStateBridge.h"
 #include "ports/CommandStateBridgeRuntime.h"
-#include "ports/FileDropHandlerAdapter.h"
+#include "../common/CadFileDropHandlerAdapter.h"
 #include "UiCad/Client/EmergencyStopShellBinding.h"
 #include "UiCad/ArrayAlgorithm.h"
 
@@ -51,10 +52,6 @@ namespace Apr
 {
     namespace
     {
-        QString customerDisplayName()
-        {
-            return QStringLiteral("April");
-        }
 
         // 本客户的全部部件：一个堆对象，CustomerModule 里的指针都指向它的成员。
         class ModuleParts final : public AA::IApiObject, public AA::IRuntimeBinding
@@ -70,7 +67,7 @@ namespace Apr
             AA::about::AboutDialogFactory aboutDialog;
 
             CadUi::FileDropHandler fileDropHandler;
-            FileDropHandlerAdapter dropAdapter{fileDropHandler};  // 外壳 drop 路由器的契约适配
+            UiShellCommon::CadFileDropHandlerAdapter dropAdapter{fileDropHandler};  // 外壳 drop 路由器的契约适配
             CadUi::SceneTreeBinding sceneTree;
 
             // 面板窄接口适配器：由 UiCad 标准工厂创建，寿命随 ModuleParts。
@@ -118,6 +115,18 @@ namespace Apr
                         commandStateBridge->attach(Apr::makeRefreshCommandsCallback(shellRuntime), *wiring.services);
                     if (wiring.services)
                         sceneTree.attach(*wiring.services, shellRuntime);
+                    if (wiring.services && arrayAlgorithm && !arrayCommandActive)
+                    {
+                        QWidget* dialogParent = shellRuntime->overlayHost();
+                        if (arrayAlgorithm->attach(*wiring.services, shellRuntime, dialogParent))
+                        {
+                            CadUi::ArrayAlgorithmRegistration* algorithm = arrayAlgorithm.get();
+                            commands.setArrayHook([algorithm](const QString& commandId, const QVariantMap& params) {
+                                return algorithm->dispatch(commandId, params);
+                            });
+                            arrayCommandActive = true;
+                        }
+                    }
                     bindEmergencyStop(shellRuntime);
                     centerView.setViewportKind(centerView.kind());
                     registerDropHandler(shellRuntime);
@@ -317,16 +326,8 @@ namespace AA
                 });
 
             // 阵列算法：UiCad 内自包含装配，命令 hook 接到客户命令目录。
+            // attach 延迟到 bindRuntime()：此时 runtime/dialogParent 尚未就绪。
             parts->arrayAlgorithm = CadUi::createArrayAlgorithm();
-            QWidget* dialogParent = parts->runtime ? parts->runtime->overlayHost() : nullptr;
-            if (parts->arrayAlgorithm->attach(*services, parts->runtime, dialogParent))
-            {
-                CadUi::ArrayAlgorithmRegistration* algorithm = parts->arrayAlgorithm.get();
-                parts->commands.setArrayHook([algorithm](const QString& commandId, const QVariantMap& params) {
-                    return algorithm->dispatch(commandId, params);
-                });
-                parts->arrayCommandActive = true;
-            }
         }
 
         return module;

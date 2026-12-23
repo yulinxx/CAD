@@ -25,11 +25,8 @@ namespace AprX
     AA::PropsValidation QmlPanelFactory::validateProps(const QJsonObject& props) const
     {
         AA::PropsValidation result;
-        if (props.value(QStringLiteral("qml")).toString().isEmpty())
-        {
-            result.bValid = false;
-            result.strMsg = QStringLiteral("aprilx.qml panel requires props.qml");
-        }
+        // props.qml 可省略：create() 会按 panelId + ".qml" 回退（与 create() 保持一致）。
+        Q_UNUSED(props);
         return result;
     }
 }  // namespace AprX

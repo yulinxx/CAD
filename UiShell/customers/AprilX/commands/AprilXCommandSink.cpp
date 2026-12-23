@@ -77,6 +77,16 @@ namespace AprX
             || commandId.startsWith(QLatin1String("model."));
     }
 
+    bool AprilXCommandSink::isUnsupportedPersistenceCommand(const QString& commandId)
+    {
+        static const QSet<QString> unsupportedPersistence = {
+            QStringLiteral("file.new"), QStringLiteral("file.new_scene"),
+            QStringLiteral("file.open"), QStringLiteral("file.save"), QStringLiteral("file.save_as"),
+            QStringLiteral("file.open_recent")
+        };
+        return unsupportedPersistence.contains(commandId);
+    }
+
     QString AprilXCommandSink::themeIdOf(const QString& commandId) const
     {
         const QString name = commandId.mid(QStringLiteral("theme.").size());
@@ -241,12 +251,7 @@ namespace AprX
             }
             return;
         }
-        static const QSet<QString> unsupportedPersistence = {
-            QStringLiteral("file.new"), QStringLiteral("file.new_scene"),
-            QStringLiteral("file.open"), QStringLiteral("file.save"), QStringLiteral("file.save_as"),
-            QStringLiteral("file.open_recent")
-        };
-        if (unsupportedPersistence.contains(commandId))
+        if (isUnsupportedPersistenceCommand(commandId))
         {
             emit statusMessage(QStringLiteral("Persistence is not available in this build: %1").arg(commandId));
             return;

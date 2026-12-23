@@ -83,6 +83,7 @@ private slots:
     void typedPayloadSurvivesWorkerThread();
     void documentResolversPickPerDocumentTargets();
     void progressHostShowsDialogCancelsAndUnlocks();
+    void documentTaskTrackerGatesSubmitAndAlwaysEnds();
     void progressHostUpdatesProgressAndCancelButtonCancels();
     void progressHostEscCancelsWithoutDialogFocus();
     void progressHostBlocksMainUiAndRestores();
@@ -722,6 +723,46 @@ void ApplyingAlgorithmServiceTest::cleanup()
     }
     QCoreApplication::processEvents();
     UiInteractionGate::instance().resetForTest();
+}
+
+// 批 7 回归：文档忙标记——begin 成功才运行，结束恰好一次；关闭中拒绝且不结束。
+void ApplyingAlgorithmServiceTest::documentTaskTrackerGatesSubmitAndAlwaysEnds()
+{
+    CadPorts::ApplyingAlgorithmService service;
+    service.registerAlgorithm(QStringLiteral("x"), succeed);
+
+    QStringList begun;
+    QStringList ended;
+    bool allow = true;
+    service.setDocumentTaskTracker(
+        [&](const QString& documentId) { begun.append(documentId); return allow; },
+        [&](const QString& documentId) { ended.append(documentId); });
+
+    AA::AlgorithmRequest req = makeRequest(QStringLiteral("track-1"), QStringLiteral("x"));
+    req.documentId = QStringLiteral("A");
+    int calls = 0;
+    AA::AlgorithmResult got;
+    service.submit(req, {}, [&](AA::AlgorithmResult result) { ++calls; got = std::move(result); });
+    QTRY_COMPARE(calls, 1);
+    QCOMPARE(begun, QStringList{ QStringLiteral("A") });
+    QCOMPARE(ended, QStringList{ QStringLiteral("A") });   // 成功收尾
+
+    // 文档关闭中：拒绝且不进入运行（begin 失败 → 不配对 end）。
+    allow = false;
+    req.taskId = QStringLiteral("track-2");
+    service.submit(req, {}, [&](AA::AlgorithmResult result) { ++calls; got = std::move(result); });
+    QTRY_COMPARE(calls, 2);
+    QCOMPARE(got.errorCode, QStringLiteral("document_closing"));
+    QCOMPARE(ended.size(), 1);
+
+    // 无文档上下文（根路径）：不触碰跟踪器。
+    allow = true;
+    req.taskId = QStringLiteral("track-3");
+    req.documentId.clear();
+    service.submit(req, {}, [&](AA::AlgorithmResult) { ++calls; });
+    QTRY_COMPARE(calls, 3);
+    QCOMPARE(begun.size(), 2);   // track-1 + 被拒的 track-2
+    QCOMPARE(ended.size(), 1);   // 只有成功开始的 track-1 配对了 end
 }
 
 QTEST_MAIN(ApplyingAlgorithmServiceTest)

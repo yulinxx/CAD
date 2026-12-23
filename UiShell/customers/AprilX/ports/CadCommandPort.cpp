@@ -9,9 +9,10 @@
 #include <QFileInfo>
 #include <QSet>
 
-#include "UiCad/commands/CadCommandExecution.h"
+#include "UiCad/CommandIds.h"
 #include "UiCad/Runtime.h"
 #include "UiCad/Services.h"
+#include "commands/AprilXCommandSink.h"
 
 
 namespace AprX
@@ -25,12 +26,13 @@ namespace AprX
 
     bool CadCommandPort::isConnected() const
     {
-        return m_services != nullptr || m_sceneAccess != nullptr;
+        // 未装配真实服务时必须为假（Null/失败路径），避免上层把端口当可用。
+        return m_services != nullptr;
     }
 
     bool CadCommandPort::tryDispatchImport(const QString& commandId, const QVariantMap& params)
     {
-        const CadPorts::ImportCommandSpec* spec = CadPorts::findImportCommandSpec(commandId);
+        const CadUi::ImportCommandSpec* spec = CadUi::findImportCommandSpec(commandId);
         if (!spec)
             return false;
         const QString documentId = params.value(QStringLiteral("documentId")).toString();
@@ -78,12 +80,7 @@ namespace AprX
 
     bool CadCommandPort::dispatch(const QString& commandId, const QVariantMap& params)
     {
-        static const QSet<QString> unsupportedPersistence = {
-            QStringLiteral("file.new"), QStringLiteral("file.new_scene"),
-            QStringLiteral("file.open"), QStringLiteral("file.save"), QStringLiteral("file.save_as"),
-            QStringLiteral("file.open_recent")
-        };
-        if (unsupportedPersistence.contains(commandId))
+        if (AprilXCommandSink::isUnsupportedPersistenceCommand(commandId))
         {
             qWarning().noquote() << "[AprilX/CadCommandPort] Persistence command is unavailable in this batch:" << commandId;
             return false;
@@ -104,8 +101,9 @@ namespace AprX
             QStringLiteral("view.zoom_selection"), QStringLiteral("view.reset"),
             QStringLiteral("view.pan"), QStringLiteral("view.center_selection")
         };
+        // 视图命令只允许作用于当前活动文档；3D 视图命令由 MultiDocService 路由。
         if (viewCommands.contains(commandId)
-            && (m_services->multiDocument().activeDocumentId() != documentId || want3D))
+            && m_services->multiDocument().activeDocumentId() != documentId)
             return false;
 
         if (commandId == QStringLiteral("file.export"))
@@ -114,7 +112,7 @@ namespace AprX
             return r.state == CadUi::CadCommandState::Succeeded;
         }
 
-        const QString toolName = CadPorts::toolNameForCommandId(commandId);
+        const QString toolName = CadUi::toolNameForCommandId(commandId);
         if (!toolName.isEmpty() && !want3D && m_toolCommandHandler
             && m_toolCommandHandler(documentId, toolName))
             return true;

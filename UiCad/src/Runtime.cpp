@@ -56,6 +56,7 @@ public:
         UiInteractionGate::instance().setRootWidget(window);
         if (!root->build())
         {
+            UiInteractionGate::instance().setRootWidget(nullptr);
             CadUi::setProductInfo(previousInfo);
             return false;
         }

@@ -139,6 +139,9 @@ namespace Apr
         if (m_viewportFactory)
         {
             m_cadViewport = m_viewportFactory->create3D(parent);
+            // April 只有一个中央视口，创建后即为活动视图；与 2D 路径保持一致。
+            if (m_cadViewport)
+                m_cadViewport->makeActive();
             attachViewportCallbacks();
             QWidget* w = m_cadViewport ? m_cadViewport->widget() : nullptr;
             if (w)
