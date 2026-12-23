@@ -2782,6 +2782,56 @@ private slots:
         runtime->shutdown();
     }
 
+    // 经服务关闭也必须走释放闸门：算法任务未结束时不能同步拆除 context。
+    void serviceCloseDocumentDefersReleaseBehindAlgorithmTask()
+    {
+        TestIdentity identity;
+        identity.ids.insert(QStringLiteral("A"));
+        identity.activeId = QStringLiteral("A");
+        QWidget parent;
+        QMainWindow window;
+        std::unique_ptr<CadUi::Runtime, void (*)(CadUi::Runtime*)> runtime(
+            CadUi::createRuntime(), &CadUi::destroyRuntime);
+        QVERIFY(runtime != nullptr);
+        CadUi::ProductInfo info;
+        info.applicationName = QStringLiteral("AprilXTest");
+        info.organizationName = QStringLiteral("AprilXTest");
+        info.fileFilterName = QStringLiteral("AprilX Test File");
+        info.screenshotsSubdir = QStringLiteral("AprilXTest/Screenshots");
+        QVERIFY(runtime->build(&window, info));
+
+        auto& services = runtime->services();
+        CadUi::bindMultiDocumentIdentity(services,
+            [&]() { return identity.activeDocumentId(); },
+            [&](const QString& id) { return identity.containsDocument(id); },
+            [&](const QString& id) { return identity.isThreeD(id); });
+        CadUi::syncMultiDocumentState(services, {QStringLiteral("A")}, identity.activeId,
+            [&](const QString& id) { return identity.isThreeD(id); });
+        auto* store = static_cast<CadUi::DocumentSceneStore*>(CadUi::multiDocumentStoreOpaque(services));
+        QVERIFY(store);
+        store->setIdentitySource(&identity);
+        QWidget* viewport = services.multiDocument().createViewport(
+            QStringLiteral("A"), &parent, CadUi::DocumentViewportCallbacks{});
+        QVERIFY(viewport != nullptr);
+        QVERIFY(store->find(QStringLiteral("A")) != nullptr);
+
+        QSignalSpy released(&store->lifecycleHost(), &CadUi::DocumentLifecycleHost::releaseConfirmed);
+        QVERIFY(store->lifecycleHost().beginAlgorithmTask(QStringLiteral("A")));
+        QVERIFY(services.multiDocument().closeDocument(QStringLiteral("A")));
+        identity.ids.remove(QStringLiteral("A"));
+
+        QVERIFY(!services.multiDocument().documentIds().contains(QStringLiteral("A")));
+        QVERIFY(store->find(QStringLiteral("A")) == nullptr);
+        QCoreApplication::processEvents();
+        QVERIFY(store->findForTeardown(QStringLiteral("A")) != nullptr);
+        QCOMPARE(released.count(), 0);
+
+        store->lifecycleHost().endAlgorithmTask(QStringLiteral("A"));
+        QTRY_COMPARE(released.count(), 1);
+        QVERIFY(store->findForTeardown(QStringLiteral("A")) == nullptr);
+        QVERIFY(store->lifecycleHost().lifecycle(QStringLiteral("A")) == nullptr);
+    }
+
     // 生产接线：Runtime 装配后，激光端口必须经 Services 的加工作业域判定为已连接。
     // 只注入记录桩的旧测试无法发现“生产路径没有 transport”的回归。
     void productionLaserTransportIsConnected()

@@ -281,10 +281,8 @@ QString MultiDocService::createDocument()
     m_threeDById.insert(id, false);
     if (m_activeDocumentId.isEmpty())
         m_activeDocumentId = id;
+    // ensure2D() 会同步触发 store.contextCreated 回调（bindObservers + lifecycle + notifyChanged）。
     m_store.ensure2D(id);
-    if (m_lifecycleCallbacks.contextCreated)
-        m_lifecycleCallbacks.contextCreated(id);
-    notifyChanged();
     return id;
 }
 
@@ -293,8 +291,8 @@ bool MultiDocService::closeDocument(const QString& documentId)
     if (!m_documentIds.contains(documentId))
         return false;
     destroyViewport(documentId, nullptr);
+    // 只请求关闭：延迟释放由 DocumentLifecycle/Store 闸门负责（算法任务或视口拆除未完成时不得立即销毁上下文）。
     m_store.closeDocument(documentId);
-    m_store.remove(documentId);
     m_documentIds.removeAll(documentId);
     m_threeDById.remove(documentId);
     if (m_activeDocumentId == documentId)
@@ -357,13 +355,21 @@ QWidget* MultiDocService::createViewport(const QString& documentId, QWidget* par
     // 按维度解析/创建上下文（ensure 语义）：文档首次打开视口时上下文可能尚不存在，
     // 只查不建会让视图降级为占位面（S3 ② 回归）。
     const bool want3D = isThreeD(documentId);
-    DocumentSceneContext* ctx = resolveContext(documentId, false);
 #if BUILD_UI3D
-    if (ctx && want3D)
-        ctx = resolveContext(documentId, true);
+    DocumentSceneContext* ctx = resolveContext(documentId, want3D);
+#else
+    DocumentSceneContext* ctx = resolveContext(documentId, false);
+    (void)want3D;
 #endif
     if (!ctx)
         return new QWidget(parent);
+
+    // 同一文档重复创建视口时先清理旧条目，避免遗留旧 viewport/widget。
+    if (const auto old = m_viewports.find(documentId); old != m_viewports.end())
+    {
+        QWidget* oldWidget = old->second->widget;
+        destroyViewport(documentId, oldWidget);
+    }
 
     auto entry = std::make_unique<ViewportEntry>();
     entry->factory = std::make_unique<CadPorts::DefaultViewportFactory>();

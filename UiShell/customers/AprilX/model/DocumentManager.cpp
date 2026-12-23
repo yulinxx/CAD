@@ -171,7 +171,6 @@ namespace AprX
         m_documents.removeAt(row);
         m_model->endRemove();
         session->deleteLater();
-        emit documentClosed(id);
 
         if (m_documents.isEmpty())
         {
@@ -187,10 +186,11 @@ namespace AprX
         }
         m_model->refreshActive(oldActive, m_activeIndex);
         // 行号变化或同一行号上的身份变化都要通知，QML 的 activeIndex 依赖该信号。
-        if (m_activeIndex != oldActive || activeDocumentId() != oldActiveId)
+        const bool activeChangedNow = (m_activeIndex != oldActive || activeDocumentId() != oldActiveId);
+        if (activeChangedNow)
             emitActiveChanged(oldActive);
-        if (m_activeIndex == oldActive && activeDocumentId() == oldActiveId)
-            emit documentChanged(id);
+        // 先更新 active 状态再通知关闭，避免订阅者在 documentClosed 回调中读到过期/越界的活动文档。
+        emit documentClosed(id);
         return true;
     }
 
