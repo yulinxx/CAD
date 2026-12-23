@@ -2,7 +2,7 @@
  * @file LicensingBootstrap.cpp
  * @brief 启动期授权闸门实现 — 逻辑自 CADApplicationRuntime::run 原样迁移（P2-2.7）
  */
-#include "LicensingBootstrap.h"
+#include "Runtime/LicensingBootstrap.h"
 
 #include <QApplication>
 #include <QCoreApplication>

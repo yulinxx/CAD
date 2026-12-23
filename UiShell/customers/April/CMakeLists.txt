@@ -45,9 +45,9 @@ if(BUILD_CRASHHANDLER)
     endif()
 endif()
 
-# UiShell 原生场景树复用 Main 的 SceneTreeModel2D/3D + LanguageManager；
+# 客户使用 Main 公共头（如 Runtime/LicensingBootstrap.h）和生成头。
 target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
-    "${CMAKE_SOURCE_DIR}/Main/Src"
+    "${CMAKE_SOURCE_DIR}/Main/Include"
     "${CMAKE_SOURCE_DIR}/UiShell/customers/April"
     "${CAD_GENERATED_INCLUDE_DIR}"
   )

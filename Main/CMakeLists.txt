@@ -311,6 +311,7 @@ april_apply_app_target_settings(CadApplication)
 # 客户模块会直接编译客户 UI/组合源码；公开公共 include 与 CAD 依赖，
 # 让客户扩展只需依赖 CadApplication + UiContract，不再拼接旧双库。
 target_include_directories(CadApplication PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/Include"
     "${SRC_ROOT}"
 )
 # 少数非 UI 服务（ImportService 的刷新抑制守卫）仅需看到 UiCad 内部头，

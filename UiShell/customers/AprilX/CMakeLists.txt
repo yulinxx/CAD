@@ -58,6 +58,7 @@ if(APRILX_WITH_CAD_APPLICATION)
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
         "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Main/Include"
         "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
         "${CAD_GENERATED_INCLUDE_DIR}")
 else()
@@ -67,6 +68,9 @@ else()
         target_link_libraries(${UI_CUSTOMER_TARGET} PRIVATE UiCadCommandIds)
     endif()
     target_include_directories(${UI_CUSTOMER_TARGET} PRIVATE
+        "${CMAKE_SOURCE_DIR}"
+        "${CMAKE_SOURCE_DIR}/Main/Include"
+        "${CMAKE_SOURCE_DIR}/UiShell/customers/AprilX"
         "${CMAKE_SOURCE_DIR}/UI/2D/Include")
 endif()
 
