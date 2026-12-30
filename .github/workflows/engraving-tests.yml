@@ -13,10 +13,10 @@ jobs:
         shell: pwsh
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       # vcpkg 版本只由仓库根 vcpkg.json 的 builtin-baseline 决定，避免上游滚动导致
       # 同一提交在不同时间装到不同的 OpenCV/GTest。

@@ -50,9 +50,10 @@ jobs:
       BUILD_TYPE: Release
       BUILD_DIR: build
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - name: Setup Qt
         uses: jurplel/install-qt-action@v3

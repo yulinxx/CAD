@@ -22,9 +22,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       # 依赖方向校验在 configure 阶段自动执行（CMake/CheckDependencies.cmake）：
       #   Engine* 不得依赖 UI*/Render*/Main；RenderX/RenderBridge 不得依赖 UI*/Main；
@@ -98,9 +99,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - name: Configure (analyze)
         run: |
@@ -134,7 +136,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             triplet: arm64-osx
           - os: ubuntu-22.04
             triplet: x64-linux
@@ -142,9 +144,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       # vcpkg 与仓库根 vcpkg.json 的 builtin-baseline 同提交，缓存键随 baseline
       # 变化自动失效，避免三方库每次都源码重编（OCCT 纯源码构建约 30~40 分钟）。
@@ -198,7 +201,7 @@ jobs:
   # ---------------------------------------------------------------------------
   # 全应用（Qt + vcpkg 依赖）macOS / Linux 构建与测试。
   #
-  # 覆盖矩阵：macos-14 / Debug 与 ubuntu-22.04 / Release，满足「Debug 与 Release
+  # 覆盖矩阵：macos-15 / Debug 与 ubuntu-22.04 / Release，满足「Debug 与 Release
   # 至少各一种」。依赖全部在作业内获取，不依赖 runner 预装：
   #   Qt 6.12.0   —— jurplel/install-qt-action
   #   Python 3.11 —— actions/setup-python
@@ -221,7 +224,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             build_type: Debug
             triplet: arm64-osx
             qt_arch: clang_64
@@ -250,9 +253,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - name: Install system packages (Linux)
         if: runner.os == 'Linux'

@@ -22,9 +22,10 @@ jobs:
     env:
       QT_VERSION: "6.12.0"
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -117,7 +118,7 @@ jobs:
 
   smoke-macos:
     name: Package Smoke (macOS DMG)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 180
     env:
       QT_VERSION: "6.12.0"
@@ -126,9 +127,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -222,9 +224,10 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout with private submodules
+        uses: ./.github/actions/checkout-submodules
         with:
-          submodules: recursive
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - name: Install system packages
         run: |
