@@ -33,10 +33,21 @@ jobs:
       run:
         shell: pwsh
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       # vcpkg 版本只由仓库根 vcpkg.json 的 builtin-baseline 决定；缓存键随 baseline
       # 自动失效，不再需要手工 bump 键尾版本号。

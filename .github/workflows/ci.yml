@@ -22,10 +22,21 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       # 依赖方向校验在 configure 阶段自动执行（CMake/CheckDependencies.cmake）：
       #   Engine* 不得依赖 UI*/Render*/Main；RenderX/RenderBridge 不得依赖 UI*/Main；
@@ -99,10 +110,21 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       - name: Configure (analyze)
         run: |
@@ -144,10 +166,21 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       # vcpkg 与仓库根 vcpkg.json 的 builtin-baseline 同提交，缓存键随 baseline
       # 变化自动失效，避免三方库每次都源码重编（OCCT 纯源码构建约 30~40 分钟）。
@@ -253,10 +286,21 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       - name: Install system packages (Linux)
         if: runner.os == 'Linux'

@@ -22,10 +22,21 @@ jobs:
     env:
       QT_VERSION: "6.12.0"
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -127,10 +138,21 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -224,10 +246,21 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Configure private submodule access
+        shell: bash
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          if [ -z "${SUBMODULE_TOKEN}" ]; then
+            echo "::error::Missing Actions secret SUBMODULE_TOKEN. Create a PAT with read access to all private submodule repositories and add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
       - name: Checkout with private submodules
-        uses: ./.github/actions/checkout-submodules
+        uses: actions/checkout@v4
         with:
           token: ${{ secrets.SUBMODULE_TOKEN }}
+          submodules: recursive
 
       - name: Install system packages
         run: |
